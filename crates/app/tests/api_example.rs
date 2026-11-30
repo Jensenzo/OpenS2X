@@ -98,7 +98,7 @@ fn commands_in_state_and_events_out() {
 #[test]
 fn a_headless_game_is_the_game_of_s2_app_hash() {
     let Ok(dir) = s2_assets::GameDir::from_env() else {
-        eprintln!("S2_GAME_DIR not set: skipped");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let (name, ticks) = ("MP_2P_Storm_Coast", 300);

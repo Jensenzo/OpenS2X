@@ -7,6 +7,7 @@
 //! golden images prove it). What may change and what must not:
 //! `docs/extending.md`.
 
+pub(crate) mod air;
 pub(crate) mod menu;
 pub(crate) mod messages;
 pub(crate) mod things;
@@ -16,6 +17,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub use crate::menus::settings::Settings;
+pub use air::{
+    Air, AirHour, AirQuality, AirWeather, CloudShadows, Fog, LightLook, LightMark, Mist,
+    NightLights, Shafts, Weather, WeatherPlan,
+};
 pub use menu::{MenuEntry, MenuPage, OnChange, OnClick, PageWidget};
 pub use messages::ProjectEvent;
 pub use things::{MapHit, MapThing, MapThings};
@@ -117,6 +122,15 @@ pub struct Extensions {
     /// version) in place of the install's skinned model and clips, by their
     /// rules name. Default none: every settler as the original draws it.
     pub figure_looks: Vec<FigureLook>,
+    /// The project's content set: a folder laid out like the install
+    /// (`data/...`) the game starts from, with or without an install of
+    /// the original (`docs/extending.md`, "A set of the project's own").
+    /// With an install its files win over the install's and the install's
+    /// fill in; without one it is the root of every file. With a set there
+    /// is no game folder picker. Default none: `--content`, else a
+    /// `content` folder beside the program, else the install alone, as the
+    /// game.
+    pub content: Option<PathBuf>,
 }
 
 /// Hook W30d: a settler kind's look from a project's own figure, a binary
@@ -596,6 +610,12 @@ pub struct RenderOptions {
     /// Default `false` (the original has none): no prepass, no texture read,
     /// the pixels as without the hook.
     pub ambient_occlusion: bool,
+    /// Hook W35: the air (fog, mist, the sun's shafts, a project's hours
+    /// and weather, cloud shadows, lights at night with bloom; `air.rs`,
+    /// `docs/extending.md`, "The air"). Default `None` (the original has one
+    /// sun and its day table): nothing of it is built, no pass is added,
+    /// the pixels are the game's.
+    pub air: Option<Air>,
 }
 
 /// Hook W21 (S2N-030): the textures a paved road is drawn with, in place
@@ -665,6 +685,7 @@ impl Default for RenderOptions {
             shore_foam: None,
             paved_road: None,
             ambient_occlusion: false,
+            air: None,
         }
     }
 }

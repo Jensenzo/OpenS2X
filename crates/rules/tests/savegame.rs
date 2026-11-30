@@ -6,7 +6,7 @@ use s2_assets::{sav, GameDir};
 
 fn load(name: &str) -> Option<(sav::SaveGame, s2_rules::RuleSet)> {
     let (Ok(dir), Some(saves)) = (GameDir::from_env(), std::env::var_os("S2_SAVES_DIR")) else {
-        eprintln!("skipped: S2_GAME_DIR or S2_SAVES_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR or S2_SAVES_DIR is not set");
         return None;
     };
     let rules = s2_rules::load(&dir).unwrap_or_else(|e| panic!("{e}")).0;
@@ -411,7 +411,7 @@ fn t15a_a_site_in_mid_unit_goes_on_with_its_builder() {
     };
     let units = s2_rules::saved_builder_units(&save);
     let Some(&(site, _, _)) = units.iter().find(|&&(_, c, r)| (c, r) == (4, 27)) else {
-        eprintln!("skipped: this autosave has no constructor at (4, 27): {units:?}");
+        s2_assets::skip_test!("this autosave has no constructor at (4, 27): {units:?}");
         return;
     };
     let (mut world, _) = s2_rules::restore_game(&save, &rules).unwrap();
@@ -477,7 +477,7 @@ const FIGHT_SECOND: &str = "fight-13-11-2026 08-45-44 Keyhole.sav";
 fn load_fight(name: &str) -> Option<(sav::SaveGame, s2_rules::RuleSet)> {
     let saves = std::env::var_os("S2_SAVES_DIR")?;
     if !std::path::Path::new(&saves).join(name).exists() {
-        eprintln!("skipped: {name} is not in S2_SAVES_DIR");
+        s2_assets::skip_test!("{name} is not in S2_SAVES_DIR");
         return None;
     }
     load(name)

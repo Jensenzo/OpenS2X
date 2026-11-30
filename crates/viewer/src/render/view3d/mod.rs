@@ -152,7 +152,15 @@ pub fn day_table(
             .try_fold(s2_assets::GameDir::new(root).ok()?, |dir, folder| {
                 Some(dir.with_overlay(folder))
             })?;
-        s2_assets::daytimes::load(&dir, map_name)
+        let table = s2_assets::daytimes::load(&dir, map_name);
+        if table.is_none() {
+            crate::standin::note(
+                crate::standin::Kind::Table,
+                "data/settings/daytimes.bin",
+                "no day table",
+            );
+        }
+        table
     })
     .map(|(_, entries)| entries)
     .unwrap_or_default()
@@ -221,13 +229,25 @@ pub fn advance_day(
     sky_textures: Option<Res<SkyTextures>>,
     mut sprites: Query<(&SkySprite, &mut Visibility)>,
     mut shadow_map: ResMut<bevy::light::DirectionalLightShadowMap>,
+    weather: Option<Res<crate::extend::AirWeather>>,
 ) {
     if !view.active || view.built.is_none() || day.table.is_empty() {
         return;
     }
     day.hour = world3d::advance_clock(day.hour, clock.step, menu.settings.day_night, day.start);
-    let Some(light) = world3d::DayLight::at_clock(&day.table, day.hour) else {
+    // Hook W35d: a project's air may hold the clock at an hour.
+    let hour = crate::render::air::fixed_hour().unwrap_or(day.hour);
+    let Some(light) = world3d::DayLight::at_clock(&day.table, hour) else {
         return;
+    };
+    // Hook W35d: a project's hours under its weather take the table's
+    // place (none without a project's air: the table's light as ever).
+    let light = match crate::render::air::air() {
+        Some(air) => {
+            let weather = crate::render::air::weather_now(weather.as_deref());
+            crate::render::air::light_now(air, &light, hour.rem_euclid(24.0), &weather).light
+        }
+        None => light,
     };
     // SET-4b: the shadows switch is read every frame; the map's size is
     // the game's start's.
@@ -369,6 +389,12 @@ pub fn headquarters_of(
 }
 
 impl View3d {
+    /// `Viewer::loads` of the map the scene was built for (hook W35's mist
+    /// is built once per map).
+    pub(crate) fn built_for(&self) -> Option<u64> {
+        self.built
+    }
+
     /// GFX-VIEW-3.3: a jump to a field (UI-GAME-11.4: a message's), the
     /// zoom kept.
     pub fn jump_to_field(&mut self, field: s2_sim::grid::Point) {

@@ -92,6 +92,55 @@ fn t1_upgrade_a_barracks() {
     assert_eq!(world.upgrading(at), Some(TOWER));
 }
 
+// MIL-PROM T15 (MIL-PROM-3.2, MIL-UPG-2.4; Q-1099 (2), E-trace-042 player
+// 5's (86, 33)): the upgrade's type change drops the building's open coin
+// orders; none made before it is left after it (the next check orders for
+// the new type's stock limit).
+// spec: MIL-PROM-3.2 (MIL-PROM T15), MIL-UPG-2.4
+#[test]
+fn prom_t15_an_upgrade_drops_its_open_coin_orders() {
+    let mut world = upgrade_game();
+    let at = (27, 20);
+    occupied(&mut world, P0, BARRACKS, at);
+    assert_eq!(upgrade(&mut world, at), Ok(()));
+    let shortfall = world.site(at).unwrap().shortfall();
+    let outcome = apply(
+        &mut world,
+        Command::DebugSupplySite {
+            player: P0,
+            at,
+            wares: shortfall,
+            workers: true,
+        },
+    );
+    assert_eq!(outcome, Ok(()));
+    let coin_orders = |w: &World| -> Vec<u64> {
+        w.orders
+            .iter()
+            .filter(|o| o.target.at == at && o.good == COIN)
+            .map(|o| o.made)
+            .collect()
+    };
+    let mut before = Vec::new();
+    for _ in 0..4000 {
+        // Two coin orders, never served, as (86, 33)'s.
+        while coin_orders(&world).len() < 2 {
+            world.order(at, COIN);
+        }
+        before = coin_orders(&world);
+        world.step();
+        if world.upgrading(at).is_none() {
+            break;
+        }
+    }
+    assert_eq!(world.building_at(at).unwrap().building_type, GUARD);
+    let after = coin_orders(&world);
+    assert!(
+        after.iter().all(|m| !before.contains(m)),
+        "dropped: before {before:?}, after {after:?}"
+    );
+}
+
 // TOOL-trace TRACE-3.5a: an upgrading building's trace row keeps its old
 // type, finished and 1000 for the whole upgrade (levelling and building of
 // the upgrade are not shown); the new type from the tick the type changes.

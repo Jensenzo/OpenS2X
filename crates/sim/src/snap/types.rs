@@ -236,7 +236,8 @@ snap_enum!(crate::command::Rejection {
     NotARecipe,
     NotDeepenable,
     NotPavable,
-    TooCloseToMilitary
+    TooCloseToMilitary,
+    NotAPlayer
 });
 snap_struct!(crate::command::CommandResult { command, outcome });
 snap_struct!(crate::conquest::Ruin {
@@ -298,7 +299,7 @@ snap_struct!(crate::hunting::AnimalKind {
     avoid_buildings,
     idle_thousandths
 });
-snap_enum!(crate::hunting::AnimalState { Waiting { left }, Choosing { ticket }, Walking { since, speed, idle_thousandths }, Hunted });
+snap_enum!(crate::hunting::AnimalState { Waiting { left }, Choosing { ticket }, Walking { since, speed, idle_thousandths, ticket @ 104 = 0 }, Hunted { counter @ 103 = 0 } });
 snap_struct!(crate::hunting::Animal {
     kind,
     at,
@@ -411,7 +412,8 @@ snap_struct!(crate::movement::Walker {
     held,
     pauses,
     road_to,
-    first_heights @ 94 = None
+    first_heights @ 94 = None,
+    stop_at_flag @ 102 = false
 });
 snap_struct!(crate::movement::FreeRoute { cost, fields });
 snap_struct!(crate::movement::LatticeWalk {
@@ -446,7 +448,8 @@ snap_struct!(crate::navy::Vessel {
     expedition,
     aboard,
     target,
-    options
+    options,
+    expedition_call @ 101 = None
 });
 snap_struct!(crate::navy::Dock {
     field,

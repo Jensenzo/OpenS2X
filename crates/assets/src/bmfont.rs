@@ -188,7 +188,7 @@ char id=150 x=16 y=0 width=7 height=1 xoffset=0 yoffset=8 xadvance=9 page=0
     #[test]
     fn t7_a_byte_without_a_glyph_vanishes() {
         let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            crate::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let gb = std::path::Path::new(&dir).join("data/language/gb");

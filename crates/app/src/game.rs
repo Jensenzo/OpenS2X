@@ -22,8 +22,9 @@ pub const SNAPSHOT_MAGIC: &[u8; 8] = b"s2-game\0";
 /// take object numbers (SIM-START-4.2); 7, 8: the computer player's
 /// landmasses (AI-CON-3.5, 6.3); 9: the records its sites numbered already
 /// (SIM-START-4.4 b); 10: its waiting list, attempt counters and placed
-/// expansion target (AI-CON-3.4, 3.5, AI-MIL-3.2).
-pub const SNAPSHOT_VERSION: u64 = 14;
+/// expansion target (AI-CON-3.4, 3.5, AI-MIL-3.2); 15: the players' tribes
+/// (`--tribes`).
+pub const SNAPSHOT_VERSION: u64 = 15;
 
 /// Everything that decides a headless game: same start, same game.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +39,9 @@ pub struct Start {
     /// The closed player slots: no player is created on them, the others
     /// keep their slots and start positions (SIM-START-1.1, 3.1).
     pub closed: Vec<PlayerId>,
+    /// The players' tribes by slot (`--tribes 0,1`: slot 0 romans, slot 1
+    /// africans), empty for the map's own (SIM-START-1.1).
+    pub tribes: Vec<i8>,
 }
 
 impl Start {
@@ -48,11 +52,12 @@ impl Start {
             resources: 1,
             slots: None,
             closed: Vec::new(),
+            tribes: Vec::new(),
         }
     }
 
     /// Read the options every game command shares: `--seed S`,
-    /// `--resources R`, `--ai 0=2,1=3`, `--closed 1,2`. Unknown arguments
+    /// `--resources R`, `--ai 0=2,1=3`, `--closed 1,2`, `--tribes 0,1`. Unknown arguments
     /// are returned.
     pub fn options(&mut self, args: &[String]) -> Result<Vec<String>, String> {
         let mut rest = Vec::new();
@@ -64,6 +69,7 @@ impl Start {
                 "--resources" => self.resources = number(value()?)? as u8,
                 "--ai" => self.slots = Some(slots(value()?)?),
                 "--closed" => self.closed = closed(value()?)?,
+                "--tribes" => self.tribes = tribes(value()?)?,
                 _ => rest.push(arg.clone()),
             }
         }
@@ -96,6 +102,12 @@ impl Start {
             let mut setup = s2_rules::game_setup(&map, &rules, self.resources);
             // SIM-START-1.1: only the open slots' players are created.
             setup.players.retain(|(p, _)| !self.closed.contains(p));
+            setup.tribes = self
+                .tribes
+                .iter()
+                .enumerate()
+                .map(|(i, &t)| (PlayerId(i as u8), t))
+                .collect();
             let sim = rules.sim_rules()?;
             let world = World::new_game(self.seed, map.terrain(), sim.clone(), &setup);
             let config = AiConfig::new(&rules, &sim);
@@ -126,8 +138,13 @@ impl Start {
         } else {
             format!("closed {}\n", self.closed_text())
         };
+        let tribes = if self.tribes.is_empty() {
+            String::new()
+        } else {
+            format!("tribes {}\n", self.tribes_text())
+        };
         format!(
-            "s2-replay 1\nmap {}\nseed {}\nresources {}\nai {}\n{closed}tick {tick}\n",
+            "s2-replay 1\nmap {}\nseed {}\nresources {}\nai {}\n{closed}{tribes}tick {tick}\n",
             self.map,
             self.seed,
             self.resources,
@@ -157,6 +174,12 @@ impl Start {
         list.join(",")
     }
 
+    /// The tribes as `--tribes` takes them, empty for the map's own.
+    pub fn tribes_text(&self) -> String {
+        let list: Vec<String> = self.tribes.iter().map(|t| t.to_string()).collect();
+        list.join(",")
+    }
+
     /// Read a replay file: the start and the tick it was written at.
     pub fn parse_replay(text: &str) -> Result<(Start, u64), String> {
         let mut lines = text.lines();
@@ -174,6 +197,7 @@ impl Start {
                 "ai" if value.is_empty() => start.slots = None,
                 "ai" => start.slots = Some(slots(value)?),
                 "closed" => start.closed = closed(value)?,
+                "tribes" => start.tribes = tribes(value)?,
                 "tick" => tick = Some(number(value)?),
                 "" => {}
                 other => return Err(format!("unknown replay line {other}")),
@@ -197,6 +221,7 @@ pub fn snapshot(start: &Start, runner: &Runner) -> Vec<u8> {
     w.put(&start.resources);
     w.put(&start.slots);
     w.put(&start.closed);
+    w.put(&start.tribes);
     runner.put_state(&mut w);
     w.bytes
 }
@@ -246,6 +271,7 @@ fn read_start(r: &mut Reader) -> Result<Start, String> {
         resources: r.get().map_err(error)?,
         slots: r.get().map_err(error)?,
         closed: r.get().map_err(error)?,
+        tribes: r.get().map_err(error)?,
     })
 }
 
@@ -361,6 +387,15 @@ fn closed(text: &str) -> Result<Vec<PlayerId>, String> {
         .collect()
 }
 
+fn tribes(text: &str) -> Result<Vec<i8>, String> {
+    text.split(',')
+        .map(|s| match number(s)? {
+            t @ 0..=3 => Ok(t as i8),
+            _ => Err(format!("{s}: tribe 0..3")),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,7 +427,7 @@ mod tests {
     #[test]
     fn a_closed_slot_has_no_player() {
         if std::env::var_os("S2_GAME_DIR").is_none() {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         }
         let mut start = Start::new("MP_2P_Storm_Coast", u64::from(s2_sim::rng::SIM_SEED));

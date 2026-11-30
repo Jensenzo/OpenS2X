@@ -144,7 +144,7 @@ mod tests {
         match std::env::var("S2_GAME_DIR") {
             Ok(d) => Some(PathBuf::from(d)),
             Err(_) => {
-                eprintln!("skipped: S2_GAME_DIR is not set");
+                s2_assets::skip_test!("S2_GAME_DIR is not set");
                 None
             }
         }

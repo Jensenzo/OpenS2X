@@ -1494,7 +1494,7 @@ mod tests {
     /// `S2_GAME_DIR`.
     fn install_game(map_name: &str) -> Option<(s2_rules::RuleSet, World)> {
         let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return None;
         };
         let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -1805,7 +1805,7 @@ mod tests {
     #[test]
     fn every_text_key_is_in_the_language_files() {
         let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let root = std::path::Path::new(&root);

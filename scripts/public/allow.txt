@@ -46,3 +46,9 @@ process | crates/app/tests/public_check.rs | . | the check's own tests name the 
 process | crates/* | ^F\d+$ | code comments cite the play-test finding a change answered, as a rule cites its evidence; the pages a stranger reads (README, docs, the changelog) carry none
 process | LICENSE | ^Jens$ | the copyright holder's name in the licence's notice
 process | scripts/metrics.py | ^Jens$ | the specs' evidence level "observed by Jens" (specs/INVENTORY.md), which the metrics count by that name
+#
+# The test set of our own (docs/extending.md, "A set of the project's own")
+game-file | tests/fixtures/content-test/data/language/gb/fonts/* | \.fnt$ | our own pixel font (s2_assets::pixel_font) under the five font names, made by code (crates/viewer/src/content.rs); nothing of the original
+picture | tests/fixtures/content-test/data/language/gb/fonts/* | _00\.tga$ | the page of our own pixel font, drawn by code from its 5 x 7 glyph table; nothing of the original
+picture | tests/fixtures/content-test/data/maps/own/* | Test_Meadow\.bmp$ | the preview of our own test map, made by code from its heights; nothing of the original
+game-file | tests/fixtures/content-test/data/maps/own/* | Test_Meadow\.s2m$ | our own test map (a 40 x 40 meadow and a hill), written by code with s2_assets::s2m::write (crates/viewer/src/content.rs); nothing of the original

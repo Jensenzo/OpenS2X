@@ -67,6 +67,148 @@ fn a_broken_snapshot_is_refused() {
     assert!(text.contains("version 120"), "{text}");
 }
 
+/// A world that decodes but does not hang together (a save damaged on the
+/// disk, or made by hand) is refused with an error naming what is wrong;
+/// it is never handed to the game, whose first tick would panic.
+// spec: none (our own snapshot format, docs/snapshot.md "The checks": a damaged world is refused, never played)
+#[test]
+fn a_world_that_does_not_hang_together_is_refused() {
+    let mut world = crate::requests::tests::fresh_game();
+    for _ in 0..300 {
+        world.step();
+    }
+    assert!(World::from_snapshot(&world.snapshot()).is_ok());
+    assert!(
+        world.roads.iter().flatten().count() > 0,
+        "a game with roads"
+    );
+    assert!(!world.carriers.is_empty(), "a game with carriers");
+    type Damage = Box<dyn Fn(&mut World)>;
+    let damages: Vec<(&str, Damage)> = vec![
+        (
+            "an owners layer one short",
+            Box::new(|w| {
+                w.owners.pop();
+            }),
+        ),
+        (
+            "a heights layer one short",
+            Box::new(|w| {
+                w.terrain.heights.pop();
+            }),
+        ),
+        (
+            "a states layer one long",
+            Box::new(|w| w.terrain.states.push(0)),
+        ),
+        (
+            "a flags layer one short",
+            Box::new(|w| {
+                w.flags.pop();
+            }),
+        ),
+        (
+            "a buildings layer one short",
+            Box::new(|w| {
+                w.buildings.pop();
+            }),
+        ),
+        (
+            "a streets layer one short",
+            Box::new(|w| {
+                w.streets.pop();
+            }),
+        ),
+        (
+            "an explored layer one short",
+            Box::new(|w| {
+                w.explored.pop();
+            }),
+        ),
+        (
+            "a placement layer one short",
+            Box::new(|w| {
+                w.placement.pop();
+            }),
+        ),
+        (
+            "a width of 0",
+            Box::new(|w| {
+                w.terrain.width = 0;
+            }),
+        ),
+        (
+            "player 9 in the game",
+            Box::new(|w| w.players.push(crate::PlayerId(9))),
+        ),
+        (
+            "a field owned by player 8",
+            Box::new(|w| w.owners[0] = Some(crate::PlayerId(8))),
+        ),
+        (
+            "a flag of player 200",
+            Box::new(|w| w.flags[0] = Some(crate::PlayerId(200))),
+        ),
+        (
+            "a road off the map",
+            Box::new(|w| {
+                let road = w.roads.iter_mut().flatten().next().unwrap();
+                road.path[0] = (60_000, 3);
+            }),
+        ),
+        (
+            "a street naming no road",
+            Box::new(|w| {
+                w.streets[0] = Some(1_000_000);
+            }),
+        ),
+        (
+            "a building list naming an empty field",
+            Box::new(|w| {
+                let free = w.buildings.iter().position(Option::is_none).unwrap();
+                w.building_index.push(free as u32);
+            }),
+        ),
+        (
+            "a building list off the map",
+            Box::new(|w| w.building_index.push(u32::MAX)),
+        ),
+        (
+            "a carrier on no road",
+            Box::new(|w| w.carriers[0].road = 1_000_000),
+        ),
+        (
+            "a carrier off the map",
+            Box::new(|w| w.carriers[0].walker.at = (70_000, 1)),
+        ),
+        (
+            "a flag's ware that does not exist",
+            Box::new(|w| {
+                let (&flag, _) = w.flag_wares.iter().next().unwrap_or((&(0, 0), &Vec::new()));
+                w.flag_wares.entry(flag).or_default().push(1_000_000);
+            }),
+        ),
+        (
+            "a warehouse off the map",
+            Box::new(|w| {
+                let wh = w.warehouses.values().next().unwrap().clone();
+                w.warehouses.insert((9_999, 9_999), wh);
+            }),
+        ),
+    ];
+    for (what, damage) in damages {
+        let mut broken = world.clone();
+        damage(&mut broken);
+        let bytes = broken.snapshot();
+        let read = std::panic::catch_unwind(|| World::from_snapshot(&bytes).map(|_| ()));
+        assert!(
+            matches!(read, Ok(Err(SnapError(_)))),
+            "{what}: {:?}",
+            read.as_ref().map_err(|_| "a panic")
+        );
+    }
+}
+
 // spec: none (our own snapshot format, docs/snapshot.md: a save of an earlier format loads; older than the first or newer is refused)
 #[test]
 fn only_formats_from_the_oldest_to_this_one_are_read() {

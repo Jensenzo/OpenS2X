@@ -29,6 +29,10 @@ refuse_while_recording
 source scripts/input-guard.sh
 refuse_without_desktop_input
 source scripts/player-files-guard.sh
+# The viewer writes its own input (its windows, a display wake) to the
+# shared record (scripts/own-input.sh), which the desktop guards read.
+source scripts/own-input.sh
+own_input_export
 : "${S2_GAME_DIR:?set S2_GAME_DIR to the game install}"
 dir="${1:?usage: scripts/look-compare.sh DIR (the shots folder of one run)}"
 dir="${dir%/}"

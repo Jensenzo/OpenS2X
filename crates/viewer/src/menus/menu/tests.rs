@@ -658,7 +658,7 @@ fn t18_the_bar_steps_by_its_value() {
 #[test]
 fn select_map_takes_a_readable_map() {
     let Some(dir) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let folder = PathBuf::from(dir).join("data/maps/freeGameMaps");
@@ -2513,5 +2513,35 @@ fn the_graphics_page_chooses_the_window() {
     assert_eq!(
         crate::menus::display::windowed_size(menu.settings.resolution(), &menu.display),
         (1280, 720)
+    );
+}
+
+/// Select Map lists the install's free game folder only (UI-MENU-2.1), and
+/// a project's maps in any folder of its own but the campaign's and the
+/// tutorial's (`docs/extending.md`, "A set of the project's own").
+// spec: UI-MENU-2.1 (the install's maps unchanged); a project's maps are ours
+#[test]
+fn select_map_takes_a_projects_maps_from_any_folder() {
+    let p = |s: &str| PathBuf::from(s);
+    let maps = [
+        p("/game/data/maps/freeGameMaps/B.s2m"),
+        p("/game/data/maps/campaignMaps/campaign01.s2m"),
+        p("/game/data/maps/Presentation/Demo.s2m"),
+        p("/set/data/maps/own/A.s2m"),
+        p("/set/data/maps/own/deep/C.s2m"),
+        p("/set/data/maps/tutorialMaps/lesson.s2m"),
+    ];
+    assert_eq!(
+        free_maps_of(&maps, &[]),
+        [p("/game/data/maps/freeGameMaps/B.s2m")]
+    );
+    assert_eq!(free_maps(&maps[..3]), free_maps_of(&maps[..3], &[]));
+    assert_eq!(
+        free_maps_of(&maps, &[p("/set/data/maps")]),
+        [
+            p("/set/data/maps/own/A.s2m"),
+            p("/game/data/maps/freeGameMaps/B.s2m"),
+            p("/set/data/maps/own/deep/C.s2m"),
+        ]
     );
 }

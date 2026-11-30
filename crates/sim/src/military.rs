@@ -1,6 +1,7 @@
 //! Soldiers and military buildings (`specs/MIL-soldiers.md`,
 //! `specs/MIL-coins-promotion.md`). Fights are in `combat`.
 
+use crate::float::Bits;
 use crate::grid::{self, Point};
 use crate::movement::Walker;
 use crate::{
@@ -63,9 +64,9 @@ pub struct MilitarySettings {
 impl Default for MilitarySettings {
     fn default() -> Self {
         Self {
-            allocation: [1.0f32.to_bits(), 0.3f32.to_bits(), 0.1f32.to_bits()],
-            attack: 1.0f32.to_bits(),
-            defenders: 1.0f32.to_bits(),
+            allocation: [1.0f32.bits(), 0.3f32.bits(), 0.1f32.bits()],
+            attack: 1.0f32.bits(),
+            defenders: 1.0f32.bits(),
             prefer_strong: true,
             recruit_count: 10,
         }
@@ -160,7 +161,7 @@ impl MilitaryBuilding {
             soldiers: Vec::new(),
             cooldown: 0,
             enemy_distance: -1,
-            accumulator: (-1.0f32).to_bits(),
+            accumulator: (-1.0f32).bits(),
             coin_switch: true,
             move_out: false,
             castle: [u32::from(headquarters); SOLDIER_RANKS],
@@ -181,28 +182,16 @@ pub struct SoldierView {
     pub present: bool,
 }
 
-/// MIL-SOL-1.3: of the 7 x 7 pairs of numbers `(r1, r2)` a round draws
-/// (each `draw mod 7`), those that make an attacker of rank `attacker` hit
-/// a defender of rank `defender`: `r1 <= a` and `r2 > b`, with
-/// `a = max(2, attacker + 1)`, `h = a / 2` and `b = defender + 1 - h`,
-/// raised to 2 when below 3 (private against private: 12 of 49).
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn duel_hit_outcomes(attacker: usize, defender: usize) -> u32 {
-    let a = (attacker as i32 + 1).max(2);
+/// MIL-SOL-1.3, MIL-ATK-6.3 step 4: the hit test of a duel round. The
+/// soldier of rank `striker` hits the one of rank `other` when the round's
+/// two numbers (each `draw mod 7`) give `r1 <= a` and `r2 > b`, with
+/// `a = max(2, striker + 1)`, `h = a / 2` and `b = max(2, other + 1 - h)`
+/// (private against private: 12 of the 49 pairs, MIL-ATK-6.5).
+pub(crate) fn duel_hit(striker: usize, other: usize, r1: u32, r2: u32) -> bool {
+    let a = (striker as i32 + 1).max(2);
     let h = a / 2;
-    let mut b = defender as i32 + 1 - h;
-    if b < 3 {
-        b = 2;
-    }
-    let mut hits = 0;
-    for r1 in 0..7 {
-        for r2 in 0..7 {
-            if r1 <= a && r2 > b {
-                hits += 1;
-            }
-        }
-    }
-    hits
+    let b = (other as i32 + 1 - h).max(2);
+    r1 as i32 <= a && r2 as i32 > b
 }
 
 impl World {
@@ -945,7 +934,7 @@ impl World {
             let m = self.military.get_mut(&at).expect("military");
             if m.enemy_distance < 0 {
                 // MIL-PROM-3.3: the first update starts the accumulator.
-                m.accumulator = 0.0f32.to_bits();
+                m.accumulator = 0.0f32.bits();
             }
             m.enemy_distance = distance;
         }
@@ -1077,20 +1066,18 @@ impl World {
     }
 
     /// MIL-PROM-3.3: which coin order of `group` (order indices of one
-    /// network, in list order) is served.
+    /// network, in list order) is served. T14: every order whose building
+    /// can use coins raises that building's accumulator, so a building with
+    /// k open orders rises k times; an order is the best so far when its
+    /// building's value after its raise is strictly higher than the best
+    /// order's building's as it stands then.
     pub(crate) fn pick_coin_order(&mut self, group: &[usize]) -> Option<usize> {
-        let mut candidates: Vec<(Point, usize)> = Vec::new();
+        let mut best: Option<(Point, usize)> = None;
         for &i in group {
             let at = self.orders[i].target.at;
             if !self.can_use_coins(at) {
                 continue;
             }
-            if !candidates.iter().any(|&(a, _)| a == at) {
-                candidates.push((at, i));
-            }
-        }
-        let mut best: Option<(f32, Point, usize)> = None;
-        for (at, first) in candidates {
             let Some(m) = self.military.get_mut(&at) else {
                 continue;
             };
@@ -1101,13 +1088,17 @@ impl World {
                 let share = 1.0f32 / m.enemy_distance as f32;
                 value += share;
             }
-            m.accumulator = value.to_bits();
-            if best.is_none_or(|(v, _, _)| value > v) {
-                best = Some((value, at, first));
+            m.accumulator = value.bits();
+            let higher = match best {
+                None => true,
+                Some((b, _)) => value > self.military[&b].accumulator(),
+            };
+            if higher {
+                best = Some((at, i));
             }
         }
-        let (_, at, index) = best?;
-        self.military.get_mut(&at).expect("military").accumulator = 0.0f32.to_bits();
+        let (at, index) = best?;
+        self.military.get_mut(&at).expect("military").accumulator = 0.0f32.bits();
         Some(index)
     }
 
@@ -1151,7 +1142,7 @@ impl World {
             return Err(Rejection::NoSuchSetting);
         }
         self.military_settings_mut(player).allocation[usize::from(class)] =
-            (thousandths as f32 / 1000.0).to_bits();
+            (thousandths as f32 / 1000.0).bits();
         Ok(())
     }
 
@@ -1163,7 +1154,7 @@ impl World {
         if thousandths > MAX_FACTOR {
             return Err(Rejection::NoSuchSetting);
         }
-        self.military_settings_mut(player).attack = (thousandths as f32 / 1000.0).to_bits();
+        self.military_settings_mut(player).attack = (thousandths as f32 / 1000.0).bits();
         Ok(())
     }
 
@@ -1175,7 +1166,7 @@ impl World {
         if thousandths > MAX_FACTOR {
             return Err(Rejection::NoSuchSetting);
         }
-        self.military_settings_mut(player).defenders = (thousandths as f32 / 1000.0).to_bits();
+        self.military_settings_mut(player).defenders = (thousandths as f32 / 1000.0).bits();
         Ok(())
     }
 

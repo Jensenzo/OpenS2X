@@ -32,7 +32,9 @@ pub(crate) fn log_path(settings_file: &Path) -> Option<PathBuf> {
 /// to; unset in the viewer and when the file could not be made.
 static LOG: OnceLock<File> = OnceLock::new();
 
-/// Start the log file at `path`, emptied, with the version line first.
+/// Start the log file at `path` anew, with the version line first; the
+/// file of the run before is kept as `log.prev.txt` beside it, so the note
+/// of a crash is not lost when the game is started again.
 /// The log's messages follow (the file layer of Bevy's log plugin,
 /// [`file_layer`]), and a panic's message with its place (a note
 /// written before the program ends). Without a folder or a writable file
@@ -40,6 +42,9 @@ static LOG: OnceLock<File> = OnceLock::new();
 pub(crate) fn start_log(path: &Path, version_line: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
+    }
+    if path.is_file() {
+        let _ = std::fs::rename(path, path.with_file_name("log.prev.txt"));
     }
     let mut file = File::create(path)?;
     writeln!(file, "{version_line}")?;
@@ -132,7 +137,8 @@ mod tests {
     }
 
     /// The log file sits beside the settings and starts with the version
-    /// line; a second start empties it.
+    /// line; a second start begins it anew and keeps the run before as
+    /// `log.prev.txt` (a crash's note survives the next start).
     // spec: none (the program's version, docs/releasing.md)
     #[test]
     fn the_log_starts_with_the_version() {
@@ -148,6 +154,8 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines, [line("OpenS2X").as_str(), "a message"]);
+        let previous = std::fs::read_to_string(dir.join("log.prev.txt")).unwrap();
+        assert_eq!(previous, "an older run\nits messages\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

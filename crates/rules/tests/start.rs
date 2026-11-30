@@ -16,7 +16,7 @@ fn game_dir() -> Option<GameDir> {
     match GameDir::from_env() {
         Ok(dir) => Some(dir),
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             None
         }
         Err(e) => panic!("{e}"),
@@ -710,7 +710,7 @@ fn a_new_game_keeps_the_maps_stored_continents() {
 #[test]
 fn production_counters_of_the_buildings() {
     let Ok(dir) = s2_assets::GameDir::from_env() else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let (rules, _) = s2_rules::load(&dir).unwrap();

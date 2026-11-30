@@ -5,6 +5,7 @@
 //! step progress and its rate as the 32-bit floats the original keeps
 //! (TRN-MOVE-2.1 to 2.3, Q-241), stored as their bits.
 
+use crate::float::Bits;
 use std::collections::VecDeque;
 
 use crate::grid::{self, Point};
@@ -94,6 +95,9 @@ pub struct Walker {
     /// field as they were when the walk was ordered, kept when a height
     /// changes before the first step starts (the step is rated from them).
     pub first_heights: Option<(i32, i32)>,
+    /// TRN-FREE-6.5 g (T62): the walk ends on the next flag it reaches,
+    /// tested at every flag on its way, also one set after the mark.
+    pub stop_at_flag: bool,
 }
 
 impl Walker {
@@ -108,6 +112,7 @@ impl Walker {
             pauses: Vec::new(),
             road_to: None,
             first_heights: None,
+            stop_at_flag: false,
         }
     }
 
@@ -163,6 +168,7 @@ impl Walker {
         self.pauses.clear();
         self.road_to = None;
         self.first_heights = None;
+        self.stop_at_flag = false;
         self.path = fields.into_iter().collect();
     }
 
@@ -299,7 +305,7 @@ impl Walker {
                 break;
             }
         }
-        self.progress_bits = progress.to_bits();
+        self.progress_bits = progress.bits();
     }
 
     fn start_next_step(
@@ -322,7 +328,7 @@ impl Walker {
                     }
                     _ => step_rate(terrain, base_speed, self.at, field, slopes),
                 };
-                self.rate_bits = rate.to_bits();
+                self.rate_bits = rate.bits();
                 true
             }
             _ => false,
@@ -859,7 +865,7 @@ impl LatticeWalk {
             rate_bits: 0,
         };
         if let Some(&next) = walk.steps(terrain).first() {
-            walk.rate_bits = lattice_rate(terrain, base_speed, from, next).to_bits();
+            walk.rate_bits = lattice_rate(terrain, base_speed, from, next).bits();
         }
         walk
     }
@@ -914,7 +920,7 @@ impl LatticeWalk {
             rate_bits: 0,
         };
         if let Some(&next) = steps.first() {
-            walk.rate_bits = lattice_rate(terrain, base_speed, from, next).to_bits();
+            walk.rate_bits = lattice_rate(terrain, base_speed, from, next).bits();
         }
         walk
     }
@@ -931,12 +937,12 @@ impl LatticeWalk {
             self.done += 1;
             match steps.get(self.done as usize) {
                 Some(&after) => {
-                    self.rate_bits = lattice_rate(terrain, base_speed, next, after).to_bits();
+                    self.rate_bits = lattice_rate(terrain, base_speed, next, after).bits();
                 }
                 None => progress = 0.0,
             }
         }
-        self.progress_bits = progress.to_bits();
+        self.progress_bits = progress.bits();
     }
 
     /// [`LatticeWalk::position`] along `steps`.

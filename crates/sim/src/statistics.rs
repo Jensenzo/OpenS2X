@@ -327,6 +327,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::float::Bits;
     use crate::requests::tests::{self as req, HQ};
     use crate::test_support::*;
 
@@ -436,10 +437,10 @@ mod tests {
             let at = (10 + 4 * k as u32, 25);
             world.put_building(P0, req::HUT, crate::BuildingSize::Small, at, k == 0);
             let b = world.buildings[world.terrain.index(at)].as_mut().unwrap();
-            b.productivity_bits = value.to_bits();
+            b.productivity_bits = value.bits();
         }
         let hq = world.buildings[world.terrain.index(HQ)].as_mut().unwrap();
-        hq.productivity_bits = (-1.0f32).to_bits();
+        hq.productivity_bits = (-1.0f32).bits();
         assert_eq!(world.mean_productivity(P0), (50 + 75) / 2);
     }
 

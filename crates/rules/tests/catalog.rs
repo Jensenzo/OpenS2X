@@ -12,7 +12,7 @@ fn rules() -> Option<RuleSet> {
     match GameDir::from_env() {
         Ok(dir) => Some(s2_rules::load(&dir).unwrap_or_else(|e| panic!("{e}")).0),
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             None
         }
         Err(e) => panic!("{e}"),

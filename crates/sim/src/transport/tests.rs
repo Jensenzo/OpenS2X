@@ -1,4 +1,5 @@
 use super::*;
+use crate::float::Bits;
 use crate::movement;
 use crate::test_support::*;
 use crate::Command;
@@ -1727,6 +1728,58 @@ fn t17_reserved_place_counts() {
     assert!(!world.flag_reserve_direct(b, STONE, &mut 0));
 }
 
+// TRN-CARRY T64 (TRN-CARRY-4.4, E-trn-052): unlinking a road's carrier
+// from its road resets the bars of both end flags of that road: a split
+// by a flag (E-trace-038: road 20420 split at (99, 39), the woodcutter's
+// bar at (98, 38) raised again at 9 130, so he is admitted only at 9 131)
+// and a removal. A road with no carrier to unlink resets none.
+// spec: TRN-CARRY-4.4 (TRN-CARRY T64)
+#[test]
+fn trn_carry_t64_unlinking_a_carrier_resets_both_end_bars() {
+    let mut world = transport_world(16, 8);
+    let (a, b) = ((2, 4), (8, 4));
+    assert_eq!(flag(&mut world, a), Ok(()));
+    assert_eq!(flag(&mut world, b), Ok(()));
+    assert_eq!(road(&mut world, a, b), Ok(()));
+    assert!(world.roads[0].as_ref().unwrap().carrier.is_some());
+    world.flag_bar.insert(a, 3);
+    world.flag_bar.insert(b, 0);
+    // The split unlinks the carrier: both end flags' bars are -1.
+    assert_eq!(flag(&mut world, (5, 4)), Ok(()));
+    assert_eq!(world.flag_bar.get(&a), None);
+    assert_eq!(world.flag_bar.get(&b), None);
+    // The new half without a carrier: removing it unlinks nobody.
+    let empty = world
+        .roads
+        .iter()
+        .position(|r| r.as_ref().is_some_and(|r| r.carrier.is_none()))
+        .expect("the half without a carrier");
+    let ends = {
+        let p = &world.roads[empty].as_ref().unwrap().path;
+        (p[0], *p.last().unwrap())
+    };
+    world.flag_bar.insert(ends.0, 2);
+    world.flag_bar.insert(ends.1, 2);
+    world.remove_road(empty);
+    assert_eq!(world.flag_bar.get(&ends.0), Some(&2));
+    assert_eq!(world.flag_bar.get(&ends.1), Some(&2));
+    // Removing the half with the carrier resets both its ends.
+    let manned = world
+        .roads
+        .iter()
+        .position(|r| r.as_ref().is_some_and(|r| r.carrier.is_some()))
+        .expect("the carrier's half");
+    let ends = {
+        let p = &world.roads[manned].as_ref().unwrap().path;
+        (p[0], *p.last().unwrap())
+    };
+    world.flag_bar.insert(ends.0, 2);
+    world.flag_bar.insert(ends.1, 2);
+    world.remove_road(manned);
+    assert_eq!(world.flag_bar.get(&ends.0), None);
+    assert_eq!(world.flag_bar.get(&ends.1), None);
+}
+
 // TRN-CARRY T18: the bar. B is full; X (coin) and Y (log) have each been
 // refused 5 times.
 // spec: TRN-CARRY-4.4 (T18)
@@ -1954,8 +2007,10 @@ fn t31_the_exchange_routes_the_put_down_ware_with_the_carrier_free() {
 // of his half when his road is split by a flag on the field his step goes
 // to: his walk ends on the new flag, he stands on it in the arrival tick,
 // his walk on to the ware's flag is ordered in the next at progress 0 and
-// first advances in the tick after; he still fetches the ware.
-// spec: TRN-ROAD-4.2 (TRN-ROAD T27), TRN-FREE-6.5
+// first advances in the tick after; he still fetches the ware, its next
+// flag computed again then being his half's other end (T36: the other half
+// has its carrier, so the ware's route goes on over it).
+// spec: TRN-ROAD-4.2 (TRN-ROAD T27, TRN-ROAD T36), TRN-FREE-6.5
 #[test]
 fn t27_a_fetching_carrier_stops_on_the_new_flag_ahead() {
     let mut world = transport_world(16, 8);
@@ -1975,6 +2030,8 @@ fn t27_a_fetching_carrier_stops_on_the_new_flag_ahead() {
     assert!(matches!(world.carriers[0].task, CarrierTask::Fetch { flag, .. } if flag == a));
     assert_eq!(flag(&mut world, split), Ok(()));
     assert!(matches!(world.carriers[0].task, CarrierTask::Fetch { flag, .. } if flag == a));
+    // The second half's carrier (test worlds have no warehouse).
+    world.spawn_carrier(world.roads.len() - 1);
     while world.carriers[0].walker.at != split {
         world.step();
         assert!(world.tick() < 400, "on the new flag");
@@ -1995,6 +2052,50 @@ fn t27_a_fetching_carrier_stops_on_the_new_flag_ahead() {
         assert!(world.tick() < 600, "fetches");
     }
     assert_eq!(world.carriers[0].walker.at, a);
+}
+
+// TRN-ROAD T36 (TRN-ROAD-4.2, E-trn-053): as T27, but the other half has
+// no carrier yet: in the tick after his arrival on the new flag the ware's
+// next flag, computed again over the roads with carriers, is not the flag he
+// stands on; his claim ends and he walks to his half's idle field, and the
+// ware waits at its flag (E-trace-038 player 4's carrier 25160 and the plank
+// 25782 at (62, 24), the road split at (63, 26) at counter 16 193).
+// spec: TRN-ROAD-4.2 (TRN-ROAD T36)
+#[test]
+fn trn_road_t36_a_fetching_carrier_whose_ware_takes_another_way() {
+    let mut world = transport_world(16, 8);
+    let (a, b, split) = ((3, 4), (11, 4), (5, 4));
+    assert_eq!(flag(&mut world, a), Ok(()));
+    assert_eq!(flag(&mut world, b), Ok(()));
+    assert_eq!(road(&mut world, a, b), Ok(()));
+    step_to_look_tick(&mut world, 0);
+    drop(&mut world, PLANK, a, b);
+    while world.carriers[0].walker.next != Some(split) {
+        world.step();
+        assert!(world.tick() < 300, "on his way");
+    }
+    assert_eq!(flag(&mut world, split), Ok(()));
+    let plank = world.wares().find(|(_, w)| w.good == PLANK).unwrap().0;
+    while world.carriers[0].walker.at != split {
+        world.step();
+        assert!(world.tick() < 400, "on the new flag");
+    }
+    assert!(
+        !world.carriers[0].walker.has_walk(),
+        "stands in the arrival tick"
+    );
+    assert_eq!(world.ware(plank).unwrap().claimed_by, Some(0), "claim kept");
+    world.step();
+    let c = &world.carriers[0];
+    assert!(
+        matches!(c.task, CarrierTask::Arrive { .. }),
+        "to the idle field: {:?}",
+        c.task
+    );
+    assert_eq!(c.walker.destination(), (4, 4), "his half's idle field");
+    assert_eq!((c.walker.at, c.walker.progress_bits), (split, 0));
+    assert_eq!(world.ware(plank).unwrap().claimed_by, None, "claim ended");
+    assert_eq!(world.ware(plank).unwrap().next, None, "no way now");
 }
 
 // TRN-ROAD T30 (TRN-ROAD-4.2): a carrier walking to fetch a ware at an end
@@ -2204,6 +2305,28 @@ fn free_t43_a_walk_from_a_road_field_searches_from_the_first_flag() {
     let mut expected = along(&path, field, b);
     expected.extend(world.road_walk(P0, b, f).unwrap());
     assert_eq!(world.road_walk_from(P0, field, f), Some(expected));
+}
+
+// TRN-FREE T63 (TRN-FREE-6.1, E-trace-041 carrier 468282): a carrier on a
+// field of his own road walks to its idle field along that road directly,
+// without the search and without a flag first (the rule from a field of
+// another road, T43, walks to the road's first flag and back).
+// spec: TRN-FREE-6.1 (TRN-FREE T63)
+#[test]
+fn free_t63_a_carrier_on_his_own_road_walks_to_its_idle_field_directly() {
+    let (mut world, own) = own_road_network(false, [8, 5, 5]);
+    world.spawn_carrier(own);
+    let carrier = world.carriers.len() - 1;
+    let path = world.road(own).unwrap().path.clone();
+    let idle = idle_field(&path);
+    let i = path.iter().position(|&f| f == idle).unwrap();
+    for field in [path[i - 1], path[i + 1], path[1]] {
+        assert_eq!(
+            world.walk_to_idle_field(carrier, field),
+            Some(along(&path, field, idle)),
+            "from {field:?}"
+        );
+    }
 }
 
 // TRN-CARRY T40 (TRN-CARRY-4.3): a road carrier's reserved place counts
@@ -2829,7 +2952,7 @@ fn t22_t34_released_carrier_finishes_its_walk() {
     let s = released(&world, number);
     let progress = before.progress() + f32::from_bits(before.rate_bits);
     assert_eq!((s.walker.at, s.walker.next), (before.at, before.next));
-    assert_eq!(s.walker.progress_bits, progress.to_bits());
+    assert_eq!(s.walker.progress_bits, progress.bits());
     let view = world
         .settler_views()
         .into_iter()
@@ -3686,6 +3809,73 @@ fn a_carrier_whose_road_is_split_on_its_way_stops_on_the_next_flag() {
     panic!("it did not reach its idle field");
 }
 
+// TRN-FREE-6.5 (g) (T62, E-trace-041 carrier 467685): the stop is tested
+// at every flag the walk reaches. A new carrier walks over a long road
+// towards its road when its road is split (its walk is cut at the next
+// flag, the long road's far end); then a flag is set on the long road on
+// his way, after the cut. He stops on that flag: he stands on its point in
+// the arrival tick, his walk on is ordered in the next at progress 0 and
+// moves from the tick after.
+// spec: TRN-FREE-6.5 (T62), TRN-ROAD-4.2
+#[test]
+fn a_carrier_stops_at_a_flag_set_on_his_way_after_the_cut() {
+    use crate::requests::tests::{full_stock, game_with, HQ_FLAG};
+    let mut world = game_with(flat(40, 30), &full_stock());
+    let y = HQ_FLAG.1;
+    let x = HQ_FLAG.0;
+    let (middle, far, late) = ((x + 4, y), (x + 4, y + 4), (x + 2, y));
+    assert_eq!(flag(&mut world, middle), Ok(()));
+    assert_eq!(flag(&mut world, far), Ok(()));
+    assert_eq!(road(&mut world, HQ_FLAG, middle), Ok(()));
+    let outcome = apply(
+        &mut world,
+        Command::BuildRoad {
+            player: P0,
+            from: middle,
+            to: far,
+        },
+    );
+    assert_eq!(outcome, Ok(()));
+    let road = world.roads().count() - 1;
+    let split = world.road(road).unwrap().path[2];
+    let carrier = loop {
+        world.step();
+        if let Some(c) = world.carriers().iter().position(|c| c.road == road) {
+            break c;
+        }
+        assert!(world.tick() < 300, "no carrier sent");
+    };
+    let c = |world: &World| world.carriers()[carrier].walker.clone();
+    while c(&world).next != Some((x + 1, y)) {
+        world.step();
+        assert!(world.tick() < 500);
+    }
+    // His road is split: the walk is cut at the next flag, `middle`.
+    assert_eq!(flag(&mut world, split), Ok(()));
+    assert_eq!(c(&world).destination(), middle);
+    world.step();
+    // A flag on his way, set after the cut.
+    assert_eq!(flag(&mut world, late), Ok(()));
+    while c(&world).is_walking() {
+        world.step();
+        assert!(world.tick() < 600);
+    }
+    assert_eq!(
+        c(&world).at,
+        late,
+        "the walk ends on the flag set after the cut"
+    );
+    assert!(!c(&world).has_walk(), "it stands in the arrival tick");
+    world.step();
+    let w = c(&world);
+    assert!(
+        w.has_walk() && w.next.is_none() && w.progress_bits == 0,
+        "ordered in the next"
+    );
+    world.step();
+    assert!(c(&world).next.is_some(), "walking from the tick after");
+}
+
 // TRN-FREE-6.3, TRN-ROAD-4.2: a carrier that stands off its road with
 // nothing to carry (it can happen when its road was split while it stood in
 // the building at the old road's first flag on the door field: it gets the
@@ -3994,4 +4184,56 @@ fn t56_a_carrier_cut_off_from_its_road_keeps_it_and_searches() {
     );
     world.step();
     assert_eq!(world.carriers()[0].task, CarrierTask::Retired);
+}
+
+// TRN-ROAD T35 (TRN-ROAD-4.2 'the donkey of a split road', Q-1086, E-trn-050;
+// SIM-START-4.4 (j)): only the carrier is given to a half; the old road's
+// donkey is released as on a removed road and walks home, and neither half
+// has a donkey. For the numbers the removal counts as that of a road with
+// a carrier and no donkey: the same numbers as the split of the road
+// without its donkey.
+// spec: TRN-ROAD-4.2 (TRN-ROAD T35), SIM-START-4.4
+#[test]
+fn trn_road_t35_a_split_releases_the_donkey() {
+    let split_numbers = |with_donkey: bool| {
+        let mut world = transport_world(16, 8);
+        world.roles.helper = Some(0x99);
+        world.roles.donkey = Some(0x98);
+        let (a, b) = ((2, 4), (8, 4));
+        assert_eq!(flag(&mut world, a), Ok(()));
+        assert_eq!(flag(&mut world, b), Ok(()));
+        assert_eq!(road(&mut world, a, b), Ok(()));
+        let id = (0..world.roads.len())
+            .find(|&i| world.roads[i].is_some())
+            .unwrap();
+        world.spawn_carrier(id);
+        if with_donkey {
+            let path = world.roads[id].as_ref().unwrap().path.clone();
+            let walker = Walker::new(idle_field(&path));
+            let number = world.carriers.len() as u32;
+            world.place_carrier(id, true, walker, CarrierTask::Idle, number);
+        }
+        world.step();
+        let before = world.next_object();
+        assert_eq!(flag(&mut world, (5, 4)), Ok(()));
+        (world, before)
+    };
+    let (with, before_with) = split_numbers(true);
+    let (without, before_without) = split_numbers(false);
+    assert!(
+        with.roads().all(|r| r.donkey.is_none()),
+        "neither half has a donkey"
+    );
+    assert_eq!(with.roads().filter(|r| r.carrier.is_some()).count(), 1);
+    assert!(
+        with.settlers()
+            .any(|(_, s)| s.profession == 0x98
+                && matches!(s.job, crate::SettlerJob::Released { .. })),
+        "the donkey is released and goes home"
+    );
+    assert_eq!(
+        with.next_object() - before_with,
+        without.next_object() - before_without,
+        "numbered as a road with a carrier and no donkey"
+    );
 }

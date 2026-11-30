@@ -59,13 +59,24 @@ cost lists of `Jobs.lua` ("previous rank + coin") are not used for it.
   empty: a barracks (stock limit 1) gets one coin at a time. Test T13.
   Confidence: high. The coin supply switch is **on** when a building is
   created (Q-056). Confidence: high.
+  **An upgrade's type change** (`MIL-building-upgrade.md` MIL-UPG-2.4) drops the
+  building's open coin orders, so its next check orders `stock limit - coins in
+  store` for the new type (2026-11-28, E-mil-049; T15; whether it drops its other
+  orders too is not measured).
 - **MIL-PROM-3.3** Coins are delivered by order matching
   (`ECO-distribution.md` ECO-DIST-3; coins never take a free ware, ECO-REQ-5.3).
-  Which coin order is served: among the open coin orders whose building is
-  reachable and can use coins, each such building's coin accumulator is
-  raised by `1 / n`, and the order of the building with the **highest**
-  accumulator is served (strictly higher wins, so the first in order list on
-  ties); that building's accumulator is set to 0. `n` is the building's
+  Which coin order is served: the open coin orders are gone through in list
+  order, and **each order** whose building is reachable and can use coins
+  raises that building's coin accumulator by `1 / n`. So a building with k
+  open coin orders is raised k times in one choice (2026-11-28, E-mil-049: the
+  memory pictures of E-trace-042, code reading and an experiment build; high;
+  Q-1099). The order is taken as the best so far when its building's
+  accumulator, as it stands after its raise, is strictly higher than the best
+  order's building's accumulator as it stands then (so the first order wins on
+  ties, and later orders of the best building do not displace its first). The
+  best order is served and its building's accumulator is set to 0. A choice is
+  made only when a warehouse can send the coin; while none can (its door
+  blocked), no accumulator changes (T14). `n` is the building's
   **enemy distance** (`MIL-soldiers.md` MIL-SOL-3.1): the distance to the
   nearest occupied military building of an enemy, 1000 if there is none. So
   buildings near the enemy collect coins faster. Before the first distance
@@ -126,6 +137,8 @@ cost lists of `Jobs.lua` ("previous rank + coin") are not used for it.
 | T11a | as T11, a distance update between the servings | serving | accumulators are not reset by the update (only the first update sets 0) |
 | T12 | new building | coin switch | on |
 | T13 | 3.2 (a served order still counts): E-trace-013 (R3, the Hard game), player 1's barracks 96422 on (127, 33) (stock limit 1, finished, its soldiers present, no coin in store), checks at the counters with (t + 96422) mod 33 = 0: 49174, 49207, 49240; its coin order of 49174 served at 49181 (a helper of the warehouse on (120, 59) carries the coin out, its door then waits 30 ticks) | the checks of 49207 and 49240 | no new order: the coin is still on its way (recorded: no other coin leaves for 96422 before 50150). Ordering again at each check (a served order not counted) sends coins at 49214 and 49247 as well; the first keeps that warehouse's door waiting at counter 49217, so the take-out pass of 49217 (`ECO-distribution.md` ECO-DIST-1.7) draws 5 numbers instead of 6 and the Hard game's generator differs from trace tick 49218. Experiment build (the tick-exact branch's head; the building's order counted while its coin is with the helper or on the roads): the Hard 150 000 pair moves from settlers 49500, generator 49218 to settlers 50700, generator 50659 (buildings 50700 as before); every other pair unchanged |
+| T14 | 3.3 (one raise per order, Q-1099 (1), E-mil-049): E-trace-042 (MP_6P_the_others, five Hard computer players), player 1's coin orders at the matching of counter 19 536: (63, 96) (stock limit 4, enemy distance 22), (63, 104) (2, 26), (67, 88) (2, 14), (69, 103) (1, 22) | the accumulators in the memory pictures every 11 ticks from 19 400 and the coin's target | each run raises them by 4/22, 2/26, 2/14 and 1/22; the runs of 19 514 and 19 525 (no warehouse can send) change nothing; at 19 536 (67, 88) reaches 0.4286 (against 0.3636, 0.3077, 0.0455), wins and is set to 0; the coin 28106 goes to (67, 88) (recorded). One raise per building gives 0.136 / 0.154 / 0.143 / 0.045 and sends it to (63, 104): the game's settlers first differ at 19 810. With the rule (experiment build): the game equal to the original in settlers, buildings and generator in every recorded tick to 20 450 |
+| T15 | 3.2 (an upgrade drops the coin orders), 3.3, Q-1099 (2): E-trace-042, player 5's (86, 33), a guard house (stock limit 2) with two coin orders from counter 6333 never served, upgraded at counter 15 519 to a type with stock limit 4 | its raises per run, the choice of 20 394 | raised 4 x 1/22 per run in the memory pictures (two orders kept: 2 x 1/22); the run of 20 394 picks (86, 33) with 0.5455 (the pictures give (77, 40) 0.25, (84, 38) 0.4545, (85, 26) 0.2, (91, 33) 0.4444 after it). With T14's rule and this one (experiment build): ours' accumulators of player 5's five buildings equal the pictures in all 91 runs from 19 400 to 20 394 |
 
 ## Evidence
 
@@ -141,6 +154,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-mil-001 | code reading | | coin order choice: accumulator 1/n, highest wins, reset |
 | E-mil-001 | code reading | | warehouse soldier ranks (castle soldier amounts), type flag shared with MIL-PROM-2.1 |
 | E-mil-005 | code reading | | only the first distance set resets; raise in float32; strict-greater choice |
+| E-mil-049, E-trace-042 | memory pictures, code reading, experiment build | (session 2026-11-28 rec): E-trace-042's 94 memory pictures 19 400 .. 20 420, each military building's enemy distance and coin accumulator; the coin choice's loop (raise per order inside the loop, compare with the best order's building now); `buildings.csv` type of 18450 at 15 519 | 3.3 one raise per order (T14), 3.2 the upgrade's dropped orders (T15), Q-1099 |
 | E-eco-013 | code reading | | coin switch default, distance setter resets the accumulator |
 | E-eco-013 | code reading | | `k` of the coin check |
 | E-eco-013 | code reading | | initial promotion counter; enemy distance |

@@ -2,6 +2,7 @@
 //! the soldiers it sends, interceptors, defenders coming out of the target,
 //! and the duel. What happens when the target falls is `conquest.rs`.
 
+use crate::float::Bits;
 use std::collections::VecDeque;
 
 use crate::grid::{self, Point};
@@ -1838,7 +1839,7 @@ impl World {
         Some(crate::FinePosition {
             at,
             next,
-            progress_bits: progress.to_bits(),
+            progress_bits: progress.bits(),
             facing: next.map(|n| movement::direction_toward(at, n)),
         })
     }
@@ -1918,14 +1919,11 @@ impl World {
         striker.timer = ticks;
         other.timer = ticks;
         // 3, 4
-        let r1 = (u64::from(self.rng.draw()) % 7) as i32;
-        let r2 = (u64::from(self.rng.draw()) % 7) as i32;
-        let rank_s = self.soldier_rank(striker.profession).unwrap_or(0) as i32;
-        let rank_o = self.soldier_rank(other.profession).unwrap_or(0) as i32;
-        let a = (rank_s + 1).max(2);
-        let h = a / 2;
-        let b = (rank_o + 1 - h).max(2);
-        self.attackers[i].hit = r1 <= a && r2 > b;
+        let r1 = self.rng.draw() % 7;
+        let r2 = self.rng.draw() % 7;
+        let rank_s = self.soldier_rank(striker.profession).unwrap_or(0);
+        let rank_o = self.soldier_rank(other.profession).unwrap_or(0);
+        self.attackers[i].hit = crate::military::duel_hit(rank_s, rank_o, r1, r2);
         // 5
         self.attackers[i].counter += 1;
     }

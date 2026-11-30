@@ -134,7 +134,7 @@ pub fn run_with_overlays(
 /// LUA-PROP-1.1: the scripts call no standard library function. The base
 /// library is always loaded, so its functions (among them `dofile` and
 /// `loadfile`, which read files) are removed here.
-fn clear_globals(lua: &Lua) -> mlua::Result<()> {
+pub(crate) fn clear_globals(lua: &Lua) -> mlua::Result<()> {
     let globals = lua.globals();
     let names: Vec<Value> = globals
         .pairs::<Value, Value>()

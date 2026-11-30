@@ -229,6 +229,26 @@ impl Checker {
     }
 }
 
+/// The checks that need no earlier tick (settlers' places, one job each,
+/// the road graph): what a world read from a save must pass before it is
+/// played (`validate.rs`).
+pub fn structure(world: &World) -> Vec<Violation> {
+    let mut out = Vec::new();
+    let tick = world.tick();
+    let mut fail = |invariant: &'static str, detail: String| {
+        out.push(Violation {
+            tick,
+            invariant,
+            good: None,
+            detail,
+        })
+    };
+    settler_places(world, &mut fail);
+    one_job(world, &mut fail);
+    roads(world, &mut fail);
+    out
+}
+
 /// Whether the building of `target` still stands.
 fn stands(world: &World, target: Target) -> bool {
     world.target_building(target).is_some()

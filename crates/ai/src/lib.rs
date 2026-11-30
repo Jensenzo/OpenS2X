@@ -193,9 +193,30 @@ impl AiSystem {
         &mut self,
         r: &mut s2_sim::snap::Reader,
     ) -> Result<(), s2_sim::snap::SnapError> {
-        self.counter = r.get()?;
-        self.players = r.get()?;
-        self.military = r.get()?;
+        let counter = r.get()?;
+        let players: Vec<Option<AiPlayer>> = r.get()?;
+        let military: Vec<MilitaryMap> = r.get()?;
+        // A damaged save's state must not reach the AI's tick, which indexes
+        // every slot and each map by the world's size.
+        let broken =
+            |what: String| s2_sim::snap::SnapError(format!("the computer players: {what}"));
+        if players.len() != SLOTS || military.len() != SLOTS {
+            return Err(broken(format!(
+                "{} players and {} military maps, not {SLOTS}",
+                players.len(),
+                military.len()
+            )));
+        }
+        for (slot, (map, fresh)) in military.iter().zip(&self.military).enumerate() {
+            if (map.cols, map.rows) != (fresh.cols, fresh.rows) || !map.is_whole() {
+                return Err(broken(format!(
+                    "the military map of slot {slot} does not fit the world"
+                )));
+            }
+        }
+        self.counter = counter;
+        self.players = players;
+        self.military = military;
         Ok(())
     }
 
@@ -380,6 +401,7 @@ impl AiSystem {
                 trace: self.trace.as_mut(),
             };
             ai.think(&mut view, &mut lent);
+            let mut numbered_now = 0;
             // SIM-START-4.4 b (190c1e1, T13): a site the player placed
             // numbers the records its announce will make right after its
             // own number, as the player stands now.
@@ -391,8 +413,22 @@ impl AiSystem {
                     ..
                 } = command
                 {
-                    *records = ai.site_records(world, &self.config, *building, *at);
-                    ai.prenumbered.insert(*at, *records);
+                    // AI-MISC-2.2 (T114): a site announced at its placement
+                    // has its count from then, and its records are made.
+                    let placed = ai
+                        .records
+                        .get(at)
+                        .is_some_and(|r| r.serial & player::PROVISIONAL != 0);
+                    match ai.prenumbered.get(at).filter(|_| placed) {
+                        Some(&n) => {
+                            *records = n;
+                            numbered_now += n;
+                        }
+                        None => {
+                            *records = ai.site_records(world, &self.config, *building, *at);
+                            ai.prenumbered.insert(*at, *records);
+                        }
+                    }
                 }
                 // T16: the harbour site a founding makes, likewise.
                 if let Command::PlanHarbour { ship, records, .. } = command {
@@ -409,7 +445,7 @@ impl AiSystem {
             }
             // SIM-START-4.4 c: each road the computer player plans takes its
             // stub's number when its `PlanRoad` is applied.
-            ai.number_records(made, numbered, numbers);
+            ai.number_records(made, numbered + numbered_now, numbers);
         }
         out
     }

@@ -44,6 +44,61 @@ pub(crate) fn find_game_dir() -> Option<PathBuf> {
     Some(picked)
 }
 
+/// The game folder kept in the settings, if it is there (no picker).
+fn saved_game_dir() -> Option<PathBuf> {
+    crate::menus::settings::Settings::load()
+        .game_dir
+        .filter(|dir| GameDir::new(dir).is_ok())
+}
+
+/// The project's content set (`docs/extending.md`, "A set of the
+/// project's own"): the extensions', else `--content`, else a `content`
+/// folder beside the program; only a folder that is there.
+fn content_set(project: &Option<PathBuf>, options: &Options) -> Option<PathBuf> {
+    let given = project.clone().or_else(|| options.content.clone());
+    if let Some(dir) = given {
+        if dir.is_dir() {
+            return Some(dir);
+        }
+        eprintln!("content set not found: {}", dir.display());
+        return None;
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|program| s2_assets::content_beside(&program))
+}
+
+/// The `data/maps` folders of a project's folders that are there
+/// ([`GameDir::project_folders`]): their maps are free game maps in any
+/// folder but the campaign's and the tutorial's (`menus::menu::free_maps`).
+pub(crate) fn project_map_folders(dir: &GameDir) -> Vec<PathBuf> {
+    dir.project_folders()
+        .iter()
+        .filter_map(|folder| s2_assets::resolve(folder, "data/maps").ok())
+        .filter(|maps| maps.is_dir())
+        .collect()
+}
+
+/// Every map the game can show: the install's below its `data/maps`, then
+/// the project's folders' (a map of the same path once), in the order of
+/// UI-MENU-2.1.
+pub(crate) fn all_maps(dir: &GameDir) -> Vec<PathBuf> {
+    let mut maps = if dir.has_install() {
+        find_maps(&dir.root().join("data/maps"))
+    } else {
+        Vec::new()
+    };
+    for folder in project_map_folders(dir) {
+        for map in find_maps(&folder) {
+            if !maps.contains(&map) {
+                maps.push(map);
+            }
+        }
+    }
+    crate::game::sort_maps(&mut maps);
+    maps
+}
+
 /// The game folder the program runs with, kept by [`run_with`].
 static GAME_FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
@@ -157,6 +212,7 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
         mut tree_looks,
         mut object_looks,
         mut figure_looks,
+        content: project_content,
     } = extensions;
     crate::extend::messages::install(project_messages);
     crate::extend::install_buttons(button_pictures);
@@ -168,6 +224,20 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
                 version::use_parent_console();
                 println!("{}", version::line(crate::extend::window_title()));
                 return std::process::ExitCode::SUCCESS;
+            }
+            // `--write-test-set`: the test set of our own, nothing else.
+            if let Some(dir) = options.write_test_set.clone() {
+                version::use_parent_console();
+                return match crate::content::write_test_set(&dir) {
+                    Ok(()) => {
+                        println!("test set written to {}", dir.display());
+                        std::process::ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("{}: {e}", dir.display());
+                        std::process::ExitCode::FAILURE
+                    }
+                };
             }
             // `--probe-window`: the probe beside a timed run, nothing else.
             if let Some(log) = options.probe_window.clone() {
@@ -203,8 +273,14 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
                     options.intro = !options.menu && options.menu_screen.is_none();
                     options.menu = true;
                 }
+                // A content set of the project's own: no picker; an install
+                // is used only when one is named or kept in the settings.
                 if options.game_dir.is_none() {
-                    options.game_dir = find_game_dir();
+                    options.game_dir = if content_set(&project_content, &options).is_some() {
+                        saved_game_dir()
+                    } else {
+                        find_game_dir()
+                    };
                 }
             }
             options
@@ -234,7 +310,7 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
         }
     };
 
-    let game_dir = options
+    let install = options
         .game_dir
         .as_ref()
         .and_then(|dir| match GameDir::new(dir) {
@@ -244,6 +320,19 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
                 None
             }
         });
+    let content = content_set(&project_content, &options);
+    if let Some(set) = &content {
+        eprintln!(
+            "content set {}{}",
+            set.display(),
+            if install.is_some() {
+                ", over the install"
+            } else {
+                ", no install"
+            }
+        );
+    }
+    let game_dir = GameDir::of(install, content.as_deref());
     keep_game_dir(game_dir.as_ref().map(GameDir::root));
     // Models, animations, sounds and textures read ahead off the main
     // thread (`files`), so a game's first reads do not wait for the disk.
@@ -251,6 +340,12 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
         crate::files::start(dir.root());
     }
     asset_folders.extend(options.asset_folders.iter().cloned());
+    // The content set over an install is the first of the asset folders
+    // (every file lookup goes through them, `extend::find`).
+    let first_overlays = game_dir.as_ref().map_or(0, |dir| dir.overlays().len());
+    if let Some(dir) = &game_dir {
+        asset_folders.splice(0..0, dir.overlays().iter().cloned());
+    }
     for file in &options.rules_overlays {
         match std::fs::read(file) {
             Ok(code) => rules_overlays.push(s2_rules::Overlay {
@@ -266,8 +361,15 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
     let game_dir = game_dir.map(|dir| {
         asset_folders
             .iter()
+            .skip(first_overlays)
             .fold(dir, |dir, folder| dir.with_overlay(folder))
     });
+    // A development switch: hook W35's made-up settings (`--air`) in place
+    // of the project's air.
+    let mut render = render;
+    if let Some(air) = options.air.clone() {
+        render.air = Some(air);
+    }
     let clear_color = render.clear_color;
     // Hook W30: `--building-model` adds to the project's looks; W30b:
     // `--tree-model` to its trees' (a later one of a kind wins).
@@ -312,10 +414,13 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
             figures: figure_looks,
         },
     );
-    let mut maps = game_dir
-        .as_ref()
-        .map(|dir| find_maps(&dir.root().join("data/maps")))
-        .unwrap_or_default();
+    let mut maps = game_dir.as_ref().map(all_maps).unwrap_or_default();
+    crate::menus::menu::set_project_maps(
+        game_dir
+            .as_ref()
+            .map(project_map_folders)
+            .unwrap_or_default(),
+    );
 
     let current = if let Some(file) = options.map {
         // Show the given file; keep it in the list so N / P still cycle.
@@ -596,6 +701,9 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
             .set(crate::render::instances::pbr_plugin()),
     );
     app.add_plugins(crate::render::instances::CpuInstancesPlugin);
+    // The stand-ins' list after a start and a map's load, and at the exit.
+    app.add_systems(Update, crate::standin::report)
+        .add_systems(Last, crate::standin::report_at_exit);
     if !game || options.size.is_some() {
         app.insert_resource(crate::menus::display::FixedSize);
     }
@@ -631,6 +739,7 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
     .init_resource::<crate::extend::CameraFollow>()
     .add_plugins(crate::render::stored::StoredColoursPlugin)
     .add_plugins(crate::render::look_study::LookStudyPlugin)
+    .add_plugins(crate::render::air::AirPlugin)
     .add_plugins(crate::render::view3d::View3dPlugin)
     .add_plugins(crate::render::scene_clock::SceneClockPlugin)
     .add_plugins(crate::render::ship_view::ShipViewPlugin)
@@ -989,6 +1098,13 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
     for plugin in plugins {
         plugin(&mut app);
     }
+    // Its window opening moves Windows' input clock (27 Nov 2026: a play
+    // test's window and the last input a guard read lay within 3 s): the
+    // shared record says so first (tools/own_input.rs).
+    crate::tools::own_input::note(
+        "the viewer's window opens (its opening can move the input clock)",
+        15,
+    );
     let exit = app.run();
     // The play harness ends with an error exit when a step failed.
     match exit {

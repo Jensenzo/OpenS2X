@@ -27,6 +27,7 @@
 mod animation;
 mod app;
 mod audio;
+mod content;
 pub mod extend;
 mod files;
 mod films;
@@ -34,6 +35,7 @@ mod game;
 mod input;
 mod menus;
 mod render;
+mod standin;
 mod tools;
 mod ui;
 mod world;

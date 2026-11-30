@@ -15,8 +15,12 @@ repository; this page keeps them. Measured on main after 0.14.0 (2026-11-23), on
 | The same game: the random number generator | 63,126 (from 2026-11-26) | 105 minutes |
 | The same game recorded densely, each settler's animation compared too | every compared tick to 20,000 | 33 minutes |
 | You alone, no computer player: settlers and buildings | every compared tick to 30,000 | 50 minutes |
-| Two players, the computer player Strong: the generator; settlers; buildings | 58,114; 58,199; 58,399 | 96 minutes |
+| Two players, the computer player Strong: the generator; settlers; buildings | 58,274; 58,399; 58,399 | 97 minutes |
 | The Strong game recorded densely, with the animations | every compared tick to 20,000 | 33 minutes |
+| Six players on `MP_6P_the_others`, five Strong computer players, catapults in use from about 36,000 (from 2026-11-28; fine positions to one thousandth from 2026-11-30): the generator; buildings; settlers | 23,145; 23,649; 21,629 | 39 minutes |
+| Two players, the computer player Strong and of the africans (from 2026-11-30) | every compared tick to 20,000 | 33 minutes |
+| Two players, the computer player Strong and of the chinese (from 2026-11-30) | every compared tick to 20,000 | 33 minutes |
+| Six players on `MP_6P_Paradise_Island`, five Strong computer players, ships and expeditions between them (from 2026-11-30): the generator; settlers; buildings | 4,675; 4,679; 5,039 | 8 minutes |
 
 Not a pair of this page, measured by hand on 0.12.2 (`s2-app trace` against the
 recording E-trace-019, every tenth tick): four players at war on `MP_4P_Fight`,
@@ -32,7 +36,8 @@ and the buildings 18,929 (29 minutes); 2026-11-24: the generator 20,482, the set
 and the buildings 20,919 (33 minutes); that morning: the generator 24,287, the settlers 24,289 and the
 buildings 24,119 (40 minutes); that afternoon: the generator 24,342, the settlers 24,349 and the
 buildings 24,889 (40 minutes); 2026-11-26: the generator 26,131, the settlers 25,289 and the
-buildings 26,589 (42 minutes). The recorder of the dense recordings shows a settler's new
+buildings 26,589 (42 minutes); 2026-11-28: the generator 29,445, the settlers 29,299 and the
+buildings 29,699 (49 minutes). The recorder of the dense recordings shows a settler's new
 animation a tick late now and then, and the one-player recording's last
 ticks have no view; since 0.12.2 the comparison counts those
 (`TOOL-trace.md` TRACE-4.4, T16) instead of stopping at them.
@@ -106,6 +111,14 @@ player 1 at the strength the original's setup page calls **Strong**
 | `target/traces/MP_2P_Storm_Coast-hard-20000.csv.gz` against `specs/traces/original-hard-dense-20000.s2trace.gz` | the Hard game (E-trace-012): the two-player game with player 1 a computer player of strength 2, which plays profile 3 (Strong; ours `--ai 1=3`), otherwise as E-trace-011, the same ticks, the ticks both hold | as the dense pair, with `animation` |
 | `target/traces/MP_2P_Storm_Coast-hard-150000.csv.gz` against `specs/traces/original-hard-150000.s2trace.gz` | the Hard game in the long run (E-trace-013: the game of E-trace-012 recorded every tick to 150 011, unattended): every 10th trace tick to 40 000, then every 100th to 150 000, the ticks both hold; our trace writes settler and building rows every 10th tick (`--rows-every 10`) | settlers by place **without `animation`** (this recorder too shows some settlers' animation a tick late: carrier 90357 standing at 5290, walking in E-trace-012 and in ours; without the column the two recordings agree on every common tick), buildings, the generator at those ticks |
 | the same against `specs/traces/original-hard-150000-generator.s2trace.gz` | trace ticks 1 to 150 000, the ticks both hold | the generator only (`--kinds G`) |
+| `target/traces/MP_6P_the_others-hard-50000.csv.gz` against `specs/traces/original-others-50000.s2trace.gz` | the catapult game (E-trace-038, 2026-11-27: MP_6P_the_others, player 0 the idle human, players 1 to 5 computer players of strength 2, profile 3, ours `--ai 1=3,2=3,3=3,4=3,5=3`): every 10th trace tick to 50 000, the ticks both hold; some of the recording's snapshots are a tick off the tenth (4001, 5661, ...), and such a tick, for which our trace (`--rows-every 10`) holds only its generator row, is compared on the generator alone (TOOL-trace TRACE-4.6) | settlers by place without `animation`, buildings, the generator at those ticks |
+| the same against `specs/traces/original-others-50000-generator.s2trace.gz` | trace ticks 1 to 50 000, the ticks both hold | the generator only (`--kinds G`) |
+| `target/traces/MP_2P_Storm_Coast-africans-20000.csv.gz` against `specs/traces/original-africans-20000.s2trace.gz` | the africans game (E-trace-039, 2026-11-28: MP_2P_Storm_Coast, player 0 the idle human, player 1 a computer player of strength 2 and of the africans, ours `--ai 1=3 --tribes 0,1`): every 10th trace tick to 20 000, the ticks both hold | settlers by place without `animation`, a fine position one thousandth off ours pairs up (`--fine-slack 1`: the recording's float32 progress, TOOL-trace TRACE-3.4), buildings, the generator at those ticks |
+| the same against `specs/traces/original-africans-20000-generator.s2trace.gz` | trace ticks 1 to 20 000 | the generator only |
+| `target/traces/MP_2P_Storm_Coast-chinese-20000.csv.gz` against `specs/traces/original-chinese-20000.s2trace.gz` | the chinese game (E-trace-040, as E-trace-039 with the chinese, ours `--tribes 0,2`) | as the africans pair |
+| the same against `specs/traces/original-chinese-20000-generator.s2trace.gz` | trace ticks 1 to 20 000 | the generator only |
+| `target/traces/MP_6P_Paradise_Island-hard-90000.csv.gz` against `specs/traces/original-paradise-90000.s2trace.gz` | Paradise Island (E-trace-041, 2026-11-28: MP_6P_Paradise_Island, player 0 the idle human, players 1 to 5 computer players of strength 2, ours `--ai 1=3,2=3,3=3,4=3,5=3`; 18 ships, expeditions and transfers between harbours from about 54 000): every 10th trace tick to 40 000, every 100th to 90 000, the ticks both hold | as the africans pair |
+| the same against `specs/traces/original-paradise-90000-generator.s2trace.gz` | trace ticks 1 to 90 000 (four ticks the recorder missed) | the generator only |
 
 Our traces are not committed (since 2026-10-27): `s2-app fidelity` makes
 them from the program as it is, one thread each, and leaves them in
@@ -181,6 +194,28 @@ ours.
   first record (2026-10-28): 9780 (buildings), settlers 9790, generator 9784
   (9 848 of 149 993 ticks matching), the Hard 20 000 pair's points.
 
+- `others-50000-first-differing-tick`, `others-50000-settlers-`,
+  `others-50000-buildings-first-differing-tick`,
+  `others-50000-generator-first-differing-tick`, `-matching-ticks`,
+  `-compared-ticks`: the same on the catapult game, E-trace-038 (six
+  players, five Strong computer players, catapults throwing from about
+  counter 36 119), its generator measures from its generator rows of every
+  tick. Its first record (2026-11-28): settlers 8390, buildings 22890,
+  generator 22807. The settlers' 8390 is one row: carrier 17393 carrying
+  uphill at fine x 387 406 where the recording has 387 405 (a last-bit
+  difference of his float32 progress); allowing 1 there, the settlers run
+  equal to 19 810.
+  From 2026-11-30 its settlers are compared with `--fine-slack 1` (a fine
+  position one thousandth off pairs up), as the three pairs below.
+
+- `africans-20000-...`, `chinese-20000-...`, `paradise-90000-...` (the same
+  six measures each): the africans game E-trace-039, the chinese game
+  E-trace-040 and Paradise Island E-trace-041, with `--fine-slack 1`. Their
+  first record (2026-11-30, after the nine rules of the recordings of 28 Nov): the
+  africans and the chinese games equal in every compared tick to 20 000;
+  Paradise Island settlers 4680, buildings 5040, generator 4676 (Q-1101,
+  the animals' target search, open).
+
 `none` means no difference.
 
 ## The record
@@ -190,7 +225,7 @@ first-differing-tick = none
 settlers-first-differing-tick = none
 buildings-first-differing-tick = none
 generator-first-differing-tick = 63127
-generator-matching-ticks = 63168
+generator-matching-ticks = 63170
 generator-compared-ticks = 149987
 one-player-first-differing-tick = none
 one-player-generator-first-differing-tick = none
@@ -220,12 +255,36 @@ hard-20000-buildings-first-differing-tick = none
 hard-20000-generator-first-differing-tick = none
 hard-20000-generator-matching-ticks = 14950
 hard-20000-generator-compared-ticks = 14950
-hard-150000-first-differing-tick = 58200
-hard-150000-settlers-first-differing-tick = 58200
+hard-150000-first-differing-tick = 58300
+hard-150000-settlers-first-differing-tick = 58400
 hard-150000-buildings-first-differing-tick = 58400
-hard-150000-generator-first-differing-tick = 58115
-hard-150000-generator-matching-ticks = 58203
+hard-150000-generator-first-differing-tick = 58275
+hard-150000-generator-matching-ticks = 58320
 hard-150000-generator-compared-ticks = 149993
+others-50000-first-differing-tick = 21630
+others-50000-settlers-first-differing-tick = 21630
+others-50000-buildings-first-differing-tick = 23650
+others-50000-generator-first-differing-tick = 23146
+others-50000-generator-matching-ticks = 23232
+others-50000-generator-compared-ticks = 50000
+africans-20000-first-differing-tick = none
+africans-20000-settlers-first-differing-tick = none
+africans-20000-buildings-first-differing-tick = none
+africans-20000-generator-first-differing-tick = none
+africans-20000-generator-matching-ticks = 20000
+africans-20000-generator-compared-ticks = 20000
+chinese-20000-first-differing-tick = none
+chinese-20000-settlers-first-differing-tick = none
+chinese-20000-buildings-first-differing-tick = none
+chinese-20000-generator-first-differing-tick = none
+chinese-20000-generator-matching-ticks = 20000
+chinese-20000-generator-compared-ticks = 20000
+paradise-90000-first-differing-tick = 4680
+paradise-90000-settlers-first-differing-tick = 4680
+paradise-90000-buildings-first-differing-tick = 5040
+paradise-90000-generator-first-differing-tick = 4676
+paradise-90000-generator-matching-ticks = 4791
+paradise-90000-generator-compared-ticks = 89996
 ```
 
 ## The picture comparison
@@ -573,3 +632,8 @@ and the words of the time. R3 and R4 in it are the recordings E-trace-013
 | 2026-11-26 | no material was missing | none | none | none | 63127 | 63 158 of 149 987 | SHIP-5.2a 'no material was missing in this pass' (T33, E-ship-026; 0af743ef): the pass that sets aside an expedition's last materials from the stock stays in Gathering; the Weak harbour (144, 47) calls its ship at 62 031, not 61 930 (the experiment build: 63 127, matching 63 158 too), past the end of the recording's tables (62 000). Hard 150 000 and the war unchanged. |
 | 2026-11-26 | the attacker's own score | none | none | none | 63127 | 63 158 of 149 987 | AI-MIL-5.2 'the second score is the attacker's own' (T37, E-ai-088, Q-1094; 2aab4cec): a target cell's value adds the attacking player's own score in the cell, not the enemy's twice, so the war's player 3 attacks (42, 23) at 24 342. Not a pair of this page: the war settlers 24350 -> 25290, buildings 24890 -> 26590, generator 24343 -> 26132 (the experiment build's numbers). |
 | 2026-11-27 | the ship is called back | none | none | none | 63127 | 63 168 of 149 987 | SHIP-4.4 'which link, exactly' (T34, E-ship-027, Q-1095; e25adbfb): a transfer call's link is the transfer-call link only, so a free ship lying idle at another harbour (the destination it has just unloaded at) is called back; a ship already called here or lying docked here is only marked called. Every first differing tick unchanged, as the investigation's experiment build: the Weak generator 63127 (matching 63 158 -> 63 168, after its first difference), Hard 150 000 58200 / 58400 / 58115 (matching 58 206 -> 58 203); not a pair of this page: the war 25290 / 26590 / 26132. |
+| 2026-11-28 | the square map's refresh made exact | none | none | none | 63127 | 63 174 of 149 987 | AI-CON-1.1c 'refresh rate, order and deposit states' (T116, E-ai-092): max(1, N / 600) squares a tick in block order, every deposit counted whatever its state, a coordinate when n x c is a multiple of 16; no first differing tick moves (Weak matching generator ticks 63 168 -> 63 174, Hard 150 000's 58 203 -> 58 202). With MIL-CON-4.3 (T22), TRN-FREE-6.4b (T59) and ECO-REQ-2.5 (T47) before it, not a pair of this page: the war settlers 25 290 -> 27 030, buildings 26 590 -> 27 720, generator 26 132 -> 27 721 |
+| 2026-11-28 | the expedition call is a link of its own | none | none | none | 63127 | 63 174 of 149 987 | SHIP-5.3 'the expedition call is a link of its own' (T37, E-ship-031): the expedition call and the transfer call are two links of the ship; neither call tests or clears the other's, and an idle ship answers the expedition call first. No first differing tick moves (Hard 150 000's matching generator ticks 58 202 -> 58 239); AI-MIL 'soldiers in stock' (T38) before it took the war's settlers 27 030 -> 27 600 |
+| 2026-11-28 | the donkey of a split road goes home | none | none | none | 63127 | 63 172 of 149 987 | TRN-ROAD-4.2 'the donkey of a split road' (T35, E-trn-050, Q-1086), SIM-START-4.4 (j): on a split only the carrier goes to a half; the old road's donkey is released and walks home, and the removal is numbered as that of a road with a carrier and no donkey. The Hard 150 000 pair: settlers 58 200 -> 58 400, generator 58 115 -> 58 275 (the storehouse (130, 33) sends a new donkey out at 58 109, so its door is blocked at 58 114; matching generator ticks 58 239 -> 58 318); Weak matching generator ticks 63 174 -> 63 172. Not a pair of this page: the war's settlers 27 600 -> 27 730 |
+| 2026-11-28 | the catapult game's ten rules | none | none | none | 63127 | 63 170 of 149 987 | A new pair: the catapult game E-trace-038 (MP_6P_the_others, five Strong computer players), first measured at settlers 1 760, buildings 2 020, generator 1 912. AI-CON-8.1 (T113: a new T keeps the attempts), TRN-FREE-6.4a (T57: a builder on his walk out finds his site gone on the warehouse's flag), ECO-REQ-5.7 (a) (T46: the reopened order keeps its stamp), TRN-CARRY-4.4 (T64: unlinking a road's carrier resets both end bars), AI-MISC-2.2 (T114: a site announced at its placement), TRN-ROAD-4.2 (T36: a fetching carrier on a split road), TRN-FREE-6.4a (T58: a hammering builder of lost land), ECO-WORK-3.1b (T12: a waiting worker stays waiting when switched off), AI-CON-8.1b (T115: a refused last road fails the attempt), MIL-SOL-4.7a (T21, T22: a settler for a harbour's request stops on the warehouse's flag). The catapult game: buildings 22 890, generator 22 807, settlers 8 390 (19 810 but for one fine position one thousandth apart). Every other first differing tick unchanged (Weak matching generator ticks 63 166 -> 63 170, Hard 150 000's 58 318 -> 58 320). Not a pair of this page: the war's settlers 29 000 -> 29 300 (T57: builder 23048 on his walk out of player 2's castle), buildings 29 700, generator 29 446 |
+| 2026-11-30 | the recordings of 28 Nov: R1 to R9 | none | none | none | 63127 | 63 170 of 149 987 | Nine rules of the recordings of 28 Nov: TRN-FREE-6.5 (g) T62, ECO-FOOD-5.7 T67 and T68, TRN-FREE-6.1 T63, ECO-HQ-4.6b T28, MIL-PROM-3.3 T14, MIL-PROM-3.2 T15, TRN-FREE-6.4b T65 (MIL-SOL-4.7a T22 was built before). Three new pairs: the africans and the chinese games equal to 20 000, Paradise Island 4680 / 5040 / 4676. The catapult game with `--fine-slack 1`: settlers 21 630, buildings 23 650, generator 23 146 (were 8390 exact, 19 810 with 1 allowed / 22 890 / 22 807). No pair earlier |

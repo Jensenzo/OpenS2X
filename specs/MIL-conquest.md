@@ -83,7 +83,14 @@ one soldier and a building with no soldier left burns down.
      same field, finished, with the old building's tribe look; it claims its
      range and explores at once (TER-2.2), which may send "Lost Territory."
      messages (TER-3.3); its coin switch and other settings start at their
-     creation defaults (MIL-PROM-3.2, MIL-SOL-4.6);
+     creation defaults (MIL-PROM-3.2, MIL-SOL-4.6). **Created finished, it levels its
+     ground at once (2026-11-30; E-mil-050, the war recording's heights table and an experiment
+     build; high for this case):** a building of a levelled size (medium, large or harbour)
+     whose six neighbours are not all at its own field's height sets them to that height, each
+     spread as a levelling step spreads a height (`ECO-warehouse-construction.md` ECO-HQ-1.2,
+     4.8), as the headquarters at the start. Its own field keeps its height: no mean is taken
+     first (unlike ECO-HQ-4.8a for a new site). This overwrites whatever a neighbouring site's
+     levelling had made of those samples. Test T23;
   5. the attacker gets "Military Building conquered." at the new building's
      field;
   6. all other attackers of the old building are re-linked to the new one as
@@ -185,6 +192,19 @@ one soldier and a building with no soldier left burns down.
   of its profession at the door, one per count, and goes home (4.2); helpers
   and all wares in the stock are lost. Confidence: high for the rule; medium
   for the walk-out details (door cooldown not traced).
+  **How each one walks out (added 2026-11-27, E-mil-048: the war recording and
+  an experiment build; high for the measured case, a leveller).** Such a settler
+  is made with no job, standing on the door, and walks out like a settler taken
+  out of a warehouse (`ECO-distribution.md` ECO-DIST-1.7a): the door step, then
+  the step to the building's flag, ordered in the removal tick and already
+  advanced in it (T22: progress 0.045 in that tick's row).
+  In the update in which that walk ends on the flag (A) he is sent home there
+  (`TRN-free-walk.md` TRN-FREE-6.4a, T = A, as the donkey of T40 there): he
+  stands in A, A + 1 and A + 2 and walks home at progress 0 in A + 3. He does
+  not walk straight from the door to another warehouse.
+  **Numbers (`SIM-game-start.md` SIM-START-4.2):** the removed building's
+  remains take their number **after** the stock's settlers have taken theirs
+  (one per settler), not before them. Test T22.
 - **MIL-CON-4.4 Remains: material put on the flag (Q-062).** A building
   removed **with** remains (any type except the headquarters) gives back
   part of its building material as wares put on **its flag**:
@@ -327,6 +347,8 @@ Confidence: high for texts and recipients.
 | T19 | 2.2 step 1 (fights at a taken target): E-trace-019 (R6, the war), player 2's guard house (31, 21) taken by 19481 (player 3) in trace tick 17 608, while the interceptor 16608 of (47, 19), who defends it, fights 18814 on (33, 20) (both at 1 health) | 16608 and 18814 | the duel goes on: 16608 falls (dying from about 17 616, recorded), 18814 survives and then steps back to his field's point (recorded at (132 000, 80 639) in 17 620). Unpairing the pair at the take-over sends 16608 home on a free walk with its draws in 17 611 (the war's generator apart from 17 611, settlers from 17 620); with the rule (experiment build) from 17 718 and 17 690 |
 | T20 | 1.1 condition 2 (E-mil-043): E-trace-019 (R6, the war): player 2's attacker 18186 waits on (61, 46) against player 1's guard house (58, 45); his opponent, the target's soldier 19836, starts dying at counter 19318; the target's list then holds only soldiers on their way in (one stepping in from its flag (59, 44), one walking); player 1's interceptors 16750 (waiting on (60, 45)) and 17280 (on (58, 50)) wait outside for (58, 45), unpaired | 18186's check at 19318 | not takeable (an interceptor is available): he is paired with 16750 (sent first), stays on (61, 46) and steps off at 19319; 16750 walks to him from 19319 (recorded). Taking condition 1 alone: 18186 walks to the door at 19318 and the war's settlers first differ at trace tick 19320, generator 19319; with the rule settlers 19510, generator 19500, buildings 20210 -> 20920 (experiment build on top of the forty-four rules and rules 45 .. 49; every Storm Coast pair unchanged) |
 | T21 | 5.2a: a catapult with 2 stones, production on, its operator idle, an enemy occupied guard house at distance 8 placed at update u + 400 | operator updates | the idle check passes in u; searches at u + 301 (none found, step goes on) and u + 602 (found): the shot starts in u + 602. Switch production off at u + 500: the same (the search goes on and shoots at u + 602); after the shot one stone is left and the idle check fails while production is off |
+| T22 | 4.3 (how the stock's settlers walk out; their numbers): E-trace-019 (R6, the war), counter 25 258: eight of player 2's buildings go with lost land, the harbour 17198 on (62, 31) (flag (63, 30)) among them, with a leveller in its stock | the leveller's rows; the numbers | the leveller (number 22254: the stock's settlers are numbered before the harbour's remains) is on the door (62, 31) at 25 259, walking to (63, 30) (progress 0.045); on the flag in 25 281 (A) in the going-home state, standing 25 281, 25 282, 25 283; his walk home (63, 30) -> (62, 30) at progress 0 in 25 284 (A + 3). Walking on from the flag without the stand, or numbering the remains first, makes the war's settlers differ from 25 290 (experiment build: 25 290 -> 25 310 with both) |
+| T23 | 2.2 step 4, the levelling of the new building (E-mil-050): E-trace-019 (R6, the war), player 3 takes player 2's military building on (47, 19) (field height 137) in counter 28 994 (the new building's first row 28 995); the site on (46, 20) beside it had levelled the samples around to 762 and others (its last rows 28 842) | the samples within 3 fields (the heights table's rows of 28 842 and 28 995) | 160 of the 525 samples changed, e.g. (186, 80) 762 -> 137, (185, 80) 692 -> 255, (184, 78) 727 -> 266, (185, 79) 733 -> 170; still so in the full picture of 40 000. Forester 16334 walking back from his spot (46, 20) in counter 29 400 takes the sample step (185, 80) -> (184, 81) at 0.072 a tick (a rise of class 1). Without the levelling (the samples left at 692 / 762) that step is level (0.09) and the war's settlers differ from trace tick 29 410, the generator from 29 446; with it (experiment build) 29 770 and 29 765, every other pair unchanged. Taking the mean first (ECO-HQ-4.8a) gives 336 instead of 137 |
 
 ## Evidence
 
@@ -350,6 +372,8 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-mil-043, E-trace-019 | recording, experiment build | (session 2026-11-23 b): R6's attacker 18186 and interceptor 16750 at counters 19316 .. 19342 | 1.1 condition 2 (T20) |
 | E-mil-046 | code reading | | 5.2a: idle check, search step counter (start 0, +1 then > 300), no tests during the step, stone taken at the flight's start (Q-149) |
 | E-mil-038, E-trace-019 | code reading, recording, experiment build | (session 2026-11-22 pm): the conquest's steps re-read (the attackers collected and re-linked; no interceptor unlinked); R6's duel of 16608 and 18814 across the take-over of (31, 21), trace ticks 17 590 .. 17 650 | 2.2 step 1 corrected (T19) |
+| E-mil-048, E-trace-019 | recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the war's settlers and buildings tables at counters 25 250 .. 25 310 and its object counter | 4.3 the stock's walk out and numbers (T22) |
+| E-mil-050, E-trace-019 | recording, experiment build | (session 2026-11-30 points): E-trace-019 heights table (sites 22899, 23069: counters 28 118 .. 28 995), full heights of 40 000, buildings table, forester 16334's rows 29 300 .. 29 500 | 2.2 step 4 the new building's levelling (T23) |
 | data | script | `buildings.lua` (catapult), `config.lua` | radius, stock, time factors |
 
 ## Open questions

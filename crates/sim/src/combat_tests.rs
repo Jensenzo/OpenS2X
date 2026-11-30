@@ -2482,7 +2482,11 @@ fn atk_t35_a_reinforcement_is_a_candidate_one_update_after_his_step_in() {
 // spec: MIL-ATK-6.5 (T9, T10)
 #[test]
 fn atk_t9_t10_hit_chances() {
-    use crate::military::duel_hit_outcomes;
+    let duel_hit_outcomes = |s, o| {
+        (0..49)
+            .filter(|n| crate::military::duel_hit(s, o, n / 7, n % 7))
+            .count() as u32
+    };
     assert_eq!(duel_hit_outcomes(4, 0), 24);
     assert_eq!(duel_hit_outcomes(0, 4), 6);
     let table: [[u32; 5]; 5] = [
@@ -2509,6 +2513,67 @@ fn atk_6_3_a_round_draws_two_numbers() {
     let r2 = rng.draw() % 7;
     world.step();
     assert_eq!(world.attack_records()[0].hit, r1 <= 2 && r2 > 2);
+}
+
+// The game's own round (not a copy of its formula) at every pair of ranks,
+// in both strike orders: over all 49 pairs (r1, r2) the round's two draws
+// can give, it scores exactly the hits of MIL-SOL-1.3 (r1 <= a, r2 > b), so
+// T9/T10's table of hit chances holds for the round the game runs.
+// spec: MIL-ATK-6.3, MIL-ATK-6.5 (T9, T10), MIL-SOL-1.3
+#[test]
+fn atk_6_3_the_round_hits_by_rank_at_every_pair() {
+    // MIL-ATK-6.5: hits of 49 by striker (row) and other (column).
+    let table: [[u32; 5]; 5] = [
+        [12, 12, 12, 9, 6],
+        [12, 12, 12, 9, 6],
+        [16, 16, 16, 12, 8],
+        [20, 20, 20, 20, 15],
+        [24, 24, 24, 24, 18],
+    ];
+    for ra in 0..5 {
+        for rd in 0..5 {
+            // counter 0: the attacker strikes; 1: the defender.
+            for counter in 0..2u32 {
+                let (base, ..) = pair_on_field(ra, 3, rd, 3);
+                let (striker, other) = if counter == 0 { (ra, rd) } else { (rd, ra) };
+                let a = (striker as u32 + 1).max(2);
+                let b = (other as i32 + 1 - (a / 2) as i32).max(2) as u32;
+                let mut seen = [[None; 7]; 7];
+                // Every position of one generator's stream in turn.
+                let mut stream = base.rng.clone();
+                let mut tries = 0;
+                while seen.iter().flatten().any(Option::is_none) {
+                    tries += 1;
+                    assert!(tries < 5000, "the draws never gave every pair");
+                    let mut world = base.clone();
+                    world.rng = stream.clone();
+                    stream.draw();
+                    world.attackers[0].counter = counter;
+                    let mut rng = world.rng.clone();
+                    let r1 = (rng.draw() % 7) as usize;
+                    let r2 = (rng.draw() % 7) as usize;
+                    if seen[r1][r2].is_some() {
+                        continue;
+                    }
+                    world.step();
+                    let record = &world.attack_records()[0];
+                    assert_eq!(record.counter, counter + 1, "one round in the tick");
+                    let hit = record.hit;
+                    assert_eq!(
+                        hit,
+                        r1 as u32 <= a && r2 as u32 > b,
+                        "striker rank {striker} against {other}, r1 {r1}, r2 {r2}"
+                    );
+                    seen[r1][r2] = Some(hit);
+                }
+                let hits = seen.iter().flatten().filter(|h| **h == Some(true)).count();
+                assert_eq!(
+                    hits as u32, table[striker][other],
+                    "striker rank {striker} against {other}"
+                );
+            }
+        }
+    }
 }
 
 // ---- The whole way ----

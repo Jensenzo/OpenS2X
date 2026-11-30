@@ -70,7 +70,7 @@ fn a_saved_fixture_game_continues_as_if_never_saved() {
 #[test]
 fn a_saved_install_game_continues_as_if_never_saved() {
     if std::env::var_os("S2_GAME_DIR").is_none() {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     }
     saved_and_continued_equals_straight("MP_2P_Storm_Coast", 2000, 1000);

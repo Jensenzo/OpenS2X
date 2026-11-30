@@ -15,6 +15,12 @@ pub(crate) const USAGE: &str =
   --map-name <name>       a map of the install by name, e.g. campaign01
   --save <file.sav>       continue a save game of the original
   --game-dir <dir>        the game install (default: S2_GAME_DIR)
+  --write-test-set <dir>  write the test set of our own (a content set made
+                          by code) into <dir> and stop
+  --content <dir>         a project's content set, laid out like the install:
+                          the game starts from it, with or without an
+                          install (default: a `content` folder beside the
+                          program; docs/extending.md)
   --assets <dir>          a folder laid out like the install whose files
                           take the place of the install's (repeatable, the
                           last wins; docs/extending.md)
@@ -47,6 +53,13 @@ pub(crate) const USAGE: &str =
                           development: a study of the ground cut into flat
                           facets in a project palette's colours (not a
                           hook; render/ground_study.rs)
+  --air <misty-morning|golden-sun|dusk-lights|storm>[@low|@medium|@high][:<part>,...]
+                          development: one of four made-up settings of
+                          hook W35 (fog, mist, shafts, hours, weather,
+                          cloud shadows, lights at night), only the parts
+                          named (fog, mist, shafts, hours, clouds,
+                          lights); not a look for the original
+                          (render/air_presets.rs)
   --look-study <storybook|cel|ink|miniature|facets|papercut|origtoy|cel2>[:<a>,<b>,<c>]
                           development: the whole map picture in another art
                           direction (lighting, colour, outlines; the
@@ -242,6 +255,10 @@ pub(crate) struct Options {
     pub(crate) game_dir: Option<PathBuf>,
     /// `--assets`: asset folders in front of the install.
     pub(crate) asset_folders: Vec<PathBuf>,
+    /// `--content`: the project's content set.
+    pub(crate) content: Option<PathBuf>,
+    /// `--write-test-set`: write the test set of our own there and stop.
+    pub(crate) write_test_set: Option<PathBuf>,
     /// `--rules-overlay`: Lua run after the property scripts.
     pub(crate) rules_overlays: Vec<PathBuf>,
     /// `--building-model`: building types drawn with a project's model
@@ -257,6 +274,8 @@ pub(crate) struct Options {
     pub(crate) ground_study: Option<crate::render::ground_study::Study>,
     /// `--look-study` (a development switch).
     pub(crate) look_study: Option<crate::render::look_study::Look>,
+    /// `--air` (a development switch: hook W35's made-up settings).
+    pub(crate) air: Option<crate::extend::Air>,
     pub(crate) screenshot_dir: PathBuf,
     pub(crate) shot: Option<PathBuf>,
     /// `--shot-after`: frames on screen before the shot.
@@ -408,6 +427,8 @@ pub(crate) fn parse_from(
         map_name: None,
         game_dir: std::env::var_os("S2_GAME_DIR").map(PathBuf::from),
         asset_folders: Vec::new(),
+        content: None,
+        write_test_set: None,
         rules_overlays: Vec::new(),
         building_looks: Vec::new(),
         tree_looks: Vec::new(),
@@ -415,6 +436,7 @@ pub(crate) fn parse_from(
         figure_looks: Vec::new(),
         ground_study: None,
         look_study: None,
+        air: None,
         screenshot_dir: PathBuf::from("screens"),
         shot: None,
         shot_after: SHOT_SETTLE_FRAMES,
@@ -511,6 +533,8 @@ pub(crate) fn parse_from(
             "--pause-layer" => options.pause_layer = true,
             "--game-dir" => options.game_dir = Some(value()?.into()),
             "--assets" => options.asset_folders.push(value()?.into()),
+            "--content" => options.content = Some(value()?.into()),
+            "--write-test-set" => options.write_test_set = Some(value()?.into()),
             "--rules-overlay" => options.rules_overlays.push(value()?.into()),
             "--building-model" => options.building_looks.push(building_look(&value()?)?),
             "--tree-model" => options.tree_looks.push(tree_look(&value()?)?),
@@ -519,6 +543,7 @@ pub(crate) fn parse_from(
             "--ground-study" => {
                 options.ground_study = Some(crate::render::ground_study::from_option(&value()?)?)
             }
+            "--air" => options.air = Some(crate::render::air_presets::from_option(&value()?)?),
             "--look-study" => {
                 options.look_study = Some(crate::render::look_study::from_option(&value()?)?)
             }

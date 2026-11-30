@@ -381,6 +381,7 @@ fi
 source scripts/recording-guard.sh
 refuse_while_recording
 source scripts/player-files-guard.sh
+source scripts/own-input.sh
 : "${S2_GAME_DIR:?set S2_GAME_DIR to the game install}"
 out=${LONG_PLAY_OUT:-target/long-play}
 seconds=${LONG_PLAY_SECONDS:-1800}
@@ -416,10 +417,15 @@ player_files_note
 # with it off after the power plan's idle timeout every present waits about
 # 264 ms (2026-11-20: the release's run after a morning nobody used the PC,
 # 6,807 frames of 263 ms). The wake is a pointer move of 0, input; its line
-# goes to the output, which a desktop guard reads (the harness's own input).
+# goes to the output and, first, to the shared record of our own input
+# (scripts/own-input.sh), which the desktop guards and the task board read;
+# the viewer writes its own lines there (its window, a wake of its own).
 hold_stop="$out/display-hold.stop"
+own_input_export
+own_record=()
+[[ -n "${S2_OWN_INPUT_LOG:-}" && -d "$(dirname "$S2_OWN_INPUT_LOG")" ]] && own_record=(-OwnInputLog "$(wslpath -w "$S2_OWN_INPUT_LOG")")
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/display-hold.ps1")" \
-  -StopFile "$(wslpath -w "$PWD/$hold_stop")" -Seconds $((seconds + 900)) \
+  -StopFile "$(wslpath -w "$PWD/$hold_stop")" -Seconds $((seconds + 900)) "${own_record[@]}" \
   </dev/null >"$out/display-hold.log" 2>&1 &
 hold_pid=$!
 release_display() {

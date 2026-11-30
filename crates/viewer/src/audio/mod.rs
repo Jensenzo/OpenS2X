@@ -145,7 +145,7 @@ fn read_sound(root: Option<&std::path::Path>, file: &str) -> Option<Arc<[u8]>> {
             .map(|d| Arc::from(s2_assets::wav::playable(&d)))
     });
     if data.is_none() {
-        eprintln!("sound file {file} not found");
+        crate::standin::note(crate::standin::Kind::Sound, file, "not found");
     }
     data
 }

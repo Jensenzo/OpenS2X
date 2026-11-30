@@ -2,7 +2,8 @@
 //!
 //! All game state lives in [`World`]. It changes only through [`World::step`],
 //! which applies queued [`Command`]s and advances one fixed tick. No I/O, no
-//! wall-clock time, no floating point in state.
+//! wall-clock time; floats in state only as single-precision bits stored
+//! through [`float::Bits`] (ECO-TIME-5.1).
 
 #[cfg(test)]
 mod animal_tests;
@@ -20,6 +21,7 @@ mod deepening;
 mod distribution;
 #[cfg(test)]
 mod distribution_tests;
+pub mod float;
 #[cfg(test)]
 mod food_tests;
 pub mod grid;
@@ -66,6 +68,7 @@ pub mod transport;
 mod upgrade;
 #[cfg(test)]
 mod upgrade_tests;
+mod validate;
 pub mod view;
 #[cfg(test)]
 mod waterway_tests;
@@ -1342,6 +1345,15 @@ impl World {
     }
 
     fn apply(&mut self, cmd: &Command) -> Result<(), Rejection> {
+        // Every handler below may index per-player state by the id; a
+        // player not in the game gets none made for it. (A test world made
+        // by `with_map` lists no players and takes any id below 8.)
+        if cmd
+            .player()
+            .is_some_and(|p| p.0 >= 8 || (!self.players.is_empty() && !self.is_player(p)))
+        {
+            return Err(Rejection::NotAPlayer);
+        }
         match *cmd {
             Command::Noop { .. } => Ok(()),
             Command::PlaceFlag { player, at } => self.place_flag(player, at),
@@ -1645,7 +1657,8 @@ impl World {
 
     /// TRN-ROAD-1.3, ECO-HQ-3.3
     fn explored(&self, player: PlayerId, field: Point) -> bool {
-        self.terrain.contains(field)
+        player.0 < 8
+            && self.terrain.contains(field)
             && self.explored[self.terrain.index(field)] & territory::player_bit(player) != 0
     }
 
@@ -1888,6 +1901,46 @@ mod tests {
             w.step();
         }
         w
+    }
+
+    /// A command for a player who is not in the game (a project's AI or a
+    /// mod's command source with a wrong id) is refused, never applied:
+    /// no state is made for that player and nothing panics, also for the
+    /// cheat that explores the whole map, and `is_explored` answers false
+    /// for ids from 8 on.
+    // spec: none (the command path: a command names one of the game's players)
+    #[test]
+    fn a_command_for_a_player_not_in_the_game_is_refused() {
+        let mut w = crate::requests::tests::fresh_game();
+        assert!(w.is_player(PlayerId(0)) && !w.is_player(PlayerId(3)));
+        let at = (10, 10);
+        for player in [PlayerId(3), PlayerId(8), PlayerId(200)] {
+            let before = w.clone();
+            for cmd in [
+                Command::Cheat {
+                    player,
+                    cheat: crate::mission::Cheat::ShowMeTheWorld,
+                },
+                Command::MilitaryReset { player },
+                Command::ToolReset { player },
+                Command::PlaceFlag { player, at },
+            ] {
+                w.submit(cmd);
+            }
+            w.step();
+            assert!(w
+                .last_results()
+                .iter()
+                .all(|r| r.outcome == Err(Rejection::NotAPlayer)));
+            let mut same = before;
+            same.step();
+            assert_eq!(w.military_settings, same.military_settings, "{player:?}");
+            assert_eq!(w.tool_priorities, same.tool_priorities, "{player:?}");
+            assert_eq!(w.explored, same.explored, "{player:?}");
+            assert!(!w.is_explored(player, at));
+        }
+        assert!(!w.is_explored(PlayerId(8), (0, 0)));
+        assert!(!w.is_explored(PlayerId(255), (0, 0)));
     }
 
     // spec: none (the step counter of the simulation)

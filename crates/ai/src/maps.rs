@@ -55,6 +55,14 @@ impl MilitaryMap {
         }
     }
 
+    /// Its cells are `cols x rows` and its cursor is on one of them (or 0
+    /// on an empty map): what a save's map must be to be refreshed.
+    pub fn is_whole(&self) -> bool {
+        let total = u64::from(self.cols) * u64::from(self.rows);
+        self.cells.len() as u64 == total
+            && (u64::from(self.cursor) < total || (total == 0 && self.cursor == 0))
+    }
+
     pub fn get(&self, pos: MPos) -> MilCell {
         if pos.0 >= self.cols || pos.1 >= self.rows {
             return MilCell::default();
@@ -89,6 +97,12 @@ impl MilitaryMap {
         for _ in 0..self.cols * self.rows {
             self.refresh_next(world, buildings, config);
         }
+    }
+
+    /// A cursor as a damaged save could hold (tests of the load's checks).
+    #[cfg(test)]
+    pub(crate) fn damage_cursor(&mut self, cursor: u32) {
+        self.cursor = cursor;
     }
 
     /// Set a cell (tests of the parts that read the map).

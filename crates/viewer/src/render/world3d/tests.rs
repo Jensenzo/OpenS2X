@@ -876,6 +876,7 @@ fn without_a_table_the_xml_light() {
 #[test]
 fn t30_t31_the_night_light_comes_from_above() {
     let Ok(root) = std::env::var("S2_GAME_DIR") else {
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let table =

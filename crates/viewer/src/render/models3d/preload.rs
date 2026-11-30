@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn a_games_models_are_read_before_its_play() {
         let Some(dir) = std::env::var_os("S2_GAME_DIR").map(PathBuf::from) else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let game = s2_assets::GameDir::new(&dir).expect("game dir");

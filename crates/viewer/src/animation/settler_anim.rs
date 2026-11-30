@@ -348,7 +348,7 @@ mod tests {
     #[test]
     fn install_builder_hammers() {
         let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let t = crate::render::models3d::read_animations(std::path::Path::new(&dir));

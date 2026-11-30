@@ -35,7 +35,7 @@ fn program() -> Option<(std::ffi::OsString, PathBuf)> {
     // `panning_stays_smooth` would count against the program (2026-11-10).
     let game_dir = std::env::var_os("S2_PLAY_GAME_DIR").or_else(|| std::env::var_os("S2_GAME_DIR"));
     let Some(game_dir) = game_dir else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return None;
     };
     let exe = match std::env::var_os("S2_PLAY_EXE") {
@@ -44,7 +44,7 @@ fn program() -> Option<(std::ffi::OsString, PathBuf)> {
         // machines this runs on (WSL, CI) do not have: there the build to
         // drive is named explicitly (`scripts/play-test.sh`).
         None if cfg!(target_os = "linux") => {
-            eprintln!("skipped: on Linux set S2_PLAY_EXE to the program to drive");
+            s2_assets::skip_test!("on Linux set S2_PLAY_EXE to the program to drive");
             return None;
         }
         None => PathBuf::from(env!("CARGO_BIN_EXE_s2-viewer")),

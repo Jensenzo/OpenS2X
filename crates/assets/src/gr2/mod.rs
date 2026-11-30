@@ -790,8 +790,10 @@ mod tests {
     #[test]
     #[ignore = "writes a model file for the viewer"]
     fn write_cube_model() {
-        if let Ok(path) = std::env::var("S2_WRITE_CUBE") {
-            std::fs::write(path, testing::cube("Z:\\Art\\PB_R_Sawmill01.dds")).unwrap();
-        }
+        let Ok(path) = std::env::var("S2_WRITE_CUBE") else {
+            crate::skip_test!("S2_WRITE_CUBE is not set (a tool run by hand)");
+            return;
+        };
+        std::fs::write(path, testing::cube("Z:\\Art\\PB_R_Sawmill01.dds")).unwrap();
     }
 }

@@ -24,6 +24,9 @@ screens/
 *.gr2
 *.dds
 *.rc00
+# The test set of our own is made by code (crates/viewer/src/content.rs):
+# its map is ours.
+!tests/fixtures/content-test/data/maps/own/Test_Meadow.s2m
 # Golden images show the original game's art: kept on the PC, not in git;
 # their SHA-256 are in tests/golden/images/MANIFEST.
 tests/golden/images/*.png

@@ -14,7 +14,7 @@ fn game(seed: u64, slots: &[(u8, u8)]) -> Option<(Runner, Vec<PlayerId>)> {
     let dir = match GameDir::from_env() {
         Ok(dir) => dir,
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return None;
         }
         Err(e) => panic!("{e}"),
@@ -77,6 +77,7 @@ fn a_game_with_computer_players_is_deterministic() {
         (runner.world.state_hash(), runner.stats.issued.clone())
     };
     if GameDir::from_env().is_err() {
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     }
     assert_eq!(run(), run());
@@ -136,7 +137,10 @@ fn computer_against_computer_for_200_000_ticks() {
 fn computer_players_that_meet_fight_over_the_border() {
     let dir = match GameDir::from_env() {
         Ok(dir) => dir,
-        Err(_) => return,
+        Err(_) => {
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
+            return;
+        }
     };
     let (rules, _) = s2_rules::load(&dir).expect("rules");
     let rel = "data/maps/freeGameMaps/MP_2P_Storm_Coast.s2m";

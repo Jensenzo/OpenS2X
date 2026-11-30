@@ -158,6 +158,29 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
   (shown Fullscreen Mode, value 1) and `!Windowed` (shown Windowed, 0). No `!Reset` (UI-MENU-4.0).
   Captions as on every page: left edge x 24 and **centred vertically on the control's middle**
   (y + 10: ink of RESOLUTION 78 .. 86, DISPLAY MODE 110 .. 118). Confidence: high.
+- **SET-5.2a The modes, and when the choices apply (2026-11-30, Q-1097; E-set-005, code reading).**
+  - **The list.** The device's display modes in the desktop's current colour format are taken in the
+    device's own order (on Windows' 3D device: ascending), keeping only sizes of at least 800 x 600 and
+    **each size once** (a size offered at several refresh rates is one entry). The page shows the **first**
+    24 of them while the game runs full screen, and the first 25 while it runs in a window (the smallest
+    sizes, not the largest), each as `<w> x <h>`. The entry of the current size is selected; when the
+    current size is not among the shown entries, one more entry with the current size is added at the
+    end and selected. Choosing that extra entry does nothing. Confidence: high (code); the device's order
+    is the system's (medium).
+  - **When.** Both choices apply **at once**, when the drop-down's choice changes; nothing waits for
+    leaving the page or a restart (the page leaves the profile file to be written when the settings are
+    left, SET-1.2). A RESOLUTION choice of another size switches the display to that size, keeping the
+    window or full-screen state. A MODE choice that differs from the current one sets field 4 and switches
+    the display at once to that state, with the size of fields 5 and 6 when both are set (otherwise the
+    current size, which is then stored in fields 5 and 6). Confidence: high.
+  - **Field 4** (SET-4a's display-mode bool) is the **windowed** switch: **on = in a window, off = full
+    screen**. A profile without a file has it off, so the game starts full screen (UI-MENU-0.1). The page
+    shows `!Fullscreen` while it is off. Confidence: high.
+  - **A kept size the device no longer has:** the original hands fields 5 and 6 to the display switch
+    as they are, without checking them against the list; what the display then does is the system's,
+    outside the game. The page shows that size as the extra entry. Confidence: high for "no check";
+    what the system does is not the game's rule.
+  Test T8, T9.
 - **SET-5.3** Engine: `GRAPHIC QUALITY` dropdown (SET-4 presets), sliders `TERRAIN QUALITY`,
   `SHADOW QUALITY`, `SHADOW DETAIL`, `MIRROR QUALITY`, `MIRROR DETAILS`, `OBJECT DETAILS`,
   `OBJ DRAW DISTANCE`, `SHADERDETAIL` dropdown (Off only if the device lacks shader model 3, Low,
@@ -221,6 +244,8 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
 | T5 | SET-4a: preset Low applied, then `SHADOW QUALITY` moved to 0.25; then to 0 | fields 10, 11 | after Low: 10 off (detail 1/6 is not above 1/6), 11 = 0; after 0.25: preset Custom, 10 on, 11 = 0.25; after 0: 10 off, 11 = 0. Preset Medium: 10 on, 11 = 0.5, 13 on |
 | T6 | SET-4b: a game started with preset Medium (fields 10 on, 11 = 0.5, 13 on, 14 = 0.5); during the game `SHADOW QUALITY` moved to 0, then to 1; `MIRROR QUALITY` moved to 1, then to 0; `SHADERDETAIL` set to Low | what the view shows, frame by frame | shadows vanish in the next frame after the move to 0 and come back in the next frame after the move to 1, with the map size of 0.5 (level 2, 512) until the next game; the mirror image is redrawn at level 4 (2048) in the next frame, then at 0 it stops being drawn while the water keeps its last image; the low technique variants from the next frame; after leaving and starting a new game: shadow map of level 4, no mirror on the water |
 | T7 | SET-5.5, 5.7 (E-ui-035): a profile with fields 6 false, 7 0.25, 8 1, 9 1, 21 false | open the settings, Input tab, then Network tab | Input: slider at (168, 72) with SCROLL SPEED under it (ink 90 .. 98), then MOUSE SCROLLING Not inverted, BORDER SCROLLING Enabled, SMART CURSOR Enabled, FREE CAMERA Not inverted at y 104 / 136 / 168 / 200, Reset shown; Network: CALLSIGN with the player's name, INTERNET SPEED NONE; Graphics: RESOLUTION and DISPLAY MODE, no Reset |
+| T8 | SET-5.2a (Q-1097): a device offering 640 x 480, 800 x 600 (60 and 75 Hz), 1024 x 768, then 26 more sizes ascending up to 2560 x 1440 (30 sizes from 800 x 600 on); the game full screen at 2560 x 1440 | open the Graphics page | RESOLUTION lists 800 x 600 (once), 1024 x 768 and the next 22 sizes (24 entries), then a 25th entry `2560 x 1440` selected (the current size is not among the first 24); MODE shows Fullscreen Mode; choosing the 25th entry changes nothing |
+| T9 | SET-5.2a: the game in a window of 1280 x 720 (field 4 on, fields 5, 6 = 1280, 720) | choose `!Fullscreen` in MODE, then `1024 x 768` in RESOLUTION | at the first choice field 4 turns off and the display switches to full screen at 1280 x 720 at once; at the second it switches to 1024 x 768 full screen at once; the profile file is written only when the settings are left |
 
 ## Evidence
 
@@ -235,6 +260,7 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
 | E-gfx-056 | code reading | the scene settings' setters, getters and presets; the engine page's widgets, labels and slider handlers | SET-4a, T5 |
 | E-gfx-063 | code reading | (session 2026-11-13) the Engine page's change handler; every reader of the scene settings (the per-frame pass set-up, frame, mirror draw and update; the view's settings copy and its one caller, the view's set-up; the mirror image's size function; the device's shader-level setter) | SET-4b, T6 |
 | E-ui-035 | code reading, a picture | (session 2026-11-15 night; the pictures of E-trace-026) | SET-5.2, 5.5, 5.7: the Graphics, Input and Network pages' controls, choices, fields and places; SET-2 fields 5, 6, 8, 9, 21 |
+| E-set-005 | code reading | (session 2026-11-30 standins): the Graphics page's build and update, the device's mode list, field 4's setter and the display switch it calls | SET-5.2a (Q-1097), T8, T9 |
 
 ## Open questions
 

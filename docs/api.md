@@ -13,7 +13,7 @@ The examples below are compiled and run as
 
 ```rust
 // From the player's install: the rules from the property scripts, a map.
-let dir = s2_assets::GameDir::from_env()?;                 // S2_GAME_DIR
+let dir = s2_assets::GameDir::from_env()?;                 // S2_GAME_DIR (and S2_CONTENT_DIR)
 let (rules, _report) = s2_rules::load(&dir)?;              // or load_with_overlays
 let map = s2_assets::s2m::load(name, &bytes)?;
 let mut world = s2_rules::new_game(seed, &map, &rules, start_resources)?;
@@ -261,6 +261,14 @@ cover the releases before.
   parts now live in `s2_sim::rules`, `Command`, `Rejection` and
   `CommandResult` in `s2_sim::command`; both are re-exported at the crate
   root, so their paths did not change.
+- 0.16.0: a project's content set (`docs/extending.md`, "A set of the
+  project's own"): `GameDir::of(install, content)`, `GameDir::content`,
+  `GameDir::has_install`, `GameDir::project_folders`;
+  `GameDir::from_env` reads `S2_CONTENT_DIR` too; `s2_assets::find_map`
+  finds a project's maps in any folder below its `data/maps`;
+  `s2_assets::maps_below`, `CONTENT_FOLDER`, `content_beside`,
+  `MAP_FOLDERS`; `s2_assets::s2m::write`; `s2_assets::pixel_font`;
+  `tga::write`, `tga::write_grey`, `bmp::write`.
 - 0.3.0: the extension points (`docs/extending.md`): `GameDir::with_overlay`,
   `GameDir::find` and `s2_assets::find_in`; `resolve` moved to
   `s2_assets::resolve` (`s2_rules::resolve` re-exports it);

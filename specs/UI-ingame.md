@@ -152,6 +152,11 @@ atlas rectangles, the tooltip keys and the command each control sends.
   close button sits at (w - 40, 5), so it is at (336, 5) on the build menu and the ship window, and
   at (440, 5) on the attack dialog. Each window's place follows 1.9, computed with its own w and h.
   Test T65.
+  **The minimap dialog and the messages window (2026-11-30, Q-1092 d; E-ui-054, code reading; high):**
+  neither is a window of this kind. The minimap dialog's frame is its `uiGame` sprite (2.5); the messages
+  window is a panel with no frame picture, no title and no close button: only its row slots, filter
+  toggles and scroll buttons from `uiElements3` (2.3, 8.3). Neither takes 1.9's placement or the fallback
+  frame.
 - **UI-GAME-1.9 Placement.** Context dialogs (flag, road, deploy-flag, build
   menu, building, military, attack, ship) open **at the click**: the
   dialog's bottom-right corner is put on the clicked screen point, so the
@@ -910,7 +915,32 @@ Headings use the heading font (1.7). The window is placed next to the bar.
   `attack-building` with n worked out again at the click from A counted at that moment, together with
   the weak / strong choice. While the dialog is open the label's A is counted again at most once per
   game second (when the game clock has moved more than 1 s past the last count); A = 0 shows the line of
-  5.1 instead. The four count buttons set v. Confidence: high (code). Test T63.
+  5.1 instead. The four count buttons set v. Confidence: high (code). Test T63. **Corrected 2026-11-30
+  (5.2b):** only the A = 0 check is held to once a game second; the number shown is worked out from A
+  counted afresh at every refresh.
+- **UI-GAME-5.2a When the dialog opens (2026-11-30, Q-1093 a; E-ui-053, code reading).** Every opening
+  builds the dialog afresh with the slider at **v = 1** (its right end: all A soldiers) and **`!Use strong
+  units first.` pressed**, `!Use weak units first.` released. Nothing is kept from an earlier attack dialog,
+  and the military dialog's soldier preference (6.2) is not read. Clicking one of the two presses it and
+  releases the other; the `!ATTACK` click sends the pressed one's choice (strong first when the strong one is
+  pressed) and closes the dialog. The four count buttons set v to **0.25, 0.5, 0.75 and 1** (low, medium, high,
+  highest). Confidence: high (code). Test T68.
+- **UI-GAME-5.2b The dialog's refresh and its clock (2026-11-30, Q-1093 b; E-ui-053, code reading).** The
+  dialog refreshes once in every update while it is open (each frame), after any click on it. A refresh
+  does two things:
+  1. **The A = 0 check.** The clock is the game's logic clock, the game time in seconds that advances by the
+     tick length (0.1 s) with every logic tick, in single precision. It does not run while the game is
+     paused or held (no tick runs), and it runs faster at a higher game speed only because more ticks run.
+     When the clock is **more than 1.0 past** the time of the last check, A is counted again and that time
+     becomes the clock's value. The last-check time starts at -1, so the opening's own refresh always checks.
+     While that last count is 0 the slider and `!ATTACK` are hidden and the line `!Can not attack this
+     building!` shows instead of the number (5.1); otherwise both show.
+  2. **The number.** When they show, the number is 5.2's n, worked out from A **counted afresh at this
+     refresh**, not from the count of step 1. So the number follows the soldiers in reach at once, while the
+     switch between the number and the "can not attack" line lags by up to the 1 s step: a count that falls
+     to 0 between checks shows n = trunc(1.5 - v): 1 for v up to 0.5, 0 above (T69).
+  Confidence: high (code); "each frame" medium (the update slot of the dialog's table, as other dialogs'
+  updates). Test T69.
 
 ### UI-GAME-6 Global dialogs
 
@@ -1865,6 +1895,8 @@ are these four pages).
 | T65 | 1.8 (E-ui-050): open the build menu on a free field, the attack dialog on an enemy military building, and the ship window | each frame | build menu: `uiDepot`'s (8, 8, 376 x 464) drawn 1:1, title `!Build Building or Flag`, which reads BUILDING SELECTION MENU in English (as in the original's pictures, E-trace-030), centred at (188, 14), close button at (336, 5); attack dialog: `uiMediumDialog` (8, 8, 480 x 224), title ATTACK MENU at (240, 14), close button at (440, 5); ship window: `uiBigDialog` (8, 8, 376 x 464), title SHIP at (188, 14), close button at (336, 5); each placed by 1.9 with that size |
 | T66 | 11.1 (Q-1068): English; a geologist finds iron ore; then the same with the `Scholar` entry removed from the loaded `controls.txt` | the message row | "Iron ore found! (Geologist)"; without the entry "Iron ore found! (Scholar)" |
 | T67 | 1.4 (Q-199 c): tutorial one, click a field other than the marked one when the tutorial asks for it | the message | the tutorial's text `T01_ERROR_SelectMarkedPosition` translated, in pure red, font `light_system` without outline, with no box behind it, in the tutorial panel's area; `uiCancel` plays; the text is gone 5 s later |
+| T68 | 5.2a (Q-1093 a): open the attack dialog on an enemy guard house with A = 5; set v to 0.25 with the low button, press weak, close it; open it again on the same building | the second opening | v = 1, the label shows 5, strong pressed, weak released (nothing kept); `!ATTACK` sends `attack-building` with 5 and strong first; the medium button then gives v = 0.5 and n = 3 |
+| T69 | 5.2b (Q-1093 b): the dialog open at logic clock 20.0 (its opening's check at 20.0, A = 4, v = 1); the soldiers in reach drop to 2 at clock 20.3 and to 0 at clock 20.6; the game is paused from clock 20.7 for 5 real seconds, then runs | the label at each refresh | 20.3 .. 20.5: 2 (counted afresh); from 20.6: n = trunc(1 x (0 - 1) + 1.5) = 0, the slider and `!ATTACK` still shown; while paused the clock stays and the check does not run; the first refresh with the clock above 21.0 (the eleventh tick after 20.0 in single precision, or the tenth if the float sum passes 21.0 there) hides the slider and `!ATTACK` and shows `!Can not attack this building!` |
 
 ## Evidence
 
@@ -1915,6 +1947,8 @@ are these four pages).
 | E-ui-050 | code reading | (session 2026-11-26 a): the frame picture and size passed by the build menu's, the attack dialog's and the ship window's constructors | 1.8 (T65) |
 | E-ui-051 | code reading, data | (session 2026-11-26 a): the find message's name (the good's rules name) and the row's translation; `controls.txt` `Scholar` | 11.1 (Q-1068), T66 |
 | E-ui-052 | code reading | (session 2026-11-26 a): the error message's colour tag, label, font, timer and sound | 1.4 (Q-199 c), T67 |
+| E-ui-053 | code reading | (session 2026-11-30 standins): the attack dialog's build (slider value, which of weak / strong is pressed), its update (the two buttons, the presets' values, the send and close) and its refresh (the logic clock, the throttled check, the number from a fresh count) | 5.2a, 5.2b (Q-1093), T68, T69 |
+| E-ui-054 | code reading | (session 2026-11-30 standins): the minimap dialog's and the messages window's constructors pass no frame picture | 1.8 (Q-1092 d) |
 | E-trace-031 | pictures of the original | (session 2026-11-16 night) | the interface catalogue part 4: message kinds (misc, military, chat), the build menu's disabled tooltip, the attack menu with no attackers, the campaign map with a mission won, the forester's dust |
 | E-trace-032 | pictures of the original | (session 2026-11-16 day) | 11.4: the geologist, economic and lost-territory message rows; the headquarters window's three pages; the barracks window; the road-building cursor marks |
 | E-trace-028 | pictures of the original | (session 2026-11-15 night) | the interface catalogue part 1: the windows and dialogs seen in UI-GAME-2.4, 2.5, 4.1a (f), 4.2, 4.4, 6, 8.1a |

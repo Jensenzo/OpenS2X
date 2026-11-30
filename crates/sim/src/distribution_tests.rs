@@ -1,5 +1,6 @@
 //! Test cases of `specs/ECO-distribution.md` (ECO-DIST).
 
+use crate::float::Bits;
 use std::collections::BTreeMap;
 
 use crate::grid::Point;
@@ -433,13 +434,13 @@ fn t26_a_keyless_order_is_never_chosen() {
     let acc = |w: &World| -> Vec<u32> {
         w.distribution(P0)[plank]
             .iter()
-            .map(|e| e.accumulator().to_bits())
+            .map(|e| e.accumulator().bits())
             .collect()
     };
     // Three tries in float32: 0.4 + 0.4 + 0.4 (1.2000000477) and
     // 0.2 + 0.2 + 0.2 (0.6000000238).
-    let thrice = |x: f32| ((x + x) + x).to_bits();
-    assert_eq!(acc(&w), [0f32.to_bits(), thrice(0.4), thrice(0.2)]);
+    let thrice = |x: f32| ((x + x) + x).bits();
+    assert_eq!(acc(&w), [0f32.bits(), thrice(0.4), thrice(0.2)]);
     assert_eq!(f32::from_bits(thrice(0.4)) as f64, 1.2000000476837158);
     // A site's plank order joins the group: construction 1.0 against the
     // absent metalworks 1.6 and shipyard 0.8 wins on the first try.
@@ -450,10 +451,7 @@ fn t26_a_keyless_order_is_never_chosen() {
     let chosen = w.pick_by_table(P0, plank, &[keyless, site]);
     assert_eq!(chosen, Some(site));
     assert_eq!(w.orders[keyless].stamp, stamp);
-    assert_eq!(
-        acc(&w),
-        [0f32.to_bits(), 1.6f32.to_bits(), 0.8f32.to_bits()]
-    );
+    assert_eq!(acc(&w), [0f32.bits(), 1.6f32.bits(), 0.8f32.bits()]);
 }
 
 // ECO-DIST T23 (3.1, 3.3a): list 0 is matched before list 1: a site's
@@ -794,7 +792,9 @@ fn flag_commands() {
     );
     assert_eq!(flags(&w, SOLDIER), (true, false));
     assert_eq!(flags(&w, WOOD), (false, true));
-    // Another player's or a missing warehouse does nothing.
+    // Another player's or a missing warehouse does nothing; player 1 is not
+    // in this game, so the command is refused before the warehouse is
+    // looked at.
     let r = apply(
         &mut w,
         Command::WarehouseCycle {
@@ -803,7 +803,7 @@ fn flag_commands() {
             good: PLANK,
         },
     );
-    assert_eq!(r, Err(Rejection::NoBuilding));
+    assert_eq!(r, Err(Rejection::NotAPlayer));
 }
 
 /// Three consumers of wood with an open order each, connected to the HQ.
@@ -1168,6 +1168,64 @@ fn t16a_a_ware_whose_road_went_loses_its_order() {
         .orders()
         .iter()
         .any(|o| o.good == PLANK && o.target.at == site));
+}
+
+// ECO-REQ T46 (ECO-REQ-5.7 a, E-eco-060): the order that loses its
+// stranded ware in the pre-pass is the same order, open again as it was:
+// it keeps the stamp it got when it was chosen and its place in the order
+// the orders were made (as 5.3h's destroyed ware), not a new order with
+// stamp 0 (E-trace-038: the site (54, 104)'s plank order, so the matching
+// of 4 950 serves (66, 95), the oldest stamp).
+// spec: ECO-REQ-5.7 (ECO-REQ T46), ECO-REQ-5.3
+#[test]
+fn t46_the_order_of_a_lost_ware_keeps_its_stamp() {
+    let mut w = game(&[(HELPER, 26)]);
+    let f = (13, 9);
+    apply_all(&mut w, vec![Command::PlaceFlag { player: P0, at: f }]);
+    connect(&mut w, HQ_FLAG, f);
+    let site = (17, 10);
+    consumer(&mut w, SMELTER, site, PLANK);
+    let fd = w.flag_of(site);
+    connect(&mut w, f, fd);
+    let inner = idle_road(&mut w, f, fd);
+    let old = w
+        .orders
+        .iter()
+        .find(|o| o.good == PLANK && o.target.at == site)
+        .copied()
+        .expect("the consumer's plank order");
+    w.orders.retain(|o| o.good != PLANK);
+    let target = w.target_of(site).expect("the consumer");
+    let plank = w.new_ware_at(PLANK, f, Some(fd), Some(target));
+    let chosen = crate::Order { stamp: 77, ..old };
+    w.wares[plank].as_mut().unwrap().order = Some(chosen);
+    while w.tick() < 100 {
+        w.step();
+    }
+    w.step_then(|_, _, _, _| {
+        vec![Command::RemoveRoad {
+            player: P0,
+            at: inner,
+        }]
+    });
+    while !w.ware(plank).unwrap().stranded {
+        w.step();
+        assert!(w.tick() < 110, "the re-check finds no next flag");
+    }
+    // The pre-pass of the next matching (the matching itself would mark
+    // the order it chooses with its tick).
+    w.drop_stranded_orders();
+    let again: Vec<_> = w
+        .orders()
+        .iter()
+        .filter(|o| o.good == PLANK && o.target.at == site)
+        .collect();
+    assert_eq!(again.len(), 1, "{again:?}");
+    assert_eq!(
+        (again[0].stamp, again[0].made),
+        (77, old.made),
+        "the same order"
+    );
 }
 
 // ECO-REQ-5.7 (c), 5.1 (T41): a ware lying at F on a storage trip to the

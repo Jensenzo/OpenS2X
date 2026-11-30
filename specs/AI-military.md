@@ -22,7 +22,16 @@ the model (cells, needs, orders, site search).
 
 "Enemy distance" of a field = the distance to the nearest *occupied*
 military building of an enemy player (1000 if none). "Soldiers in stock" =
-soldiers of all ranks in the player's warehouses. "Strength" of a player =
+soldiers of all ranks in the player's warehouses, **as the player's stock
+record counts them**: the sum over the five soldier ranks of
+`AI-construction.md` AI-CON-1.7's stock(g), which is recomputed only at that
+rule's 22-tick cycle tick 0. It is not the live content of the warehouses: a
+soldier who leaves a warehouse still counts until the next recount, one who
+arrives counts only from it (corrected 2026-11-27, E-ai-093: code reading, the
+war recording and an experiment build; high). This holds for every
+"soldiers in stock" test of this file (AI-MIL-2.2, 5.4, 5.5, 6.2); whether
+"Strength"'s stock term reads the same record was not traced. Test T38.
+"Strength" of a player =
 sum over its soldiers in buildings and in the field of (rank + 1) plus sum
 over ranks of stock x (rank + 1), ranks 0..4. S is the statistics value of
 AI-construction (AI-CON-1.8).
@@ -53,6 +62,11 @@ AI-construction (AI-CON-1.8).
 - **AI-MIL-1.3 Territory map.** The player's own 8 x 8 grid with, per cell: a
   military-site penalty P, an attack result counter C, the number of
   catapults placed K and an attack attempt counter A. Confidence: high.
+  **What K counts (2026-11-27, E-ai-094: code reading and the war's heap dumps;
+  high):** K rises by 1 when a catapult is announced in the cell (placed,
+  `AI-misc.md` AI-MISC-2.2) and falls when it is removed, **and also rises by 1
+  when a catapult order ends with no site** (AI-MIL-6.4), in the cell of the
+  order's point. An order that ends for lack of material does not change K.
 
 ### AI-MIL-2 Military settings (every 53 ticks; only once the player has a building)
 
@@ -467,6 +481,11 @@ AI-construction (AI-CON-1.8).
   cell on (column, then row) and then scores the cell it reached. The pass ends,
   and the order is filed, when it wraps past the last row. The best score of a pass
   starts at 200 and only a strictly higher one replaces it.
+  **A failed order marks its cell (2026-11-27, E-ai-094):** when the catapult order
+  ends with no site (its site search finds no field, AI-CON-5), K of the territory
+  cell of the order's point rises by 1, so that cell's score is divided by 4 (then 9,
+  ...) in every later pass, and another cell can win. When it ends for lack of
+  material, K stays. Test T39.
 
 ## Constants
 
@@ -536,6 +555,8 @@ AI-construction (AI-CON-1.8).
 | T35 | AI-MIL-5.4 def with MIL-ATK-1.1 item 3 (E-ai-086, E-mil-040): E-trace-019 (R6, the war), the computer player 1's attack run of counter 17942 against player 2's guard house (58, 36): 9 soldiers on its list, 8 of them out attacking player 1's guard house (58, 45) since 17937, 1 inside; r = 49 / 52 = 0.9423, player 2's defend-outside 0.5, C = 0, mode Normal; player 1's (56, 50) and (56, 57) have 4 and 2 interceptors out defending (58, 45) and may send 3 and 1 (MIL-ATK-1.1 item 3: nobody attacks them), (58, 45) is attacked and sends none: avail 4 | def, want, decision | def = 9 (the attackers out count), x = 0.9423 x 9 x 1.25 = 10.6, want 11, need 11 > avail 4: **no attack** (recorded: no soldier of player 1 leaves at 17942 .. 17970). With def = the soldiers present (1): want 1, need 1 <= 4, player 1 attacks (58, 36) with 2 and the war's generator first differs at trace tick 17943 |
 | T36 | AI-MIL-5.4 def counts soldiers on their way (E-ai-086): E-trace-019 (R6, the war), the computer player 1's attack run of counter 19224 against player 2's guard house (58, 36): its list holds 9 soldiers: 1 out attacking, 5 inside, 3 walking to it from a warehouse (recorded at 19223 on (55, 26), (54, 24), (52, 23), still walking); r = 43 / 45 = 0.9556, setting 0.5, C = 0, mode Normal, avail 9 | def, want, decision | def = 9, x = 0.9556 x 9 x 1.25 = 10.75, want 11 > avail 9: **no attack** (recorded: no soldier of player 1 leaves then). Counting only the soldiers on the list from their arrival at the flag (def 6): want 7 <= 9, player 1 attacks with 9 and the war's settlers first differ at trace tick 19230, generator 19225; with the rule settlers 19320, generator 19319 (experiment build on top of the forty-four rules and rules 45 .. 49) |
 | T37 | AI-MIL-5.2 'the second score is the attacker's own' (E-ai-088): E-trace-019 (the war), computer player 3's attack run of counter 24 342; cell (5, 1): player 2's threat under construction 20, score 220, player 3's own score 0, balance 205, C 0, A 0; cell (5, 2) (holding player 2's guard house (42, 23)): under construction 0, score 510, own score 0, balance 185, C 1, A 2 (the counters and map values read from the original's heap at 24 000 and 24 500, equal to ours) | the target cell | (5, 1): (20 + 220 + 0 - 205) / 1 = 35; (5, 2): (0 + 510 + 0 - 185) / 4 = 81.25: **(5, 2)**, so player 3 attacks (42, 23) with two soldiers, from (21, 20) and (31, 21) (recorded: they leave at counter 24 343; the two attacker draws of counter 24 342). Twice the enemy's score gives (5, 1) 255 against (5, 2) 208.75, an attack on nothing (its only candidate (44, 14) has no soldier free), and the war's generator first differs at trace tick 24 343. Experiment build: the war S 24 350 -> 25 290, B 24 890 -> 26 590, G 24 343 -> 26 132; every MP_2P_Storm_Coast pair unchanged |
+| T38 | 'soldiers in stock' from the lagging player stock (E-ai-093): E-trace-019 (the war), computer player 3; its last soldier leaves its warehouses at counter 27 010 (they hold 0 from then); the recording's player stock reads 1 soldier through 27 014 and 0 from the recount of 27 015 (AI-CON-1.7, every 22 ticks) | the AI-MIL-2.2, 5.4, 5.5 and 6.2 tests from 27 010 to 27 014 | they count 1 soldier in stock; from 27 015, 0. Counting the live warehouses (0 from 27 010) shrank player 3's medium allocation at 27 014 and released soldier 19819 at 27 026, which the original does not do (experiment build: war settlers 27 030 -> 27 600; buildings and generator unchanged) |
+| T39 | AI-MIL-6.4 'a failed order marks its cell' (E-ai-094): E-trace-019 (R6, the war), computer player 3; its passes choose cell (4, 1) with 440 (balance 170, own score 100, K 0); the order's point (32, 8) lies in an unwalkable block, so the site search of counter 23 985 finds no route to any field and ends with no site at 24 018 | K of (4, 1); the next passes | K of (4, 1) is 0 in the dumps of 21 000 .. 23 000 and 1 from 24 000 on (no catapult there); its score is 110 from then, so the later passes choose another cell (in the pass of 29 084: (5, 2), 330, point (40, 16)), whose order places the catapult site 23235 on (35, 15) at counter 29 178. The orders of 20 435 .. 23 335 that ended for lack of material left K at 0. Without the rule every pass chooses (4, 1) again and fails (the war's buildings first differ at 29 180); with it (experiment build) 29 700, generator 29 248 -> 29 309, every other pair unchanged |
 
 ## Evidence
 
@@ -574,6 +595,8 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-085, E-trace-019 | code reading, recording, experiment build | (session 2026-11-23): the attack execution's want per mode; R6's settlers around counter 17937 | 5.4 the want (T34) |
 | E-ai-086, E-trace-019 | code reading, recording, experiment build | (session 2026-11-23 b): the Safe stock test's comparison; def as the whole list on the current rules; R6 around counters 17942 and 19224 | 5.4 def restated (T35, T36), T8 restated (Q-1082, Q-1085) |
 | E-ai-088, E-trace-019 | code reading, recording, heap dumps, experiment build | (session 2026-11-25 a): the target selection's two score reads (the enemy's map, then the player's own); player 3's run of counter 24 342 and its cells' counters and map values | AI-MIL-5.2 'the second score is the attacker's own' (T37) |
+| E-ai-093, E-trace-019 | code reading, recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the stock read of the soldier count; the war's stocks table at counters 27 000 .. 27 030 | 'soldiers in stock' (T38) |
+| E-ai-094, E-trace-019 | code reading, heap dumps, experiment build | (session 2026-11-27 b2): the two places that raise a territory cell's K (the building's announce for a catapult; the catapult order's end when it ended with no site) and the outcome passed to the order's end; player 3's territory records in the dumps 2 500 .. 29 500 | AI-MIL-1.3 'what K counts', 6.4 'a failed order marks its cell' (T39) |
 
 ## Open questions
 

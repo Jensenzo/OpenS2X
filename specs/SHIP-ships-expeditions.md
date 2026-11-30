@@ -550,6 +550,35 @@ tick early. Test T26.
   harbour, in order, the nearest free ship (as in SHIP-4.4) on that docking
   place's sea; the first found is called to this harbour: **Waiting for
   ship**. Confidence: high.
+  **The expedition call is a link of its own (2026-11-27, E-ship-031: code
+  reading; high).** The expedition call and the transfer call (SHIP-4.4) are two
+  separate links on the ship (and two on the harbour: its called ship and its
+  expedition ship). Neither call reads, sets or clears the other's link:
+  (1) *Which ship the expedition takes:* the nearest ship of the owner on the
+  docking place's sea that is finished, not on an expedition, not moving, has no
+  cargo and has **no transfer-call link**. There is no "already linked to this
+  harbour" clause (SHIP-4.4's (a)): a ship holding this harbour's transfer call
+  is not taken. The expedition-call link is not tested: a ship another harbour's
+  expedition has just called, and which has not moved yet, can still be taken
+  (the later call is the ship's link; the earlier harbour keeps waiting).
+  (2) *Which ship a transfer call takes* (SHIP-4.4 (a), (b)): the expedition-call
+  link is not tested either. A ship called by an expedition is never "linked to
+  this harbour" for a transfer call, and while it lies still, empty and not yet
+  on its expedition (for one, docked at the expedition's harbour before 5.4's
+  transfer) it is a free candidate (b) for **any** harbour's transfer call.
+  (3) *Clearing:* SHIP-4.5's release after a loading clears only the transfer
+  link; 5.5's transfer clears only the expedition link (ship side) and the
+  harbour's expedition ship.
+  (4) *Both set:* a ship holding both links acts on the expedition call first
+  (SHIP-2.3's order (2) before (4)): it goes to, or stays at, the expedition's
+  harbour; on its expedition it does not answer the transfer call either (order
+  (3) before (4)). The transfer-calling harbour keeps it as its linked ship
+  (SHIP-4.4 (a)) and waits for it (medium: read in the code, not seen in a
+  recording).
+  A single shared "called" field gives other results in (1) to (4): it makes an
+  expedition-called ship "linked" for its harbour's transfers and not free for
+  the others, and a release after a loading would also drop an expedition call.
+  Test T37.
 - **SHIP-5.4 Waiting for ship.** Each tick: when the called ship is docked at
   this harbour: **Transfer goods to ship**. Confidence: high.
 - **SHIP-5.5 Transfer.** In one tick: the set-aside goods and the builder are
@@ -747,6 +776,7 @@ tick early. Test T26.
 | T34 | 4.4 'which link' (Q-1095, E-ship-027): two harbours of player 0 on one sea, H1 on island A (a warehouse on its roads), H2 on island B; a site on B needs 4 planks and no warehouse on B has planks; one finished ship on the sea, nearer to H2 than to H1; H1's warehouse holds 1 plank at the start and gets 1 more after each unloading at H2 (4 in all) | the passes until the site has its planks | the ship's first search docks it at H2 (the nearer harbour); H1's first pass with a plank ready calls it from there (free, no transfer-call link, though docked at H2); it sails to H1, is loaded with 1 plank in a later pass, sails to H2 and unloads; this repeats: **4 deliveries**, each after a call of the ship lying idle at H2, and the site's 4 plank orders are served. With the docked link read as the call's link: **no delivery** (the ship lies at H2 and is never a candidate for H1). Experiment build: 4 deliveries (ticks 779, 1 284, 1 789, 2 395 of the test world, one every 5 passes), against 0 without the rule; the Weak generator stays at 63 127, Hard 150 000 at 58 115, the war at 25 290 / 26 590 / 26 132. The candidate test alone, with the call still resetting the ship (a new route), moves Hard 150 000 to 55 114: the ship 94308 sailing to (144, 47) there already holds its transfer-call link and must keep its route |
 | T35 | 3.1 'other ships' (Q-064): a channel of Water one field wide, ships A and B of one player at its two ends, each sent to a docking place beyond the other's end; then the same with B lying still in the channel on A's route | the routes, steps and arrival ticks | each route is searched as on a sea without the other ship (the field test ignores it; the draws come from the shared generator in update order, as always); A and B pass through each other (both on one field in an update, or crossing between two fields) with no wait and no new route, each arriving after the same number of steps as alone; with B lying in the channel, A's route goes through B's field and A sails through it without stopping |
 | T36 | 4.1 (a soldier request), 4.2, 4.3, `MIL-soldiers.md` MIL-SOL-4.7a: E-trace-037 (R5 again, the Weak game, every table 62 950 .. 63 300). Player 1's guard building 96956 on (144, 135), on the colony island of the harbour (147, 136) (no soldier in any warehouse there), files the soldier request 97664 at counter 62 957 | the requests and the harbour (144, 47) | the request becomes a soldier need of (147, 136), which asks (144, 47); at (144, 47)'s pass of counter 63 119 it orders one soldier (request 97689, linked to the harbour); the castle (139, 51) serves it: soldier 97690 stands on the door field point at progress 0 in counter 63 123 and steps from 63 124; the castle's door is blocked from then (door wait 28 in the memory picture of about counter 63 120, 18 at about 63 130), so the take-out pass of counter 63 126 skips it and makes 5 draws, not 6 (recorded). Without the attachment no soldier need arises and ours made 6 draws: the Weak pair's generator first differed at 63 127; with the rule 65 990; with the soldier moving in his creation tick the dense settlers differ at trace tick 63 124, with him standing 63 171 (experiment build; every other pair unchanged) |
+| T37 | 5.3 the two calls' links (E-ship-031): player 0, harbours H1 and H2 on one sea, ship S idle and docked at H2, empty. (a) H1 starts an expedition; H1's getting ship calls S; before S moves, H2's transfer pass has a ready good for H1's island. (b) S docked at H1 before 5.4's transfer while H1's own transfer pass runs. (c) S holds H1's transfer call (sailing to H1); H1's expedition reaches getting ship | the calls and links | (a) H2's transfer call may take S as a free ship (b): S then holds both links, goes to H1 for the expedition (order (2) first), H2 keeps S as its linked ship and waits; (b) for H1's transfer call S is not 'linked to H1' (a); it is only a free candidate (b), compared by distance with the other free ships; (c) the expedition does not take S (it holds a transfer-call link) and calls another free ship or waits; after H1's loading and release S is free again. In every case 5.5's transfer clears only the expedition link, 4.5's release only the transfer link |
 
 ## Evidence
 
@@ -787,6 +817,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ship-027 | code reading, experiment build | (session 2026-11-26 a): the transfer call's ship choice, the call and the release, the ship's links and its idle update; the clone's four-delivery test | SHIP-4.4 'which link' (T34), Q-1095 |
 | E-ship-028 | code reading | (session 2026-11-26 a): the ship's mover (its next step, arrival, the object lists' move) | SHIP-3.1 'other ships' (T35), Q-064 |
 | E-ship-030, E-trace-037 | recording, memory pictures, experiment build | (session 2026-11-26 night) | SHIP-4.1 a soldier request attached to a harbour; MIL-SOL-4.7a for the soldier sent (T36) |
+| E-ship-031 | code reading | (session 2026-11-27 b2): the expedition's ship choice (no transfer-call link, no linked-here clause, the expedition link untested), the transfer call's choice (the expedition link untested), the expedition transfer's unlink (the harbour's expedition ship and the ship's expedition link only) | 5.3 'the expedition call is a link of its own' (T37) |
 | E-trace-037 | live read of the running game and pictures of its memory | the Weak game again to counter 63 300, every table from 62 950, memory pictures at 63 100, 63 110, 63 120, 63 130 | T36 |
 | E-ship-008 | code reading | (2026-11-16 day) | SHIP-7.2: the order of the harbour founding: site, builder made on its field, the load into its store, its orders cancelled (Q-157) |
 | E-ship-005 | code reading and map data | `tutorial04.s2m` continents and state layer (2026-11-16) | SHIP-2.5, 2.7, 6.4, 7.1, T16 to T18 |

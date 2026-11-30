@@ -12,10 +12,13 @@
 # waits about 264 ms: the release's long play of 2026-11-20 (08:30, the PC
 # unused since 07:28) had 6,807 frames of 263 ms, the GPU's work 17 ms each.
 #
-#   display-hold.ps1 -StopFile <path> [-Seconds N]
+#   display-hold.ps1 -StopFile <path> [-Seconds N] [-OwnInputLog <path>]
 #
-# Holds until StopFile exists or N seconds have passed (default 3600).
-param([Parameter(Mandatory = $true)][string]$StopFile, [int]$Seconds = 3600)
+# Holds until StopFile exists or N seconds have passed (default 3600). With
+# -OwnInputLog (the shared record of our own input, scripts/own-input.sh)
+# the wake is written there first, with the idle time read just before it,
+# so the guards and the task board take it for ours, not a person's.
+param([Parameter(Mandatory = $true)][string]$StopFile, [int]$Seconds = 3600, [string]$OwnInputLog = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @"
 using System;
@@ -39,11 +42,20 @@ public static class DisplayHold {
         input[0].mi.dwFlags = 1;
         return SendInput(1, input, Marshal.SizeOf(typeof(INPUT)));
     }
+    [StructLayout(LayoutKind.Sequential)] struct L { public uint cb; public uint t; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref L l);
+    public static double IdleSeconds() { L l = new L(); l.cb = 8; GetLastInputInfo(ref l); return ((uint)Environment.TickCount - l.t) / 1000.0; }
 }
 "@
 # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
 $held = [DisplayHold]::SetThreadExecutionState([uint32]2147483651)
 if ($held -eq 0) { "display-hold: the request failed"; exit 1 }
+if ($OwnInputLog -ne '') {
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $line = [string]::Format($inv, "{0}`ts2-reborn display-hold.ps1`tdisplay wake (a pointer move of 0 px) for a timed run, the clock read {1:F1} s idle just before`t1",
+        (Get-Date).ToString("yyyy-MM-ddTHH:mm:sszzz", $inv), [DisplayHold]::IdleSeconds())
+    try { [IO.File]::AppendAllText($OwnInputLog, $line + "`n") } catch { "display-hold: could not write the record $OwnInputLog" }
+}
 $sent = [DisplayHold]::MoveZero()
 $at = (Get-Date).ToUniversalTime()
 "display-hold: held on (ES_DISPLAY_REQUIRED); woken by a pointer move of 0 at {0:HH:mm:ss}.{1}Z (sent {2})" -f $at, [int][math]::Floor($at.Millisecond / 100), $sent

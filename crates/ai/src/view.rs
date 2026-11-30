@@ -106,6 +106,15 @@ impl Economy {
         }
     }
 
+    /// The sum of `stock(g)` over the goods `g` that `keep` takes.
+    pub fn stock_where(&self, mut keep: impl FnMut(u32) -> bool) -> u32 {
+        self.stock
+            .iter()
+            .filter(|&(&g, _)| keep(g))
+            .map(|(_, &n)| n)
+            .sum()
+    }
+
     /// `stock(g)`: the count of the good in the player's warehouses.
     pub fn stock(&self, good: u32) -> u32 {
         self.stock.get(&good).copied().unwrap_or(0)

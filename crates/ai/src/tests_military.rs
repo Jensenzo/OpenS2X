@@ -65,6 +65,7 @@ fn t1_allocation_grows_with_soldiers_in_stock() {
     config.profiles[1].mode = Mode::Aggressive;
     config.profiles[1].attack_strength = 0.75;
     let mut ai = start_with(&world, config, 2);
+    recount_stock(&mut ai, &world);
     ai.player_mut(P0).statistic = (1, 128);
     let (_, commands) = ai.with_ctx(&world, P0, |p, ctx| p.military_settings(ctx));
     let allocation_of = |class: u8| {
@@ -114,6 +115,7 @@ fn t1_allocation_grows_with_soldiers_in_stock() {
 fn t29_allocation_changes_come_50_runs_apart() {
     let world = world(&[0]);
     let mut ai = start_with(&world, config(), 2);
+    recount_stock(&mut ai, &world);
     let changes = |ai: &mut AiSystem, runs: u32| -> Vec<u32> {
         (0..runs)
             .filter(|_| {
@@ -1848,4 +1850,77 @@ fn stock_counts_the_warehouses_only() {
     let snapshot = crate::snapshot::Snapshot::take(&world);
     let stock = Economy::count_stock(&world, P0, snapshot.of(P0));
     assert_eq!(stock.get(&STONE).copied().unwrap_or(0), stored);
+}
+
+/// AI-MIL T38: the player stock record counted from the warehouses as they
+/// are (AI-CON-1.7's recount), which 'soldiers in stock' reads.
+fn recount_stock(ai: &mut AiSystem, world: &World) {
+    let own: Vec<s2_sim::Building> = world
+        .buildings()
+        .filter(|b| b.owner == P0)
+        .copied()
+        .collect();
+    let stock: Vec<(u32, u32)> = Economy::count_stock(world, P0, &own).into_iter().collect();
+    ai.player_mut(P0).econ = Economy::from_counts(&stock, &[]);
+}
+
+// AI-MIL T38 ('soldiers in stock' from the lagging player stock, E-ai-093):
+// the count is the sum over the five ranks of AI-CON-1.7's stock(g), not the
+// live warehouses: a player stock of 1 soldier counts 1 though the
+// warehouses hold none (the war's player 3 from 27 010 to 27 014), and 0
+// soldiers recounted counts 0 whatever the warehouses hold.
+// spec: AI-MIL (AI-MIL T38), AI-CON-1.7
+#[test]
+fn t38_soldiers_in_stock_from_the_lagging_player_stock() {
+    let world = world(&[0]);
+    let mut ai = start_with(&world, config(), 2);
+    let live: u32 = world
+        .buildings()
+        .filter(|b| b.owner == P0)
+        .map(|b| world.stock_soldiers(b.at).iter().sum::<u32>())
+        .sum();
+    ai.player_mut(P0).econ =
+        Economy::from_counts(&[(SOLDIER[0], live + 1), (SOLDIER[3], 2), (STONE, 9)], &[]);
+    let (n, _) = ai.with_ctx(&world, P0, |p, ctx| p.soldiers_in_stock(ctx));
+    assert_eq!(n, live + 3, "the player stock's ranks, not the warehouses");
+    ai.player_mut(P0).econ = Economy::from_counts(&[], &[]);
+    let (n, _) = ai.with_ctx(&world, P0, |p, ctx| p.soldiers_in_stock(ctx));
+    assert_eq!(n, 0);
+}
+
+// AI-MIL T39 (AI-MIL-6.4 'a failed order marks its cell', AI-MIL-1.3 'what K
+// counts', E-ai-094): a catapult order that ends with no site raises K of
+// the territory cell of its point by 1 (so later passes divide that cell's
+// score by 4, then 9); one that ends for lack of material leaves K as it is.
+// spec: AI-MIL-6.4, AI-MIL-1.3 (AI-MIL T39)
+#[test]
+fn t39_a_failed_catapult_order_marks_its_cell() {
+    let world = world(&[0]);
+    let mut ai = start_with(&world, with_weights(), 2);
+    let home = mcell_of(ai.player_mut(P0).home);
+    let catapult_order = Order {
+        slot: Slot::Catapult,
+        area: Area::Point {
+            at: morigin(home),
+            radius: 12,
+        },
+        building: CATAPULT,
+        weight: 20,
+        time: 0.0,
+        tag: Tag::None,
+    };
+    let k = |ai: &mut AiSystem| ai.player_mut(P0).territory.get(home).catapults;
+    assert_eq!(k(&mut ai), 0);
+    ai.with_ctx(&world, P0, |p, ctx| {
+        p.military_order_done(catapult_order, Outcome::NoMaterial, ctx)
+    });
+    assert_eq!(k(&mut ai), 0, "no material: K stays");
+    ai.with_ctx(&world, P0, |p, ctx| {
+        p.military_order_done(catapult_order, Outcome::NoSite, ctx)
+    });
+    assert_eq!(k(&mut ai), 1, "no site: K of the point's cell + 1");
+    ai.with_ctx(&world, P0, |p, ctx| {
+        p.military_order_done(catapult_order, Outcome::NoSite, ctx)
+    });
+    assert_eq!(k(&mut ai), 2);
 }

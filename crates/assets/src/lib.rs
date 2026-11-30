@@ -18,9 +18,12 @@ pub mod lang;
 pub mod menu_cfg;
 pub mod model_tables;
 pub mod pfx;
+pub mod pixel_font;
 pub mod rc00;
+pub mod replace;
 pub mod s2m;
 pub mod sav;
+pub mod skip;
 pub mod subtitles;
 pub mod terrain_patterns;
 pub mod tga;
@@ -35,6 +38,9 @@ use std::path::{Path, PathBuf};
 pub struct GameDir {
     root: PathBuf,
     overlays: Vec<PathBuf>,
+    /// The project's content set, when there is one: the root itself, or
+    /// the first overlay over an install ([`GameDir::of`]).
+    content: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -61,16 +67,28 @@ impl GameDir {
             Ok(Self {
                 root,
                 overlays: Vec::new(),
+                content: None,
             })
         } else {
             Err(GameDirError::Missing(root))
         }
     }
 
-    /// Resolve from the `S2_GAME_DIR` environment variable.
+    /// Resolve from the `S2_GAME_DIR` environment variable; with
+    /// `S2_CONTENT_DIR` set too, a project's content set ([`GameDir::of`]):
+    /// laid over the install, or alone without `S2_GAME_DIR`.
     pub fn from_env() -> Result<Self, GameDirError> {
-        let v = std::env::var_os("S2_GAME_DIR").ok_or(GameDirError::NotSet)?;
-        Self::new(v)
+        let install = std::env::var_os("S2_GAME_DIR").map(Self::new).transpose();
+        match std::env::var_os("S2_CONTENT_DIR") {
+            None => install?.ok_or(GameDirError::NotSet),
+            Some(set) => {
+                let set = PathBuf::from(set);
+                if !set.is_dir() {
+                    return Err(GameDirError::Missing(set));
+                }
+                Self::of(install?, Some(&set)).ok_or(GameDirError::Missing(set))
+            }
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -136,20 +154,121 @@ pub fn resolve(root: &Path, path: &str) -> Result<PathBuf, String> {
     Ok(found)
 }
 
+/// The folder of a project's content set beside the program: a folder
+/// named so, laid out like the install (`data/...`), is the set the program
+/// starts from when no other is given (`docs/extending.md`, "A set of the
+/// project's own"). Not part of the original game.
+pub const CONTENT_FOLDER: &str = "content";
+
+/// The content set beside the program at `program` (its executable): the
+/// folder [`CONTENT_FOLDER`] next to it, when that holds a `data` folder.
+pub fn content_beside(program: &Path) -> Option<PathBuf> {
+    let folder = program.parent()?.join(CONTENT_FOLDER);
+    resolve(&folder, "data")
+        .ok()
+        .filter(|data| data.is_dir())
+        .map(|_| folder)
+}
+
+impl GameDir {
+    /// The folders a game reads from: with a content set and an install,
+    /// the install with the set laid over it (the set's files win, the
+    /// install's fill in); with a set alone, the set as the root; with an
+    /// install alone, the install as before. `None` with neither.
+    pub fn of(install: Option<GameDir>, content: Option<&Path>) -> Option<GameDir> {
+        match (install, content) {
+            (Some(install), Some(set)) => Some(install.with_content(set)),
+            (None, Some(set)) => GameDir::new(set).ok().map(|mut dir| {
+                dir.content = Some(set.to_path_buf());
+                dir
+            }),
+            (install, None) => install,
+        }
+    }
+
+    /// The install with a content set laid over it, below every overlay
+    /// added before (the set is the first overlay).
+    fn with_content(mut self, set: &Path) -> Self {
+        self.overlays.insert(0, set.to_path_buf());
+        self.content = Some(set.to_path_buf());
+        self
+    }
+
+    /// The project's content set, if the game reads from one.
+    pub fn content(&self) -> Option<&Path> {
+        self.content.as_deref()
+    }
+
+    /// Whether the root is an install of the original (not a content set
+    /// alone).
+    pub fn has_install(&self) -> bool {
+        self.content.as_deref() != Some(self.root.as_path())
+    }
+
+    /// The folders a project's maps are looked for in, the most winning
+    /// first: the overlays (the last added first), and the root when it is
+    /// the content set.
+    pub fn project_folders(&self) -> Vec<PathBuf> {
+        let mut folders: Vec<PathBuf> = self.overlays.iter().rev().cloned().collect();
+        if !self.has_install() {
+            folders.push(self.root.clone());
+        }
+        folders
+    }
+}
+
+/// The map folders of the install searched by name, in order (FMT-3.3).
+pub const MAP_FOLDERS: [&str; 3] = ["freeGameMaps", "campaignMaps", "tutorialMaps"];
+
 /// FMT-3.3: the map file of a map's name (`MP_2P_Storm_Coast`,
-/// `campaign01`, `tutorial01`): the first of the install's free game,
-/// campaign and tutorial map folders that has `<name>.s2m`, or `name`
-/// itself when it is the path of an existing `.s2m` file. Maps are found
-/// in the install, not in the overlay folders (`docs/extending.md`).
+/// `campaign01`, `tutorial01`): `name` itself when it is the path of an
+/// existing `.s2m` file; else the first of the project's folders
+/// ([`GameDir::project_folders`]) that has `<name>.s2m` in any folder
+/// below its `data/maps` (a project's maps, `docs/extending.md`); else the first of the install's
+/// free game, campaign and tutorial map folders that has it.
 pub fn find_map(dir: &GameDir, name: &str) -> Option<PathBuf> {
     let direct = PathBuf::from(name);
     if name.ends_with(".s2m") && direct.exists() {
         return Some(direct);
     }
-    ["freeGameMaps", "campaignMaps", "tutorialMaps"]
-        .iter()
-        .map(|folder| dir.root().join(format!("data/maps/{folder}/{name}.s2m")))
-        .find(|p| p.exists())
+    let file = format!("{name}.s2m");
+    let projects = dir.project_folders().into_iter().filter_map(|folder| {
+        let maps = resolve(&folder, "data/maps").ok()?;
+        maps_below(&maps)
+            .into_iter()
+            .find(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(&file)))
+    });
+    projects
+        .chain(
+            MAP_FOLDERS
+                .iter()
+                .map(|folder| dir.root().join(format!("data/maps/{folder}/{file}")))
+                .filter(|p| p.exists()),
+        )
+        .next()
+}
+
+/// Every `.s2m` file below `dir` (any depth), sorted by path.
+pub fn maps_below(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for path in entries.flatten().map(|entry| entry.path()) {
+            if path.is_dir() {
+                pending.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("s2m"))
+            {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 #[cfg(test)]
@@ -174,6 +293,60 @@ mod tests {
         let path = free.to_string_lossy().into_owned();
         assert_eq!(find_map(&dir, &path), Some(free));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // spec: FMT-3.3 (the install's folders); a project's maps in any folder of its own are ours (docs/extending.md)
+    #[test]
+    fn a_projects_maps_are_found_in_any_folder_first() {
+        let install = folder("maps-install", &["data/maps/freeGameMaps/Both.s2m"]);
+        let set = folder(
+            "maps-set",
+            &["Data/Maps/own/Both.s2m", "Data/Maps/x/y/Deep.s2m"],
+        );
+        let dir = GameDir::of(GameDir::new(&install).ok(), Some(&set)).unwrap();
+        assert_eq!(dir.root(), install.as_path());
+        assert_eq!(
+            find_map(&dir, "both"),
+            Some(set.join("Data/Maps/own/Both.s2m"))
+        );
+        assert_eq!(
+            find_map(&dir, "Deep"),
+            Some(set.join("Data/Maps/x/y/Deep.s2m"))
+        );
+        let alone = GameDir::of(None, Some(&set)).unwrap();
+        assert_eq!(alone.root(), set.as_path());
+        assert!(alone.overlays().is_empty());
+        assert!(!alone.has_install());
+        assert_eq!(alone.content(), Some(set.as_path()));
+        assert_eq!(
+            find_map(&alone, "Deep"),
+            Some(set.join("Data/Maps/x/y/Deep.s2m"))
+        );
+        assert!(dir.has_install());
+        let plain = GameDir::of(GameDir::new(&install).ok(), None).unwrap();
+        assert_eq!(
+            find_map(&plain, "Both"),
+            Some(install.join("data/maps/freeGameMaps/Both.s2m"))
+        );
+        assert!(plain.has_install());
+        assert_eq!(plain.content(), None);
+        assert!(GameDir::of(None, None).is_none());
+        std::fs::remove_dir_all(&install).unwrap();
+        std::fs::remove_dir_all(&set).unwrap();
+    }
+
+    // spec: none (the content set beside the program, docs/extending.md "A set of the project's own")
+    #[test]
+    fn the_content_folder_beside_the_program() {
+        let dir = folder("beside", &["content/data/maps/a.s2m", "program.exe"]);
+        assert_eq!(
+            content_beside(&dir.join("program.exe")),
+            Some(dir.join("content"))
+        );
+        let none = folder("beside-none", &["content/readme.txt", "program.exe"]);
+        assert_eq!(content_beside(&none.join("program.exe")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&none).unwrap();
     }
 
     // spec: FMT-1.1

@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn converted_films_decode() {
         let Some(dir) = std::env::var_os("S2_VIDEO_DIR").map(PathBuf::from) else {
-            eprintln!("skipped: S2_VIDEO_DIR is not set");
+            s2_assets::skip_test!("S2_VIDEO_DIR is not set");
             return;
         };
         let title = Film::load(&dir, "title").expect("the title film");

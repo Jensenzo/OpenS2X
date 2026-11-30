@@ -667,6 +667,75 @@ fn removed(commands: &[Command]) -> bool {
         .any(|c| matches!(c, Command::TearDown { .. }))
 }
 
+// AI-CON T114 (AI-MISC-2.2 with AI-2.6, E-ai-090): a site placed by one
+// part of a think is announced at its placement: the tear-down run of the
+// same think, its cursor past every other building, takes it (kept, being
+// under construction there) instead of starting the list again, so its next run
+// finds nothing past it (E-trace-038 player 2, the site (91, 92) at the
+// run of 12 822: the hut (94, 81) goes one run later, about 13 068). The
+// record gets the site's own serial at the next update.
+// spec: AI-MISC-2.2 (AI-CON T114), AI-2.6, AI-2.1a
+#[test]
+fn t114_a_site_is_in_the_lists_from_its_placement() {
+    let mut world = world(&[0]);
+    let mut ai = start(&world, 2);
+    let snapshot = crate::snapshot::Snapshot::take(&world);
+    ai.update_with(&world, P0, &snapshot);
+    let past = ai
+        .player_mut(P0)
+        .records
+        .values()
+        .map(|r| r.serial)
+        .max()
+        .unwrap()
+        + 1;
+    let at = (24, 22);
+    let place = Command::PlanBuilding {
+        player: P0,
+        building: WOODCUTTER,
+        at,
+        records: 0,
+    };
+    let mut view = crate::view::ThinkView::new(&world);
+    view.issue(std::slice::from_ref(&place));
+    let config = ai.config.clone();
+    ai.player_mut(P0).announce_placed(
+        view.world(),
+        view.snapshot(),
+        &config,
+        std::slice::from_ref(&place),
+    );
+    let serial = ai
+        .player_mut(P0)
+        .records
+        .get(&at)
+        .expect("announced")
+        .serial;
+    assert_ne!(serial & crate::player::PROVISIONAL, 0);
+    // The tear-down run of the same think takes the site.
+    ai.player_mut(P0).destruction_cursor = past;
+    let (_, out) = ai.with_snapshot(view.world(), P0, view.snapshot(), |p, ctx| {
+        p.building_destruction(ctx)
+    });
+    // (Here without trees it would be torn down; only the choice counts.)
+    assert!(
+        out.iter()
+            .all(|c| matches!(c, Command::TearDown { at: a, .. } if *a == at)),
+        "the site is the run's building: {out:?}"
+    );
+    assert_eq!(ai.player_mut(P0).destruction_cursor, serial.wrapping_add(1));
+    // The command takes effect; the next update puts in the real serial.
+    world.submit(place);
+    world.step();
+    assert_eq!(world.last_results()[0].outcome, Ok(()));
+    let snapshot = crate::snapshot::Snapshot::take(&world);
+    let real = snapshot.building(P0, at).unwrap().serial;
+    ai.update_with(&world, P0, &snapshot);
+    let p = ai.player_mut(P0);
+    assert_eq!(p.records[&at].serial, real);
+    assert_eq!(p.destruction_cursor, real + 1, "one past the site");
+}
+
 // T9: a fisher, finished, worker inside, productivity 0, fish in radius: the
 // destruction run tears it down with remains (site value above 0,
 // productivity 0).
@@ -1380,6 +1449,54 @@ fn street_construction_joins_a_new_building_to_the_headquarters() {
     // A joined building is left alone.
     let (_, commands) = ai.with_ctx(&world, P0, |p, ctx| p.street_construction(ctx));
     assert!(commands.is_empty(), "{commands:?}");
+}
+
+// AI-CON T113 (AI-CON-8.1, E-ai-089): a search finding a T that differs
+// from the remembered one replaces only the remembered T and the run ends;
+// the attempt counter, the best strategy and its lengths stay (E-trace-038
+// player 3 on (19, 35): T (24, 40) at attempt 3, then T (25, 36) at
+// attempt 4). Only a give-up resets them.
+// spec: AI-CON-8.1 (AI-CON T113), AI-CON-8.1c
+#[test]
+fn t113_a_new_target_keeps_the_attempts() {
+    let mut world = world(&[0]);
+    let mut ai = start(&world, 2);
+    with_building(&mut world, STONE_PIT, (24, 22));
+    let snapshot = crate::snapshot::Snapshot::take(&world);
+    ai.update_with(&world, P0, &snapshot);
+    // Run until a flag's T is remembered.
+    let mut target = None;
+    for _ in 0..4 {
+        ai.with_ctx(&world, P0, |p, ctx| p.street_construction(ctx));
+        target = ai
+            .player_mut(P0)
+            .street
+            .work
+            .as_ref()
+            .and_then(|w| w.target);
+        if target.is_some() {
+            break;
+        }
+    }
+    let target = target.expect("a T remembered");
+    // The work as at E-trace-038's 1 459: another T remembered, attempt 3,
+    // best 1 with length 2.
+    {
+        let w = ai.player_mut(P0).street.work.as_mut().unwrap();
+        assert_eq!(w.attempts, 0);
+        w.target = Some((target.0 + 2, target.1));
+        w.attempts = 3;
+        w.best = 1;
+        w.length = 2;
+    }
+    let (_, out) = ai.with_ctx(&world, P0, |p, ctx| p.street_construction(ctx));
+    assert!(out.is_empty(), "the run ends: {out:?}");
+    let w = ai.player_mut(P0).street.work.clone().unwrap();
+    assert_eq!(w.target, Some(target), "the T replaced");
+    assert_eq!((w.attempts, w.best, w.length), (3, 1, 2), "the rest kept");
+    // The next run is the same T: the counter rises from 3.
+    ai.with_ctx(&world, P0, |p, ctx| p.street_construction(ctx));
+    assert_eq!(ai.player_mut(P0).street.work.as_ref().unwrap().attempts, 4);
 }
 
 // AI-CON T60 (AI-CON-8.1f): the street run's cursor is an index in the flag
@@ -2616,6 +2733,67 @@ fn the_road_stop_search_finds_a_road_attached_to_the_target() {
     });
     world.step();
     assert!(crate::roads::road_stop_search(&world, &mut rng, P0, f, other, &[]).is_none());
+}
+
+// AI-CON T115 (AI-CON-8.1b, E-ai-091): strategies 3 to 5 count as the
+// planner's verdict on their last road, asked as the roads stand after R's
+// removal and the road F -> T (asked before R's removal, the experiment
+// broke the game at 1 870). Strategy 3 here: T -> P, accepted on that
+// world. A refused last road makes the attempt fail, its counter staying at
+// 6 (E-trace-038 player 2 on (97, 83) at 19 169; that case is not built
+// here).
+// spec: AI-CON-8.1b (AI-CON T115), AI-CON-8.1c
+#[test]
+fn t115_a_refused_last_road_is_a_failed_attempt() {
+    let mut world = world(&[0]);
+    let (t, p, f) = ((24, 18), (24, 24), (26, 23));
+    for at in [t, p, f] {
+        world.submit(Command::PlaceFlag { player: P0, at });
+        world.step();
+        assert_eq!(world.last_results()[0].outcome, Ok(()), "{at:?}");
+    }
+    world.submit(Command::BuildRoad {
+        player: P0,
+        from: t,
+        to: p,
+    });
+    world.step();
+    assert_eq!(world.last_results()[0].outcome, Ok(()));
+    let mut ai = start(&world, 2);
+    let work = |best: u8| crate::roads::FlagWork {
+        flag: f,
+        excluded: vec![f],
+        give_ups: 0,
+        target: Some(t),
+        attempts: 6,
+        best,
+        length: 4,
+        length2: 4,
+        waypoint: None,
+        cut: None,
+    };
+    let (ok, out) = ai.with_ctx(&world, P0, |pl, ctx| pl.execute(ctx, &work(3), t));
+    assert!(ok, "accepted after R's removal and F -> T: {out:?}");
+    assert!(matches!(out[0], Command::RemoveRoad { .. }), "{out:?}");
+    // The verdict is the planner's on that world: refused there, the
+    // attempt fails (the counter stays at 6, given up at the next run).
+    let mut after = world.clone();
+    let hit = match out[0] {
+        Command::RemoveRoad { at, .. } => at,
+        _ => unreachable!(),
+    };
+    let _ = after.apply_at_once(&Command::RemoveRoad {
+        player: P0,
+        at: hit,
+    });
+    let _ = after.apply_at_once(&Command::PlanRoad {
+        player: P0,
+        from: f,
+        to: t,
+    });
+    let (path, _) = after.find_route(P0, t, p).expect("a way");
+    let d = crate::view::dist(t, p);
+    assert!(path.len() as u32 - 1 <= 2 * d, "the planner's rule");
 }
 
 // AI-CON-8.1e: a walk path never enters a road field or a flag but its

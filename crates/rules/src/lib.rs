@@ -869,7 +869,7 @@ pub fn game_setup(map: &Map, rules: &RuleSet, start_resources: u8) -> GameSetup 
                         let index = p.index as usize;
                         let step = field(p.fields.get(index)?);
                         let rest = p.fields[..index].iter().rev().map(field).collect();
-                        let progress = a.progress.max(0.0).to_bits();
+                        let progress = s2_sim::float::Bits::bits(a.progress.max(0.0));
                         Some((step, progress, rest))
                     });
                 s2_sim::MapAnimal {
@@ -880,7 +880,7 @@ pub fn game_setup(map: &Map, rules: &RuleSet, start_resources: u8) -> GameSetup 
                     counter: a.counters[1],
                     walk,
                     // ECO-FOOD-5.14a: the walk's start clock.
-                    walk_start: a.walk_start.to_bits(),
+                    walk_start: s2_sim::float::Bits::bits(a.walk_start),
                 }
             })
             .collect(),

@@ -1683,7 +1683,7 @@ mod tests {
     #[test]
     fn t5_playlist() {
         let Ok(dir) = s2_assets::GameDir::from_env() else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let (rules, _) = s2_rules::load(&dir).expect("rules");

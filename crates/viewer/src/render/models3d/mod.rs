@@ -172,7 +172,9 @@ pub const DEFAULT_SCALE: f32 = 1.0;
 pub fn read_tables(root: &Path) -> ModelTables {
     let mut tables = ModelTables::default();
     let read = |relative: &str| -> Option<String> {
-        let path = crate::extend::find(root, relative).ok()?;
+        let path = crate::extend::find(root, relative)
+            .map_err(|_| crate::standin::note(crate::standin::Kind::Table, relative, "not found"))
+            .ok()?;
         let data = crate::game::read_game_file(&path)
             .map_err(|e| eprintln!("{relative}: {e}"))
             .ok()?;
@@ -872,7 +874,10 @@ mod install_tests {
     use super::*;
 
     fn load(rel: &str) -> Option<Gr2> {
-        let dir = std::env::var("S2_GAME_DIR").ok()?;
+        let Ok(dir) = std::env::var("S2_GAME_DIR") else {
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
+            return None;
+        };
         let path = std::path::Path::new(&dir).join("data/buildings").join(rel);
         let data = std::fs::read(&path).expect("file");
         Some(gr2::load(&path.to_string_lossy(), &data).expect("gr2"))
@@ -889,7 +894,7 @@ mod install_tests {
     #[test]
     fn woodcutter_site_pieces_and_height() {
         let Some(site) = load("PB_R_WoodcutterHut01ConstructionSite.GR2") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let names: Vec<&str> = site.meshes.iter().map(|m| m.name.as_str()).collect();
@@ -930,7 +935,7 @@ mod install_tests {
     #[test]
     fn ground_corners_turn_with_the_house() {
         let Some(hut) = load("PB_R_WoodcutterHut01.GR2") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let check = |g: &Gr2, at: [f32; 3], corner: [f32; 3], want: [f32; 2]| {
@@ -993,7 +998,7 @@ mod install_tests {
     #[test]
     fn house_boxes_and_flag_meshes() {
         let Some(guard) = load("PB_R_Guardhouse01LOD0.GR2") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let house_box = |g: &Gr2| {
@@ -1117,7 +1122,7 @@ mod install_tests {
     #[test]
     fn t3h_decal_border_dxt3_steps() {
         let Some(alpha_at) = woodcutter_ground_alpha() else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let along_z = [
@@ -1157,7 +1162,7 @@ mod install_tests {
     #[test]
     fn t3g_decal_border_fade() {
         let Some(alpha_at) = woodcutter_ground_alpha() else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let uv_alpha = |x: f32, z: f32| alpha_at(x, z);
@@ -1208,7 +1213,7 @@ mod install_tests {
     #[test]
     fn ground_decal_texels() {
         let Some(house) = load("PB_R_WoodcutterHut01.GR2") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let ground = |g: &Gr2| {

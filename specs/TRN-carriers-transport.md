@@ -324,7 +324,14 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
       two pick-up actions (A + 11 .. A + 18), and the walk with it starts at progress 0 in
       A + 19.
 
-    The put-down does **not** start in A; that reading is one or two ticks early;
+    The put-down does **not** start in A; that reading is one or two ticks early.
+    - **With a ware ready for the way back at the flag (2026-11-30; E-trn-065, the Paradise
+      Island recording and an experiment build, high for this case):** the tick A + 1 above is the
+      bid for a place at the flag (3.2: a carrier coming out of a building has made none). With an
+      exchange ware there (3.7) no bid is made: he stands in A only, the drop-time action runs
+      A + 1 .. A + 4 and the pickup-time action A + 5 .. A + 8, taking the exchange ware in the same
+      two actions, and the walk back with it starts at progress 0 in A + 9, as at the end of any
+      carrying walk with an exchange. Test T67;
   - **a warehouse's helper bringing a ware out:** the put-down's drop-time action
     starts in A (A .. A + 3, pickup-time A + 4 .. A + 7); then it stands four ticks
     as a settler going home and walks home. A new carrier from its warehouse stands
@@ -527,6 +534,19 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   every waterway; `ECO-requests-dispatch.md` ECO-REQ-3, `TRN-free-walk.md` TRN-FREE-6.1). It can
   therefore reach a waterway whose flags lie on other waterways only, coming from a warehouse
   joined to them by any mix of roads and waterways. Test T63.
+  **Which of its walks (2026-11-27, E-trn-056: code reading; high for the choice, medium for
+  which walks carry the road):** the network is not a mark of the settler. Every road-walk
+  search (`TRN-free-walk.md` TRN-FREE-6.1, run again at every flag reached) chooses it from the
+  walk's **own road**, the road that costs 1 in that search: if the walk has an own road and it
+  is a waterway, the search runs over **all roads and waterways**; otherwise (no own road, or a
+  land road) over **land roads only**. So the boat carrier walks every road on each walk that
+  has its waterway as its own road: the walk from the warehouse to its waterway's idle field,
+  and every walk back to its waterway (after a detour, or to the idle field again). A walk
+  without its waterway as own road, such as the walk home of a boat carrier whose waterway was
+  removed or that was retired from it, searches the land roads only; when they give no way home,
+  `TRN-free-walk.md` TRN-FREE-6.4's tries 2 and 3 follow. Which walks carry an own road is set
+  in a part of the program not read (the walks of TRN-FREE-6.1's measured cases are the new
+  carrier's and the carrier going back to its road): Q-1100.
 - **TRN-CARRY-5.1a Which roads a ware may use (E-sim-007, 2026-10-24).** The search of
   5.1 runs only over roads that have their carrier or donkey **assigned**: a road gets
   one in the tick its carrier request is served (the carrier made at the warehouse door,
@@ -748,6 +768,12 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   starts its walk home at progress 0 in R + 3, as a carrier standing when it notices. Test T61. A carrier **already on its own road**, walking to the idle
   field when the road goes, is the walking case above: it completes the walk to the idle
   field, stands in A and A + 1 and starts home in A + 2 (measured T48).
+  **Its way home is TRN-FREE-6.4's three tries** (made explicit 2026-11-27, E-trn-058: the war
+  recording and an experiment build; high for the measured case): standing on a road field or
+  flag, it first tries the road walk (1); when that finds no warehouse it goes on in the same
+  tick to 2 and 3 (the free walk to the chosen warehouse's network flag nearest to it), and only
+  when every try fails does it wait or wander (6.4 step 4). A failed road try does not lead
+  straight to the wander step. Test T66.
 - **TRN-CARRY-7.1b A step that ends inside the removed road (Q-266, 2026-10-24).** When
   the field a released carrier stops on (7.1a) is an inner field of its removed road, the
   way home of A + 2 is still TRN-FREE-6.4, all of whose tries run in that one tick, in
@@ -908,6 +934,9 @@ one tick off (confidence medium), totals within 2 ticks.
 | T62 | 7.1 the skeleton's own field (E-trn-045): E-trace-019 (R6, the war): soldier 16579 dies on sample (129, 85) beside player 3's guard house on (31, 21) (counter 12924; skeleton at 12938); the guard house is taken over at counter 13448; soldier 19304 dies on the same sample at counter 17451 | the skeleton's field; whether it stays; whether 19304 gets one | the field is (32, 21) (its sample (130, 84) is 1 step away; (31, 21)'s (126, 84) is 4 by MAP-GRID-2.1 on the sample lattice, within the limit of 4 but farther), so the take-over of (31, 21) does not remove it; 19304 finds it there and gets none (no object number at 17465, as recorded). With the truncated field (31, 21) the take-over removes it, 19304 gets a new one, and every later object number is one higher (the war's settlers first differ at trace tick 18100, a carrier's idle look one tick early); with the rule 18350 (experiment build on top of the forty-four rules and rules 45, 46; every Storm Coast pair unchanged). Sample (87, 80) belongs to (22, 20) (its own sample), not (21, 20): a road on (22, 20) at counter 17263 removes both skeletons there, as recorded |
 | T63 | 5.1 (Q-198 a): warehouse W on island A with a flag F1 on A's coast; waterway R1 from F1 to a flag F2 on a rock B with no land road to anything else; waterway R2 from F2 to a flag F3 on island C; a site on C at F3 needing planks, W holding planks, helpers and a boat carrier | the requests and the wares | R1's boat carrier comes from W (all-roads network); once R1 has it, R2's boat carrier walks from W over R1 to F2 and onto R2; once both have carriers a plank goes F1 -> R1 -> F2 -> R2 -> F3 (ware network); the site's builder (a walking settler) is not sent from W (no land road joins W to C), so it waits for a warehouse or harbour on C |
 | T64 | 4.4 (a bar reset by a split): E-trace-038 (MP_6P_the_others), player 5's woodcutter 19241 walking back from his tree with the wood, his flag (98, 38) empty; his place check when the walk back starts (counter 9 085) raises the flag's bar to 0; road 20420 "99,37 100,38 99,39 98,39 98,38", ending at (98, 38), is split by the flag 21872 on (99, 39) between counters 9 080 and 9 089 | his lattice walk's end on (98, 37) at counter 9 130 (ECO-OUT-3.8a (2)) | refused at 9 130 (the split reset the bar, his check raises it again): standing; admitted at 9 131, the step to the flag at progress 0 in 9 131 (0.36 at 9 139, recorded); the wood listed at the flag from 9 139. Keeping the bar through the split admits him at 9 130 (one tick early from there). Experiment build: the game's settlers 9 140 -> 13 040, buildings 11 970 -> 13 030, generator 9 484 -> 13 483; every other pair unchanged |
+| T65 | 5.1 'which of its walks' (E-trn-056): warehouse W joined to flag F1 by land road R1; waterway V from F1 to F2 and waterway U from F2 to F3 (F2 and F3 have no land road); a boat carrier B assigned to U, then (b) U removed while B is on it, then (c) a land road only from F1's island | B's walks | (a) B's walk from W to U's idle field searches all roads: W -> R1 -> F1 -> V -> F2 -> U (as T63); (b) going home, B's search has no waterway as own road: land roads only from where B stands; F2 has none, so TRN-FREE-6.4's tries 2 and 3 follow (a free walk, or the wait); (c) not decided by the code read: Q-1100 |
+| T66 | 7.1a 'its way home' (E-trn-058): E-trace-019 (R6, the war), carrier 17112 released from its road at about counter 29 285 while walking (58, 29) -> (58, 28); (58, 28) is still a road field but no road walk from it reaches a warehouse | his rows; the draws of counter 29 308 | on (58, 28) in 29 306 (A), standing 29 306, 29 307; in 29 308 (A + 2) a free walk towards his warehouse's network flag, first step (58, 28) -> (58, 27) at progress 0, two draws in that counter. Wandering after the failed road try (one draw, the step to (59, 28)) makes the war's generator differ from trace tick 29 309; with the rule (experiment build, with T60 of `TRN-free-walk.md`) settlers 29 310 -> 29 350, generator 29 309 -> 29 341, every other pair unchanged |
+| T67 | 3.3a, out of a building with the ware it did not take, an exchange ware waiting (E-trn-065): E-trace-041 (MP_6P_Paradise_Island), player 4's carrier 467901 carrying plank 471401 into the site on (111, 50), torn down while he walks in (counter about 8 875); plank 471590 lies at the flag (111, 49), bound along his road and claimed by him | his rows | on the flag in trace tick 8 938 (A), standing; drop-time 8 939 .. 8 942, pickup-time 8 943 .. 8 946; walking with 471590 at progress 0 in 8 947 (A + 9): (446 432, 196 000) at 8 950, 3 ticks of 144 (the rows are every 10 ticks: the walk's start is measured, the action ticks follow 3.3a). T60's pattern (stand A and A + 1, walk in A + 10) puts him a tick late: the settlers differ from trace tick 8 950; with the rule (experiment build) 10 330, every other pair unchanged |
 
 ## Evidence
 
@@ -960,6 +989,9 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trn-038 | code reading and recording | session 2026-11-16 day: the carrier's states into a building, the hand-over (no order: no delivery), back out, put down; E-trace-019's carrier 16778 | TRN-CARRY-3.3 (Q-230 c), T60 |
 | E-trn-045 | code reading, recording, experiment build | session 2026-11-23 b: the doodad's own field (nearest field of its sample), the "already there" lookup over all doodads; R6's skeletons at counters 12938 .. 17465 | TRN-CARRY-7.1 (T62, Q-1072) |
 | E-trn-052, E-trace-038 | code reading, recording, experiment build | (session 2026-11-27 rec): the carrier's and the donkey's unlink from a road set both end flags' bars to -1 (the carrier's link set does not); woodcutter 19241's rows and flag (98, 38) at counters 9 069 .. 9 179, road 20420's split | TRN-CARRY-4.4, T64 |
+| E-trn-056 | code reading | (session 2026-11-27 b2): the road-walk search's network choice (all roads when the walk's own road is a waterway, land roads otherwise), made at every search | 5.1 'which of its walks' (T65), Q-1100 |
+| E-trn-058, E-trace-019 | recording, experiment build | (session 2026-11-27 b2): the war's settlers table (carrier 17112, counters 29 280 .. 29 310) and generator rows 29 305 .. 29 312 | 7.1a 'its way home is TRN-FREE-6.4's three tries' (T66) |
+| E-trn-065, E-trace-041 | recording, experiment build | (session 2026-11-30 points): E-trace-041 settlers and wares tables, carrier 467901 counters 8 869 .. 9 010 | 3.3a the put-down with an exchange ware after a hand-over that delivered nothing (T67) |
 
 ## Open questions
 

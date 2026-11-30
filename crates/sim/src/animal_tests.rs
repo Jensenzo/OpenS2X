@@ -1,5 +1,6 @@
 //! Tests of `specs/ECO-food-mining.md` ECO-FOOD-5.7 to 5.11 (animals roam).
 
+use crate::float::Bits;
 use crate::grid::{self, Point};
 use crate::test_support::*;
 use crate::{AnimalKind, AnimalState, BuildingSize, BuildingType, Command, Rng, Rules, World};
@@ -260,7 +261,7 @@ fn food_5_10_avoid_buildings_and_hunted() {
     world.animals[id].as_mut().unwrap().state = AnimalState::Choosing { ticket: 0 };
     world.animals[id].as_mut().unwrap().hunted_by = world.target_of((21, 20));
     world.step();
-    assert_eq!(state(&world, id), AnimalState::Hunted);
+    assert_eq!(state(&world, id), AnimalState::Hunted { counter: 0 });
     assert_eq!(world.animal(id).unwrap().at, (5, 5));
 }
 
@@ -289,6 +290,91 @@ fn food_t47_a_reserved_waiting_animal_keeps_its_counter() {
     assert_eq!(world.rng.draws(), draws, "no draw");
 }
 
+// ECO-FOOD T67 (5.7, reserved while choosing; E-trace-041 rabbit 466484):
+// one counter holds the wait and the ticket. An animal reserved while
+// choosing with ticket 22 keeps 22 while hunted (it does not rise and the
+// animal does not choose); released, it is waiting with 22 in the
+// release's tick and counts down from its next update, drawing nothing.
+// spec: ECO-FOOD-5.7 (T67), ECO-FOOD-5.8
+#[test]
+fn food_t67_reserved_while_choosing_keeps_its_ticket() {
+    let mut world = animal_world();
+    let hut = (21, 20);
+    building(&mut world, SMALL, hut).unwrap();
+    let id = world.add_animal(DEER, (5, 5));
+    let target = world.target_of(hut);
+    {
+        let a = world.animals[id].as_mut().unwrap();
+        a.state = AnimalState::Choosing { ticket: 22 };
+        a.hunted_by = target;
+    }
+    world.hunted.insert(hut, id);
+    let draws = world.rng.draws();
+    for _ in 0..30 {
+        world.step();
+        assert!(!matches!(
+            state(&world, id),
+            AnimalState::Choosing { .. } | AnimalState::Walking { .. }
+        ));
+    }
+    world.step_then(|_, _, _, _| {
+        vec![Command::TearDown {
+            player: P0,
+            at: hut,
+        }]
+    });
+    assert!(world.building_at(hut).is_none());
+    assert_eq!(state(&world, id), AnimalState::Waiting { left: 22 }, "R");
+    world.step();
+    assert_eq!(
+        state(&world, id),
+        AnimalState::Waiting { left: 21 },
+        "R + 1"
+    );
+    assert_eq!(world.rng.draws(), draws, "no draw");
+}
+
+// ECO-FOOD T68 (5.7, released while standing; E-trace-040 deer 90067): an
+// animal that chose its walk with ticket 5, reserved on that walk, walks to
+// its end and stands hunted with 5; released, it is waiting with 5 in the
+// release's tick (not 0) and counts down from its next update.
+// spec: ECO-FOOD-5.7 (T68), ECO-FOOD-5.9
+#[test]
+fn food_t68_released_at_its_walks_end_waits_its_ticket() {
+    let mut world = animal_world();
+    let hut = (21, 20);
+    building(&mut world, SMALL, hut).unwrap();
+    let id = world.add_animal(DEER, (5, 5));
+    world.animals[id].as_mut().unwrap().state = AnimalState::Choosing { ticket: 5 };
+    world.step();
+    assert!(
+        matches!(state(&world, id), AnimalState::Walking { .. }),
+        "chose with 5: {:?}",
+        state(&world, id)
+    );
+    let target = world.target_of(hut);
+    world.animals[id].as_mut().unwrap().hunted_by = target;
+    world.hunted.insert(hut, id);
+    for _ in 0..400 {
+        if !world.animal(id).unwrap().walker.is_walking() {
+            break;
+        }
+        world.step();
+    }
+    world.step();
+    assert!(!world.animal(id).unwrap().walker.is_walking());
+    world.step_then(|_, _, _, _| {
+        vec![Command::TearDown {
+            player: P0,
+            at: hut,
+        }]
+    });
+    assert!(world.building_at(hut).is_none());
+    assert_eq!(state(&world, id), AnimalState::Waiting { left: 5 }, "R");
+    world.step();
+    assert_eq!(state(&world, id), AnimalState::Waiting { left: 4 }, "R + 1");
+}
+
 // ECO-FOOD T62 (5.7, released while standing): an animal reserved by a
 // hunter's hut and standing at its hunted walk's end is waiting with 0 in
 // the tick its hut is removed (here by a computer player's command, the
@@ -306,12 +392,12 @@ fn food_t62_released_while_standing_waits_with_0_at_once() {
     let target = world.target_of(hut);
     {
         let a = world.animals[id].as_mut().unwrap();
-        a.state = AnimalState::Hunted;
+        a.state = AnimalState::Hunted { counter: 0 };
         a.hunted_by = target;
     }
     world.hunted.insert(hut, id);
     world.step();
-    assert_eq!(state(&world, id), AnimalState::Hunted);
+    assert_eq!(state(&world, id), AnimalState::Hunted { counter: 0 });
     world.step_then(|_, _, _, _| {
         vec![Command::TearDown {
             player: P0,
@@ -381,7 +467,7 @@ fn food_5_13_animals_start_as_saved() {
     let mut walking = crate::MapAnimal::new(RABBIT, (14, 10));
     walking.home = (15, 12);
     walking.state = 2;
-    walking.walk = Some(((15, 10), 0.3f32.to_bits(), vec![(16, 10)]));
+    walking.walk = Some(((15, 10), 0.3f32.bits(), vec![(16, 10)]));
     assert_eq!(
         world.map_animal(&waiting).state,
         AnimalState::Waiting { left: 37 }
@@ -408,8 +494,8 @@ fn food_t65_the_walk_counts_from_the_records_start_clock() {
     let walking = |start: f32| {
         let mut a = crate::MapAnimal::new(DEER, (14, 10));
         a.state = 2;
-        a.walk = Some(((15, 10), 0.9f32.to_bits(), vec![]));
-        a.walk_start = start.to_bits();
+        a.walk = Some(((15, 10), 0.9f32.bits(), vec![]));
+        a.walk_start = start.bits();
         a
     };
     let mut waits = Vec::new();
@@ -417,7 +503,7 @@ fn food_t65_the_walk_counts_from_the_records_start_clock() {
         let mut world = animal_world();
         let animal = world.map_animal(&walking(start));
         assert!(
-            matches!(animal.state, AnimalState::Walking { since, .. } if since == start.to_bits())
+            matches!(animal.state, AnimalState::Walking { since, .. } if since == start.bits())
         );
         let id = world.animals.len();
         world.animals.push(Some(animal));
@@ -498,16 +584,17 @@ fn food_t35_the_wait_from_the_float_clock() {
 fn food_5_11b_wait_in_the_world() {
     let mut world = animal_world();
     let id = world.add_animal(DEER, (20, 20));
-    world.animals[id].as_mut().unwrap().state = AnimalState::Hunted;
+    world.animals[id].as_mut().unwrap().state = AnimalState::Hunted { counter: 0 };
     // As if it had chosen in this update, which reads the clock before
     // its 0.1: it advances from the next update on.
     let chose = world.game_seconds();
     world.step();
     world.animals[id].as_mut().unwrap().walker.walk([(21, 20)]);
     world.animals[id].as_mut().unwrap().state = AnimalState::Walking {
-        since: chose.to_bits(),
+        since: chose.bits(),
         speed: 45_000,
         idle_thousandths: 3000,
+        ticket: 0,
     };
     // The step completes in an update that reads the clock before its 0.1.
     let mut read = chose;

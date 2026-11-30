@@ -16,6 +16,7 @@
 //! with his running unit (Q-257 e, Q-1033). The fights in progress go on
 //! where they stood (FMT-SAV-3.7a, T17): `combat.rs` `restore_fights`.
 
+use crate::float::Bits;
 use crate::grid::Point;
 use crate::movement::Walker;
 use crate::transport::{idle_field, CarrierTask, Entry, WareLocation};
@@ -584,7 +585,7 @@ impl World {
                         let main_exact = exact - frame_exact;
                         exact_work.insert(b.at, exact);
                         if b.levelled >= 1.0 {
-                            site.levelling_bits = crate::construction::LEVELLING_DONE.to_bits();
+                            site.levelling_bits = crate::construction::LEVELLING_DONE.bits();
                         }
                         // FMT-SAV-3.5a (e): a site in mid-unit always has
                         // its builder in a running unit; without one no unit
@@ -683,7 +684,7 @@ impl World {
             }
             clock = next;
         }
-        self.game_time = clock.to_bits();
+        self.game_time = clock.bits();
         self.restore_wares(saved, &road_carriers, &standing, &mut report);
         // FMT-SAV-3.8 (T12): a finished ship is launched on its water field
         // with its state, counter, expedition goods and flag, last port and
@@ -741,8 +742,8 @@ impl World {
                     owner: ship.player,
                     at: ship.coast,
                     water: Some(ship.water),
-                    frame_work: ship.frame_left.clamp(0.0, 1.0).to_bits(),
-                    main_work: ship.main_left.clamp(0.0, 1.0).to_bits(),
+                    frame_work: ship.frame_left.clamp(0.0, 1.0).bits(),
+                    main_work: ship.main_left.clamp(0.0, 1.0).bits(),
                     step_amount: None,
                     name: None,
                     vessel,

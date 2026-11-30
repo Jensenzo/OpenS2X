@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn install_menu_cfg() {
         let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            crate::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let path = std::path::Path::new(&dir).join("data/scripts/menu.cfg");

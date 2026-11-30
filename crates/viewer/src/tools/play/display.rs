@@ -154,7 +154,7 @@ pub fn wake() -> bool {
 
 #[cfg(windows)]
 pub fn wake() -> bool {
-    win::pointer_move()
+    win::pointer_move("before a timed step")
 }
 
 /// The time of day in UTC, as the log's lines carry it: `08:26:18.0Z`.
@@ -207,8 +207,11 @@ mod win {
         (WINDOW.load(Ordering::SeqCst) != 0).then(|| state::name(STATE.load(Ordering::SeqCst)))
     }
 
-    /// A pointer move of 0 pixels: input, which wakes the display.
-    pub fn pointer_move() -> bool {
+    /// A pointer move of 0 pixels: input, which wakes the display. Its line
+    /// goes to the shared record of our own input first (`own_input`).
+    pub fn pointer_move(why: &str) -> bool {
+        let own = crate::tools::own_input::wake_words(why, crate::tools::own_input::idle_seconds());
+        crate::tools::own_input::note(&own, 1);
         // SAFETY: one well-formed input record.
         let sent = unsafe {
             let mut input: INPUT = std::mem::zeroed();
@@ -360,7 +363,7 @@ mod win {
                 tries.push(("SC_MONITORPOWER", outcome(Duration::from_secs(3))));
             }
             if tries.last().is_some_and(|t| t.1 != Woke::Stayed) {
-                pointer_move();
+                pointer_move("at the play harness's start");
                 tries.push((
                     "a pointer move of 0 (input: the idle time restarts)",
                     outcome(Duration::from_secs(5)),

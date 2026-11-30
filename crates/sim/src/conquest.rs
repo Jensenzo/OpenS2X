@@ -2,7 +2,7 @@
 
 use crate::grid::{self, Point};
 use crate::map::state;
-use crate::movement::{self, Walker};
+use crate::movement;
 use crate::{
     construction, BuildingSize, GoodKind, PlayerId, Settler, SettlerJob, Target, Tick, World,
 };
@@ -285,12 +285,41 @@ impl World {
             Vec::new()
         };
         let under_construction = building.under_construction;
+        // MIL-CON-4.3 (T22): each walks out as a settler taken out of a
+        // warehouse (ECO-DIST-1.7a): the door step, then the step to the
+        // building's flag, ordered now (the building still stands for its
+        // door field).
+        let walker =
+            (!evacuees.is_empty()).then(|| self.walker_leaving(at, vec![self.flag_of(at)]));
         if !headquarters {
             self.put_remains(at);
         }
         self.delete_building_as(at, lost);
+        for profession in evacuees {
+            // SIM-START-4.2: each comes out of the stock as a settler made;
+            // MIL-CON-4.3 (T22): sent home on arriving on the flag
+            // (TRN-FREE-6.4a, T = A, as the donkey of T40).
+            let settler = Settler {
+                number: self.new_number(),
+                player: building.owner,
+                profession,
+                // ECO-REQ-0.2a (2): by the profession.
+                list: self.door_list_of(profession),
+                walker: walker.clone().expect("a walk out"),
+                job: SettlerJob::Leaving {
+                    step: crate::LeavingStep::StepOut,
+                    at: self.tick,
+                    stand: None,
+                    health: None,
+                },
+                timer: 0,
+                carrying: None,
+            };
+            self.add_settler(settler);
+        }
         if !headquarters && !under_construction {
-            // SIM-START-4.2: the building's remains take a number.
+            // SIM-START-4.2, MIL-CON-4.3 (T22): the building's remains take
+            // a number, after the stock's settlers.
             self.new_number();
             self.ruins.push(Ruin {
                 at,
@@ -302,22 +331,6 @@ impl World {
             // MIL-CON-4.1a: while it burns its field is marked like a
             // building's (ECO-PLACE-5.1).
             self.mark_ruin(at, building.size, true);
-        }
-        for profession in evacuees {
-            // SIM-START-4.2: each comes out of the stock as a settler made.
-            let mut settler = Settler {
-                number: self.new_number(),
-                player: building.owner,
-                profession,
-                // ECO-REQ-0.2a (2): by the profession.
-                list: self.door_list_of(profession),
-                walker: Walker::new(at),
-                job: SettlerJob::Dying { stand: None },
-                timer: 0,
-                carrying: None,
-            };
-            self.plan_home_excluding(&mut settler, None);
-            self.add_settler(settler);
         }
     }
 

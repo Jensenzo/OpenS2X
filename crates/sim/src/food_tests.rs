@@ -1,6 +1,7 @@
 //! Test cases of `specs/ECO-food-mining.md` (T1 to T13) and the rules around
 //! them: mine ore search, farm, fisherman, hunter, donkey farm, shipyard.
 
+use crate::float::Bits;
 use crate::grid::Point;
 use crate::map::state;
 use crate::movement::Walker;
@@ -481,6 +482,7 @@ fn t59_of_several_animals_on_a_field_the_first_registered() {
         since: 0,
         speed: 45_000,
         idle_thousandths: 2000,
+        ticket: 0,
     };
     a.walker.walk([field]);
     while w.animals[low].as_ref().unwrap().at != field {
@@ -1298,7 +1300,7 @@ fn t61_a_launched_ship_frees_its_water_field() {
         name: None,
     });
     assert_eq!(w.ship_site(at, 8), Some((site, water)), "finished: free");
-    w.ships[0].main_work = 1.0f32.to_bits();
+    w.ships[0].main_work = 1.0f32.bits();
     assert_eq!(w.ship_site(at, 8), None, "under construction: held");
 }
 
@@ -1849,7 +1851,7 @@ fn a_shipwright_of_a_save_goes_on_with_his_step() {
         at: site,
         water: Some((15, 10)),
         frame_work: 0,
-        main_work: main.to_bits(),
+        main_work: main.bits(),
         step_amount: None,
         vessel: crate::navy::Vessel::new(site),
         name: None,
@@ -1867,7 +1869,7 @@ fn a_shipwright_of_a_save_goes_on_with_his_step() {
     };
     assert_eq!(w.resume_outdoor(&saved), Some(true));
     let amount = 1.0f32 / (55 * 8) as f32;
-    assert_eq!(w.ships[0].step_amount, Some(amount.to_bits()));
+    assert_eq!(w.ships[0].step_amount, Some(amount.bits()));
     let mut expected = main;
     for k in 1..=9 {
         w.step();
@@ -1917,7 +1919,10 @@ fn a_hunter_of_a_save_goes_on_with_his_hunt() {
     let animal = w.add_animal(1, animal_field);
     assert_eq!(w.resume_outdoor(&saved(animal, Some(20), None)), Some(true));
     assert_eq!(w.hunted_animal(at), Some(animal));
-    assert_eq!(w.animal(animal).unwrap().state, crate::AnimalState::Hunted);
+    assert!(matches!(
+        w.animal(animal).unwrap().state,
+        crate::AnimalState::Hunted { .. }
+    ));
     assert_eq!(work_of(&w, id), Work::AtSpot { spot: animal_field });
     for _ in 1..20 {
         w.step();
@@ -2013,4 +2018,87 @@ fn a_fisherman_of_a_save_walks_on_to_his_coast_spot() {
     }
     assert_eq!(work_of(&w, id), Work::AtSpot { spot: coast });
     assert_eq!(w.settlers[id].as_ref().unwrap().walker.at, coast);
+}
+
+// ECO-OUT T30 (ECO-OUT-2.6 'which deposits the removal frees', 6.5 'in every
+// state but removal', E-eco-063): a farm's new grain field, made and
+// reserved by its farmer's spot choice, its planting never begun, is freed
+// when the farm is removed though it is not the farm's target; it never
+// grows, and its lifetime runs from 3000 all the same: it starts being
+// removed 3000 ticks later. A field still reserved does not count down.
+// spec: ECO-OUT-2.6, ECO-OUT-6.5 (ECO-OUT T30)
+#[test]
+fn t30_a_freed_new_field_withers() {
+    let mut w = world();
+    let farm = (10, 10);
+    finished(&mut w, FARM, farm);
+    let spot = (12, 12);
+    grain(&mut w, spot, 0, Some(3000));
+    let target = w.target_of(farm);
+    let d = w.deposits.get_mut(&spot).unwrap();
+    d.state = DepositState::Sapling;
+    d.reserved_by = target;
+    assert!(w.deposit(spot).unwrap().reserved_by.is_some());
+    w.step();
+    assert_eq!(w.deposit(spot).unwrap().life_left, Some(3000), "reserved");
+    w.remove_with_remains(farm);
+    let removed = w.tick();
+    assert_eq!(w.deposit(spot).unwrap().reserved_by, None, "freed");
+    let mut removing = None;
+    for _ in 0..3100 {
+        let before = w.tick();
+        w.step();
+        let state = w.deposit(spot).map(|d| d.state);
+        if removing.is_none() && matches!(state, Some(DepositState::Removing { .. })) {
+            removing = Some(before);
+        }
+        if removing.is_none() {
+            assert_eq!(state, Some(DepositState::Sapling), "it never grows");
+        }
+    }
+    assert_eq!(removing, Some(removed + 2999));
+}
+
+// ECO-FOOD T66 (ECO-FOOD-4.6a corrected, E-eco-064): not admitted at the
+// take's end (his hut's flag full), the fisherman still stands one tick
+// only; his walk back begins in the next tick, admitted or not, and his
+// ware's place is asked on the way.
+// spec: ECO-FOOD-4.6a (ECO-FOOD T66), ECO-OUT-3.8a
+#[test]
+fn t66_not_admitted_the_fisherman_stands_one_tick_only() {
+    let mut w = world();
+    let at = (10, 10);
+    let id = working(&mut w, FISHERY, at, FISHERMAN);
+    let (_, water) = lake(&mut w);
+    ore(&mut w, water, FISH, 3);
+    let flag = flag_of(&w, at);
+    let mut took = false;
+    for _ in 0..800 {
+        let was = work_of(&w, id);
+        if matches!(was, Work::TakeWare { second: true, .. }) {
+            // A full flag: no place for his fish.
+            while w.wares_at(flag).len() < w.settings.flag_package_limit as usize {
+                w.new_ware_at(PLANK, flag, None, None);
+            }
+        }
+        w.step();
+        if matches!(was, Work::TakeWare { second: true, .. })
+            && !matches!(work_of(&w, id), Work::TakeWare { .. })
+        {
+            assert!(matches!(work_of(&w, id), Work::StandBack { .. }));
+            assert!(
+                !w.admitted(w.settlers[id].as_ref().unwrap()),
+                "not admitted"
+            );
+            w.step();
+            assert!(
+                w.settlers[id].as_ref().unwrap().walker.has_walk(),
+                "walking back though not admitted: {:?}",
+                work_of(&w, id)
+            );
+            took = true;
+            break;
+        }
+    }
+    assert!(took, "a take");
 }

@@ -78,13 +78,84 @@ pub const OURS_HARD_150000: Ours = Ours {
         "10",
     ],
 };
+/// Our trace of the catapult game (MP_6P_the_others, players 1 to 5
+/// computer players of profile 3, Strong) for the original's recording
+/// E-trace-038: S and B rows every 10th trace tick, G rows every tick.
+pub const OURS_OTHERS: Ours = Ours {
+    file: "MP_6P_the_others-hard-50000.csv.gz",
+    args: &[
+        "MP_6P_the_others",
+        "50000",
+        "--ai",
+        "1=3,2=3,3=3,4=3,5=3",
+        "--from",
+        "0",
+        "--rows-every",
+        "10",
+    ],
+};
+/// Our trace of the africans game (MP_2P_Storm_Coast, player 1 a Strong
+/// computer player of the africans) for E-trace-039: S and B rows every 10th
+/// trace tick, G rows every tick.
+pub const OURS_AFRICANS: Ours = Ours {
+    file: "MP_2P_Storm_Coast-africans-20000.csv.gz",
+    args: &[
+        "MP_2P_Storm_Coast",
+        "20000",
+        "--ai",
+        "1=3",
+        "--tribes",
+        "0,1",
+        "--from",
+        "0",
+        "--rows-every",
+        "10",
+    ],
+};
+/// The chinese game (player 1 a Strong computer player of the chinese) for
+/// E-trace-040, as the africans'.
+pub const OURS_CHINESE: Ours = Ours {
+    file: "MP_2P_Storm_Coast-chinese-20000.csv.gz",
+    args: &[
+        "MP_2P_Storm_Coast",
+        "20000",
+        "--ai",
+        "1=3",
+        "--tribes",
+        "0,2",
+        "--from",
+        "0",
+        "--rows-every",
+        "10",
+    ],
+};
+/// Paradise Island (MP_6P_Paradise_Island, players 1 to 5 Strong computer
+/// players; ships and expeditions between players) for E-trace-041: S and
+/// B rows every 10th trace tick, G rows every tick.
+pub const OURS_PARADISE: Ours = Ours {
+    file: "MP_6P_Paradise_Island-hard-90000.csv.gz",
+    args: &[
+        "MP_6P_Paradise_Island",
+        "90000",
+        "--ai",
+        "1=3,2=3,3=3,4=3,5=3",
+        "--from",
+        "0",
+        "--rows-every",
+        "10",
+    ],
+};
 /// Every trace of ours the pairs read.
-pub const ALL_OURS: [&Ours; 5] = [
+pub const ALL_OURS: [&Ours; 9] = [
     &OURS,
     &OURS_GENERATOR,
     &OURS_1P,
     &OURS_HARD,
     &OURS_HARD_150000,
+    &OURS_OTHERS,
+    &OURS_AFRICANS,
+    &OURS_CHINESE,
+    &OURS_PARADISE,
 ];
 /// Where `s2-app fidelity` leaves our traces, under the repository.
 pub const TRACES: &str = "target/traces";
@@ -113,6 +184,25 @@ pub const ORIGINAL_HARD: &str = "specs/traces/original-hard-dense-20000.s2trace.
 pub const ORIGINAL_HARD_150000: &str = "specs/traces/original-hard-150000.s2trace.gz";
 pub const ORIGINAL_HARD_150000_GENERATOR: &str =
     "specs/traces/original-hard-150000-generator.s2trace.gz";
+/// The original's recording of the catapult game (E-trace-038): S, B and G
+/// rows every 10th trace tick to 50 000 (some snapshots a tick off the
+/// tenth), and its G rows of every tick.
+pub const ORIGINAL_OTHERS: &str = "specs/traces/original-others-50000.s2trace.gz";
+pub const ORIGINAL_OTHERS_GENERATOR: &str =
+    "specs/traces/original-others-50000-generator.s2trace.gz";
+/// The africans game (E-trace-039) and the chinese game (E-trace-040): S, B
+/// and G rows every 10th trace tick to 20 000, and their G rows of every tick.
+pub const ORIGINAL_AFRICANS: &str = "specs/traces/original-africans-20000.s2trace.gz";
+pub const ORIGINAL_AFRICANS_GENERATOR: &str =
+    "specs/traces/original-africans-20000-generator.s2trace.gz";
+pub const ORIGINAL_CHINESE: &str = "specs/traces/original-chinese-20000.s2trace.gz";
+pub const ORIGINAL_CHINESE_GENERATOR: &str =
+    "specs/traces/original-chinese-20000-generator.s2trace.gz";
+/// Paradise Island (E-trace-041): S, B and G rows every 10th trace tick to
+/// 40 000 and every 100th to 90 000, and its G rows of every tick.
+pub const ORIGINAL_PARADISE: &str = "specs/traces/original-paradise-90000.s2trace.gz";
+pub const ORIGINAL_PARADISE_GENERATOR: &str =
+    "specs/traces/original-paradise-90000-generator.s2trace.gz";
 /// The settler column the R3 pair leaves out: its recorder shows some
 /// settlers' animation a tick late as well (carrier 90357 standing at 5290,
 /// walking in E-trace-012 and in ours), a view lag; without it the two
@@ -150,7 +240,7 @@ pub fn make(dir: &Path) -> Result<(), String> {
 }
 
 /// The fidelity record's keys, in the order written.
-pub const KEYS: [&str; 40] = [
+pub const KEYS: [&str; 64] = [
     "first-differing-tick",
     "settlers-first-differing-tick",
     "buildings-first-differing-tick",
@@ -191,6 +281,30 @@ pub const KEYS: [&str; 40] = [
     "hard-150000-generator-first-differing-tick",
     "hard-150000-generator-matching-ticks",
     "hard-150000-generator-compared-ticks",
+    "others-50000-first-differing-tick",
+    "others-50000-settlers-first-differing-tick",
+    "others-50000-buildings-first-differing-tick",
+    "others-50000-generator-first-differing-tick",
+    "others-50000-generator-matching-ticks",
+    "others-50000-generator-compared-ticks",
+    "africans-20000-first-differing-tick",
+    "africans-20000-settlers-first-differing-tick",
+    "africans-20000-buildings-first-differing-tick",
+    "africans-20000-generator-first-differing-tick",
+    "africans-20000-generator-matching-ticks",
+    "africans-20000-generator-compared-ticks",
+    "chinese-20000-first-differing-tick",
+    "chinese-20000-settlers-first-differing-tick",
+    "chinese-20000-buildings-first-differing-tick",
+    "chinese-20000-generator-first-differing-tick",
+    "chinese-20000-generator-matching-ticks",
+    "chinese-20000-generator-compared-ticks",
+    "paradise-90000-first-differing-tick",
+    "paradise-90000-settlers-first-differing-tick",
+    "paradise-90000-buildings-first-differing-tick",
+    "paradise-90000-generator-first-differing-tick",
+    "paradise-90000-generator-matching-ticks",
+    "paradise-90000-generator-compared-ticks",
 ];
 
 /// The measures, by key. A first differing tick is absent when nothing
@@ -257,6 +371,23 @@ pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>)
         ORIGINAL_HARD_150000_GENERATOR,
         &generator_only,
     )?;
+    // E-trace-038 to 041: as R3, their settlers without the animation
+    // column; TOOL-trace TRACE-3.4: a fine position one thousandth off ours
+    // (the recording's float32 progress, its last digit) pairs up.
+    let converted = DiffOptions {
+        fine_slack: 1,
+        ..r3_lag_free.clone()
+    };
+    let others = pair_with(&OURS_OTHERS, ORIGINAL_OTHERS, &converted)?;
+    let others_generator = pair_with(&OURS_OTHERS, ORIGINAL_OTHERS_GENERATOR, &generator_only)?;
+    let africans = pair_with(&OURS_AFRICANS, ORIGINAL_AFRICANS, &converted)?;
+    let africans_generator =
+        pair_with(&OURS_AFRICANS, ORIGINAL_AFRICANS_GENERATOR, &generator_only)?;
+    let chinese = pair_with(&OURS_CHINESE, ORIGINAL_CHINESE, &converted)?;
+    let chinese_generator = pair_with(&OURS_CHINESE, ORIGINAL_CHINESE_GENERATOR, &generator_only)?;
+    let paradise = pair_with(&OURS_PARADISE, ORIGINAL_PARADISE, &converted)?;
+    let paradise_generator =
+        pair_with(&OURS_PARADISE, ORIGINAL_PARADISE_GENERATOR, &generator_only)?;
     let mut m = Measures::new();
     // The first differing ticks of a pair of full traces, under `prefix`.
     let firsts = |prefix: &str, report: &DiffReport, m: &mut Measures| {
@@ -332,6 +463,14 @@ pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>)
     generator_of("hard-20000-", &hard, &mut m);
     firsts("hard-150000-", &hard_150000, &mut m);
     generator_of("hard-150000-", &hard_150000_generator, &mut m);
+    firsts("others-50000-", &others, &mut m);
+    generator_of("others-50000-", &others_generator, &mut m);
+    firsts("africans-20000-", &africans, &mut m);
+    generator_of("africans-20000-", &africans_generator, &mut m);
+    firsts("chinese-20000-", &chinese, &mut m);
+    generator_of("chinese-20000-", &chinese_generator, &mut m);
+    firsts("paradise-90000-", &paradise, &mut m);
+    generator_of("paradise-90000-", &paradise_generator, &mut m);
     // Our traces by their path in the repository when they lie in it.
     let name = |a: &Ours, b: &str| {
         let ours = traces.join(a.file);
@@ -366,6 +505,46 @@ pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>)
                 name(&OURS_HARD_150000, ORIGINAL_HARD_150000_GENERATOR),
                 None,
                 hard_150000_generator,
+            ),
+            (
+                name(&OURS_OTHERS, ORIGINAL_OTHERS),
+                Some(HARD_150000_WITHOUT),
+                others,
+            ),
+            (
+                name(&OURS_OTHERS, ORIGINAL_OTHERS_GENERATOR),
+                None,
+                others_generator,
+            ),
+            (
+                name(&OURS_AFRICANS, ORIGINAL_AFRICANS),
+                Some(HARD_150000_WITHOUT),
+                africans,
+            ),
+            (
+                name(&OURS_AFRICANS, ORIGINAL_AFRICANS_GENERATOR),
+                None,
+                africans_generator,
+            ),
+            (
+                name(&OURS_CHINESE, ORIGINAL_CHINESE),
+                Some(HARD_150000_WITHOUT),
+                chinese,
+            ),
+            (
+                name(&OURS_CHINESE, ORIGINAL_CHINESE_GENERATOR),
+                None,
+                chinese_generator,
+            ),
+            (
+                name(&OURS_PARADISE, ORIGINAL_PARADISE),
+                Some(HARD_150000_WITHOUT),
+                paradise,
+            ),
+            (
+                name(&OURS_PARADISE, ORIGINAL_PARADISE_GENERATOR),
+                None,
+                paradise_generator,
             ),
         ],
     ))
@@ -556,7 +735,7 @@ mod tests {
     #[cfg_attr(debug_assertions, ignore = "a debug build is too slow")]
     fn no_earlier_difference_than_recorded() {
         if std::env::var_os("S2_GAME_DIR").is_none() {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         }
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

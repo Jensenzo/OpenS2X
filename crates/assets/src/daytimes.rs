@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn the_shipped_tables() {
         let Ok(dir) = GameDir::from_env() else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            crate::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let (file, table) = load(&dir, "MP_2P_Storm_Coast").expect("daytimes.bin");

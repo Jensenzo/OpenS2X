@@ -680,8 +680,10 @@ impl World {
     /// TRN-ROAD-4.2, SIM-START-4.4 j: a flag put on an inner field of the
     /// road `id` first removes the road (its numbers of SIM-START-4.3 c:
     /// the donkey ids of both ends if it had a carrier and no donkey, then
-    /// the boat and carrier ids of one end); its carrier and donkey stay
-    /// with it, unreleased. Returns the road for [`World::split_road`].
+    /// the boat and carrier ids of one end); its carrier stays with it,
+    /// unreleased. T35: its donkey is released ([`World::split_carriers`]),
+    /// so the removal counts as one of a road with a carrier and no donkey.
+    /// Returns the road for [`World::split_road`].
     pub(crate) fn take_split_road(&mut self, id: usize) -> Option<(usize, Road)> {
         let road = self.roads[id].take()?;
         self.route_topology.clear();
@@ -689,7 +691,7 @@ impl World {
         // in their places (the first half takes the old id); the queue
         // deletes them on their turn.
         self.unlink_requests(road.owner, crate::Requester::Road(id));
-        self.renumber_removed(road.owner, road.carrier.is_some() && road.donkey.is_none());
+        self.renumber_removed(road.owner, road.carrier.is_some() || road.donkey.is_some());
         Some((id, road))
     }
 

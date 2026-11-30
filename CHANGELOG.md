@@ -8,6 +8,166 @@ the working name s2-reborn. The public repository starts with its first
 public release; the sections before it describe releases made in the
 maintainer's working repository, which have no tag or download there.
 
+## OpenS2X 0.16.0 (2026-11-30)
+
+A release of safer files, closer play and two new things for projects: the
+air (hook W35) and a content set of a project's own. It breaks a project
+built on the crates in three places ("For projects built on OpenS2X:
+breaking changes", below); saves of 0.16.0 do not load in 0.15.1.
+
+### What is new
+
+- **Your profile and campaign progress are safer:** the profile file
+  (shared with the original game), the settings and the saves are written
+  whole or not at all, so a crash or power cut while saving can no longer
+  cut them short. A profile file the game cannot read is left as it is
+  instead of being replaced by the default settings, and every change keeps
+  the previous good profile as `<profile>.cfg.last`.
+- **A damaged save now shows a message instead of closing the game:** a
+  save file that is damaged, or does not fit together, is checked before
+  it is played and refused with "SAVE NOT LOADED" and the reason.
+- **A save no longer holds the folders of your PC:** it keeps its map's
+  name only, so a save you share does not carry your user name. A save is
+  loaded only with one of the game's own maps, and one whose map has
+  changed size since is refused with a message instead of closing the game.
+- **Mission scripts run sealed off:** a campaign or tutorial map's script
+  can no longer read files or make code from text, and a script that never
+  ends is stopped with a message instead of hanging the game.
+- **A command for a player who is not in the game** (from a project's
+  computer player or a mod) is refused instead of closing the game.
+- **A save changed on the disk is noticed:** saves now carry a checksum, so
+  a save damaged by the disk is refused with a message instead of going on
+  as a different game. A save that loads into a game other than the one
+  saved is shown with a message too. Older saves load as before.
+- **A map file of no fields** (width or height 0) is refused when read
+  instead of closing the game.
+- **The log of the game before is kept:** starting the game moves the last
+  run's `log.txt` to `log.prev.txt`, so a crash's note is still there when
+  you start the game again.
+- **The game starts from a set of a project's own:** a `content` folder
+  beside the program (or `--content <dir>`) laid out like the install. With
+  no install of the original the game no longer asks for one: it opens at
+  the main menu and lists the set's maps in Select Map, from any folder of
+  the set. Every file the set lacks gets a plain stand-in (a plain colour
+  for an interface sheet, our own pixel font for a font) and one line in
+  the log, and the log lists them all at the end of the start. The
+  repository has a test set of our own, made by code
+  (`tests/fixtures/content-test`). A game on such a set still needs the
+  original's rules (docs/extending.md, "A set of the project's own").
+- **Computer players build their roads at the original's pace:** a road
+  whose target flag moves, a second road the planner refuses and a site
+  placed a moment before the tear-down round no longer make them a few
+  rounds early or late.
+- **Planks after a cut road** go to the sites that have waited longest, as
+  before the cut, instead of to a site that has just asked again.
+- **After a road is split,** a carrier no longer carries a ware towards a
+  half that has no carrier yet; the ware takes another way.
+- **A builder whose site is torn down while he leaves the warehouse** goes
+  on to the warehouse's flag first and turns back there.
+- **The soldier (or worker) a castle sends to a harbour** pauses on the
+  castle's flag for three ticks before walking on.
+- **A workshop switched off while its worker waits for wares** starts again
+  one tick sooner when switched back on.
+- **A computer player's catapult** whose site cannot be reached now tries
+  another place instead of failing on the same spot again and again.
+- **Gold coins go where the original sends them:** a building waiting for
+  several coins collects its claim once for each coin it waits for, so the
+  big buildings near the enemy are served first. A building that was
+  upgraded forgets the coins it had asked for and asks again for as many as
+  its new size holds.
+- **Hunted rabbits and deer** that a hunter's hut lets go (the hut torn
+  down) wait as long as they had already waited before wandering off, as
+  in the original.
+- **Carriers:** a carrier whose new road is cut while he walks to it stops
+  at the first flag on his way, also one set after the cut; a carrier
+  standing on his own road walks straight to his resting place on it
+  instead of going round by a flag.
+- **Builders of the other tribes:** a chinese builder who already stands on
+  the far point of his waiting walk takes the same tick for it as the
+  original; a builder whose site goes just as he gets back to its flag
+  stands one tick longer before walking home.
+- **The africans and the chinese** now play exactly as in the original for
+  the first 20,000 ticks (about 33 minutes) of a two-player game with a
+  Strong computer player; Paradise Island, with ships between six players,
+  is now compared too (docs/fidelity.md).
+- **A grain field left by a farm torn down while it was being sown** withers
+  after a while instead of blocking its field for good.
+- **Fishermen** whose flag is busy no longer wait on the shore: they walk
+  back at once and find a place on the way.
+- **Settlers on their way home** whose road ends without a way on walk
+  straight towards the nearest flag of a warehouse instead of wandering off;
+  so do carriers whose road was removed.
+- **A donkey whose road gets a new flag** walks home, and a new donkey is
+  sent when a half needs one, as in the original.
+- **Settlers coming out of a warehouse that is lost** walk to its flag first
+  and go home from there; a worker on his way to a building that is lost
+  walks on to the next flag first.
+- **Ships:** a harbour's expedition and its transfers call their ship
+  separately, so an expedition no longer stops a ship from being called for
+  goods, and the other way round.
+
+### Equal to the original, tick for tick
+
+The four-player war (`MP_4P_Fight`): generator 29,445, buildings 29,699, settlers 29,299
+(before: 26,131, 26,589 and 25,289). The Strong computer player's generator
+58,274, settlers 58,399 and buildings 58,399 (before: 58,114 and 58,199 for the first two). The rest unchanged
+(`docs/fidelity.md`).
+
+### For projects built on OpenS2X
+
+- **The air (hook W35):** fog by distance and height, mist that lies in low
+  ground and over water, the sun's shafts, hours and weather of the
+  project's own, cloud shadows moving over the land, lights at night with
+  bloom, and a quality setting; all off by default (`RenderOptions::air`,
+  docs/extending.md "The air"). `--air` shows four made-up settings with
+  the present models (a development switch, not a look for the original).
+
+### For projects built on OpenS2X: breaking changes
+
+- `s2_sim::Rejection` has a new variant `NotAPlayer`; a `match` on it needs
+  the arm. The snapshot format is 105 (the new result): saves of 0.15.1
+  load in this version.
+- Saves are save format 3: they end with a CRC-32 of their bytes
+  (`s2_ai::save::crc32`); a tool that edits a save must write it again.
+  Saves of this version do not load in 0.15.1.
+- `RenderOptions` has a new field `air`; a struct literal of it needs it or
+  `..Default::default()`. The snapshot format is 104 (101: a ship's
+  expedition call is kept apart from its transfer call; 102: a walk's stop
+  at the next flag; 103, 104: an animal's one counter while hunted and
+  walking): saves of 0.15.1 load in this version.
+- `s2_sim::AnimalState::Hunted` holds the animal's `counter` and `Walking`
+  its `ticket` (ECO-FOOD-5.7); a pattern or literal of them needs the new
+  field. The headless tool's game snapshot is version 15 (`--tribes`).
+
+### For developers
+
+- A world read from a snapshot is checked before it is played
+  (`crates/sim/src/validate.rs`) and refused with a `SnapError` when it does
+  not hang together; `s2_ai::save::read_tried` also plays a copy 50 ticks.
+  A new mutation test of our saves, `cargo test -p s2-ai --test save_fuzz`.
+- `s2-app trace` and the other game commands take `--tribes 0,1` (a tribe
+  per slot); `s2-app trace-diff --fine-slack N` pairs settler rows whose
+  fine positions differ by at most N thousandths. `s2-app fidelity` has
+  three new pairs: the africans, the chinese and Paradise Island.
+- Tests that need the game's files report themselves skipped
+  (`s2_assets::skip_test!`, `S2_SKIP_LOG`), and CI's summary counts them
+  apart from the passed ones (`scripts/test-report.py`). A weekly job runs
+  them with the install, `--ignored` included, on the self-hosted runner.
+  The weekly cross-platform hashes also run the shipped `-gnu` program on
+  Windows and a 200 000-tick game.
+- A golden change's commit must name a rule the specs define (looked up in
+  `specs/`); `spec-coverage.py --check` refuses tags naming ids no spec
+  defines; `golden-images.sh` fails when the stored pictures are not the
+  blessed set.
+- Game-state floats are stored through `s2_sim::float::Bits` (every NaN one
+  bit pattern); `f32::to_bits` is refused in `crates/sim`. The duel round's
+  hit test is one function (`military::duel_hit`).
+- The long soak's ware count holds again: goods lost with a removed harbour
+  (cargo for it aboard ships, its expedition goods) and a ship's cargo
+  whose destination cannot be reached are booked as used up in the ware
+  ledger. The 200 000-tick Storm Coast soak had broken the `wares`
+  invariant since 0.15.1 at least; no game changed.
+
 ## OpenS2X 0.15.1 (2026-11-27)
 
 0.15.0 was made on 26 November and never published: its 30-minute test game

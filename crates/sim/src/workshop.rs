@@ -3,6 +3,7 @@
 //! switches, input orders, mine food and ore, product choice and the
 //! metalworks' tool priorities.
 
+use crate::float::Bits;
 use crate::grid::Point;
 use crate::{PlayerId, Rejection, World};
 
@@ -82,8 +83,8 @@ pub struct ToolPriorities {
 impl Default for ToolPriorities {
     fn default() -> Self {
         Self {
-            weights: DEFAULT_TOOL_WEIGHTS.map(f32::to_bits),
-            accumulators: [0f32.to_bits(); TOOL_SLOTS],
+            weights: DEFAULT_TOOL_WEIGHTS.map(Bits::bits),
+            accumulators: [0f32.bits(); TOOL_SLOTS],
             exclusive: None,
         }
     }
@@ -106,13 +107,13 @@ impl ToolPriorities {
         let mut best: Option<(usize, f32)> = None;
         for slot in 0..TOOL_SLOTS {
             let value = self.accumulator(slot) + self.weight(slot);
-            self.accumulators[slot] = value.to_bits();
+            self.accumulators[slot] = value.bits();
             if value > best.map_or(0.0, |(_, v)| v) {
                 best = Some((slot, value));
             }
         }
         let (slot, _) = best?;
-        self.accumulators[slot] = 0f32.to_bits();
+        self.accumulators[slot] = 0f32.bits();
         Some(slot)
     }
 
@@ -123,7 +124,7 @@ impl ToolPriorities {
         } else {
             MIN_TOOL_WEIGHT
         };
-        self.weights[slot] = value.to_bits();
+        self.weights[slot] = value.bits();
     }
 
     /// ECO-PROD-7.3: default weights, no exclusive slot, accumulators kept.
@@ -1301,6 +1302,55 @@ mod tests {
         assert_eq!(work_of(&w, id), Work::Begin);
         w.step();
         assert_eq!(work_of(&w, id), Work::Working);
+    }
+
+    // ECO-WORK T12 (ECO-WORK-3.1b, E-eco-061): a worker already in his
+    // input wait when production is switched off stays in it (the
+    // switched-off state never shows); his checks fail while it is off, and
+    // in the tick after the switch-on his check starts the work, one tick
+    // after the switch (E-trace-038 player 4's locksmith 21113: off at
+    // 9 078, on at 18 177, the work from 18 178).
+    // spec: ECO-WORK-3.1b (ECO-WORK T12), ECO-WORK-3.1
+    #[test]
+    fn eco_work_t12_a_waiting_worker_stays_waiting_when_switched_off() {
+        let mut w = world();
+        let at = (10, 10);
+        finished(&mut w, SAWMILL, at);
+        let id = {
+            let target = w.target_of(at).unwrap();
+            let index = w.terrain.index(at);
+            let b = w.buildings[index].as_mut().unwrap();
+            b.workers = 1;
+            b.active = true;
+            w.add_settler(Settler {
+                number: 0,
+                player: P0,
+                profession: JOB,
+                list: crate::SettlerList::Workers,
+                walker: Walker::new(at),
+                job: SettlerJob::Worker {
+                    target,
+                    work: Work::Begin,
+                },
+                timer: 0,
+                carrying: None,
+            })
+        };
+        w.step();
+        assert_eq!(work_of(&w, id), Work::WaitInputs, "no wood");
+        w.submit(Command::ProductionToggle { player: P0, at });
+        w.step();
+        w.inputs.insert(at, vec![(WOOD, 3)]);
+        for _ in 0..20 {
+            w.step();
+            assert_eq!(work_of(&w, id), Work::WaitInputs, "still waiting");
+        }
+        // The switch takes effect at the tick boundary (as the end of the
+        // tick before): this tick's check starts the work (T11's worker in
+        // the switched-off state only returns to waiting here, T15 above).
+        w.submit(Command::ProductionToggle { player: P0, at });
+        w.step();
+        assert_eq!(work_of(&w, id), Work::Working, "one tick after the switch");
     }
 
     // ECO-PROD T16, T17

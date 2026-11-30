@@ -22,7 +22,7 @@ const SCREEN: [f32; 2] = [1024.0, 768.0];
 /// The install: its folder, the rules and the language files.
 fn install() -> Option<(s2_assets::GameDir, RuleSet, Texts)> {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return None;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");

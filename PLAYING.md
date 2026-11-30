@@ -16,7 +16,7 @@ The game opens with the intro film (a key or a click skips it), then the start s
 
 The films are optional. They are the original's, converted once from your own game files with [FFmpeg](https://ffmpeg.org) into a `video` folder beside `OpenS2X.exe`: the commands are in [docs/video.md](https://github.com/Jensenzo/OpenS2X/blob/main/docs/video.md#converting-the-films-on-windows). Without them the game starts at the main menu and the left sheet stays plain parchment.
 
-Your settings (autosave, info window, volumes) and your campaign progress are kept where the original game keeps them, in its profile file `Documents\S2\users\<profile>.cfg`, so both games share them. The window opens at that profile's screen resolution. The first time OpenS2X changes the file it keeps the original as `<profile>.cfg.bak`.
+Your settings (autosave, info window, volumes) and your campaign progress are kept where the original game keeps them, in its profile file `Documents\S2\users\<profile>.cfg`, so both games share them. The window opens at that profile's screen resolution. The first time OpenS2X changes the file it keeps the original as `<profile>.cfg.bak`. Each later change keeps the file it replaces as `<profile>.cfg.last`. The file is replaced whole, so a crash or power cut while it is written cannot cut it short, and a profile file OpenS2X cannot read is never written: the game then runs on the default settings and leaves the file as it is.
 
 **Exit** on the main menu asks first: **Yes** ends the program, **No** keeps the main menu. **Single player** opens the single-player page: on the scroll at the right **Continue** (loads your profile's autosave, `Documents\S2\saves\Autosave` (see "Saving and loading"); greyed while there is none), **Load Game**, **Campaign**, **Tutorial**, **Freeplay Game** and **Back**; it opens on **Campaign** (the island map), and the left sheet shows the page you pick. **Multiplayer** on the main menu does nothing (no network game).
 
@@ -126,7 +126,7 @@ Something wrong, or different from the original? [Open an issue](https://github.
 ## Which version you have
 
 - Right-click `OpenS2X.exe`, then **Properties**, **Details**: **Product version** is the release, `0.11.1` say.
-- The game's log names it in its first line: `%APPDATA%\s2-reborn\log.txt` (paste the path into Explorer's address bar). The game starts the log afresh each time it starts, so copy it right after a problem, before you start the game again; if the game stops with an error, the log's last lines say where. Attach it to a bug report.
+- The game's log names it in its first line: `%APPDATA%\s2-reborn\log.txt` (paste the path into Explorer's address bar). The game starts the log afresh each time it starts and keeps the run before as `log.prev.txt` beside it, so copy the right one after a problem; if the game stops with an error, the log's last lines say where. Attach it to a bug report.
 - In a command prompt in its folder, `OpenS2X.exe --version` prints `OpenS2X 0.11.1`.
 
 The game's menus show no version, as the original's show none.

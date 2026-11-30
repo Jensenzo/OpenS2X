@@ -113,9 +113,14 @@ pub fn write(args: &[String]) -> Result<(), String> {
     } else {
         format!(" closed {}", start.closed_text())
     };
+    let tribes = if start.tribes.is_empty() {
+        String::new()
+    } else {
+        format!(" tribes {}", start.tribes_text())
+    };
     writeln!(
         out,
-        "# s2-reborn {} seed {} resources {} ai {ai}{closed}",
+        "# s2-reborn {} seed {} resources {} ai {ai}{closed}{tribes}",
         start.map, start.seed, start.resources,
     )
     .map_err(io)?;
@@ -430,6 +435,13 @@ pub struct DiffOptions {
     /// that lag, not as a difference; a row whose view the recorder did not
     /// read (an empty animation, TRACE-2.7) has no animation to compare.
     pub view_lag: bool,
+    /// `--fine-slack N` (with `--by-place`): a settler row with no row on
+    /// its exact place pairs with one of the same type and field whose fine
+    /// position is at most N thousandths off in each of x and y, and those
+    /// two columns are not compared. The recording's fine position is a
+    /// 32-bit float progress times 1000 rounded toward zero
+    /// (`docs/trace-format.md`), so its last digit can be one off ours.
+    pub fine_slack: i64,
 }
 
 impl Default for DiffOptions {
@@ -451,6 +463,7 @@ impl Default for DiffOptions {
             from: 0,
             kinds: "SBG".into(),
             view_lag: false,
+            fine_slack: 0,
         }
     }
 }
@@ -528,6 +541,18 @@ fn compare_tick(
         }
         report.skipped += 1;
     }
+    // --common-ticks (TOOL-trace TRACE-4.6, the ticks both hold): a tick
+    // for which one trace holds settler or building rows and the other only
+    // its generator row (ours written with `--rows-every N`, the recording
+    // snapshot a tick off the tenth, E-trace-038's 4001) is compared on the
+    // generator alone.
+    let rows_held = |rows: &[Row]| rows.iter().any(|r| r.get("kind") != "G");
+    if options.common_ticks && rows_held(&a) != rows_held(&b) {
+        for rows in [&mut a, &mut b] {
+            rows.retain(|r| r.get("kind") == "G");
+        }
+        report.skipped += 1;
+    }
     // Rows by key; rows of one key (settlers on one place) in the order
     // of their compared columns, so two traces that list them in another
     // order pair them alike.
@@ -581,7 +606,27 @@ fn compare_tick(
     for (k, ra) in a {
         let tally = tally_of(&ra);
         report.tallies.entry(tally.clone()).or_default().compared += 1;
-        match b.remove(&k) {
+        let mut found = b.remove(&k);
+        let mut slack = false;
+        if found.is_none() && options.by_place && options.fine_slack > 0 && ra.get("kind") == "S" {
+            let near = |rb: &Row| {
+                let off = |c: &str| match (ra.get(c).parse::<i64>(), rb.get(c).parse::<i64>()) {
+                    (Ok(x), Ok(y)) => (x - y).abs() <= options.fine_slack,
+                    _ => false,
+                };
+                ["kind", "type", "x", "y"]
+                    .iter()
+                    .all(|c| ra.get(c) == rb.get(c))
+                    && off("fine_x")
+                    && off("fine_y")
+            };
+            let other = b.iter().find(|(_, rb)| near(rb)).map(|(kb, _)| kb.clone());
+            if let Some(kb) = other {
+                found = b.remove(&kb);
+                slack = true;
+            }
+        }
+        match found {
             None => note(
                 format!("{} only in the first trace: {}", k.0, ra.fields.join(",")),
                 tally,
@@ -597,6 +642,7 @@ fn compare_tick(
                 let mut differing: Vec<String> = columns
                     .iter()
                     .filter(|c| ra.get(c) != rb.get(c))
+                    .filter(|&&c| !(slack && (c == "fine_x" || c == "fine_y")))
                     .map(|c| c.to_string())
                     .collect();
                 // TRACE-4.4 (T16), TRACE-2.7: the recorder's view.
@@ -727,7 +773,7 @@ pub fn open(file: &str) -> Result<Box<dyn BufRead>, String> {
     })
 }
 
-/// `s2-app trace-diff A B [--by-place] [--common-ticks] [--view-lag] [--from T] [--ignore c,c] [--with c,c]`.
+/// `s2-app trace-diff A B [--by-place] [--common-ticks] [--view-lag] [--fine-slack N] [--from T] [--ignore c,c] [--with c,c]`.
 pub fn run_diff(args: &[String]) -> ExitCode {
     let (Some(a), Some(b)) = (args.first(), args.get(1)) else {
         eprintln!("trace-diff wants two trace files");
@@ -760,6 +806,11 @@ pub fn run_diff(args: &[String]) -> ExitCode {
                 options.view_lag = true;
                 Ok(())
             }
+            "--fine-slack" => it
+                .next()
+                .and_then(|v| v.parse().ok())
+                .map(|v| options.fine_slack = v)
+                .ok_or("--fine-slack wants a number".to_string()),
             "--from" => it
                 .next()
                 .and_then(|v| v.parse().ok())
@@ -878,6 +929,31 @@ mod tests {
         assert_eq!((r.first, r.ticks, r.skipped), (None, 1, 1));
     }
 
+    // TOOL-trace TRACE-4.6: our trace written with settler and building
+    // rows every 10th tick against a recording snapshot one tick off the
+    // tenth: with --common-ticks that tick is compared on its generator
+    // row alone.
+    // spec: TOOL-trace TRACE-4.6
+    #[test]
+    fn common_ticks_leave_out_rows_only_one_trace_holds() {
+        const G1: &str = "G,1,rng,,,,,,,,,1412607200,7";
+        const G1X: &str = "G,1,rng,,,,,,,,,1412607200,8";
+        let ours = trace(&[G1]);
+        let original = trace(&[S1, B1, G1]);
+        let options = DiffOptions {
+            common_ticks: true,
+            ..DiffOptions::default()
+        };
+        let r = run(&ours, &original, &options);
+        assert_eq!((r.first, r.skipped), (None, 1));
+        // The generator row is still compared.
+        assert!(run(&trace(&[G1X]), &original, &options).first.is_some());
+        // Without --common-ticks the missing rows differ.
+        assert!(run(&ours, &original, &DiffOptions::default())
+            .first
+            .is_some());
+    }
+
     // TOOL-trace TRACE-4.4 (T16): the recorder's view switches a clip one
     // tick late now and then. With --view-lag a settler row that differs
     // only in its animation, the second trace's being the first's of the
@@ -916,6 +992,31 @@ mod tests {
             "S,3,s0,7bff15ce,3,4,12000,16000,PutDown,0,carriers.31,,",
         ]);
         assert_eq!(run(&ours, &other, &lag).first_tick, Some(2));
+    }
+
+    // TOOL-trace TRACE-3.4: a walking settler's place is its step's two
+    // points and a 32-bit float progress; the recording's fine position in
+    // thousandths can be one off ours in its last digit. With --fine-slack 1
+    // two rows of the same type on the same field one thousandth apart pair
+    // up and are equal; two apart they are still a difference.
+    // spec: TOOL-trace TRACE-3.4
+    #[test]
+    fn fine_slack_pairs_a_position_one_thousandth_off() {
+        let ours = trace(&["S,1,s0,7bff15ce,138,53,553028,212000,Walk,0,Carrier.Carry,,"]);
+        let original = trace(&["S,1,s0,7bff15ce,138,53,553027,212000,Walk,,carriers.24,,"]);
+        let mut exact = DiffOptions {
+            by_place: true,
+            ..DiffOptions::default()
+        };
+        exact.settler_columns.retain(|&c| c != "clip_time");
+        assert_eq!(run(&ours, &original, &exact).first_tick, Some(1));
+        let slack = DiffOptions {
+            fine_slack: 1,
+            ..exact.clone()
+        };
+        assert_eq!(run(&ours, &original, &slack).first, None);
+        let far = trace(&["S,1,s0,7bff15ce,138,53,553026,212000,Walk,,carriers.24,,"]);
+        assert_eq!(run(&ours, &far, &slack).first_tick, Some(1));
     }
 
     // TOOL-trace TRACE-4.4 (T16), TRACE-2.7: a row whose view the recorder

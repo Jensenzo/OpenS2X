@@ -78,6 +78,27 @@ statistics last computed it (AI-CON-1.8). Distances are hex distances
   number of squares per tick (now read: 3; 8 also reproduced the recording to
   6000) and for a field with both a deposit and an underground
   resource giving only the surface entry (code, not seen in a recording).
+  **Refresh rate, order and deposit states, made exact (2026-11-27, E-ai-092: code
+  reading, the heap dumps of the war recording and an experiment build; high).**
+  (1) *How many:* the squares refreshed per tick are **max(1, trunc(N / 600))**, N the
+  number of squares of the map: 3 on a map of 43 x 43 squares (the 3 above), **1** on the
+  war's 20 x 20 squares. (2) *Which order:* not x fastest over the whole map but **block
+  by block**: a block is the 4 x 4 squares of one cell coordinate (16 x 16 fields), taken
+  x fastest, then y; the blocks are taken x fastest, then y, wrapping after the last.
+  The squares of an edge block that lie off the map are skipped (they cost no count).
+  On 20 x 20 squares (5 x 5 blocks, none partial) the square refreshed at AI counter c is
+  the one at block-order index c mod 400. The war's dumps read the cursor (6, 5) at counter
+  4 502, (10, 10) at 5 002 and (13, 15) at 5 501: indices 102, 202, 301. The block order
+  also gives E-trace-011's step from (20, 16) at 9 500 to (19, 10) at 10 000 as exactly
+  1 500 squares in 500 ticks (x fastest gave 1 590). (3) *Every deposit counts*, whatever
+  its state: a tree still growing, a sapling whose planting is under way, a tree being
+  felled, a pile being quarried; there is no state test. A felled tree stops counting only
+  when its deposit is gone from the field. (4) The cell-coordinate refresh below uses the
+  same count n: one coordinate when n x c is a multiple of 16 (every 16 counts for n = 1 or 3).
+  Each part alone moves the war's first difference earlier; together they remove two
+  points: player 1's woodcutter order at counter 5 454, which the original never makes,
+  and player 2's wood need placed in square (13, 4) at 25 664, where the original's map
+  still counted the felled tree. Test T116.
   The **cell-coordinate resource map** (one record per 16 x 16 coordinate, the
   one 3.5 and 7.3 read) holds per good, kind and stored landmass index the sum
   of the amounts of all the coordinate's fields, explored or not: measured,
@@ -1729,6 +1750,7 @@ Multiplicative factors, starting at 1; v = 0 means unusable.
 | T113 | AI-CON-8.1 (a new T replacing a remembered one): E-trace-038 (MP_6P_the_others, five Hard computer players), player 3's street task on the flag (19, 35) (`ai_street` slot 3) | the runs from counter 1 459 | 1 459: T (24, 40) remembered, attempt 3, give-ups 2; 1 469: T (25, 36), attempt 4, give-ups 2 (the T replaced, the counter kept and raised at the next run); give-ups 3 at 1 489, 4 at 1 549, 5 at 1 609 with T (25, 42), the next flag at 1 659. All ten such replacements in the recording keep the counter (3 -> 4, 6 -> 6, 1 -> 1, best 1 with length 2 kept); so does the one in E-trace-019. Restarting the attempts at 0 on a new T puts this player four runs (28 ticks) behind from 1 468: the road (25, 42) - (26, 41) at 1 750 instead of 1 731 .. 1 739, its carrier out of the headquarters later. Experiment build: the game's settlers 1 760 -> 4 670, buildings 2 020 -> 5 850, generator 1 912 -> 5 916; the fidelity set, the Hard 150 000 pair and the war unchanged |
 | T114 | AI-MISC-2.2 (announced at the placement) with AI-2.6: E-trace-038, player 2; the construction part of the think of counter 12 822 places the site 23839 on (91, 92); the tear-down part of the same think runs (every 41 ticks, one building per run, creation order) with no building left past its cursor but that site | the cursor and the woodcutter's hut on (94, 81) (no trees left) | the run of 12 822 takes the new site (kept: under construction, value above 0), so the list does not start again; every later run is one building later than when the site is not yet in the list, and the hut on (94, 81) is torn down at the run of about 13 068 (recorded: last row 13 060, gone by 13 070), not at 13 027. Experiment build (the site in the list from its placement): settlers 13 040 -> 16 230, buildings 13 030 -> 17 350, generator 13 483 -> 16 701; the other pairs unchanged |
 | T115 | AI-CON-8.1b (the result of strategies 3 to 5): E-trace-038, player 2's street task on the flag (97, 83) with T (99, 85), best strategy 4 (L 4, L2 4) | the execution at counter 19 169 and the next runs | R removed, the road (97, 83) -> (99, 85) built, the road (97, 83) -> (100, 81) refused (`ai_plan`: no path); the attempt counter stays 6 (`ai_street` 19 169: attempt 6, best 0); the run of 19 176 finds no T (F is joined to T's network now) and takes the next flag, (86, 74) with T (86, 78) remembered only at 19 183, its road built at about 19 225. Counting the execution as a success moves the task on at 19 169, one run early (the road at 19 218, a donkey out of player 3's headquarters 4 .. 10 ticks early, one take-out draw less at 19 251). Experiment build (the verdict asked after R's removal and F -> T): settlers 19 250 -> 19 810, buildings 19 640 -> 22 890, generator 19 251 -> 22 807; asking it before R's removal breaks the game at 1 870. The other pairs unchanged |
+| T116 | AI-CON-1.1c (the square map's refresh, made exact): (a) a map of 20 x 20 squares (80 x 80 fields), every square refreshed once at the start; (b) a map of 43 x 43 squares; (c) a square holding a sapling being planted and a tree being felled | the refresh cursor and the records | (a) 1 square per tick (trunc(400 / 600) = 0, at least 1), in block order: at the counters 4 502, 5 002, 5 501 the cursor is on (6, 5), (10, 10), (13, 15) (E-trace-019's heap dumps); one coordinate refreshed every 16 counts; (b) 3 per tick; in the edge blocks (squares x = 40 .. 43 or y = 40 .. 43) the squares x = 43 or y = 43 lie off the map and are skipped; from (20, 16) to (19, 10) in 500 ticks = 1 500 squares (E-trace-011's dumps 9 500, 10 000); (c) both deposits give their wood entry (amount 1 each), until the felled tree's deposit is gone |
 
 ## Evidence
 
@@ -1825,6 +1847,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-020 | code reading and experiment | experiment build exp4: the route task equals E-trace-010 run for run to counter 3472 (from 2584), dense settlers 4218 -> 4308 |
 | E-ai-021 | code reading, memory reads of the running game and experiment | E-trace-010 heap dumps 3500, 4000, 4500 (the AI player's destruction cursor) |
 | E-ai-022 | code reading, memory reads of the running game and experiment | E-trace-010 heap dumps 4500, 5000, 5500 (the AI player's construction part: budget, state, hunter holder; cell (8, 2)'s hunter id) |
+| E-ai-092, E-trace-019 | code reading, heap dumps, experiment build | (session 2026-11-26 b, written 2026-11-27): the refresh count, the block order and the contents' (missing) state test; the war's dumps 4 500 .. 5 500 and the points of counters 5 454 and 25 664 | AI-CON-1.1c 'refresh rate, order and deposit states' (T116) |
 
 ## Open questions
 

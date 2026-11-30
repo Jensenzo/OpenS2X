@@ -1,6 +1,7 @@
 //! Settler requests, ware orders and warehouse dispatch
 //! (`specs/ECO-requests-dispatch.md`).
 
+use crate::float::Bits;
 use crate::grid::{self, Point};
 use crate::transport::{CarrierTask, Search, WareLocation};
 use crate::{PlayerId, Settler, SettlerJob, World};
@@ -496,6 +497,18 @@ impl World {
             if !self.sites.contains_key(&at) && !self.builder_links.contains_key(&at) {
                 if let Some(to) = self.upgrades.remove(&at) {
                     self.change_building_type(at, to);
+                    // MIL-PROM-3.2 (T15): the type change drops its open
+                    // coin orders; its next check orders for the new type.
+                    if let Some(coin) = self.roles.coin {
+                        let open = self
+                            .orders
+                            .iter()
+                            .filter(|o| o.target.at == at && o.good == coin)
+                            .count() as u32;
+                        if open > 0 {
+                            self.cancel_orders(at, coin, open);
+                        }
+                    }
                 }
             }
             if self.sites.contains_key(&at) {
@@ -541,7 +554,7 @@ impl World {
             building.productivity = (building.productivity - PRODUCTIVITY_DECAY).max(0);
             // AI-MIL T24: the float32 value, the same fall in float32.
             let value = f32::from_bits(building.productivity_bits);
-            building.productivity_bits = (value - crate::production::STAT_FALL).max(0.0).to_bits();
+            building.productivity_bits = (value - crate::production::STAT_FALL).max(0.0).bits();
         }
         if building.timer < TIMER_TOP {
             building.timer += 1;
@@ -766,15 +779,14 @@ impl World {
     /// ECO-REQ-2.5 (T36): whether `request` has the key of the request that
     /// failed before it in the tick: the same profession and its requester's
     /// flag in the same network, the land road network (the boat network for
-    /// a boat carrier); a military building's request by the building.
+    /// a boat carrier). T47 (E-eco-062): a military building's soldier
+    /// request too, by its building's flag; only a geologist's or scout's
+    /// order is keyed by its own flag's network.
     fn same_request_key(&self, failed: &Request, request: &Request) -> bool {
         if failed.profession != request.profession {
             return false;
         }
         match (failed.requester, request.requester) {
-            (Requester::Military(_), _) | (_, Requester::Military(_)) => {
-                failed.requester == request.requester
-            }
             (Requester::Unlinked, _) | (_, Requester::Unlinked) => false,
             (a, b) => {
                 let kind = if Some(request.profession) == self.roles.boat_carrier {
@@ -1065,18 +1077,30 @@ impl World {
                 });
             }
             Requester::Harbour(target) => {
-                // It walks into the harbour and joins its stock.
-                walk.push(target.at);
-                let mut walker = self.walker_leaving(from, walk);
-                walker.road_to = Some(flag);
+                // MIL-SOL-4.7a (T21, T22; E-mil-047, E-trn-062): it leaves as
+                // a released settler (MIL-SOL-4.5): out of the door to the
+                // warehouse's own flag only, where it is sent home on
+                // arriving (T), its home the harbour (`World::settler_job`,
+                // as SHIP-5.2's builder); it stands in T .. T + 2 and walks
+                // to the harbour from T + 3. A soldier stands in its creation
+                // tick first; a worker moves in it.
+                let walker = self.walker_leaving(from, vec![out]);
+                let soldier = self.soldier_rank(request.profession).is_some();
                 self.add_settler(Settler {
                     number,
                     player,
                     profession: request.profession,
                     list: self.list_of(request.profession),
                     walker,
-                    job: SettlerJob::Home { target },
-                    timer: 0,
+                    job: SettlerJob::ToSite {
+                        target,
+                        builder: false,
+                    },
+                    timer: if soldier {
+                        crate::military::SOLDIER_FIRST_STAND
+                    } else {
+                        0
+                    },
                     carrying: None,
                 });
             }
@@ -1229,10 +1253,10 @@ impl World {
 
     /// ECO-REQ-5.7 (a): before the matching, a ware lying at a flag for an
     /// order that found no next flag loses the order: it lies there free,
-    /// without destination, and its building orders it again. (b) has no
+    /// without destination, and the order is open again as it was (T46). (b) has no
     /// case here: a ware reaching its building's flag is handed in by its
     /// carrier, and a free ware at that flag is never chosen (5.3 a).
-    fn drop_stranded_orders(&mut self) {
+    pub(crate) fn drop_stranded_orders(&mut self) {
         let ids: Vec<usize> = self
             .wares()
             .filter(|(_, w)| {
@@ -1261,15 +1285,15 @@ impl World {
         for id in ids {
             let w = self.wares[id].as_mut().expect("live ware");
             let target = w.target.take().expect("an order's ware");
-            w.order = None;
+            let order = w.order.take();
             w.destination = None;
             w.stranded = false;
             w.next = None;
             w.recheck = 0;
             let good = w.good;
-            if self.target_building(target).is_some() {
-                self.order(target.at, good);
-            }
+            // ECO-REQ-5.7 (a) (T46, E-eco-060): the same order open again as
+            // it was, its stamp and its place kept, as 5.3h's destroyed ware.
+            self.reopen_order(order, Some(target), good);
         }
     }
 

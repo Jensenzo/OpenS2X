@@ -1,4 +1,4 @@
-save format 2, world format 100
+save format 3, world format 105
 s2_ai::AiSystem
     counter: u64
     players: seq<Option<s2_ai::player::AiPlayer>>
@@ -549,6 +549,7 @@ s2_sim::command::Rejection
     43 NotDeepenable
     44 NotPavable
     45 TooCloseToMilitary
+    46 NotAPlayer
 s2_sim::conquest::Catapult
     serial: u32
     facing: u8
@@ -636,8 +637,8 @@ s2_sim::hunting::AnimalKind
 s2_sim::hunting::AnimalState
     0 Waiting { left: i32 }
     1 Choosing { ticket: i32 }
-    2 Walking { since: u32, speed: u32, idle_thousandths: u32 }
-    3 Hunted
+    2 Walking { since: u32, speed: u32, idle_thousandths: u32, ticket @104: i32 }
+    3 Hunted { counter @103: i32 }
 s2_sim::hunting::Respawn
     accumulator: u32
     rate: u32
@@ -732,6 +733,7 @@ s2_sim::movement::Walker
     pauses: seq<(u32, u32)>
     road_to: Option<(u32, u32)>
     first_heights @94: Option<(i32, i32)>
+    stop_at_flag @102: bool
 s2_sim::navy::Cargo
     destination: (u32, u32)
     goods: seq<(u32, u32)>
@@ -791,6 +793,7 @@ s2_sim::navy::Vessel
     aboard: seq<(u32, u32)>
     target: Option<s2_sim::navy::Landing>
     options: [Option<s2_sim::navy::Landing>; 6]
+    expedition_call @101: Option<(u32, u32)>
 s2_sim::paving::PavingRule
     good: u32
     per_field: u32

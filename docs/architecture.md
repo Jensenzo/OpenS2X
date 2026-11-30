@@ -78,8 +78,8 @@ every run and every machine.
 ### Graphics in the simulation
 
 None. `s2-sim` has no dependencies and no rendering types. The positions the
-view needs (`FinePosition`, the walker's progress in millionths of a step) are
-integer game state.
+view needs (`FinePosition`) are computed from the walker's step and its
+single-precision progress (below); the view never writes them back.
 
 ### Wall-clock time
 
@@ -108,13 +108,19 @@ integer game state.
 
 ### Floating point in game logic
 
-- `s2-sim` keeps `f32` in four places, because the specs give these as the
-  original's single-precision values: the distribution weights and
-  accumulators (ECO-DIST, "float32"), the tool priorities (ECO-PROD-7), the
+- `s2-sim` keeps `f32` values wherever the specs give the original's
+  single-precision arithmetic (ECO-TIME-5.1): every walker's step progress
+  and rate (TRN-MOVE-2), the game clock, site levelling, ship work, the
+  production statistics, the transport average, the distribution weights
+  and accumulators (ECO-DIST), the tool priorities (ECO-PROD-7), the
   military settings and their accumulator (MIL-SOL-7), and the attack and
-  defender fractions (MIL-ATK). They are stored as `u32` bits, so `state_hash`
-  hashes bits, and only `+ - * /`, comparisons, `trunc` and `as` casts touch
-  them. Rust never contracts these into fused multiply-adds and uses SSE on
+  defender fractions (MIL-ATK). They are stored as `u32` bits, so
+  `state_hash` hashes bits, and only `+ - * /`, comparisons,
+  `trunc`/`floor`/`ceil`/`round`, `min`/`max`/`clamp` and `as` casts touch
+  them. Every store goes through `s2_sim::float::Bits::bits`, which gives
+  every NaN the same bits (a NaN's sign and payload differ between CPUs, and
+  a rule value of 0 can make one); `crates/sim/clippy.toml` refuses
+  `f32::to_bits`. Rust never contracts these into fused multiply-adds and uses SSE on
   x86-64, so they give the same bits on every IEEE-754 target. No
   transcendental function (`sin`, `powf`, `exp`, ...) occurs in `s2-sim`.
 - `s2-sim::restore`: `Restore` carries the save file's `f32` progress, turned into

@@ -9,7 +9,7 @@ use s2_assets::s2m;
 /// The decoded body of a save of `S2_SAVES_DIR`, or `None` when it is unset.
 fn decoded(name: &str) -> Option<Vec<u8>> {
     let Some(dir) = std::env::var_os("S2_SAVES_DIR") else {
-        eprintln!("skipped: S2_SAVES_DIR is not set");
+        s2_assets::skip_test!("S2_SAVES_DIR is not set");
         return None;
     };
     let path = std::path::Path::new(&dir).join(name);
@@ -71,13 +71,13 @@ fn autosave_header() {
 #[test]
 fn autosave_of_2049_with_a_running_upgrade() {
     let Some(dir) = std::env::var_os("S2_SAVES_DIR") else {
-        eprintln!("skipped: S2_SAVES_DIR is not set");
+        s2_assets::skip_test!("S2_SAVES_DIR is not set");
         return;
     };
     let file =
         std::fs::read(std::path::Path::new(&dir).join("Autosave.sav")).expect("Autosave.sav");
     if file.len() != 1_835_993 {
-        eprintln!("skipped: Autosave.sav is not the one of 2026-10-20 20:49");
+        s2_assets::skip_test!("Autosave.sav is not the one of 2026-10-20 20:49");
         return;
     }
     let save = s2_assets::sav::load("Autosave.sav", &file).expect("rc00");

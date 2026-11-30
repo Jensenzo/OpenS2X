@@ -14,13 +14,13 @@ use std::time::{Duration, Instant};
 #[test]
 fn the_profile_dir_holds_the_first_runs_settings() {
     let Some(game) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     // The player's own settings file is found by XDG_CONFIG_HOME on Linux
     // (APPDATA on Windows).
     if !cfg!(target_os = "linux") {
-        eprintln!("skipped: the player's folder is set by XDG_CONFIG_HOME on Linux only");
+        s2_assets::skip_test!("the player's folder is set by XDG_CONFIG_HOME on Linux only");
         return;
     }
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("first-run");
@@ -93,11 +93,11 @@ fn the_profile_dir_holds_the_first_runs_settings() {
 #[test]
 fn the_renamed_game_finds_the_settings_made_by_s2_reborn() {
     let Some(game) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     if !cfg!(target_os = "linux") {
-        eprintln!("skipped: the player's folder is set by XDG_CONFIG_HOME on Linux only");
+        s2_assets::skip_test!("the player's folder is set by XDG_CONFIG_HOME on Linux only");
         return;
     }
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("first-run-renamed");

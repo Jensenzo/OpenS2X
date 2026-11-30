@@ -84,6 +84,11 @@ pub(crate) fn load_rules(
         Ok((rules, _)) => Some(rules),
         Err(e) => {
             eprintln!("property scripts not loaded, using generated colours: {e}");
+            crate::standin::note(
+                crate::standin::Kind::Rules,
+                "property scripts",
+                &e.to_string(),
+            );
             None
         }
     }
@@ -140,7 +145,7 @@ pub(crate) fn load_terrain_textures(
     let list_path = match crate::extend::find(game_dir, "data/settings/terrain_static_data.xml") {
         Ok(path) => path,
         Err(e) => {
-            eprintln!("terrain pattern list: {e}");
+            crate::standin::note(crate::standin::Kind::Table, "terrain pattern list", &e);
             return textures;
         }
     };
@@ -162,7 +167,7 @@ pub(crate) fn load_terrain_textures(
                 let path = match crate::extend::find(game_dir, &relative) {
                     Ok(path) => path,
                     Err(e) => {
-                        eprintln!("terrain texture {relative}: {e}");
+                        crate::standin::note(crate::standin::Kind::Texture, &relative, &e);
                         return None;
                     }
                 };
@@ -601,6 +606,11 @@ pub(crate) fn load_map(
             );
         } else {
             warn!("the save loaded is not the game saved: {check:?}");
+            // Shown to the player too, the game paused behind it.
+            if let Some(notice) = check.notice() {
+                menu.notice = Some(notice);
+                viewer.paused = true;
+            }
         }
         menu.last_load = Some(check);
     }
@@ -913,8 +923,53 @@ pub(crate) fn scripted_expansion(scenario: Option<u64>, from_save: bool) -> Opti
     scenario.filter(|_| !from_save)
 }
 
-/// A save of ours, and the map file it names: the file where it was, else
-/// the install's map of the same name.
+/// The name a save keeps for its map: the path below the last `maps`
+/// folder, with `/` (`campaign/MISS_01.s2m`); without one, a relative name
+/// as it is and a whole path's file name alone; never the folders of the
+/// machine that wrote it.
+pub(crate) fn saved_map_name(path: &str) -> String {
+    let parts: Vec<&str> = path.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let whole = path.starts_with(['/', '\\']) || path.as_bytes().get(1) == Some(&b':');
+    match parts.iter().rposition(|p| p.eq_ignore_ascii_case("maps")) {
+        Some(i) if i + 1 < parts.len() => parts[i + 1..].join("/"),
+        _ if !whole => parts.join("/"),
+        _ => parts.last().map_or_else(String::new, |p| (*p).to_owned()),
+    }
+}
+
+/// The map of a save among the game's own maps `maps` (the install's and
+/// the project's content set): the one with the same name below its maps
+/// folder, else the one with the same file name without its extension. A
+/// path the save names is never opened itself.
+pub(crate) fn find_saved_map(saved: &str, maps: &[PathBuf]) -> Option<PathBuf> {
+    let name = saved_map_name(saved);
+    let same = |m: &&PathBuf| saved_map_name(&m.to_string_lossy()).eq_ignore_ascii_case(&name);
+    if let Some(m) = maps.iter().find(same) {
+        return Some(m.clone());
+    }
+    let file = name.rsplit('/').next().unwrap_or("");
+    let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    maps.iter()
+        .find(|m| map_name(m).eq_ignore_ascii_case(stem))
+        .cloned()
+}
+
+/// The map's size `map` against the saved world's `world`, both width by
+/// height: another size is another map (edited since the save, or another
+/// of the same name), which the game cannot draw the save on.
+pub(crate) fn map_fits_world(map: (u32, u32), world: (u32, u32)) -> Result<(), String> {
+    if map == world {
+        Ok(())
+    } else {
+        Err(format!(
+            "its map is {} x {} fields, the saved game {} x {}",
+            map.0, map.1, world.0, world.1
+        ))
+    }
+}
+
+/// A save of ours, and the map file it names, found among the game's own
+/// maps and of the saved world's size.
 fn read_own_save(
     viewer: &Viewer,
     file: &Path,
@@ -925,29 +980,34 @@ fn read_own_save(
         .as_ref()
         .ok_or("the game's rules did not load")?;
     let sim = rules.sim_rules().map_err(|e| e.to_string())?;
-    // W11 b: a save of another program or other rules overlays is refused.
-    let loaded = crate::game::save::read_as(&bytes, &viewer.save_mark, &sim, |world| {
-        Some(s2_ai::AiSystem::new(
-            s2_ai::AiConfig::new(rules, &sim),
-            world,
-        ))
-    })
+    // W11 b: a save of another program or other rules overlays is refused;
+    // so is a damaged one, also one that stops the game in its first ticks
+    // (played on a copy first, docs/snapshot.md "The checks").
+    let loaded = crate::game::save::read_tried(
+        &bytes,
+        &viewer.save_mark,
+        &sim,
+        |world| {
+            Some(s2_ai::AiSystem::new(
+                s2_ai::AiConfig::new(rules, &sim),
+                world,
+            ))
+        },
+        crate::game::save::TRIAL_TICKS,
+    )
     .map_err(|e| e.to_string())?;
-    let saved = PathBuf::from(&loaded.header.map);
-    let map = if saved.is_file() {
-        saved
-    } else {
-        // The name without folders and extension, whichever separators
-        // the path was written with.
-        let name = loaded.header.map.rsplit(['/', '\\']).next().unwrap_or("");
-        let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
-        viewer
-            .maps
-            .iter()
-            .find(|m| map_name(m).eq_ignore_ascii_case(stem))
-            .cloned()
-            .ok_or_else(|| format!("its map {stem} is not in the install"))?
-    };
+    let map = find_saved_map(&loaded.header.map, &viewer.maps).ok_or_else(|| {
+        format!(
+            "its map {} is not in the install",
+            saved_map_name(&loaded.header.map)
+        )
+    })?;
+    let info = read_game_file(&map)
+        .and_then(|data| s2m::parse(&data).map_err(|e| e.to_string()))
+        .map_err(|e| format!("its map {}: {e}", map_name(&map)))?
+        .info;
+    let terrain = loaded.world.terrain();
+    map_fits_world((info.width, info.height), (terrain.width, terrain.height))?;
     Ok((loaded, map))
 }
 
@@ -1054,6 +1114,75 @@ pub(crate) fn ai_text(ai: Option<&s2_ai::AiSystem>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A save keeps its map's name below the maps folder, never the path of
+    /// the machine that wrote it (a shared save would carry the writer's
+    /// user folder); a name with no maps folder keeps the file name alone.
+    // spec: none (our own save format, docs/snapshot.md "The game's save files": the map is kept by name)
+    #[test]
+    fn a_save_keeps_its_maps_name_not_its_path() {
+        assert_eq!(
+            saved_map_name(r"C:\Games\S2\DATA\MAPS\campaign\MISS_01.s2m"),
+            "campaign/MISS_01.s2m"
+        );
+        assert_eq!(
+            saved_map_name("/opt/s2/game/data/maps/MP_2P_Storm_Coast.s2m"),
+            "MP_2P_Storm_Coast.s2m"
+        );
+        assert_eq!(saved_map_name(r"\\host\share\x.s2m"), "x.s2m");
+        assert_eq!(saved_map_name("fixture:town4"), "fixture:town4");
+    }
+
+    /// A save's map is looked up only among the game's own maps (the
+    /// install's and the project's content set): never a path the file
+    /// names, even one that exists. Old saves that kept a whole path find
+    /// the map of that name below the maps folder, then by its name alone.
+    // spec: none (our own save format, docs/snapshot.md "The game's save files": the map is found only among the game's maps)
+    #[test]
+    fn a_saves_map_is_found_only_among_the_games_maps() {
+        let root = std::env::temp_dir().join(format!("s2-saved-map-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let maps_dir = root.join("game").join("DATA").join("MAPS");
+        std::fs::create_dir_all(maps_dir.join("campaign")).unwrap();
+        let outside = root.join("elsewhere").join("Other.s2m");
+        std::fs::create_dir_all(outside.parent().unwrap()).unwrap();
+        std::fs::write(&outside, b"not one of the game's").unwrap();
+        let maps = vec![
+            maps_dir.join("Storm.s2m"),
+            maps_dir.join("campaign").join("MISS_01.s2m"),
+            maps_dir.join("MISS_01.s2m"),
+        ];
+        assert_eq!(find_saved_map("Storm.s2m", &maps), Some(maps[0].clone()));
+        assert_eq!(
+            find_saved_map("campaign/MISS_01.s2m", &maps),
+            Some(maps[1].clone())
+        );
+        assert_eq!(find_saved_map("MISS_01.s2m", &maps), Some(maps[2].clone()));
+        // A whole path of an older save, another machine's install.
+        assert_eq!(
+            find_saved_map(r"D:\Spiele\S2\data\maps\campaign\miss_01.S2M", &maps),
+            Some(maps[1].clone())
+        );
+        assert_eq!(
+            find_saved_map(r"D:\x\Storm.s2m", &maps),
+            Some(maps[0].clone())
+        );
+        // A file that exists but is not one of the game's maps.
+        assert!(outside.is_file());
+        assert_eq!(find_saved_map(&outside.to_string_lossy(), &maps), None);
+        assert_eq!(find_saved_map(r"\\host\share\Gone.s2m", &maps), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The map found for a save must be the size of the saved world: a map
+    /// edited since, or another of the same name, is refused with a reason.
+    // spec: none (our own save format, docs/snapshot.md "The game's save files": the map's size is the saved world's)
+    #[test]
+    fn a_map_of_another_size_than_the_saved_world_is_refused() {
+        assert_eq!(map_fits_world((64, 48), (64, 48)), Ok(()));
+        let e = map_fits_world((64, 64), (64, 48)).unwrap_err();
+        assert!(e.contains("64 x 64") && e.contains("64 x 48"), "{e}");
+    }
 
     /// UI-MENU-2.1 (T20): the shipped free-game maps come out in the order
     /// read live; `_` sorts after the letters (`AB` before `A_B`) and a name

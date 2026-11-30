@@ -224,12 +224,16 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
   ECO-OUT-3.8 has no step. In the tick the take ends (ECO-OUT-3.7), where another
   worker's walk back begins, he stands. His walk to the flag, the free walk
   of ECO-OUT-3.8 from the spot, begins in the next tick. The entry check of
-  ECO-OUT-3.8a (1) is still made in the tick the take ends. While he is not
-  admitted, he checks again in each following tick and goes on standing, as
-  in ECO-OUT-3.8's standing tick.
+  ECO-OUT-3.8a (1) is still made in the tick the take ends. (The earlier reading,
+  that while not admitted he checks again in each following tick and goes on
+  standing, is withdrawn.) **Corrected 2026-11-27 (E-eco-064: the war recording and an experiment build;
+  high for the measured case):** he stands **one tick only**. His walk to the flag
+  begins in the next tick whether that check admitted him or not, as any walk back
+  longer than one step (`ECO-outdoor-workers.md` ECO-OUT-3.8a (2), (3)): his ware's
+  place is asked again on the way, by 3.8a's rule for the walk. Only a walk back of
+  a single step waits standing for the admission. Test T66.
   Confidence: high on the timing (measured, 3 of 3 trips of E-trace-014's
-  fisher, T52), medium on the check in the standing tick (not seen at a
-  full flag).
+  fisher, T52, and T66).
 
 ### ECO-FOOD-5 Hunter
 
@@ -308,9 +312,19 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
   releases it with wait 0 makes it choose at once, generator 7955 -> 9156 when
   corrected). **Released while standing** (2026-11-15 day; E-eco-045, the R6 recording E-trace-019
   and an experiment build): an animal whose hunted walk is over and which stands waiting for its
-  hunter is likewise waiting again **in the removal's tick**, with the wait its walk left, which is 0
-  (a walk does not count a wait). So its next update finds the wait below 0 and makes it choosing
-  with ticket -1 (5.8), and it chooses by 5.9 from the update after that. It does not spend an
+  hunter is likewise waiting again **in the removal's tick**, with its counter as the hunted state
+  kept it (below; in T62 that is 0), and it counts down from its next update; with 0 its next update
+  finds the wait below 0 and makes it choosing with ticket -1 (5.8), and it chooses by 5.9 from the
+  update after that.
+  **One counter (2026-11-28, E-eco-065: code reading, the recordings E-trace-041 and E-trace-040
+  and an experiment build; high).** An animal keeps one number for its wait (waiting) and its
+  ticket (choosing). Choosing a walk leaves it as it is (the ticket the animal chose with), and the
+  end of a walk sets it to the new wait (5.11) only when the animal is not reserved. Reserving an
+  animal changes only its state; the hunted state's update leaves the number alone; a release makes
+  the animal waiting with the number as it stands. So: **reserved while choosing**, it keeps its
+  ticket (it does not rise while reserved), and released it is waiting with that ticket as its wait
+  (T67); **released while standing** at a hunted walk's end, it waits for the ticket it chose that
+  walk with (T68; T62's deer had chosen with ticket 0). It does not spend an
   update first in the hunted state. Measured in R6: player 2's hunter's hut on (46, 20) is torn down
   at counter 6631; its deer, standing on (55, 14) since 6377, is waiting with 0 at 6631, choosing
   with ticket -1 at 6632 and 0 at 6633, and walks to (57, 18) at 6634 with its three draws (5.14).
@@ -370,6 +384,15 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
   measured: with the current field as centre the generator of E-trace-002 is
   matched through trace tick 108 instead of 98; the within-2 area and the
   building layer from the code and the raw dump of E-trace-002).
+  **Read again in full (2026-11-30, Q-1101 answered; E-eco-067, code reading):** every step
+  above is the original's: the centre test, the box of twice `range` around the centre cleared
+  as the search's visited marks before it starts, the centre tested first (its walkable test
+  skipped), the six neighbours in the ring order 5, 0 .. 4, a neighbour admitted only when it
+  is within `range` of home and walkable (a field that fails is not marked and can be reached
+  again from another side, with the same result), and a field counted when it is first reached
+  (breadth first). Q-1101's two animals pick the original's targets once the rules found before
+  them are in (ECO-FOOD-5.7 T67, T68; TRN-FREE-6.4b T65): their different draws, not the search,
+  made the difference.
 - **ECO-FOOD-5.10a Where an animal is registered.** An animal is registered on
   one field: the field it stands on; while it walks, the field it last reached
   (the walk's start field during the first step). The registration moves when a
@@ -482,8 +505,14 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
      the animals stand);
   2. does nothing when the wood recorded for the cell in the computer players'
      low-resolution resource map (16-field cells; the amounts of the surface deposits
-     yielding wood, the trees) is 30 or less;
-  3. else looks at the cell's 4 x 4 sub-cells, the resource map's 4-field cells
+     yielding wood, the trees) is 30 or less. **The map as it stands, not the trees
+     standing now** (2026-11-30, E-eco-069: code reading, memory pictures of the Hard game,
+     an experiment build; high): the value is the cell coordinate's record as of its
+     last refresh (`AI-construction.md` AI-CON-1.1c: one coordinate every 16 counts, a full
+     round of 1 936 ticks on a 170 map), so it can still count trees felled since. T69;
+  3. else looks at the cell's 4 x 4 sub-cells, the resource map's 4-field cells (their
+     wood, too, as that map holds it: the same lookup, AI-CON-1.1c's squares as of their
+     own refresh; whether this ever differs from a live count was not seen, medium)
      (4cx + i, 4cy + j), i (x) outer and j (y) inner; the first sub-cell whose wood
      is above 12 and whose flood finds a field gets one animal: the flood starts at
      the sub-cell's top-left field (16cx + 4i, 16cy + 4j), visits walkable fields
@@ -505,8 +534,9 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
   two draws added there s2-reborn's generator (5.11b corrected) matches through
   trace tick 452 (T41). Confidence: high for the
   accumulator, cursor, cell size and the two draws (E-sim-002, animal counts
-  measured). The wood of a cell or sub-cell is the number of tree deposits in it
-  (deposits whose good is wood), and every rule above is measured: an experiment
+  measured). The wood of a cell or sub-cell is the resource map's wood (one per tree
+  deposit as the map last counted it, AI-CON-1.1c; corrected 2026-11-30, it was "the
+  number of tree deposits in it"), and every rule above is measured: an experiment
   build with 5.11b and this rule matches the one-player generator (E-trace-004)
   through trace tick 4737, with 21 placements (T40, T41). Confidence: high.
 - **ECO-FOOD-5.16 Animals under a new building (2026-10-25 evening).** When a
@@ -757,9 +787,13 @@ Level ground, room at the flags, switched on, unless stated.
 | T60 | 7.4b (the ship finished partway through the last trip), `SHIP-ships-expeditions.md` SHIP-2.1, 2.4: E-trace-013 (R3, the Hard game), player 1's ship 94738 on (146, 46) (`ships.csv`, the main work in column build_a) | the ship's work and its search | main work 0.0954554 (42/440) from counter 45800 to 45824; one decrement of 1/440 per tick from 45825 (0.0931827 ...); 8.75e-07 at 45866, 0 at 45867; the search counter starts at 45867 (1 at 45867, 101 at 45967), so the first search try is in counter 45968: it reserves a docking place of the harbour 90366 and sails, its route's read-out drawing from the generator (12 draws in 45968 against 9 without it), and docks on (146, 50) at 45991 (recorded). Starting the ship at the end of the shipwright's step (counter 45881, the trips counted whole) puts the first try at 45983: the Hard game against R3 differs from generator 45969 (experiment build with T59, T100, ECO-REQ T41). With the rule and the ship's route of `SHIP-ships-expeditions.md` SHIP-3.1 (T13; experiment build): the Hard 150 000 pair's generator 45969 -> 46754, settlers 46100 -> 46600; the Weak 150 000 pair's generator 50113 -> 50934 (the same case with ship 94308, its work 0 at counter 50011); every other pair unchanged |
 | T61 | 7.3b (a launched ship frees its water field): E-trace-018 (R5, the Weak game), player 1's shipyard 92849 (144, 41); its first ship 94308 was built on (145, 46) with the water field (146, 46), launched at counter 50011 and docked on (146, 50) since 50112 | the next ship | ship 96085 started at counter 50667 on (145, 46), water field (146, 46) again (`ships.csv`); the shipwright 93488 walks to (145, 46) by (144, 46) and stands there from trace 50869 (recorded). Keeping the launched ship's water field reserved starts the second ship on another field: he walks by (144, 45) to (145, 45), and the Weak game against R5 differs from settlers 50825; with the rule (experiment build, with T60 and SHIP T13) from 50882 (with `ECO-distribution.md` T23 the Weak 150 000 generator 50934 -> 51472; every other pair unchanged) |
 | T62 | 5.7 (released while standing): a deer reserved by a hunter's hut on its walk, standing at the walk's end; the hut is removed in tick R | the deer's state per tick | R: waiting, wait 0 (in the removal's tick); R + 1: choosing, ticket -1; R + 2: ticket 0 (rule 4 with top 0, or rule 1); from R + 3 at the earliest: it chooses and walks (one draw for N and the walk's draws); with no other animal choosing, R + 3 exactly (R6: R = 6631, walk to (57, 18) at 6634) |
+| T67 | 5.7 (reserved while choosing, E-eco-065): E-trace-041 (MP_6P_Paradise_Island, five Hard computer players), rabbit 466484 (home (53, 81)) on (57, 89), choosing from counter 2169 (ticket 2), reserved by a hunter's hut at about counter 2190 with ticket 22 | the rabbit's state | hunted with 22 until the hut lets it go at counter 2475; waiting with 22 then (18 at counter 2479, 8 at 2489), choosing with ticket -1 at 2498 and 3 at 2502 (recorded). Releasing it straight into choosing (ticket -1 at 2476) runs its ticket ahead of the queue (92 against the recorded 70 at counter 2569); at counter 2572 it then chooses before the others and sets the queue's top, and 11 more animals draw in that tick. With the rule (experiment build): the game's generator first differs at 4676 instead of 2573, buildings 2610 -> 6060 |
+| T68 | 5.7 (released while standing, E-eco-065): E-trace-040 (MP_2P_Storm_Coast, slot 1 a Hard chinese computer player), deer 90067 (home (121, 61)) choosing its walk at counter 14191 with ticket 5, reserved on that walk (about 14245), standing hunted on (127, 60) with 5 | the deer after its hut lets it go (about counter 14876) | waiting with 5 (3 at counter 14879), choosing, its walk chosen at counter 14883 with the recorded game time 1488.38 s (recorded). Waiting with 0 makes it choose at 14877, six ticks early (the generator first differed at 14881). With the rule (experiment build): the chinese game equal to the original in settlers, buildings and generator in every recorded tick to 20 000; the africans game, Paradise Island and every pair of the fidelity set unchanged |
+| T69 | 5.15 step 2, the map's wood (E-eco-069): MP_2P_Storm_Coast, slot 1 a Hard computer player (E-trace-013, the animals table every tick there); the respawn check of counter 58 274 on cell (8, 1) (fields x 128 .. 143, y 16 .. 31), no animal with its home in the cell, 29 trees standing in it (deposits table, counters 58 199 and 58 299), the computer player's cell map holding 32 wood for it (memory picture of 58 000; 29 in that of 58 500) | the check | it places a deer (98426) on (140, 20) at counter 58 274, waiting 102: the check's two draws in that counter. Counting the 29 trees standing refuses the cell: the Hard pair's generator differs from trace tick 58 275 (ours 0 draws, the original 2); with the map's value (experiment build) the generator matches to 59 036, settlers 58 400 -> 59 500, buildings 58 400 -> 60 300, every other pair unchanged |
 | T63 | 4.5: E-trace-013 (R3, the Hard game), player 1's three fishers' huts on (144, 38), (147, 41) and (146, 40) fishing the same water; in counter 43653 the fisher of (146, 40) takes the last unit of (146, 48), the field the hut on (147, 41) remembers from its spot search; that hut's catch ends in 43751 (its fisher standing on (145, 47); (146, 47) holds 7) | the fish layer; the fish | the catch takes nothing: (146, 47) holds 7 in the heap dumps of 44000 and 45500, 1 unit is left there at 51000 (the original's layer equals the rule's in all 1079 fish fields at 51000 and all 1082 at 30000); the hut still makes a fish (out at 43755). Taking from the first field around the fisherman instead empties (146, 47) at 50273, so the fisher of (146, 40) finds no fishing spot in 51417 and waits for its retry where the original picks a spot (its draw) and fishes there (a fish at 52001): the Hard 150 000 generator first differs at trace tick 51418; with the rule 52437 (experiment build on 0.12.3 with the rules of 2026-11-21; every other pair unchanged) |
 | T64 | ECO-FOOD-2.3 (a field emptied by another mine): E-trace-018 (R5, the Weak game), player 1's iron mines (130, 36) and (128, 35), both digging the field (129, 36) (no reservation, 2.5); the mine (130, 36) has its 101-tick try at counters 56 091, 56 192, ...; (128, 35) takes the field's last unit at 56 009 | the miner of (130, 36) at the start of his next cycle (56 095, after his rest) | his try of 56 091 finds (129, 36) empty, searches and takes (129, 37) (the first iron field of the flood, 7 units; the iron layer in the heap dump of 56 000 equals ours field by field); he begins work at 56 096 (recorded). Keeping the emptied field as current skips the try of 56 091: he waits at the start of his cycle until the try of 56 192 and works from 56 193: the Weak settlers (R5) apart at trace tick 56 440. With the rule (experiment build with every rule of 2026-11-21, 2026-11-22's T26 and AI-CON-9.3): the Weak settlers first differ at 56 717 (the next point, `MIL-building-upgrade.md` MIL-UPG-2.2a); every pair's first difference unchanged (matching generator ticks Weak 56 805 -> 56 822, Hard 54 404 -> 54 400) |
 | T65 | 5.14a: sp02_the_river's walking animals (record state 2, start value 0.0, e.g. the deer with step progress 0.945 at speed 0.045) at a new game | the wait it takes when its walk ends at tick e | the wait of 5.11 computed with the walk's start clock 0.0 and the end clock of tick e (as for a walk started at tick 0); a save made with an animal mid-walk restores the start clock it holds |
+| T66 | 4.6a (not admitted at the take's end): E-trace-019 (R6, the war), player 1's fisher 21856 on (61, 56), his hut's flag (58, 49) several steps away; his take ends in counter 28 410 (put down 28 402 .. 28 405, in hand 28 406 .. 28 409); in counter 28 410 his check raises the flag's bar, and in the same counter carrier 17898, bringing ware 22836 to (58, 49), is admitted at that bar (the ware's place is reserved there from 28 410, which resets the bar) | his rows | standing in 28 410 only; his walk to (60, 55) at progress 0 in 28 411. Standing on until a check admits him (the rule before) gives 28 410 and 28 411 standing and the walk from 28 412: the war's generator first differs at trace tick 28 412, settlers at 28 420; with the rule (experiment build) 29 248 and 29 300, every other pair unchanged |
 
 ## Evidence
 
@@ -802,6 +836,10 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-051, E-trace-013 | code reading, memory reads of the running game, experiment build | (session 2026-11-21 pm): R3's heap dumps 30000 .. 51000 (the fish layer), wares table (the fishers' fish) | 4.5 a remembered emptied field gives nothing (T63) |
 | E-eco-058 | code reading and map data | | 5.14a: the record's f32 is the walk's start clock; 0.0 in every shipped map (Q-234) |
 | E-eco-053, E-trace-018 | memory reads of the running game, recording, experiment build | (session 2026-11-22 day): the iron ore layer in R5's heap dump of 56 000 against ours, the settlers table of the miners of (130, 36) and (128, 35) | ECO-FOOD-2.3 a field emptied by another mine (T64) |
+| E-eco-064, E-trace-019 | recording, experiment build | (session 2026-11-27 b2): the war's settlers and wares tables at counters 28 396 .. 28 416 (fisher 21856, carrier 17898, ware 22836 at flag (58, 49)) | 4.6a corrected: one standing tick, the walk back not held for the admission (T66) |
+| E-eco-065, E-trace-041, E-trace-040 | code reading, recordings, experiment build | (session 2026-11-28 rec): the animal's update and the reserve call (one counter for the wait and the ticket, the hunted state untouched); E-trace-041 `animals.csv` rabbit 466484 counters 2169 .. 2579; E-trace-040 `animals.csv` deer 90067 counters 14191 .. 14919 | 5.7, one counter (T67, T68) |
+| E-eco-067 | code reading | (session 2026-11-30 points): the animal's target search, its pass and accept tests and the visited box, read in full (Q-1101) | 5.10 |
+| E-eco-069, E-trace-013, E-trace-036 | code reading, memory pictures, recording, experiment build | (session 2026-11-30 points): the respawn check's two map reads; the Hard game's cell map at 58 000 and 58 500, its animals and deposits tables at 58 119 .. 58 299 | 5.15 steps 2 and 3 (T69); Q-1103 |
 
 ## Open questions
 

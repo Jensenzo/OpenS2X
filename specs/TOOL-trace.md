@@ -529,6 +529,33 @@ pause is the game speed, not the world's time scale).
   more input than that stops the run as a person at the PC. Confidence: high (measured
   2026-10-29: films, START, SINGLE PLAYER, START FREE GAME, the strength clicks and the
   recording E-trace-015 by posted messages).
+- **TRACE-7.8 Our own input in the shared record (2026-11-28).** The PC's last-input clock
+  is reset by our own jobs too: the implementation's display wakes (a pointer move of 0 px),
+  and for the launcher the original's start, whose switch to full screen moves the clock
+  0.6 to 2.0 s after the launch (27 and 28 Nov, three launches). The launcher's posted clicks
+  and keys do not move it, and on 27 and 28 Nov neither the world's start nor the close did
+  (the close once did, 45 s after, on 2026-10-24). Every job that makes input therefore
+  appends one line to a shared record first: the time with its offset, the job, what it does
+  in plain words, and for how many seconds it may go on making input. Input from 2 s before
+  a line's time to 2 s after its end is that job's, not a person's. The launcher writes a
+  line before each step that makes input: the launch 15 s, the menu 30 s plus 10 for
+  another map, 4 per set slot, 8 for the fog option and 15 for a campaign, START 30 s, each
+  shot's pause 4 s plus 5 per scene (12 more per picture with the game's own screenshot),
+  the camera keys once by their length, the dialog keys by their waits, the right-button
+  look 20 s, a set-up click 5 s, the close 60 s; a step that runs past its line writes a
+  further line of 10 s before its next input. **Reading:** the start check (TRACE-7.2)
+  reads the clock every 0.5 s and counts the 10 minutes from the last input that lies in no
+  line's interval; an input inside an interval is logged with whose it was. Since the clock
+  holds only the latest input, an input of ours hides what came just before it: when the
+  clock was not read in the 2 s before an interval began, the PC counts as used up to that
+  interval's start. During a run, the guard (TRACE-7.1) takes input inside another job's
+  interval as that job's and makes it the new baseline; the launcher's own lines excuse
+  nothing there, since its own input does not move the clock. Inside an interval a person
+  cannot be told apart, which is why the lengths are kept as short as measured.
+  Confidence: high for the procedure (E-tool-007, a test recording of 900 ticks on
+  28 Nov: a stand-in wake with its line at 03:17:54 was read as ours and the recording
+  started 35 s later instead of 10 minutes; the launch's clock move at 03:19:33 lay in the
+  launch's line); medium for the menu's and START's lengths (three runs measured).
 
 ### TRACE-8 Pictures of the original for the look comparison (2026-10-29, plan step 7.6a)
 
@@ -648,6 +675,7 @@ the same id.
 | E-trace-005 | unattended recording | the two-player game of E-trace-002 recorded again every tick to trace tick 6000 with the animals table in every snapshot and the height samples (whole layer at ticks 0, 1, 6000; the fields within 3 of every site at its appearance and after every levelling step); published here as `specs/traces/original-dense-6000.s2trace.gz` and `-generator` | TRACE-3.6 (the height layer), 4.3 (animals, heights) |
 | E-trace-002 | unattended recording | one free game on MP_2P_Storm_Coast from the first tick to trace tick 150 000 with the fixed step on: generator and clock every tick, the TRACE-4.3 tables every tick to 5000 then every 10th, raw dumps every 1000, the trace in `docs/trace-format.md` form | TRACE-3.7, 3.8, 4.5, 4.6 |
 | E-trace-001 | live read of the running game | generator watch over two games, clock watches at real time and fixed step, snapshot checks, 300-tick follow tables and their `.s2trace` conversion, pause and speed log | TRACE-2.1, 2.4 to 2.7, 3, 4, 5.2, 5.3 measured |
+| E-tool-007 | unattended recording | a test recording of 900 trace ticks behind the guard (28 Nov 03:17 .. 03:22): the shared record's lines, a stand-in wake with its line read as ours by the start check, the launch's clock move inside the launch's line, the person-idle at the launch | TRACE-7.8 |
 | E-tool-005 | code reading | the scene clock and its one caller, the shader timer, the per-tick view hook, the pose pools, the door, the ship, the random idle, the status icons, the error box, the second-clock readers | TRACE-5 |
 | reader | the investigation's tool | its self-test checks every column against a synthetic memory image | TRACE-4 |
 | E-tool-003 | code reading | the tick driver, the world, the settler, building, flag and street lists and objects, movement, references, players, views | the objects, tick boundary |

@@ -21,6 +21,11 @@ use crate::view::{Economy, STOCK_CYCLE};
 /// AI-CON-1.8: the statistics count the owned fields every 601 ticks.
 const STATISTICS_CYCLE: u64 = 601;
 
+/// AI-MISC-2.2 (T114): marks the serial of a record announced at its site's
+/// placement, before the site's own serial is known (object numbers never
+/// reach it).
+pub const PROVISIONAL: u32 = 1 << 31;
+
 /// AI-CON-1.8: the fields the player owns, water excluded, and (T76) the
 /// fields without a continent (index -1: mountains, other blocked ground).
 pub(crate) fn owned_land(world: &World, player: PlayerId) -> u32 {
@@ -315,6 +320,7 @@ impl AiPlayer {
     pub fn update(&mut self, world: &World, config: &AiConfig, snapshot: &Snapshot) -> u32 {
         let now = world.tick();
         let mine = snapshot.of(self.id);
+        self.settle_provisional(mine);
         // Gone, or replaced by a later building on the same field.
         let gone: Vec<Point> = self
             .records
@@ -368,6 +374,73 @@ impl AiPlayer {
             }
         }
         records
+    }
+
+    /// AI-MISC-2.2 (T114, E-ai-090): the announce happens inside the
+    /// building's creation, so a site placed by one part of a think is in
+    /// the player's lists (records, cells, needs, the catapult count, the
+    /// tear-down list of AI-2.6) for every later part of the same think.
+    /// The sites of `issued` (this part's commands) that `view` now holds
+    /// are announced here, their records numbered as the player stands now
+    /// (SIM-START-4.4 b, `prenumbered`). Their serial is not known before
+    /// the command takes effect: the record holds the view's with
+    /// [`PROVISIONAL`] set, which sorts after every real one, until the next
+    /// update puts in the real one.
+    pub(crate) fn announce_placed(
+        &mut self,
+        world: &World,
+        snapshot: &Snapshot,
+        config: &AiConfig,
+        issued: &[Command],
+    ) {
+        for command in issued {
+            let Command::PlanBuilding {
+                player,
+                building,
+                at,
+                ..
+            } = *command
+            else {
+                continue;
+            };
+            if player != self.id || self.records.contains_key(&at) {
+                continue;
+            }
+            let Some(b) = snapshot
+                .building(self.id, at)
+                .filter(|b| b.building_type == building)
+            else {
+                continue;
+            };
+            let records = self.site_records(world, config, building, at);
+            self.prenumbered.insert(at, records);
+            let b = *b;
+            self.announce(world, config, &b, world.tick());
+            if let Some(r) = self.records.get_mut(&at) {
+                r.serial |= PROVISIONAL;
+            }
+        }
+    }
+
+    /// AI-MISC-2.2 (T114): the records announced at their placement get the
+    /// serial their building has now; a destruction cursor one past such a
+    /// record moves one past the real serial.
+    fn settle_provisional(&mut self, mine: &[s2_sim::Building]) {
+        for r in self.records.values_mut() {
+            if r.serial & PROVISIONAL == 0 {
+                continue;
+            }
+            let Some(b) = mine
+                .iter()
+                .find(|b| b.at == r.at && b.building_type == r.building_type)
+            else {
+                continue;
+            };
+            if self.destruction_cursor == r.serial.wrapping_add(1) {
+                self.destruction_cursor = b.serial.wrapping_add(1);
+            }
+            r.serial = b.serial;
+        }
     }
 
     /// AI-MISC-2.2: a new building of the player.
@@ -798,8 +871,16 @@ impl AiPlayer {
 
     /// AI-2.1a: one part through the view, then its commands into the view.
     fn run_viewed(&mut self, part: Part, view: &mut crate::view::ThinkView, lent: &mut Lent) {
+        let issued = lent.out.len();
         self.run(part, &mut lent.ctx(view));
         view.issue(lent.out);
+        // AI-MISC-2.2 (T114): its sites are announced at once.
+        self.announce_placed(
+            view.world(),
+            view.snapshot(),
+            lent.config,
+            &lent.out[issued..],
+        );
     }
 
     /// Run one part: record it when tracing, then do its work.

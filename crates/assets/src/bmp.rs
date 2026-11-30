@@ -49,9 +49,48 @@ pub fn read(data: &[u8]) -> Option<Image> {
     })
 }
 
+/// An image as an uncompressed 24-bit bitmap, stored from the bottom row
+/// (alpha dropped). For files our own code makes (the test set's map
+/// preview).
+pub fn write(image: &Image) -> Vec<u8> {
+    let (w, h) = (image.width as usize, image.height as usize);
+    let stride = (w * 3).div_ceil(4) * 4;
+    let size = 54 + stride * h;
+    let mut out = vec![0u8; 54];
+    out[0..2].copy_from_slice(b"BM");
+    out[2..6].copy_from_slice(&(size as u32).to_le_bytes());
+    out[10..14].copy_from_slice(&54u32.to_le_bytes());
+    out[14..18].copy_from_slice(&40u32.to_le_bytes());
+    out[18..22].copy_from_slice(&(w as i32).to_le_bytes());
+    out[22..26].copy_from_slice(&(h as i32).to_le_bytes());
+    out[26..28].copy_from_slice(&1u16.to_le_bytes());
+    out[28..30].copy_from_slice(&24u16.to_le_bytes());
+    out[34..38].copy_from_slice(&((stride * h) as u32).to_le_bytes());
+    for y in (0..h).rev() {
+        let row = &image.rgba[y * w * 4..(y + 1) * w * 4];
+        for p in row.as_chunks::<4>().0 {
+            out.extend_from_slice(&[p[2], p[1], p[0]]);
+        }
+        out.resize(out.len() + stride - w * 3, 0);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: FMT-4.2 (written by our own code, read back)
+    #[test]
+    fn written_reads_back() {
+        let rgba: Vec<u8> = (0u8..15).flat_map(|i| [i, i + 1, i + 2, 255]).collect();
+        let image = Image {
+            width: 5,
+            height: 3,
+            rgba,
+        };
+        assert_eq!(read(&write(&image)).unwrap(), image);
+    }
 
     // spec: FMT-4.2
     #[test]

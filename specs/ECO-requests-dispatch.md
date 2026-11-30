@@ -173,6 +173,17 @@ be connected. Distances are field distances (MAP-GRID-2.1).
   does not clear it (code; medium, not separately measured). A request linked
   through the request's second reference is keyed by that object itself; which
   requests use that reference is not traced (soldier requests are a guess).
+  **Which requests, exactly (2026-11-27, E-eco-062: code reading, the war
+  recording and an experiment build; high).** Only the order of a geologist or a
+  scout sent to a flag (`send-geologist`, `send-scout`) uses that second
+  reference: its key is the network of that flag. Every other request, a
+  **soldier request of a military building included**, is linked through its
+  building, exactly as a builder's, leveller's or worker's request, and its key
+  is the profession and the network of that building's flag; a road's request,
+  the network of its flag. So a failed soldier request of one military building
+  makes every later soldier request of the tick whose building's flag lies in
+  the same network wait, whatever building it is for (the guess above, that a
+  soldier request is keyed by its own building, is withdrawn). Test T47.
   Effect: while the warehouse chosen for one carrier request is cooling down,
   the carrier requests of other roads behind it in the same network wait too,
   although another warehouse could serve them.
@@ -547,6 +558,13 @@ and handed into the building.
   long Storm Coast pairs part from about trace tick 17 300 and 29 800). Confidence: high for the
   case measured (a building torn down by the computer player at the end of a tick); medium for a
   building removed in the middle of a tick (burnt, captured, land lost). Test T42.
+  **The order on the free-ware list (2026-11-30; E-eco-068, the Paradise Island recording and an
+  experiment build, high for this case).** The wares lying for the removed building join the
+  free-ware list at the removal (5.4a case 2). A ware bound for it that was **in a carrier's hands**
+  then joins only when he puts it down (5.4a case 1, "a ware whose building went away while it was
+  carried"), so it comes after them, even when that put-down falls before the transport step that
+  frees the lying ones. The order matters where two free wares are at the same field distance from
+  a building's field: the first on the list wins (5.3 (a), T28). Test T48.
 - **ECO-REQ-5.6** So a ware put down by a producer (`ECO-worker-cycle.md`,
   `ECO-outdoor-workers.md`) either goes to a building that ordered it (if
   matched at the next multiple of 11 before or after it got a storage
@@ -660,6 +678,8 @@ and handed into the building.
 | T44 | 5.3 (a), no H: E-trace-013 (the Hard game), player 1's free ware 97738 (good 7068dcd3, lying at flag (121, 55)) matched in counter 53416 to the order of the building on (122, 60) (flag (122, 59)); no warehouse of the network holds that good; the flags joined by the roads (121, 55) - (121, 58) (length 6) and (121, 58) - (122, 59) (length 4) | the store's entry for the pair (121, 55) / (122, 59) | not filled at 53416 (the ware gets the order without a cost asked). The computer player's route optimizer run of counter 53496 on building 93606 (flag (121, 55), partner with flag (122, 59), d = 4, k = 2) asks it first, from (121, 55): 22 stored (the heap dump of 53500; absent from the dump of 53000), above 4 x 4, so the direct variant (w 1, X ending (121, 55)); that variant's road (122, 59) - (121, 55) is begun and cancelled (no path) at 53570, its stub taking an object number. Asking and storing the cost at the matching (10, roads free then) takes the route variant at 53496: no stub, every later object number one lower, the Hard pair's generator first differs at trace tick 53726 (settlers 53900, buildings 54000); with the rule generator 54206, settlers 54400, buildings 55700 (experiment build on 0.12.3 with every rule of 2026-11-21; every other pair unchanged) |
 | T45 | 5.3 a harbour as H (E-ship-021): E-trace-013 (R3, `MP_2P_Storm_Coast`, player 1 Hard), the matching of counter 56232: a site's plank order; the castle (139, 51) and harbour (144, 47) hold planks, the harbour's stored cost is the lower; the harbour holds a transfer order of planks for harbour (147, 136), whose plank need is at least the harbour's planks plus those on their way; the harbour's door is busy (its helper of 56210) | H and the helper | H is the **castle**: its helper (castle carriers 99 -> 98) appears at its door with the plank in counter 56232 and the castle's door is busy at 56238, so the take-out job of 56238 makes no draw for the castle (6 draws, not 7); the same at 56265 and 56298. Taking the harbour's whole stock, H is the harbour, the order waits for its door and is served at 56243. Experiment build (on top of the rules of 2026-11-22 night and T34): the Hard 150 000 game's settlers first differ at 58200 instead of 56300, buildings 58400 instead of 57700, generator 58115 instead of 56239 |
 | T46 | 5.7 (a), the order open again as it was: E-trace-038 (MP_6P_the_others), player 1's plank orders; the plank 19559 lying at (60, 95) for the site 19222 (54, 104) loses its way at counter 4 829 (the network splits) and is given at once to the site 19526 (66, 95) | the choices of the headquarters' planks at the matchings of 4 873 and 4 950 | the order of (54, 104) comes back with its old stamp; in the cut-off part the choice of 4 829 marks an old order of (54, 100) instead; 4 873 serves the other order of (54, 100) (recorded: plank 19675 out at 4 879), and 4 950 serves (66, 95), the oldest stamp (recorded: plank 19735 to 19526 at 4 959). A new order with stamp 0 for (54, 104) sends the plank of 4 950 to (54, 100). Experiment build: the game's settlers 5 500 -> 9 140, buildings 5 850 -> 11 970, generator 5 916 -> 9 484; every other pair unchanged |
+| T47 | 2.5 (a soldier request's key): one player, military buildings M1 and M2 whose flags are in the same road network, M3 in another network; one tick's queue holds soldier requests of M1, M2, M3 in that order and no warehouse can send a soldier to M1 | the tick's tries | M1's request fails; M2's is **skipped** (same profession, same network: it stays in the queue untried); M3's is tried. A geologist request for a flag F is keyed by F's network. In the war (E-trace-019) the two soldier requests of counter 26 134 follow this: keying them by their own buildings sent a soldier one tick early (experiment build: war settlers 26 130 -> 26 560, buildings 26 590 -> 26 780, generator 26 132 -> 26 548) |
+| T48 | 5.5 with 5.4a, the order of joining (E-eco-068): E-trace-041 (MP_6P_Paradise_Island), player 3's site on (192, 95) torn down by the computer player in counter 6 544; its plank 470446 lies at the flag (185, 85), its plank 469885 is in carrier 467016's hands and is put down on the flag (184, 88) in counter 6 545, a matching tick; the site on (191, 93) has an open plank order, and both planks are at field distance 10 from it | the matching of 6 545 | the order goes to 470446 (wares table, counter 6 549: 470446 bound for (191, 93), 469885 for the warehouse (185, 86) by the storage run), and carrier 467232 of the road (185, 89) .. (184, 88) stays idle. Putting 469885 first (both freed in one pass in ware-number order) gives it the order: the settlers differ from trace tick 6 550 and the generator from 6 560; with the rule (experiment build) 8 950 and 10 148, every other pair unchanged |
 
 ## Evidence
 
@@ -709,6 +729,8 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-050, E-trace-019 | code reading, recording, experiment build | (session 2026-11-21 pm): R6's wares table for the planks 18665, 18803 and 18994 at counters 13398 .. 14388 | 5.3h a destroyed ware's order (T43) |
 | E-eco-060, E-trace-038 | code reading, recording, experiment build | (session 2026-11-27 rec): the pre-pass takes the order record that holds the lost ware out of the player's list and files that same record open again (the call the destroyed ware's reopening uses); E-trace-038 `wares` and `objects` for player 1's planks at counters 4 709 .. 4 959 | ECO-REQ-5.7 (a), T46 |
 | E-ship-021, E-trace-013 | code reading, recording, experiment build | (session 2026-11-23): R3's settlers, stocks, wares, streets and good flags at counters 56099 .. 56300; the warehouse choice's harbour count | 5.3 a harbour as H (T45) |
+| E-eco-062, E-trace-019 | code reading, recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the links of every request kind and the skip key's three cases; the war's queue at counter 26 134 | 2.5 'which requests, exactly' (T47) |
+| E-eco-068, E-trace-041 | recording, experiment build | (session 2026-11-30 points): E-trace-041 wares, buildings and settlers tables, counters 6 500 .. 6 620 | 5.5 the order on the free-ware list (T48) |
 
 ## Open questions
 

@@ -18,8 +18,23 @@ section ("ECO-HQ-4") names every rule of that section.
   scripts/spec-coverage.py               the table per spec file
   scripts/spec-coverage.py --uncovered   also every rule no test names
   scripts/spec-coverage.py --untagged    also every test that names no rule
-  scripts/spec-coverage.py --check       exit 1 if a test names no rule
+  scripts/spec-coverage.py --check       exit 1 if a test names no rule, or
+                                         names an id no spec defines
   scripts/spec-coverage.py --markdown    the table as Markdown
+  scripts/spec-coverage.py --skipped LOG also the coverage by the tests that
+                                         ran: not ignored, not in the skip
+                                         log of the run (S2_SKIP_LOG)
+  scripts/spec-coverage.py --names-a-rule
+                                         exit 1 unless the text on stdin (a
+                                         commit message) names a rule a spec
+                                         defines (CI: a golden change)
+
+An id names a rule when a spec defines it (`**ECO-HQ-4.5**`), when it is a
+section of defined rules ("ECO-HQ-4") or a lettered part of a defined rule
+("SND-2.6a" of SND-2.6, whose text lists a, b, c). An id of a family no spec
+has ("SHA-256", "OBS-17") is no rule and is not checked. An id of a spec's
+family that the specs do not define is an error, except those in PENDING
+(an open question asks which rule they mean).
 """
 
 import glob
@@ -36,6 +51,30 @@ SKIP_FILES = {"OPEN_QUESTIONS.md", "INVENTORY.md", "README.md", "_TEMPLATE.md", 
 
 
 DUPLICATES = []
+
+# Ids the specs cite but do not define, with the question that asks about them.
+PENDING = {"SHIP-2.5": "Q-1105", "GFX-OBJ-8.4": "Q-1105"}
+
+
+def family(rule_id):
+    """'AI-CON' of 'AI-CON-8.1b'."""
+    return rule_id.rsplit("-", 1)[0]
+
+
+def classify(rule_id, defined, families):
+    """'rule', 'pending', 'unknown' (a spec's family, no such rule) or
+    'other' (no spec's family: a hash name, an observation)."""
+    if family(rule_id) not in families:
+        return "other"
+    if rule_id in PENDING:
+        return "pending"
+    for r in defined:
+        if covers(rule_id, r) or (
+            # "SND-2.6a" / "SND-2.6.1": a part of the defined SND-2.6.
+            rule_id.startswith(r) and re.fullmatch(r"[a-z]|\.\d+[a-z]?", rule_id[len(r):])
+        ):
+            return "rule"
+    return "unknown"
 
 
 def spec_rules():
@@ -137,9 +176,34 @@ def covers(named, rule):
     )
 
 
+def skipped_names(path):
+    """The names of the tests a skip log lists (the last part of the path)."""
+    names = set()
+    if path and os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) == 3:
+                names.add(parts[1].rsplit("::", 1)[-1])
+    return names
+
+
 def main():
-    args = set(sys.argv[1:])
+    argv = sys.argv[1:]
+    args = set(argv)
     rules = spec_rules()
+    defined = [r for ids in rules.values() for r in ids]
+    families = {family(r) for r in defined}
+    if "--names-a-rule" in args:
+        text = sys.stdin.read()
+        named = sorted(named_rules(text))
+        kinds = {n: classify(n, defined, families) for n in named}
+        rules_named = [n for n in named if kinds[n] in ("rule", "pending")]
+        if rules_named:
+            print("names " + ", ".join(rules_named))
+            return
+        others = ", ".join(f"{n} ({kinds[n]})" for n in named) or "no id"
+        print(f"names no rule a spec defines: {others}")
+        sys.exit(1)
     tests = rust_tests()
     steps = harness_steps()
     units = [(f, l, n, named_rules(t)) for f, l, n, t in tests]
@@ -148,6 +212,9 @@ def main():
     # `// spec: none (why)`: a test of our own tooling, checking no rule.
     exempt = {(f, l) for f, l, _, t in tests if "spec: none" in t}
     untagged = [u for u in units if not u[3] and (u[0], u[1]) not in exempt]
+    unknown = sorted(
+        (f, l, n, i) for f, l, n, ids in units for i in ids if classify(i, defined, families) == "unknown"
+    )
 
     rows = []
     total_rules = total_covered = 0
@@ -181,6 +248,22 @@ def main():
         print("\nrule ids a spec file defines twice:")
         for spec, rule in DUPLICATES:
             print(f"  {spec}: {rule}")
+    if "--skipped" in args:
+        log = argv[argv.index("--skipped") + 1] if argv.index("--skipped") + 1 < len(argv) else None
+        skipped = skipped_names(log)
+        ignored = {(f, l) for f, l, _, t in tests if "#[ignore" in t}
+        ran = [u for u in units if u[2] not in skipped and (u[0], u[1]) not in ignored]
+        ran_named = set().union(*(u[3] for u in ran)) if ran else set()
+        ran_covered = sum(1 for r in defined if any(covers(n, r) for n in ran_named))
+        print(
+            f"\nby the tests that ran ({len(ran)} of {len(units)}: {len(ignored)} ignored, "
+            f"{len(units) - len(ran) - len(ignored)} skipped): {ran_covered} of {total_rules} rules "
+            f"named, {pct(ran_covered, total_rules)}"
+        )
+    if unknown:
+        print("\nids no spec defines (a typo, or a rule the specs lack: OPEN_QUESTIONS.md):")
+        for f, l, n, i in unknown:
+            print(f"  {f}:{l} {n}: {i}")
     if "--uncovered" in args:
         print("\nrules no test names:")
         for spec, _, _, missing in rows:
@@ -191,7 +274,7 @@ def main():
             print("\ntests that name no rule:")
             for f, l, n, _ in untagged:
                 print(f"  {f}:{l} {n}")
-    if "--check" in args and untagged:
+    if "--check" in args and (untagged or unknown):
         sys.exit(1)
 
 

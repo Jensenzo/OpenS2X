@@ -18,7 +18,19 @@ wares, buildings, flags, roads, players, land). See `docs/architecture.md`,
 All at 5 000 ticks, a line every 500. `scripts/golden.sh` also runs the
 Windows build from WSL and requires the same lines; `--bless` writes the files
 again, and the commit must name the spec rule that made them change (the
-maintainer's CI checks it).
+maintainer's CI checks it: the id is looked up in `specs/` with
+`scripts/spec-coverage.py --names-a-rule`, so a word of the same shape such as
+"UTF-8" or a rule that does not exist is refused).
+
+Weekly (and by hand) CI compares the fixtures' lines of three builds: Linux,
+Windows built with MSVC, and the shipped `x86_64-pc-windows-gnu` program
+cross-built on Linux with MinGW as `scripts/release.sh` builds it, run on
+GitHub's Windows machine. Besides the four 5 000-tick games it hashes
+`fixture:town4` for 200 000 ticks (a line every 20 000): the clocks,
+statistics and accumulators of a long game. That fixture has no fights or
+ships; the war is pinned by the data tests below. Floats in the state are
+kept as bits, every NaN as one pattern (`s2_sim::float`), so a NaN's
+CPU-dependent sign and payload cannot reach the hash.
 
 ## Soak and invariants
 
@@ -91,7 +103,9 @@ CI does not have; a software renderer (Mesa lavapipe or llvmpipe through
 wgpu) would not change that. The pictures show the original's art, so they
 stay out of git (`.gitignore`); `tests/golden/images/MANIFEST` (their
 SHA-256) is committed, and `--bless` rewrites it, so a picture change shows in
-a commit that must name its spec rule like a golden hash change.
+a commit that must name its spec rule like a golden hash change. A run whose
+stored pictures are not the set `MANIFEST` names fails: it compared against
+pictures nobody blessed.
 
 ## Frame time
 
@@ -424,6 +438,37 @@ the pointer to another computer (`scripts/input-guard.sh`);
 `crates/app/tests/input_guard.rs` runs them with a log of the test's
 (`S2_SYNERGY_LOG`) and a stand-in pointer probe (`S2_POINTER_PROBE`).
 
+### Our own input
+
+Windows keeps one clock for the time since the last keyboard or mouse
+input, and the desktop guard (`scripts/run-desk.sh`) waits for ten minutes
+of it before a timed or picture run and throws a run away for input during
+it. Our own jobs reset that clock too: a display wake (a pointer move of
+0 px, `display-hold.ps1` and the play harness's keeper), a viewer window
+opening, the recorder's start of the original. On 27 Nov 2026 seven of the
+eleven inputs the task board blamed on a person were such jobs. Every one
+of them therefore writes a line to the shared record first
+(`scripts/own-input.sh`: time with offset, job, what, seconds; the viewer
+writes its own lines only when a script passes it `S2_OWN_INPUT_LOG`).
+Where the record lies is the machine's own `~/.config/s2-reborn/desk.env`;
+without it there is no record and every input counts as before.
+The guard reads the clock every half second while it waits and while the
+run runs (`scripts/idle-watch.ps1`, read-only). An input inside a line's
+interval (2 s before its time to 2 s after its end) is that job's: the
+start does not wait for it and the run is kept. An input outside every
+interval counts as before. When the clock was not read in the 2 s before
+an interval began, what the input of ours hid counts as input at the
+interval's start, or at the writer's own reading of the clock when its
+line carries one. After a run, the clock is read again once every line the
+run wrote has ended. `guard.log` says whose each input was ("own input at
+…", "input at … from no job of ours").
+`crates/app/tests/own_input.rs` checks this reading with a made-up record
+and clock: input inside a line, at the interval's edges, outside it, an
+input of ours with and without a reading before it, an unreadable or
+garbled record (counted as no record), the writer, and the guard end to
+end, keeping a run with its own input and throwing away a run with other
+input.
+
 ## The player's own files
 
 Nothing the safety net starts writes the player's settings
@@ -489,6 +534,34 @@ same bytes) and the save of a headless game, the replay file:
 and requires the same hash lines as the game played straight through. The
 game's own saves are checked under "Saving and loading" above.
 
+## Skipped tests
+
+A test that needs the install (`S2_GAME_DIR`), the player's saves
+(`S2_SAVES_DIR`), the films or a program to drive returns early without
+them, and cargo's harness counts it as passed. So it calls
+`s2_assets::skip_test!("S2_GAME_DIR is not set")` before it returns: the
+line `skipped: ...` goes to its output and, when `S2_SKIP_LOG` names a file,
+`<test binary>\t<test>\t<reason>` is appended to it. A test helper that
+looks for the install (`game_dir()`, `install()`) calls it for the test.
+
+CI's check job sets `S2_SKIP_LOG` for `cargo test --workspace` and the play
+harness, and `scripts/test-report.py` prints the numbers with the skipped
+tests taken out of the passed ones, in the job's summary ("Tests: N passed,
+M skipped, ..."). `scripts/spec-coverage.py --skipped LOG` gives the rule
+coverage of the tests that ran.
+
+The job `data-tests` runs them: weekly and by hand, on the PC's self-hosted
+runner with the install (`S2_FIDELITY_GAME_DIR`), in release, with
+`--include-ignored` (whole missions, the long computer games, the attack's
+determinism, the fuzzers on the install). The tools among the ignored tests
+(`record_the_format`, `mission_rosters`, `what_lies_between_start_and_gate`,
+`writes_a_save_of_mission_one_on_the_way`, `ticks_per_second`) are left out
+by name. It fails when a test still skips for want of the game data. The
+runner's service has no display and no `S2_PLAY_EXE` or `S2_SAVES_DIR`, so
+the play harness and the tests of the player's own saves still skip there;
+those run on the PC (`scripts/play-test.sh`, `cargo test` with the
+variables set).
+
 ## Spec rule coverage
 
 Every test and every play-harness step names the spec rules it checks, in
@@ -508,7 +581,11 @@ checks no game rule says so: `// spec: none (what it checks)`.
 heading-only sections such as `### LUA-PROP-7`) and the rules the tags name,
 and prints the coverage per spec file; `--uncovered` lists the rules no test
 names, `--untagged` the tests that name nothing, and `--check` (run on CI)
-fails when a test names nothing. It also lists rule ids a spec defines twice.
+fails when a test names nothing or names an id no spec defines (a lettered
+part of a defined rule, `SND-2.6a`, counts; an id of no spec's family, such as
+`SHA-256`, is not a rule and is not checked; ids the specs cite without
+defining them wait in `PENDING` for their open question). It also lists rule
+ids a spec defines twice.
 
 `python3 scripts/spec-coverage.py` prints the numbers as they are now, per
 spec file and in all; `scripts/metrics.sh` writes the totals with the other

@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn install_sleep_effects() {
         let Some(dir) = std::env::var_os("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            crate::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let dir = std::path::Path::new(&dir).join("data/scripts/effects");

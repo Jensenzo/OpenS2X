@@ -121,9 +121,60 @@ pub fn read(data: &[u8]) -> Result<Image, TgaError> {
     })
 }
 
+/// An image as an uncompressed 32-bit TGA, the top row first (type 2,
+/// descriptor bit 5 set, 8 bits of alpha). For files our own code makes
+/// (the test set, `crate::pixel_font`).
+pub fn write(image: &Image) -> Vec<u8> {
+    let mut out = vec![0u8; 18];
+    out[2] = 2;
+    out[12..14].copy_from_slice(&(image.width as u16).to_le_bytes());
+    out[14..16].copy_from_slice(&(image.height as u16).to_le_bytes());
+    out[16] = 32;
+    out[17] = 0x20 | 8;
+    for p in image.rgba.as_chunks::<4>().0 {
+        out.extend_from_slice(&[p[2], p[1], p[0], p[3]]);
+    }
+    out
+}
+
+/// An image's alpha as an uncompressed 8-bit grey TGA, the top row first
+/// (type 3), as a font's page: it reads back white with that alpha.
+pub fn write_grey(image: &Image) -> Vec<u8> {
+    let mut out = vec![0u8; 18];
+    out[2] = 3;
+    out[12..14].copy_from_slice(&(image.width as u16).to_le_bytes());
+    out[14..16].copy_from_slice(&(image.height as u16).to_le_bytes());
+    out[16] = 8;
+    out[17] = 0x20;
+    out.extend(image.rgba.as_chunks::<4>().0.iter().map(|p| p[3]));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: FMT-4.2 (a grey page written by our own code, read back)
+    #[test]
+    fn grey_written_reads_back_white_with_its_alpha() {
+        let image = Image {
+            width: 2,
+            height: 1,
+            rgba: vec![255, 255, 255, 0, 255, 255, 255, 200],
+        };
+        assert_eq!(read(&write_grey(&image)).unwrap(), image);
+    }
+
+    // spec: FMT-4.2 (written by our own code, read back)
+    #[test]
+    fn written_reads_back() {
+        let image = Image {
+            width: 2,
+            height: 2,
+            rgba: (0u8..16).collect(),
+        };
+        assert_eq!(read(&write(&image)).unwrap(), image);
+    }
 
     fn header(image_type: u8, w: u16, h: u16, bits: u8, descriptor: u8) -> Vec<u8> {
         let mut d = vec![0u8; 18];

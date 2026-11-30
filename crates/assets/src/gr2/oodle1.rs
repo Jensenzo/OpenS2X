@@ -476,7 +476,10 @@ mod tests {
 
     /// Decode one section of a game file, or `None` without `S2_GAME_DIR`.
     fn section(file: &str, index: usize) -> Option<(Vec<u8>, Probe)> {
-        let dir = GameDir::from_env().ok()?;
+        let Ok(dir) = GameDir::from_env() else {
+            crate::skip_test!("S2_GAME_DIR is not set");
+            return None;
+        };
         let path = dir.root().join(file);
         let raw = std::fs::read(&path).unwrap();
         let data = if rc00::is_wrapped(&raw) {

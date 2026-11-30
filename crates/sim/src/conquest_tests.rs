@@ -1092,3 +1092,68 @@ fn con_t19_fights_at_a_taken_target_go_on() {
         ref j => panic!("{j:?}"),
     }
 }
+
+// MIL-CON T22 (4.3, E-mil-048): a removed warehouse's stock settler (no job)
+// walks out as a settler taken out of a warehouse: the door step, then the
+// step to the building's flag, ordered in the removal tick and already
+// advanced in it. On the flag in A he is sent home there (TRN-FREE-6.4a,
+// T = A): he stands in A, A + 1 and A + 2 and walks home at progress 0 in
+// A + 3. The remains take their number after the stock's settlers.
+// spec: MIL-CON-4.3 (MIL-CON T22), TRN-FREE-6.4a, SIM-START-4.2
+#[test]
+fn con_t22_the_stocks_settlers_walk_out_to_the_flag_first() {
+    let mut world = owned_world(60, 50);
+    finished(&mut world, P0, CASTLE, (20, 25));
+    world.building_types.get_mut(&HUT).unwrap().warehouse = true;
+    let store = (36, 25);
+    finished(&mut world, P0, HUT, store);
+    road_between(&mut world, (20, 25), store);
+    world.warehouses.get_mut(&store).unwrap().stock = vec![(WOODCUTTER, 1)];
+    run(&mut world, 3);
+    let flag = world.flag_of(store);
+    let before = world.next_object();
+    world.remove_with_remains_as(store, true);
+    // Numbers: no wares (a hut of no costs), the settler, then the remains.
+    assert_eq!(world.next_object(), before + 2);
+    let (id, s) = world
+        .settlers()
+        .find(|(_, s)| s.profession == WOODCUTTER)
+        .expect("the stock's settler");
+    assert_eq!(s.number, before, "the settler before the remains");
+    assert!(matches!(
+        s.job,
+        SettlerJob::Leaving {
+            step: crate::LeavingStep::StepOut,
+            ..
+        }
+    ));
+    assert!(s.walker.has_walk(), "his walk out is ordered at once");
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(s.walker.progress_bits > 0, "advanced in the removal tick");
+    let mut a = None;
+    for _ in 0..200 {
+        world.step();
+        let s = world.settlers[id].as_ref().unwrap();
+        if s.walker.at == flag && !s.walker.has_walk() {
+            a = Some(world.tick() - 1);
+            break;
+        }
+    }
+    let a = a.expect("he reaches the flag");
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(
+        matches!(s.job, SettlerJob::Leaving { at, .. } if at == a),
+        "sent home in A: {:?}",
+        s.job
+    );
+    for tick in ["A + 1", "A + 2"] {
+        world.step();
+        let s = world.settlers[id].as_ref().unwrap();
+        assert!(!s.walker.has_walk(), "he stands in {tick}");
+    }
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(s.walker.has_walk(), "A + 3: the walk home ordered");
+    assert_eq!(s.walker.progress_bits, 0);
+}

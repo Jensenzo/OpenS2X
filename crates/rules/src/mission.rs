@@ -7,12 +7,12 @@
 //! as [`ScriptEvent`]s, game changes as [`Command`]s to submit and the rest
 //! for the interface (book dialog, letters, colours).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
 use mlua::chunk::ChunkMode;
-use mlua::{Function, Lua, LuaOptions, StdLib, Value};
+use mlua::{Function, HookTriggers, Lua, LuaOptions, StdLib, Value, VmState};
 use s2_assets::s2m::Map;
 use s2_sim::mission::{Mission, Trigger, TriggerKind};
 use s2_sim::{Command, PlayerId, World};
@@ -211,6 +211,8 @@ pub fn submit(world: &mut World, events: Vec<ScriptEvent>) -> Vec<ScriptEvent> {
 /// A mission script loaded into its own Lua state.
 pub struct MissionScript {
     lua: Lua,
+    /// Lua instructions run in the present call ([`INSTRUCTION_LIMIT`]).
+    used: Rc<Cell<u64>>,
     out: Rc<RefCell<Vec<ScriptEvent>>>,
     /// The globals before the script ran (the property names, `menu`,
     /// `triggers`): not the script's variables.
@@ -248,11 +250,38 @@ fn as_point(x: &Value, y: &Value) -> Option<(u32, u32)> {
     Some((as_u32(x)?, as_u32(y)?))
 }
 
+/// The Lua instructions one call of a mission script may run (the
+/// original's scripts run a few thousand at most): one that runs more, a
+/// loop that never ends, is stopped with an error instead of hanging the
+/// game. Our own guard, not a rule of the original.
+pub const INSTRUCTION_LIMIT: u64 = 50_000_000;
+
+/// How often the instruction hook counts.
+const HOOK_EVERY: u32 = 10_000;
+
 impl MissionScript {
     /// CAM-1.1, 1.5: load `code` (named `name` in errors) with the property
     /// scripts' good and building names as globals.
     pub fn load(code: &[u8], name: &str, rules: &RuleSet) -> Result<Self, ScriptError> {
         let lua = Lua::new_with(StdLib::NONE, LuaOptions::default())?;
+        // CAM-1.1: the properties scripts' state, in which no standard
+        // library function is loaded (LUA-PROP-1.1); the base library mlua
+        // always opens (`dofile`, `loadfile`, `loadstring`, ...) is removed.
+        crate::script::clear_globals(&lua)?;
+        let used = Rc::new(Cell::new(0));
+        let counter = Rc::clone(&used);
+        lua.set_hook(
+            HookTriggers::new().every_nth_instruction(HOOK_EVERY),
+            move |_, _| {
+                counter.set(counter.get() + u64::from(HOOK_EVERY));
+                if counter.get() > INSTRUCTION_LIMIT {
+                    return Err(mlua::Error::RuntimeError(format!(
+                        "the script ran more than {INSTRUCTION_LIMIT} instructions in one call"
+                    )));
+                }
+                Ok(VmState::Continue)
+            },
+        )?;
         let out = Rc::new(RefCell::new(Vec::new()));
         {
             let globals = lua.globals();
@@ -266,7 +295,12 @@ impl MissionScript {
             .set_name(format!("@{name}"))
             .set_mode(ChunkMode::Text)
             .exec()?;
-        Ok(Self { lua, out, builtins })
+        Ok(Self {
+            lua,
+            used,
+            out,
+            builtins,
+        })
     }
 
     /// FMT-SAV-3.12, CAM-1.1: the script's variables a save keeps, as
@@ -316,7 +350,13 @@ impl MissionScript {
         args: impl mlua::IntoLuaMulti,
     ) -> Result<Vec<ScriptEvent>, ScriptError> {
         if let Ok(f) = self.lua.globals().get::<Function>(name) {
-            f.call::<()>(args)?;
+            self.used.set(0);
+            let called = f.call::<()>(args);
+            if called.is_err() {
+                // What a stopped call queued is dropped with it.
+                self.out.borrow_mut().clear();
+            }
+            called?;
         }
         Ok(std::mem::take(&mut *self.out.borrow_mut()))
     }
@@ -657,10 +697,62 @@ end
             MissionScript::load(b"function onStarted() nothere() end", "b.lua", &rules()).unwrap();
         let e = broken.on_started().unwrap_err();
         assert!(e.0.contains("b.lua"), "{e}");
-        // No file access from a mission script.
-        let io =
-            MissionScript::load(b"function onLoaded() dofile('x') end", "c.lua", &rules()).unwrap();
-        assert!(io.on_loaded().is_err());
+    }
+
+    /// CAM-1.1: a mission script runs in the properties scripts' state, which
+    /// has no standard library function (LUA-PROP-1.1): a script cannot read
+    /// a file, even one that is there, nor make code from text or reach the
+    /// collector. `print` is gone too.
+    // spec: CAM-1.1, LUA-PROP-1.1
+    #[test]
+    fn a_mission_script_has_no_base_functions() {
+        let dir = std::env::temp_dir().join(format!("s2-mission-io-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("there.lua");
+        std::fs::write(&file, "ran = 7\n").unwrap();
+        let path = file.to_string_lossy().replace('\\', "/");
+        let code = format!("function onLoaded() dofile('{path}') end");
+        let io = MissionScript::load(code.as_bytes(), "c.lua", &rules()).unwrap();
+        assert!(io.on_loaded().is_err(), "dofile read {path}");
+        assert!(!io.variables().iter().any(|(n, _)| n == "ran"));
+        for name in [
+            "dofile",
+            "loadfile",
+            "loadstring",
+            "load",
+            "require",
+            "getfenv",
+            "setfenv",
+            "collectgarbage",
+            "print",
+            "pcall",
+            "rawset",
+            "_G",
+        ] {
+            let code = format!("function onLoaded() if {name} ~= nil then error('{name}') end end");
+            let script = MissionScript::load(code.as_bytes(), "d.lua", &rules()).unwrap();
+            assert!(script.on_loaded().is_ok(), "{name} is there");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A script that never ends (a loop with no way out) is stopped with an
+    /// error after a fixed count of Lua instructions per call, instead of
+    /// hanging the game; the count starts again at each call.
+    // spec: none (our own guard: the original's scripts end; CAM-1.2 calls them once per tick)
+    #[test]
+    fn an_endless_mission_script_is_stopped() {
+        let code = b"n = 0\nfunction onLogicTick(s) n = n + 1 if s == 3 then while true do end end end\nfunction onStarted() while true do end end";
+        let script = MissionScript::load(code, "loop.lua", &rules()).unwrap();
+        let e = script.on_started().unwrap_err();
+        assert!(e.0.contains("instructions"), "{e}");
+        for second in 0..3 {
+            assert!(script.on_logic_tick(second).is_ok());
+        }
+        assert!(script.on_logic_tick(3).is_err());
+        // Its next call runs as before.
+        assert!(script.on_logic_tick(4).is_ok());
+        assert!(MissionScript::load(b"while true do end", "top.lua", &rules()).is_err());
     }
 
     // spec: CAM-5.2

@@ -1,0 +1,133 @@
+!1 Hour	1 Hour
+!1 Minute	1 Minute
+!10 Minutes	10 Minutes
+!20 Minutes	20 Minutes
+!45 Minutes	45 Minutes
+!5 Minute	5 Minute
+!AI	AI
+!AUTOSAVE	AUTOSAVE
+!Activated	Activated
+!Autosave...	Autosave...
+!BACK	BACK
+!BORDER SCROLLING	BORDER SCROLLING
+!Back	Back
+!CALLSIGN	CALLSIGN
+!CLOSED	CLOSED
+!CONTINUE	CONTINUE
+!CREDITS	CREDITS
+!Close this dialog.	Close this dialog.
+!Conquer 3/4 of the Map	Conquer 3/4 of the Map
+!DSL/CABLE	DSL/CABLE
+!DayNightCycle	DayNightCycle
+!Delete	Delete
+!Destroy all enemies	Destroy all enemies
+!Disk Full!	Disk Full!
+!EXIT	EXIT
+!Endless	Endless
+!Engine Settings	Engine Settings
+!Engine settings	Engine settings
+!Exit to Desktop	Exit to Desktop
+!Exit to Title	Exit to Title
+!Exit to desktop?	Exit to desktop?
+!Exit to title?	Exit to title?
+!FOW	FOW
+!FREE CAMERA	FREE CAMERA
+!Fullscreen	Fullscreen
+!GRAPHIC QUALITY	GRAPHIC QUALITY
+!Game Menu	Game Menu
+!Game Settings	Game Settings
+!Game settings	Game settings
+!Gfx Settings	Gfx Settings
+!Graphics settings	Graphics settings
+!HQ1	HQ1
+!HQ2	HQ2
+!HQ3	HQ3
+!HQ4	HQ4
+!HQ5	HQ5
+!HQ6	HQ6
+!HQ7	HQ7
+!HQ8	HQ8
+!High	High
+!INTERNET SPEED	INTERNET SPEED
+!INVALID_FILE	INVALID FILE
+!INVALID_MAP	INVALID MAP
+!ISDN	ISDN
+!Infowindow	Infowindow
+!Input Settings	Input Settings
+!Input settings	Input settings
+!Inverted	Inverted
+!LAN	LAN
+!LOAD GAME	LOAD GAME
+!Load	Load
+!Load Game	Load Game
+!Low	Low
+!MASTER VOLUME	MASTER VOLUME
+!MIRROR DETAILS	MIRROR DETAILS
+!MIRROR QUALITY	MIRROR QUALITY
+!MODE	MODE
+!MODEM	MODEM
+!MOUSE SCROLLING	MOUSE SCROLLING
+!MULTIPLAYER	MULTIPLAYER
+!MUSIC VOLUME	MUSIC VOLUME
+!Map Size	Map Size
+!Map Size:	Map Size:
+!Map:	Map:
+!Medium	Medium
+!NONE	NONE
+!Network Settings	Network Settings
+!Network settings	Network settings
+!No	No
+!Not Activated	Not Activated
+!Not Inverted	Not Inverted
+!OBJ DRAW DISTANCE	OBJ DRAW DISTANCE
+!OBJECT DETAILS	OBJECT DETAILS
+!Off	Off
+!On	On
+!Players	Players
+!Players:	Players:
+!READY_CHECK_TOOLTIP	READY CHECK TOOLTIP
+!READY_CHECK_UNUSABLE_TOOLTIP	READY CHECK UNUSABLE TOOLTIP
+!RESOLUTION	RESOLUTION
+!Remove this file?	Remove this file?
+!Request!	Request!
+!Reset	Reset
+!SCROLL SPEED	SCROLL SPEED
+!SETTINGS	SETTINGS
+!SHADERDETAIL	SHADERDETAIL
+!SHADOW DETAIL	SHADOW DETAIL
+!SHADOW QUALITY	SHADOW QUALITY
+!SINGLE PLAYER	SINGLE PLAYER
+!SMART CURSOR	SMART CURSOR
+!SOUND VOLUME	SOUND VOLUME
+!START CAMPAIGN	START CAMPAIGN
+!START FREE GAME	START FREE GAME
+!Save	Save
+!Save Game	Save Game
+!Saving...	Saving...
+!Select Map	Select Map
+!Select colour	Select colour
+!Select game state to load.	Select game state to load.
+!Select people	Select people
+!Select severity	Select severity
+!Settings	Settings
+!Sound settings	Sound settings
+!SplashText0	SplashText0
+!SplashText1	SplashText1
+!Start	Start
+!Start resources:	Start resources:
+!TERRAIN QUALITY	TERRAIN QUALITY
+!TEXTURE QUALITY	TEXTURE QUALITY
+!TUTORIAL	TUTORIAL
+!Team 1	Team 1
+!Team 2	Team 2
+!Team 3	Team 3
+!Team 4	Team 4
+!Team 5	Team 5
+!Team 6	Team 6
+!Team 7	Team 7
+!Team 8	Team 8
+!UI VOLUME	UI VOLUME
+!Victory condition:	Victory condition:
+!Windowed	Windowed
+!Yes	Yes
+!produce 100 coins	produce 100 coins

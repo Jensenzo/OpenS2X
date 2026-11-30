@@ -703,7 +703,7 @@ mod tests {
     #[test]
     fn install_hut_doors_open() {
         let Ok(root) = std::env::var("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let read = |file: &str| {
@@ -1025,7 +1025,7 @@ mod tests {
     #[test]
     fn install_settler_walk() {
         let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let load = |rel: &str| {

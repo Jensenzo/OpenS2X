@@ -30,6 +30,7 @@ simulation only through its public API (`docs/api.md`).
 | A message when a project's rule finishes | the player's message when a mine's deepening is done or a road is paved, in the project's words (hook W24) | `Extensions::messages` (`ProjectEvent`) |
 | A whole property script | a file of the same path in an asset folder (below) | `GameDir::with_overlay` |
 | Models, textures, sounds, interface pictures, fonts, settings files | asset folders laid out like the install (`data/...`, any case); a file there takes the place of the install's file of the same path; the last folder wins | `GameDir::with_overlay`, `Extensions::asset_folders`, `--assets <dir>` |
+| A set of the project's own | a content set laid out like the install that the game starts from, with or without an install of the original: no folder picker, its maps in Select Map from any folder of its own, a plain stand-in and one log line for every file it lacks, never a stop | `Extensions::content`, `--content <dir>`, a `content` folder beside the program, `S2_CONTENT_DIR` (headless), `GameDir::of` |
 | Textures by name | a `.dds` anywhere in an asset folder replaces the install's texture of that file name (models name their textures without a path) | as above |
 | Drawing quality | shadow map size, shadow cascades, anisotropic filtering, background colour | `Extensions::render` (`RenderOptions`) |
 | More on screen, more input | Bevy systems, resources and plugins added to the app before it runs | `Extensions::plugins`, `s2_viewer::bevy` (the exact Bevy the viewer uses) |
@@ -38,6 +39,7 @@ simulation only through its public API (`docs/api.md`).
 | The films at start-up | start at the start screen, without the intro | `Extensions::skip_launch_films` |
 | Music | what the viewer's player switches to, as Bevy messages; its own player silent while a project plays | `MusicSlot`, `Extensions::music_external`, `CurrentSettings` (`Settings::music_volume`) |
 | The camera | a point the 3D camera follows until the player moves it | `CameraFollow` (a resource) |
+| The air | fog by distance and height, mist in low ground and over water, the sun's shafts, a project's own hours and weather, cloud shadows, lights at night with bloom; drawing only (hook W35) | `RenderOptions::air` (`Air`, `AirWeather`), `--air` (four made-up settings) |
 | Particle effects at settlers at work | a `.pfx` effect played at every settler of a profession while his work loop runs (dust where a builder hammers, chips where a woodcutter chops) | `Extensions::effects` (`EffectRule`) |
 | What is on the map | the settlers, wares and animals under the pointer, nearest first, and where each is drawn, read only | `Extensions::map_things`, `MapThings` (a resource) |
 | The window's title | the game window, its message boxes and the folder picker | `Extensions::window_title` |
@@ -981,8 +983,84 @@ read by `s2-assets`): a `.dds` texture, a `.gr2` model, a `.wav` sound. The
 one exception is a building's or tree's own model of hooks W30 and W30b, a
 `.glb` (above).
 Scripts, texts and fonts wrapped in rc00 (FMT-RC) are unwrapped with the
-key of their own name, so a replacement of those may be plain or wrapped. Maps and saves are found
-by their own paths (`--map`, `--save`), not through the folders.
+key of their own name, so a replacement of those may be plain or wrapped.
+A map in an asset folder (`data/maps/<any folder>/<name>.s2m`, with its
+`<name>.bmp` preview beside it) is a free game map of the project: listed
+in Select Map (but in folders named `campaignMaps` or `tutorialMaps`) and
+found by its name (`--map-name`, `s2_assets::find_map`). Saves are found by
+their own paths (`--save`), not through the folders.
+
+### A set of the project's own
+
+A content set is a folder laid out like the install (`data/...`, any case)
+that the game starts from, so a project can run with no file of the
+original present. Not part of the original game.
+
+```rust
+let extensions = Extensions {
+    content: Some("content".into()), // content/data/maps/..., content/data/language/gb/...
+    ..Extensions::default()
+};
+s2_viewer::run_with(true, extensions)
+```
+
+Where the set comes from: `Extensions::content`, else `--content <dir>`,
+else a folder named `content` beside the program that holds a `data`
+folder (`s2_assets::CONTENT_FOLDER`, `s2_assets::content_beside`); the
+headless tool and the crates as libraries take `S2_CONTENT_DIR`
+(`GameDir::from_env`) or `GameDir::of(install, Some(set))`.
+
+- **Without an install** the set is the root of every file. With a set the
+  game asks for no game folder and shows no message about one; an install
+  named by `--game-dir`, `S2_GAME_DIR` or the settings' `game_dir=` is
+  still used.
+- **With an install** the set lies over it as the first asset folder: the
+  set's files win, the install's fill in, and the other asset folders win
+  over the set.
+- **Maps**: every `.s2m` below the set's `data/maps`, in any folder of the
+  project's own, is a free game map in Select Map, sorted with the
+  install's (UI-MENU-2.1); its preview is the `.bmp` of the same name
+  beside it. Folders named `campaignMaps` and `tutorialMaps` are left out of
+  Select Map. `s2_assets::s2m::write` writes a map in the layout the reader
+  takes (it computes nothing: field states and continents are the map's).
+- **What the set lacks** gives a plain stand-in and one line in the log
+  (`stand-in (<kind>): <file>: <why>; <stand-in>`), never a stop. Once the
+  start or a map's load has settled (60 frames without a new one) the log
+  lists them all by kind and count (`stand-ins so far (N):`):
+
+| Kind | Stand-in |
+|---|---|
+| interface sheet (`gfx/*.dds`) | one plain colour for the whole sheet (backgrounds dark, buttons lighter): every cell keeps its size, so its buttons take clicks |
+| font | our own pixel font (`s2_assets::pixel_font`: capitals, digits, the common signs, small letters drawn as capitals) |
+| text file (`data/language/gb/*.txt`) | none: a label's key is shown as written (UI-GAME-1.3) |
+| model or motion (`.gr2`) | nothing drawn in its place (or its other version where the game has one: a far or a near one) |
+| texture of the 3D view | a flat colour |
+| sound | silence |
+| table (`settings/*.xml`, `*.bin`, `character/settler_config.xml`) | its entries left out: the drawing's defaults (the day's light without a day table) |
+| the rules' property scripts | none: the map is shown, but there is no game |
+
+**The test set of our own** (`tests/fixtures/content-test`) is the least
+that lets the program start with no original present, show its menu, list
+a map and open it: a 40 x 40 meadow map with a hill (`data/maps/own/`
+`Test_Meadow.s2m` and its preview), the menus' texts in our own words
+(`controls.txt`) and the pixel font under the five font names. Every byte
+is made by code (`crates/viewer/src/content.rs`); a test checks the folder
+against it. `s2-viewer --write-test-set <dir>` writes it anew;
+`OpenS2X --content tests/fixtures/content-test` starts from it.
+
+What a start from the test set alone does today (the Windows build,
+2026-11-29, no install on the PC's paths): the game opens at the main menu
+without asking for a game folder, on plain-coloured sheets with the pixel
+font. The free game page shows `Test_Meadow` with its preview, its size
+(40 x 40) and its two players; every label reads in words. Starting the
+free game opens the map: the meadow green, the hill shaded, no interface
+and no game, because the rules still need the original's property scripts.
+The viewer (`s2-viewer --content tests/fixtures/content-test --map-name
+Test_Meadow`) shows it in 2D with its start places and in 3D. The log
+lists 58 stand-ins at the menu (47 interface sheets, 5 text files, 5
+tables, the rules) and 64 with the map open (with 5 textures and the day
+table). A set of rules of the project's own is the next step; there is no
+map maker yet.
 
 ### The game with extensions
 
@@ -1305,6 +1383,79 @@ project that wants O to keep the camera sets no point while O follows; one
 that sets a point every frame after `cleared` takes it back from O at once.
 Without a project's point, O is as without the hook.
 
+### The air
+
+The original has one sun, the sky's light and its day table
+(GFX-VIEW-2.3). Hook W35 gives a project the air: every part is off until
+the project sets it, and with `RenderOptions::air` `None` (the default)
+nothing of it is built, no pass is added and every picture is the
+original's (the golden images prove it). It is drawing only: no rule reads
+it, no command comes of it, a save holds none of it.
+
+```rust
+render: s2_viewer::RenderOptions {
+    air: Some(s2_viewer::Air {
+        fog: Some(s2_viewer::Fog {
+            colour: [0.7, 0.72, 0.75], density: 0.007, start: 6.0,
+            height: 3.0, falloff: 0.35, sun_glow: 0.5,
+        }),
+        mist: Some(s2_viewer::Mist {
+            colour: [0.86, 0.86, 0.88], density: 0.45, depth: 2.5,
+            over_water: 1.8, reach: 9.0, wisps: 0.6, drift: [0.25, 0.08],
+        }),
+        hours: my_day(),             // Vec<AirHour>; empty: the game's table
+        weather: s2_viewer::WeatherPlan {
+            start: s2_viewer::Weather::MIST,
+            schedule: vec![(6.0, s2_viewer::Weather::CLEAR)],
+            change_hours: 1.5,
+        },
+        ..Default::default()
+    }),
+    ..Default::default()
+},
+```
+
+| Hook | Field | What it draws |
+|---|---|---|
+| W35a | `fog: Option<Fog>` | fog by distance (`density` per world unit after `start`) and by height (full under `height`, thinning by e per 1 / `falloff` above), in the hour's fog colour, taking the sun's colour towards the sun (`sun_glow`) |
+| W35b | `mist: Option<Mist>` | mist lying in low ground: per field the lowest ground within `reach` plus `depth`, never over the mean ground around (a hill stays clear); over water at least the water plus `over_water`; broken into drifting wisps (`wisps`, `drift`); lit by the hour |
+| W35c | `shafts: Option<Shafts>` | the sun's light made visible in the air: Bevy's volumetric fog, a ray march through the sun's shadow map in a box over the map up to `height`; what casts a shadow cuts the shafts |
+| W35d | `hours: Vec<AirHour>`, `fixed_hour`, `weather: WeatherPlan` | per hour the sun's height, heading, colour and strength, the sky's light, the background, the fog's colour and density, the shadows' darkness and softness, blended between entries as the game's table is; a weather (`Weather::CLEAR`, `MIST`, `OVERCAST`, `STORM` or a project's own factors) at the start, scheduled on the environment clock, or set at any time through the resource `AirWeather` (`target`), blended over `change_hours` |
+| W35e | `clouds: Option<CloudShadows>` | shadows of clouds of `size` drifting with `wind`, cast along the sun from `height`; `cover` (the weather's when larger) and `strength` |
+| W35f | `lights: Option<NightLights>` | lights a project marks on its building types' models (`LightMark`: a fire, a window), and a door light at each working building of a type with no mark (`doors`); they fade in with the night (`from_dark`), light the ground and walls around them, glow in the air, and bloom (`bloom`, Bevy's bloom on what is brighter than white) |
+| W35g | `quality: AirQuality` | `Low`, `Medium` (default), `High`: the mist's steps (6, 12, 24), the shafts' steps (16, 32, 64), the most lights (16, 32, 64) |
+
+How it is drawn: one pass of ours after the 3D passes and the volumetric
+fog, before the bloom and the interface (`render/air.rs`,
+`shaders/air.wesl`), finds each pixel's world point from the main depth
+and adds the cloud shadows, the lights, the mist and the fog in that
+order. The hours and the weather go into the light the terrain, water and
+object materials take (in place of the day table's), and soft shadows
+switch the map camera to the Gaussian filter of hook W17. The weather's
+schedule runs on the environment clock (GFX-VIEW-2.3c), so it stands
+while the Day/Night option is off; `fixed_hour` holds the clock.
+
+Limits: the cloud shadows and the lights work on the finished picture, so
+a cloud also darkens a place already in a house's shadow a little (by the
+sun's share of the light), and a light shines through a wall onto what
+lies behind it within its reach (no shadows of the lights). The halo of a
+light is drawn where the view ray passes it, so it shows through a roof in
+front of it. The mist and fog do not take the shadow map (only the shafts
+do). The water's mirror camera draws no air.
+
+Cost (the frame bench, 2560 x 1440, a late Storm Coast game, 28 Nov
+2026): fog, mist, shafts and cloud shadows changed the frame time by no more
+than the bench's noise (0.1 ms) at any quality; the lights about 0.1 ms;
+hours held at a low sun about 1 ms (most likely the long shadows of a low
+sun in the shadow map; the game's own table at that hour costs nothing).
+On a weaker graphics card the mist's and the shafts' steps are the dear
+parts: `quality` sets them.
+
+`--air <misty-morning|golden-sun|dusk-lights|storm>[@low|@medium|@high][:<part>,...]`
+is a development switch with four made-up settings (`render/air_presets.rs`)
+to show what the hooks do with the present game's models. It is not a look
+for the original and is not offered as one.
+
 ### Effects at settlers at work
 
 The original plays particle effects (`.pfx` scripts, GFX-OBJ-8.3a) at a
@@ -1346,8 +1497,8 @@ What W18 does not cover (the rest of the plan's step 8.3, not built):
   project textures yet. (Shore foam is built: `RenderOptions::shore_foam`,
   above.)
 - **Animation crossfades** (S2N-007): clips still cut as the original's.
-- **Weather** (S2N-024): no fog or rain layer; the original's day and
-  night cycle stays the only change of light.
+- **Weather** (S2N-024): fog, mist, a project's hours and weather and
+  cloud shadows are hook W35 ("The air", above); no rain or snow layer.
 - **Effects at other moments** than a settler's work loop (a felled tree's
   fall, a finished building).
 
@@ -1484,7 +1635,9 @@ Extensions {
 The game keeps the player's settings in two files (SET-1.2): the
 original's profile `<Documents>\S2\users\<profile>.cfg` (volumes,
 autosave, the information window, campaign progress; the first write keeps
-the old file as `<profile>.cfg.bak`) and the program's own
+the old file as `<profile>.cfg.bak`, each later one the file it
+replaces as `<profile>.cfg.last`; a profile file that does not parse is
+never written) and the program's own
 `%APPDATA%\s2-reborn\settings.txt` (the game folder, the profile chosen,
 day and night). Both are written whenever a setting changes: a settings
 page, the first run's game folder, a mission won.
@@ -1517,7 +1670,8 @@ its `save_dir`, "Saves" above).
 `game_dir() -> Option<PathBuf>` is the game folder the program runs with,
 read only, as `run_with` found it: `--game-dir`, else `S2_GAME_DIR`, else
 (the game) `game_dir=` in the program's `settings.txt`, where the first
-run's folder picker puts it; only a folder that is there. It is `None`
+run's folder picker puts it; only a folder that is there; with a content
+set alone (no install) it is the set's folder. It is `None`
 until `run_with` has looked, which it has before it adds a project's
 `plugins` (so ask in a plugin's hook or a system, not before calling
 `run_with`), and when there is no game folder. It is the install itself:
@@ -1535,7 +1689,10 @@ profiles' folder and the game folder at start.
 - **Determinism.** Same seed and command stream, same state, bit for bit
   (`state_hash`). Rules overlays change the rules, so a game with overlays
   has its own hashes; it must still be deterministic. Never seed anything
-  from the clock, never put floating point in game state.
+  from the clock. A float in game state is a single-precision value stored
+  as bits through `s2_sim::float::Bits`, touched only by `+ - * /`,
+  comparisons, rounding, `min`/`max` and casts (docs/architecture.md,
+  "Floating point in game logic").
 - **The defaults.** An extension adds or replaces; it never changes what
   the game does without it. If a change needs OpenS2X's code to behave
   differently by default, it is a change of OpenS2X: through a spec in

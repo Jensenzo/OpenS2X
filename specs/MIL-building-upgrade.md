@@ -113,7 +113,8 @@ Meanwhile it stays what it was: it keeps its soldiers and its territory.
   is not done it levels; while the frame or main part is left it runs the
   construction (requests, builder); once both are worked off it waits until **no
   builder is linked** to the construction any more (MIL-UPG-1.2), and in that
-  update the building's type becomes the target type. Since the builder is
+  update the building's type becomes the target type, and its open coin orders
+  are dropped (`MIL-coins-promotion.md` MIL-PROM-3.2, T15 there; 2026-11-28, E-mil-049). Since the builder is
   released only at the end of his step's action (ECO-HQ-4.7) and drops his link
   in the settlers' part of that tick, the type changes in the **tick after the
   builder's release**, not with the completing decrement as for a new building

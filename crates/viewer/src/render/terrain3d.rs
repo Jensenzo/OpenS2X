@@ -752,7 +752,7 @@ mod tests {
     #[test]
     fn tutorial01_water_cells() {
         let Ok(dir) = s2_assets::GameDir::from_env() else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let path = dir.root().join("data/maps/tutorialMaps/tutorial01.s2m");

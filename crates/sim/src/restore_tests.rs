@@ -1,6 +1,7 @@
 //! Tests of a game continued from a save (`specs/FMT-savegame.md`
 //! FMT-SAV-3.4a, 3.9): the workers and the road carriers the save names.
 
+use crate::float::Bits;
 use crate::requests::tests::{
     self as req, CASTLE, HELPER, HQ, HQ_FLAG, HUT, PLANK, STONE, WOODCUTTER,
 };
@@ -976,7 +977,7 @@ fn a_restored_site_orders_what_its_work_has_not_used() {
     let new_site = || crate::construction::ConstructionSite {
         size: crate::BuildingSize::Medium,
         levelling_needed: false,
-        levelling_bits: crate::construction::LEVELLING_DONE.to_bits(),
+        levelling_bits: crate::construction::LEVELLING_DONE.bits(),
         level_direction: 0,
         leveller: None,
         builder: None,
@@ -1304,7 +1305,7 @@ fn a_woodcutter_of_a_save_goes_on_with_his_approach() {
     assert_eq!(timer, total - 15);
     let fine = fine.expect("on the lattice");
     assert_eq!((fine.at, fine.next), (at, Some(next)));
-    assert_eq!(fine.progress_bits, progress.to_bits());
+    assert_eq!(fine.progress_bits, progress.bits());
     assert_eq!(world.reserved_target(HUT_AT), Some(TREE_AT));
     let mut walked = 0;
     while matches!(hut_worker(&world).0, crate::Work::Approach { .. }) {
@@ -1389,7 +1390,7 @@ fn t14_a_worker_of_a_save_walks_on_out_to_his_tree() {
     let (work, walker) = worker(&world);
     assert_eq!(work, crate::Work::ToSpot { spot: TREE_AT });
     assert_eq!((walker.at, walker.next), (path[3], Some(path[2])));
-    assert_eq!(walker.progress_bits, 0.5f32.to_bits());
+    assert_eq!(walker.progress_bits, 0.5f32.bits());
     assert_eq!(walker.path, [path[1]]);
     assert_eq!(world.reserved_target(HUT_AT), Some(TREE_AT));
     // On to the field before the tree (k = 1), not onto the tree's.
@@ -1491,7 +1492,7 @@ fn a_farmer_of_a_save_going_out_to_harvest_walks_on() {
     let (work, walker) = worker(&world);
     assert_eq!(work, out);
     assert_eq!((walker.at, walker.next), (door, Some(HUT_AT)));
-    assert_eq!(walker.progress_bits, 0.225f32.to_bits());
+    assert_eq!(walker.progress_bits, 0.225f32.bits());
     assert_eq!(walker.path, [HUT_FLAG]);
     assert_eq!(world.reserved_target(HUT_AT), Some(TREE_AT));
     assert_eq!(reserved(&world), Some(HUT_AT));
@@ -1531,7 +1532,7 @@ fn a_farmer_of_a_save_going_out_to_harvest_walks_on() {
     let (work, walker) = worker(&world);
     assert_eq!(work, out);
     assert_eq!((walker.at, walker.next), (HUT_AT, Some(HUT_FLAG)));
-    assert_eq!(walker.progress_bits, 0.09f32.to_bits());
+    assert_eq!(walker.progress_bits, 0.09f32.bits());
     assert!(walker.path.is_empty());
     // 0.09 + 20 x 0.045 = 0.99: on the flag in the 21st tick.
     for _ in 0..21 {

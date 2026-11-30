@@ -620,3 +620,23 @@ fn t21_all_release_maps() {
     assert_eq!(coast_fields, 40287);
     assert_eq!(fish_fields, 41471);
 }
+
+/// Our writer (`s2m::write`) gives every map of the install back byte for
+/// byte, padding included. Skipped without `S2_GAME_DIR`.
+// spec: FMT-S2M-1.2, FMT-S2M-1.8, FMT-S2M-2.1, FMT-S2M-3.1, FMT-S2M-4.1, FMT-S2M-5.1, FMT-S2M-6.1 (written back)
+#[test]
+fn every_release_map_is_written_back_byte_for_byte() {
+    let Some(maps) = release_maps() else { return };
+    for rel in &maps {
+        let wrapped = read_game_file(rel).unwrap();
+        let plain = if rc00::is_wrapped(&wrapped) {
+            rc00::decode(rel, &wrapped).unwrap_or_else(|e| panic!("{rel}: {e}"))
+        } else {
+            wrapped
+        };
+        let map = s2m::parse(&plain).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let written = s2m::write(&map);
+        assert_eq!(written.len(), plain.len(), "{rel}");
+        assert!(written == plain, "{rel}: the written bytes differ");
+    }
+}

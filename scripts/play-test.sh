@@ -15,6 +15,10 @@ refuse_while_recording
 source scripts/input-guard.sh
 refuse_without_desktop_input
 source scripts/player-files-guard.sh
+# The viewer writes its own input (its windows, a display wake) to the
+# shared record (scripts/own-input.sh), which the desktop guards read.
+source scripts/own-input.sh
+own_input_export
 : "${S2_GAME_DIR:?set S2_GAME_DIR to the game install}"
 cargo build --release --target x86_64-pc-windows-gnu -p s2-viewer
 source scripts/windows-copy.sh

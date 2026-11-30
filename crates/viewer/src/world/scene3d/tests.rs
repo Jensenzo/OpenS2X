@@ -1086,7 +1086,7 @@ fn street_parts_add_up_to_the_whole_map() {
 #[test]
 fn woodcutter_walks_home_without_a_jump() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -1226,7 +1226,7 @@ fn woodcutter_walks_home_without_a_jump() {
 #[test]
 fn t10a_the_hunted_animal_dies_when_the_action_starts() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -1310,7 +1310,7 @@ fn t10a_the_hunted_animal_dies_when_the_action_starts() {
 fn builder_and_leveller_walk_without_a_jump() {
     use crate::render::world3d::{SAMPLE_ROW_STEP, SAMPLE_STEP};
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -1439,7 +1439,7 @@ fn builder_and_leveller_walk_without_a_jump() {
 #[test]
 fn t20_forester_plants_with_his_own_sounds_and_a_sapling() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -1560,7 +1560,7 @@ fn t20_forester_plants_with_his_own_sounds_and_a_sapling() {
 #[ignore]
 fn woodcutter_frames_from_last_chop() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -2072,7 +2072,7 @@ fn a_load_gives_the_view_flags_deposits_then_doodads() {
 #[test]
 fn storm_coast_loads_its_deposits_first() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -2144,7 +2144,7 @@ fn storm_coast_loads_its_deposits_first() {
 #[test]
 fn the_wheat_field_is_lo_wheat_with_the_weed_shader() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");

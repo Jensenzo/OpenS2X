@@ -3,6 +3,7 @@
 //! (ECO-FOOD-5), the fisherman's spot (ECO-FOOD-4) and the shipyard's ship
 //! (ECO-FOOD-7).
 
+use crate::float::Bits;
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::grid::{self, Point};
@@ -55,13 +56,31 @@ pub enum AnimalState {
     /// Walking since the tick clock read `since` (the bits of the float32
     /// clock, ECO-FOOD-5.11b), at `speed` (millionths of a step per tick)
     /// and with the idle time factor `idle_thousandths` of its kind.
+    /// ECO-FOOD-5.7 (T68): `ticket` is the ticket it chose the walk with,
+    /// its one counter while it walks.
     Walking {
         since: u32,
         speed: u32,
         idle_thousandths: u32,
+        ticket: i32,
     },
-    /// Reserved by a hunter: stands still.
-    Hunted,
+    /// Reserved by a hunter: stands still. ECO-FOOD-5.7 (T67): `counter` is
+    /// the animal's one number for its wait and its ticket as the
+    /// reservation found it; a release makes it waiting with it.
+    Hunted { counter: i32 },
+}
+
+impl AnimalState {
+    /// ECO-FOOD-5.7 (one counter): the number the animal keeps for its wait
+    /// (waiting) and its ticket (choosing, and the walk chosen with it).
+    pub fn counter(&self) -> i32 {
+        match *self {
+            AnimalState::Waiting { left } => left,
+            AnimalState::Choosing { ticket } => ticket,
+            AnimalState::Walking { ticket, .. } => ticket,
+            AnimalState::Hunted { counter } => counter,
+        }
+    }
 }
 
 /// A game animal (FMT-S2M-5.4) that roams around its home (ECO-FOOD-5.7).
@@ -196,7 +215,7 @@ impl Ship {
             &mut self.main_work
         };
         let left = f32::from_bits(*part) - amount;
-        *part = if left > 0.0 { left.to_bits() } else { 0 };
+        *part = if left > 0.0 { left.bits() } else { 0 };
     }
 }
 
@@ -311,11 +330,12 @@ impl World {
                 animal.walker.progress_bits = *progress;
                 animal.walker.rate_bits =
                     crate::movement::step_rate(&self.terrain, kind.speed, a.field, *step, false)
-                        .to_bits();
+                        .bits();
                 AnimalState::Walking {
                     since: a.walk_start,
                     speed: kind.speed,
                     idle_thousandths: kind.idle_thousandths,
+                    ticket: a.counter,
                 }
             }
             _ => AnimalState::Waiting { left: a.counter },
@@ -341,7 +361,7 @@ impl World {
     /// the animals read the sum of the ticks before this one.
     pub(crate) fn update_animals(&mut self) {
         self.update_animal_list();
-        self.game_time = (self.game_seconds() + 0.1f32).to_bits();
+        self.game_time = (self.game_seconds() + 0.1f32).bits();
     }
 
     fn update_animal_list(&mut self) {
@@ -363,12 +383,17 @@ impl World {
                         a.walker.advance_level(&self.terrain, speed);
                         a.register(self.tick);
                         if !a.walker.is_walking() {
-                            a.state = AnimalState::Hunted;
+                            a.state = AnimalState::Hunted {
+                                counter: a.state.counter(),
+                            };
                         }
                         continue;
                     }
                 }
-                a.state = AnimalState::Hunted;
+                // T67: reserved while choosing, it keeps its ticket.
+                a.state = AnimalState::Hunted {
+                    counter: a.state.counter(),
+                };
                 continue;
             }
             // The two common cases in place: counting down a wait and
@@ -390,6 +415,7 @@ impl World {
                         since,
                         speed,
                         idle_thousandths,
+                        ..
                     } => {
                         let (since, speed, idle) = (*since, *speed, *idle_thousandths);
                         // 5.12: slopes do not slow animals.
@@ -426,7 +452,10 @@ impl World {
             return;
         }
         match animal.state {
-            AnimalState::Hunted => animal.state = AnimalState::Waiting { left: 0 },
+            // 5.7 (T67): released, waiting with its one counter.
+            AnimalState::Hunted { counter } => {
+                animal.state = AnimalState::Waiting { left: counter }
+            }
             AnimalState::Waiting { left } => {
                 // 5.8
                 animal.state = if left - 1 < 0 {
@@ -462,10 +491,13 @@ impl World {
                     animal.state = match walk {
                         Some(walk) => {
                             animal.walker.walk(walk);
+                            // 5.7 (T68): the ticket it chose with stays its
+                            // counter.
                             AnimalState::Walking {
                                 since: self.game_time,
                                 speed: kind.speed,
                                 idle_thousandths: kind.idle_thousandths,
+                                ticket,
                             }
                         }
                         None => AnimalState::Choosing { ticket: 100 },

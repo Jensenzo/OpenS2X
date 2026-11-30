@@ -188,7 +188,7 @@ fn a_ships_weight_is_its_parts_number() {
 #[test]
 fn the_ship_models_parts_with_the_install() {
     let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let parts_of = |file: &str| {
@@ -231,7 +231,7 @@ fn the_ship_models_parts_with_the_install() {
 #[test]
 fn the_houses_light_maps_at_night() {
     let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let root = std::path::Path::new(&dir);

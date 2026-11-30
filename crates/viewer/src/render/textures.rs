@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn the_sea_ground_textures_decode_to_the_originals_means() {
         let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let mean = |rgba: &[u8]| {

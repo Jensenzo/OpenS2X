@@ -1,5 +1,6 @@
 //! Where buildings and flags may be placed (`specs/ECO-building-placement.md`).
 
+use crate::float::Bits;
 use crate::grid::{self, Point};
 use crate::map::state;
 use crate::{Building, PlayerId, Rejection, World, NOT_GENERAL};
@@ -584,9 +585,9 @@ impl World {
             active: false,
             productivity,
             productivity_bits: if productivity < 0 {
-                (-1.0f32).to_bits()
+                (-1.0f32).bits()
             } else {
-                crate::production::STAT_FIRST.to_bits()
+                crate::production::STAT_FIRST.bits()
             },
             production: crate::Production::new(),
         });

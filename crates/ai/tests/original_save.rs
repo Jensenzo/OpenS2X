@@ -11,7 +11,7 @@ use s2_assets::{sav, GameDir};
 #[test]
 fn the_autosave_continues_with_its_computer_players() {
     let (Ok(dir), Some(saves)) = (GameDir::from_env(), std::env::var_os("S2_SAVES_DIR")) else {
-        eprintln!("skipped: S2_GAME_DIR or S2_SAVES_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR or S2_SAVES_DIR is not set");
         return;
     };
     let (rules, _) = s2_rules::load(&dir).expect("rules");
@@ -403,7 +403,7 @@ fn the_autosave_continues_with_its_computer_players() {
 #[test]
 fn the_autosave_plays_on_with_every_invariant() {
     let (Ok(dir), Some(saves)) = (GameDir::from_env(), std::env::var_os("S2_SAVES_DIR")) else {
-        eprintln!("skipped: S2_GAME_DIR or S2_SAVES_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR or S2_SAVES_DIR is not set");
         return;
     };
     let (rules, _) = s2_rules::load(&dir).expect("rules");

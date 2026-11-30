@@ -138,7 +138,7 @@ fn the_guard_fails_when_a_player_file_gets_a_new_time() {
 #[test]
 fn golden_images_give_each_scene_its_own_profile_folder() {
     if Command::new("wslpath").arg("-w").arg("/").output().is_err() {
-        eprintln!("skipped: golden-images.sh runs from WSL (wslpath)");
+        s2_assets::skip_test!("golden-images.sh runs from WSL (wslpath)");
         return;
     }
     let dir = scratch("golden-profile");

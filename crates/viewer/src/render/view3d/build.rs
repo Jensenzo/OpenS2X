@@ -758,7 +758,11 @@ pub fn build_scene(
         image
     });
     if caustics.is_none() {
-        eprintln!("{} not readable; no caustics", world3d::CAUSTICS_FILE);
+        crate::standin::note(
+            crate::standin::Kind::Texture,
+            world3d::CAUSTICS_FILE,
+            "not readable, no caustics",
+        );
     }
     let material = assets.terrain_materials.add(TerrainMaterial {
         params: TerrainParams {
@@ -832,7 +836,11 @@ pub fn build_scene(
             })
             .map(|texture| repeating_image(&texture))
             .unwrap_or_else(|| {
-                eprintln!("wave map {path} not readable; flat water");
+                crate::standin::note(
+                    crate::standin::Kind::Texture,
+                    path,
+                    "not readable, flat water",
+                );
                 let mut image = Image::new_fill(
                     Extent3d::default(),
                     TextureDimension::D2,
@@ -1001,9 +1009,14 @@ pub fn build_scene(
     let moon = library.stored_image(world3d::MOON_FILE, &mut assets.images);
     for (texture, is_moon) in [(sun, false), (moon, true)] {
         let Some(texture) = texture else {
-            eprintln!(
-                "GFX-VIEW-6.3: no texture for the {}",
-                if is_moon { "moon" } else { "sun" }
+            crate::standin::note(
+                crate::standin::Kind::Texture,
+                if is_moon {
+                    world3d::MOON_FILE
+                } else {
+                    world3d::SUN_FILE
+                },
+                "GFX-VIEW-6.3: not found, no sun or moon drawn",
             );
             continue;
         };

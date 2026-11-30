@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 pub(crate) use s2_ai::save::{
-    path_of, read_as, write, write_file, Header, Loaded, SavedMission, EXTENSION,
+    path_of, read_tried, write, write_file, Header, Loaded, SavedMission, EXTENSION, TRIAL_TICKS,
 };
 use s2_sim::World;
 
@@ -94,6 +94,23 @@ impl LoadCheck {
     pub fn same(&self) -> bool {
         self.saved == self.loaded
     }
+
+    /// What the player is shown when a save of this build's format loads
+    /// into another game than the one saved (a fault of ours or a file
+    /// changed so that it still reads): the game goes on, paused behind it.
+    pub(crate) fn notice(&self) -> Option<crate::menus::menu::Notice> {
+        if self.older_format || self.same() {
+            return None;
+        }
+        Some(crate::menus::menu::Notice {
+            title: "SAVE LOADED WITH A DIFFERENCE".to_owned(),
+            lines: vec![
+                crate::game::map_name(&self.path),
+                "The game loaded is not exactly the game saved.".to_owned(),
+                "It may play on differently; the log names both.".to_owned(),
+            ],
+        })
+    }
 }
 
 /// Whether this run saves its game by itself (FMT-SAV-5.2, 5.3): a game,
@@ -134,7 +151,8 @@ pub(crate) fn save_game(
         .as_ref()
         .ok_or("the game's map file is not known")?;
     let header = Header {
-        map: map.to_string_lossy().into_owned(),
+        // The map's name, never the folders of this machine (a shared save).
+        map: crate::game::load::saved_map_name(&map.to_string_lossy()),
         tick: world.tick(),
         world_hash: world.state_hash(),
         ai_hash: viewer.ai.as_ref().map(s2_ai::AiSystem::state_hash),
@@ -199,6 +217,35 @@ pub(crate) fn autosave(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A save of this build's format that loads into another game than the
+    /// one saved (other state hashes) is shown to the player, not only
+    /// logged; a save of an earlier format cannot give the same hashes and
+    /// shows nothing, nor does one that matches.
+    // spec: none (our own save format, docs/snapshot.md "The game's save files": a load that is not the game saved is shown)
+    #[test]
+    fn a_load_that_is_not_the_game_saved_is_shown() {
+        let check = LoadCheck {
+            path: PathBuf::from("saves/My game.s2save"),
+            tick: 900,
+            saved: (1, Some(2)),
+            loaded: (1, Some(2)),
+            older_format: false,
+        };
+        assert_eq!(check.notice(), None);
+        let other = LoadCheck {
+            loaded: (7, Some(2)),
+            ..check.clone()
+        };
+        let notice = other.notice().expect("a notice");
+        assert_eq!(notice.title, "SAVE LOADED WITH A DIFFERENCE");
+        assert_eq!(notice.lines[0], "My game");
+        let older = LoadCheck {
+            older_format: true,
+            ..other
+        };
+        assert_eq!(older.notice(), None);
+    }
 
     // spec: FMT-SAV-5.2
     #[test]

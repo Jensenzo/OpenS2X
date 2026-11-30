@@ -1,6 +1,7 @@
 //! Warehouse stop and take-out flags, distribution tables and transport
 //! priority ranks (`specs/ECO-distribution.md`).
 
+use crate::float::Bits;
 use std::collections::BTreeMap;
 
 use crate::grid::Point;
@@ -78,8 +79,8 @@ fn fresh(rules: &DistributionRules) -> DistTable {
         .iter()
         .map(|&(key, weight)| DistEntry {
             key,
-            weight: (weight as f32 / 1000.0).to_bits(),
-            accumulator: 0f32.to_bits(),
+            weight: (weight as f32 / 1000.0).bits(),
+            accumulator: 0f32.bits(),
         })
         .collect()
 }
@@ -415,7 +416,7 @@ impl World {
         } else {
             MIN_WEIGHT
         }
-        .to_bits();
+        .bits();
         self.tables.insert(player, tables);
         Ok(())
     }
@@ -472,7 +473,7 @@ impl World {
         let mut picked = None;
         for _ in 0..entries.len().max(1) {
             for e in entries.iter_mut() {
-                e.accumulator = (e.accumulator() + e.weight()).to_bits();
+                e.accumulator = (e.accumulator() + e.weight()).bits();
             }
             let mut best: Option<usize> = None;
             for (i, e) in entries.iter().enumerate() {
@@ -481,12 +482,12 @@ impl World {
                 }
             }
             if let Some(b) = best {
-                entries[b].accumulator = 0f32.to_bits();
+                entries[b].accumulator = 0f32.bits();
                 picked = Some(entries[b].key);
                 break;
             }
             if let Some(first) = entries.first_mut() {
-                first.accumulator = 0f32.to_bits();
+                first.accumulator = 0f32.bits();
             }
         }
         self.tables.insert(player, tables);

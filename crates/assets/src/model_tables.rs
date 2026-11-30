@@ -526,7 +526,7 @@ mod tests {
     #[test]
     fn install_tables() {
         let Ok(dir) = crate::GameDir::from_env() else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            crate::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let read = |relative: &str| {

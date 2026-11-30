@@ -3,14 +3,37 @@
 
 use super::*;
 
-/// The free game maps of an install, sorted by name.
+/// The `data/maps` folders of the project's folders (`app::project_map_folders`),
+/// set once at the start.
+static PROJECT_MAPS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+
+/// Keep the project's map folders for [`free_maps`]; the first call wins.
+pub fn set_project_maps(folders: Vec<PathBuf>) {
+    let _ = PROJECT_MAPS.set(folders);
+}
+
+/// The free game maps, sorted by name: the install's in its free game
+/// folder (UI-MENU-2.1), and a project's in any folder of its own but one
+/// named as the campaign's or the tutorial's (`docs/extending.md`, "A set
+/// of the project's own").
 pub fn free_maps(maps: &[PathBuf]) -> Vec<PathBuf> {
+    free_maps_of(maps, PROJECT_MAPS.get().map_or(&[][..], Vec::as_slice))
+}
+
+/// [`free_maps`] with the project's map folders `projects`.
+pub fn free_maps_of(maps: &[PathBuf], projects: &[PathBuf]) -> Vec<PathBuf> {
+    let folder_is = |p: &Path, name: &str| {
+        p.parent()
+            .and_then(Path::file_name)
+            .is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(name))
+    };
     let mut out: Vec<PathBuf> = maps
         .iter()
         .filter(|p| {
-            p.parent()
-                .and_then(Path::file_name)
-                .is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case("freeGameMaps"))
+            folder_is(p, "freeGameMaps")
+                || (projects.iter().any(|folder| p.starts_with(folder))
+                    && !folder_is(p, "campaignMaps")
+                    && !folder_is(p, "tutorialMaps"))
         })
         .cloned()
         .collect();

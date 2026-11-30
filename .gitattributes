@@ -2,3 +2,5 @@
 tests/golden/** -text
 # Fixture saves and the format text: what an old version wrote, byte for byte.
 tests/saves/** -text
+# The test set of our own: compared byte for byte with the code that makes it.
+tests/fixtures/** -text

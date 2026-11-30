@@ -8,6 +8,7 @@
 //! and 4.1; the `DebugSupplySite` command can still put materials and
 //! workers there.
 
+use crate::float::Bits;
 use std::collections::BTreeSet;
 
 use crate::grid::{self, Point};
@@ -597,7 +598,7 @@ impl World {
             levelling_needed,
             // ECO-HQ-4.2a: levelling 0 at creation, whoever places it; the
             // next building update levels a site that needs none.
-            levelling_bits: 0.0f32.to_bits(),
+            levelling_bits: 0.0f32.bits(),
             level_direction: FIRST_LEVEL_DIRECTION,
             leveller: None,
             builder: None,
@@ -695,7 +696,7 @@ impl World {
                     return Some(BuilderPose::Walking {
                         from,
                         to,
-                        progress_bits: progress.to_bits(),
+                        progress_bits: progress.bits(),
                     });
                 }
             }
@@ -719,7 +720,7 @@ impl World {
                 return Some(BuilderPose::Walking {
                     from,
                     to: to.unwrap_or(from),
-                    progress_bits: progress.to_bits(),
+                    progress_bits: progress.bits(),
                 });
             }
             if tick < start.saturating_add(action) {
@@ -870,7 +871,7 @@ impl World {
         if !site.levelled() && !site.levelling_needed {
             // ECO-HQ-4.2a: levelled (progress 1) by the first building update,
             // which goes on to the frame part.
-            self.sites.get_mut(&at).expect("a site").levelling_bits = LEVELLING_DONE.to_bits();
+            self.sites.get_mut(&at).expect("a site").levelling_bits = LEVELLING_DONE.bits();
             // MIL-UPG-2.2a (T9): an upgrade's update does one part: this one
             // marks the levelling; the builder request is the next. The
             // orders' tick (T10): its material orders are filed in this one.
@@ -994,7 +995,7 @@ impl World {
         // height and is no longer marked; the counter moves on.
         let site = self.sites.get_mut(&at).expect("a site");
         let direction = site.level_direction;
-        site.levelling_bits = (site.levelling() + LEVELLING_STEP).to_bits();
+        site.levelling_bits = (site.levelling() + LEVELLING_STEP).bits();
         site.level_direction = (direction + 1) % 6;
         let next = site.level_direction;
         let done = site.levelled();
@@ -1051,17 +1052,14 @@ impl World {
             // step's rate from the heights when it starts.
             match builder.approach {
                 Approach::Pending => {
-                    let (here, out, flag_sample) = self.approach_points(at, builder.at);
-                    let walk = movement::LatticeWalk::new(&self.terrain, speed, here, out);
-                    let back = walk.is_done(&self.terrain);
-                    builder.walk = if back {
-                        movement::LatticeWalk::new(&self.terrain, speed, out, flag_sample)
-                    } else {
-                        walk
-                    };
+                    // T28: a walk out with no step (he stands on its far
+                    // point) ends in the next tick, where the walk back is
+                    // ordered.
+                    let (here, out, _) = self.approach_points(at, builder.at);
+                    builder.walk = movement::LatticeWalk::new(&self.terrain, speed, here, out);
                     builder.approach = Approach::Walking {
                         clock: 0,
-                        back,
+                        back: false,
                         out_ticks: 0,
                     };
                     self.sites.get_mut(&at).expect("a site").builder = Some(builder);
@@ -1279,7 +1277,7 @@ impl World {
             return false;
         }
         walk.done = done;
-        walk.progress_bits = saved.progress.clamp(0.0, 1.0).to_bits();
+        walk.progress_bits = saved.progress.clamp(0.0, 1.0).bits();
         let rate = if saved.rate > 0.0 && saved.rate.is_finite() {
             saved.rate
         } else {
@@ -1295,7 +1293,7 @@ impl World {
                 steps[done as usize],
             )
         };
-        walk.rate_bits = rate.to_bits();
+        walk.rate_bits = rate.bits();
         if builder.in_unit {
             // ECO-HQ-4.6b steps 4, 5: the walk to position 0 starts where he
             // stood before the unit (after a unit, on position 3).
@@ -2089,10 +2087,10 @@ mod tests {
         let mut progress = 0.0f32;
         for (k, &(from, to, bits)) in walking[..12].iter().enumerate() {
             assert_eq!((from, to), out[0], "tick {k}");
-            assert_eq!(bits, progress.to_bits(), "tick {k}");
+            assert_eq!(bits, progress.bits(), "tick {k}");
             progress += rate;
         }
-        assert_eq!(walking[12].2, (progress - 1.0).to_bits());
+        assert_eq!(walking[12].2, (progress - 1.0).bits());
         assert_eq!((walking[12].0, walking[12].1), out[1]);
         // Out in 34 ticks (TRN-FREE-5.3), the walk back from its end at 0.
         assert_eq!((walking[33].0, walking[33].1), out[2]);
@@ -2240,13 +2238,54 @@ mod tests {
         assert_eq!(chosen, start + 137);
     }
 
+    // ECO-HQ T28 (4.6b step 2, a walk out with no step; E-trace-040 builder
+    // 90888): a builder standing on the approach's far point (the flag
+    // sample + (1, 3), a chinese position 3) with no material on site: the
+    // empty walk out is ordered in T and ends in T + 1, the walk back is
+    // ordered in T + 1 and first moves in T + 2.
+    // spec: ECO-HQ-4.6b (T28)
+    #[test]
+    fn t28_a_walk_out_with_no_step_takes_a_tick() {
+        let at = (7, 7);
+        let mut world = site_world(flat(16, 16));
+        assert_eq!(building(&mut world, SAWMILL, at), Ok(()));
+        let _ = supply(&mut world, at, vec![], true);
+        run_until(&mut world, |w| {
+            w.site(at).and_then(|s| s.builder).is_some_and(|b| {
+                matches!(b.approach, Approach::Walking { .. }) && w.sites[&at].levelled()
+            })
+        });
+        let (_, far, _) = world.approach_points(at, None);
+        assert_eq!(world.approach_points(at, Some(far)).1, far, "no step out");
+        {
+            let builder = world.sites.get_mut(&at).unwrap().builder.as_mut().unwrap();
+            builder.at = Some(far);
+            builder.approach = Approach::Pending;
+        }
+        let position = |w: &World| {
+            let b = w.site(at).unwrap().builder.unwrap();
+            b.walk.position(&w.terrain)
+        };
+        world.step(); // T: the empty walk out is ordered.
+        assert_eq!(position(&world).0, far);
+        world.step(); // T + 1: it ends; the walk back is ordered.
+        let (from, _, progress) = position(&world);
+        assert_eq!((from, progress), (far, 0.0), "T + 1: not moved");
+        world.step(); // T + 2: the walk back moves.
+        let (from, next, progress) = position(&world);
+        assert!(
+            from != far || (next.is_some() && progress > 0.0),
+            "T + 2: moving"
+        );
+    }
+
     // ECO-HQ-4.5: the main part takes a plank first if one is on site.
     #[test]
     fn main_part_prefers_planks() {
         let mut site = ConstructionSite {
             size: BuildingSize::Small,
             levelling_needed: false,
-            levelling_bits: LEVELLING_DONE.to_bits(),
+            levelling_bits: LEVELLING_DONE.bits(),
             level_direction: 0,
             leveller: None,
             builder: None,

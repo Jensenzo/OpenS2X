@@ -59,8 +59,13 @@ Before you send one:
 - Every rule the code implements names its spec id in a comment (for
   example `// TRN-ROAD-6.6`), and every test names the rules it checks
   (`// spec: TRN-ROAD-6.6`).
-- The simulation (`crates/sim`) stays deterministic: no floating point in the
-  game state, no wall-clock time, no unseeded random numbers, no I/O.
+- The simulation (`crates/sim`) stays deterministic: no wall-clock time, no
+  unseeded random numbers, no I/O. Floating point in the game state only as
+  the original's single-precision values, stored as bits through
+  `s2_sim::float::Bits` and touched only by `+ - * /`, comparisons,
+  `trunc`/`floor`/`ceil`/`round`, `min`/`max`/`clamp` and casts (no `sin`,
+  `sqrt`, `powf`, `exp`; docs/architecture.md, "Floating point in game
+  logic").
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and
   `cargo test --workspace` pass.
 - A change that should not alter the game leaves the golden state hashes and

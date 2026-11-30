@@ -13,6 +13,7 @@
 //! variables, FMT-SAV-3.12), mark (from save format 2: the project and its
 //! rules overlays, empty for s2-reborn)
 //! the world (World::snapshot), then whether there is an AI and its state
+//! (from save format 3) a CRC-32 of every byte before it, 4 bytes, little end first
 //! ```
 //!
 //! **A save loads in every later version**: the first supported are save
@@ -31,8 +32,66 @@ use s2_sim::{PlayerId, World};
 pub const MAGIC: &[u8; 8] = b"s2-save\0";
 /// The save format this build writes (of the header; the world and the
 /// computer players have [`s2_sim::snap::VERSION`]). This build reads every
-/// one from 1 on. 2: the header's [`SaveMark`].
-pub const VERSION: u64 = 2;
+/// one from 1 on. 2: the header's [`SaveMark`]. 3: the file ends with a
+/// CRC-32 of every byte before it ([`crc32`]).
+pub const VERSION: u64 = 3;
+
+/// CRC-32 (IEEE 802.3, the zlib one: polynomial 0xEDB88320 reflected,
+/// starting and ending with all bits flipped) of `bytes`.
+pub fn crc32(bytes: &[u8]) -> u32 {
+    const TABLE: [u32; 256] = {
+        let mut table = [0u32; 256];
+        let mut i = 0;
+        while i < 256 {
+            let mut c = i as u32;
+            let mut k = 0;
+            while k < 8 {
+                c = if c & 1 != 0 {
+                    0xEDB8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+                k += 1;
+            }
+            table[i] = c;
+            i += 1;
+        }
+        table
+    };
+    let mut c = !0u32;
+    for &b in bytes {
+        c = TABLE[((c ^ u32::from(b)) & 0xff) as usize] ^ (c >> 8);
+    }
+    !c
+}
+
+/// The bytes a save's reader reads: from save format 3 on, all but the
+/// checksum at the end, which must match them.
+fn checked_body(bytes: &[u8]) -> Result<&[u8], LoadError> {
+    let mut r = Reader::new(bytes);
+    if r.raw(MAGIC.len()).ok() != Some(&MAGIC[..]) {
+        return Err(LoadError::NotOurs);
+    }
+    let save = r.u64()?;
+    let world = r.u64()?;
+    // Another version (or format 1 and 2, which have no checksum): the
+    // header's check names it.
+    let formats = u64::from(s2_sim::snap::OLDEST)..=u64::from(s2_sim::snap::VERSION);
+    if !(3..=VERSION).contains(&save) || !formats.contains(&world) {
+        return Ok(bytes);
+    }
+    let Some(split) = bytes.len().checked_sub(4) else {
+        return Err(LoadError::Broken("cut short before its checksum".into()));
+    };
+    let (body, sum) = bytes.split_at(split);
+    let sum = u32::from_le_bytes(sum.try_into().expect("4 bytes"));
+    if crc32(body) != sum {
+        return Err(LoadError::Broken(
+            "its checksum does not match its bytes (changed on the disk or cut short)".into(),
+        ));
+    }
+    Ok(body)
+}
 /// The extension of our save files, beside the original's `.sav`.
 pub const EXTENSION: &str = "s2save";
 
@@ -224,18 +283,56 @@ pub fn write(header: &Header, world: &World, ai: Option<&crate::AiSystem>) -> Ve
     if let Some(ai) = ai {
         ai.put_state(&mut w);
     }
+    let sum = crc32(&w.bytes);
+    w.raw(&sum.to_le_bytes());
     w.bytes
 }
 
-/// Write a save to `path`: first to a file beside it, then renamed over
-/// it, so a save cut short never replaces a good one.
+/// Write a save to `path`: first to a file beside it, flushed to the disk,
+/// then renamed over it, so a save cut short (a crash, a power cut) never
+/// replaces a good one.
 pub fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let part = path.with_extension(format!("{EXTENSION}.part"));
-    std::fs::write(&part, bytes)?;
-    std::fs::rename(&part, path)
+    s2_assets::replace::write_replacing(path, bytes)
+}
+
+/// The ticks [`read_tried`] plays a copy of a loaded game.
+pub const TRIAL_TICKS: u64 = 50;
+
+/// [`read_as`], then a second copy of the game read from the same bytes
+/// played `ticks` ticks (with its computer players) inside `catch_unwind`:
+/// a save that decodes and passes the world's checks but stops the game in
+/// those ticks is refused as damaged instead of closing the program. The
+/// game returned is the first copy, unplayed. The program's loads use it;
+/// tools and tests that want the plain read use [`read_as`].
+pub fn read_tried(
+    bytes: &[u8],
+    running: &SaveMark,
+    rules: &s2_sim::Rules,
+    new_ai: impl Fn(&World) -> Option<crate::AiSystem>,
+    ticks: u64,
+) -> Result<Loaded, LoadError> {
+    let loaded = read_as(bytes, running, rules, &new_ai)?;
+    let trial = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Ok(copy) = read_as(bytes, running, rules, &new_ai) else {
+            return;
+        };
+        let (mut world, mut ai) = (copy.world, copy.ai);
+        for _ in 0..ticks {
+            match ai.as_mut() {
+                Some(ai) => ai.step(&mut world),
+                None => world.step(),
+            }
+        }
+    }));
+    match trial {
+        Ok(()) => Ok(loaded),
+        Err(_) => Err(LoadError::Broken(format!(
+            "the game stops within {ticks} ticks of the load"
+        ))),
+    }
 }
 
 /// The header of a save, after its formats are checked.
@@ -298,6 +395,7 @@ pub fn read_as(
     rules: &s2_sim::Rules,
     new_ai: impl FnOnce(&World) -> Option<crate::AiSystem>,
 ) -> Result<Loaded, LoadError> {
+    let bytes = checked_body(bytes)?;
     let mut r = Reader::new(bytes);
     let header = read_header(&mut r)?;
     if header.mark != *running {
@@ -578,6 +676,128 @@ mod tests {
             read(&bytes, &config.sim, |_| None),
             Err(LoadError::Broken(_))
         ));
+    }
+
+    /// The computer players' state in a save must fit the game: one entry
+    /// per slot, each military map the size of the world with its cursor
+    /// inside. One that does not is refused as damaged, never played.
+    // spec: none (our own save format, docs/snapshot.md "The checks": the computer players' state of a damaged save is refused)
+    #[test]
+    fn computer_players_state_that_does_not_fit_is_refused() {
+        type Damage = Box<dyn Fn(&mut crate::AiSystem)>;
+        let damages: Vec<(&str, Damage)> = vec![
+            (
+                "one player short",
+                Box::new(|a| {
+                    a.players.pop();
+                }),
+            ),
+            (
+                "one military map short",
+                Box::new(|a| {
+                    a.military.pop();
+                }),
+            ),
+            (
+                "a military map of another size",
+                Box::new(|a| {
+                    a.military[0] = crate::maps::MilitaryMap::new(8, 8);
+                }),
+            ),
+            (
+                "a military map's cursor outside",
+                Box::new(|a| {
+                    a.military[1].damage_cursor(u32::MAX);
+                }),
+            ),
+        ];
+        for (what, damage) in damages {
+            let (world, mut broken, config) = played(50);
+            let new_ai = |w: &World| Some(crate::AiSystem::new(config.clone(), w));
+            damage(&mut broken);
+            let bytes = write(&header(&world, Some(&broken)), &world, Some(&broken));
+            let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                read(&bytes, &config.sim, new_ai).map(|_| ())
+            }));
+            assert!(
+                matches!(read, Ok(Err(LoadError::Broken(_)))),
+                "{what}: {:?}",
+                read.as_ref().map_err(|_| "a panic")
+            );
+        }
+    }
+
+    /// A save that decodes and passes the world's checks but stops the game
+    /// within its first ticks (the fuzzer's finds, kept in
+    /// tests/fixtures/damaged-saves) is refused as damaged by the load the
+    /// program uses; a good save loads by it as by `read_as`, the game
+    /// unplayed.
+    // spec: none (our own save format, docs/snapshot.md "The checks": a save that stops the game in its first 50 ticks is refused)
+    #[test]
+    fn a_save_that_stops_the_game_is_refused() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/damaged-saves");
+        for name in ["plays-into-a-panic", "ai-plays-into-a-panic"] {
+            let bytes = std::fs::read(dir.join(format!("{name}.{EXTENSION}"))).expect("the save");
+            let mark = read_header(&mut Reader::new(&bytes))
+                .expect("its header")
+                .mark;
+            let config = fixture_config("fixture:town4");
+            let new_ai = |w: &World| Some(crate::AiSystem::new(config.clone(), w));
+            let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                read_tried(&bytes, &mark, &config.sim, new_ai, TRIAL_TICKS).map(|_| ())
+            }));
+            assert!(
+                matches!(read, Ok(Err(LoadError::Broken(_)))),
+                "{name}: {:?}",
+                read.as_ref().map_err(|_| "a panic")
+            );
+        }
+        let good = saves_dir().join(fixture_name(2, s2_sim::snap::VERSION));
+        let bytes = std::fs::read(good).expect("the newest fixture");
+        let mark = read_header(&mut Reader::new(&bytes))
+            .expect("its header")
+            .mark;
+        let config = fixture_config("fixture:town4");
+        let new_ai = |w: &World| Some(crate::AiSystem::new(config.clone(), w));
+        let plain = read_as(&bytes, &mark, &config.sim, new_ai).expect("it loads");
+        let tried = read_tried(&bytes, &mark, &config.sim, new_ai, TRIAL_TICKS).expect("it loads");
+        assert_eq!(tried.world.tick(), plain.header.tick);
+        assert_eq!(tried.world.state_hash(), plain.world.state_hash());
+        assert_eq!(
+            tried.ai.as_ref().map(crate::AiSystem::state_hash),
+            plain.ai.as_ref().map(crate::AiSystem::state_hash)
+        );
+    }
+
+    /// Save format 3 ends with a CRC-32 of every byte before it: a bit
+    /// flipped anywhere in the file (one that would still decode, a height
+    /// or a counter, and play on as another game) is refused as damaged.
+    // spec: none (our own save format, docs/snapshot.md "The game's save files": save format 3's checksum)
+    #[test]
+    fn a_flipped_bit_anywhere_is_refused() {
+        let (world, ai, config) = played(50);
+        let bytes = write(&header(&world, Some(&ai)), &world, Some(&ai));
+        assert_eq!(bytes[MAGIC.len()], 3, "save format 3");
+        let new_ai = |w: &World| Some(crate::AiSystem::new(config.clone(), w));
+        assert!(read(&bytes, &config.sim, new_ai).is_ok());
+        let mut loaded = 0;
+        for at in (MAGIC.len()..bytes.len()).step_by(211) {
+            for bit in [0, 3, 6] {
+                let mut flipped = bytes.clone();
+                flipped[at] ^= 1 << bit;
+                if read(&flipped, &config.sim, new_ai).is_ok() {
+                    loaded += 1;
+                }
+            }
+        }
+        assert_eq!(loaded, 0, "damaged copies that loaded");
+        let mut flipped = bytes.clone();
+        let last = flipped.len() - 1;
+        flipped[last] ^= 1;
+        let e = read(&flipped, &config.sim, new_ai).err().expect("refused");
+        assert!(e.to_string().contains("checksum"), "{e}");
+        // The standard CRC-32's check value.
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
     }
 
     // ---- saves that survive updates (docs/snapshot.md, "Changing the format")

@@ -8,4 +8,5 @@ disallowed-types = [
 ]
 disallowed-methods = [
     { path = "std::thread::spawn", reason = "thread scheduling must not reach game state" },
+    { path = "f32::to_bits", reason = "NaN bits differ between CPUs: store with crate::float::Bits::bits" },
 ]

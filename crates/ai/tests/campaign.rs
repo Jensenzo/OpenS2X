@@ -23,7 +23,7 @@ fn install() -> Option<(GameDir, RuleSet)> {
             Some((dir, rules))
         }
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             None
         }
         Err(e) => panic!("{e}"),
@@ -1006,10 +1006,12 @@ macro_rules! mission_won {
         #[test]
         #[ignore = "plays a whole mission: cargo test --release -p s2-ai --test campaign is_won -- --ignored --nocapture"]
         fn $name() {
-            if std::env::var_os("S2_GAME_DIR").is_some() {
-                let tick = play_mission($n, $until, $setup);
-                assert!(tick.is_some(), "mission {} is not won", $n);
+            if std::env::var_os("S2_GAME_DIR").is_none() {
+                s2_assets::skip_test!("S2_GAME_DIR is not set");
+                return;
             }
+            let tick = play_mission($n, $until, $setup);
+            assert!(tick.is_some(), "mission {} is not won", $n);
         }
     )*};
 }
@@ -1035,6 +1037,7 @@ mission_won! {
 fn one_run() {
     use s2_ai::campaign_player::Attacks;
     let Ok(run) = std::env::var("S2_RUN") else {
+        s2_assets::skip_test!("S2_RUN is not set (a tool run by hand)");
         return;
     };
     let parts: Vec<&str> = run.split(',').collect();

@@ -1337,6 +1337,33 @@ pub fn minimap_press(events: &UiEvents, cursor: Option<Vec2>) -> Option<Vec2> {
 mod tests {
     use super::*;
 
+    /// A missing interface sheet's stand-in keeps its buttons' size, so
+    /// they take clicks; without a sheet at all a button has no node.
+    // spec: none (stand-ins, docs/extending.md "A set of the project's own")
+    #[test]
+    fn a_stand_in_sheet_keeps_its_buttons_clickable() {
+        let mut images = Assets::<Image>::default();
+        let mut assets = UiAssets::default();
+        let mut panel = Panel::new(PanelId::Frame, [0.0, 0.0]);
+        panel.button(
+            Atlas::Elements0,
+            [10, 20, 30, 40],
+            Hover::None,
+            [0.0, 0.0],
+            None,
+            Action::None,
+            true,
+        );
+        let button = panel.widgets[0].clone();
+        assert_eq!(node_size(&mut assets, &mut images, &button), None);
+        let sheet = images.add(super::super::stand_in_sheet(Atlas::Elements0));
+        assets.atlases.insert(Atlas::Elements0, Some(sheet));
+        assert_eq!(
+            node_size(&mut assets, &mut images, &button),
+            Some([30.0, 40.0])
+        );
+    }
+
     /// UI-MENU-1.8 (b) (E-trace-026): a label's line box is centred on its
     /// y: the building window's captions at y 37 (`small_no_alias_white`,
     /// line 12) have their line top at 31, a status line at y 160

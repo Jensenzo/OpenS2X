@@ -3,6 +3,7 @@
 //! (`specs/ECO-requests-dispatch.md` ECO-REQ-3.6, `specs/TRN-carriers-transport.md`
 //! TRN-CARRY-1.4, 7.1).
 
+use crate::float::Bits;
 use crate::grid::{self, Point};
 use crate::movement::{self, Walker};
 use crate::{Building, ConstructionSite, PlayerId, Target, World};
@@ -21,6 +22,10 @@ const SKELETON_AFTER: u32 = 14;
 /// leaving step while the approach's back leg he walks on has not arrived:
 /// the step waits for its timer's end, the arrival tick, and counts from it.
 const BACK_LEG_HOLD: u64 = u64::MAX;
+/// T65 (TRN-FREE-6.4b): as [`BACK_LEG_HOLD`] for a back leg that ends in T
+/// itself, the tick he is sent home in: he counts as a settler standing when
+/// sent home, so the step counts from the tick after the arrival.
+const BACK_LEG_HOLD_STANDING: u64 = u64::MAX - 1;
 /// MAP-GRID-1.6: the flag of a building is its neighbour in this direction.
 const FLAG_DIRECTION: u8 = 1;
 /// TRN-FREE-6.4 step 3: the warehouse search's field distance.
@@ -582,6 +587,18 @@ impl World {
         walker.pauses.iter().any(|&p| Some(p) != flag)
     }
 
+    /// TRN-FREE-6.4a (T57): the walk out of a warehouse ended in this
+    /// update on the warehouse's own flag: the walker stands there at
+    /// progress 0 (ECO-WORK-3.8c; its road walk not begun), which no walk
+    /// passing a flag has (it carries its excess on, TRN-MOVE-2.3).
+    fn walk_out_ended(&self, walker: &Walker) -> bool {
+        walker.progress_bits == 0
+            && self
+                .warehouses
+                .keys()
+                .any(|&w| self.flag_of(w) == walker.at)
+    }
+
     /// TRN-FREE-6.4 (T52, E-trn-042): the home search's three tries, all in
     /// this tick: 1 over the roads from a flag or road on the settler's
     /// field (on a building's field no road walk starts, 6.5 a, T28); when
@@ -718,7 +735,7 @@ impl World {
         Some(crate::production::FinePosition {
             at,
             next,
-            progress_bits: progress.to_bits(),
+            progress_bits: progress.bits(),
             facing: next.map(|n| movement::direction_toward(at, n)),
         })
     }
@@ -1098,7 +1115,13 @@ impl World {
                                 // settlers' part of its tick (a command) and
                                 // one after it (a computer player's, AI-2.1a)
                                 // are alike.
-                                let at = if back_leg { BACK_LEG_HOLD } else { at };
+                                // T65: a back leg ending in T itself (its
+                                // last tick left) counts as standing.
+                                let at = match (back_leg, timer) {
+                                    (true, 1) => BACK_LEG_HOLD_STANDING,
+                                    (true, _) => BACK_LEG_HOLD,
+                                    _ => at,
+                                };
                                 s.job = SettlerJob::Leaving {
                                     step,
                                     at,
@@ -1109,8 +1132,12 @@ impl World {
                             s.timer = timer;
                         }
                         None => {
+                            // T58 (E-trn-054): T49's exception holds for him
+                            // too: with land lost, T is the removal tick.
                             if let SettlerJob::Leaving { at, .. } = &mut s.job {
-                                *at += 1;
+                                if !lost {
+                                    *at += 1;
+                                }
                             }
                             // Q-366 a: his work action runs on in T, counted
                             // down.
@@ -1245,7 +1272,11 @@ impl World {
         // timer runs (its creation tick); its walk starts after it.
         // TRN-FREE-6.4c (1): a walk home held for its no-step tick is
         // ordered then and moves from the next.
-        let mut stands = matches!(settler.job, SettlerJob::ToMilitary { .. }) && settler.timer > 0;
+        // MIL-SOL-4.7a (T21): a soldier sent for a harbour's request too.
+        let mut stands = matches!(
+            settler.job,
+            SettlerJob::ToMilitary { .. } | SettlerJob::ToSite { builder: false, .. }
+        ) && settler.timer > 0;
         if matches!(settler.job, SettlerJob::Home { .. })
             && settler.timer > 0
             && settler.walker.held
@@ -1462,9 +1493,18 @@ impl World {
         if settler.walker.ended_short() {
             // TRN-FREE-6.5 e: its road walk ended on a flag.
             match settler.job {
-                // Going home it chooses again from there (6.4 step 4).
+                // Going home it chooses again from there, T61 (E-trn-059):
+                // that flag is its walk's end, and in this tick it chooses
+                // by 6.4's tries 1 to 3; it waits or wanders only when all
+                // three fail.
                 SettlerJob::Home { .. } => {
-                    self.plan_home(settler);
+                    let walker = &mut settler.walker;
+                    walker.path.clear();
+                    walker.pauses.clear();
+                    walker.held = false;
+                    walker.road_to = None;
+                    let health = carried_health(&settler.job);
+                    self.home_tries(settler, health);
                     return true;
                 }
                 // TRN-FREE-6.3 (Q-272): the walk is not retried; it counts
@@ -1486,6 +1526,19 @@ impl World {
         match settler.job.clone() {
             SettlerJob::ToSite { target, builder } => {
                 let alive = self.target_building(target).is_some();
+                // TRN-FREE-6.4a (T57, E-trn-051): a builder still on his
+                // walk out of the warehouse walks on; he finds the site gone
+                // in the update that walk ends on the warehouse's flag (A),
+                // and goes home from A as a reinforcement does (T51).
+                if !alive && builder {
+                    if self.walking_out(&settler.walker, target) {
+                        return true;
+                    }
+                    if self.walk_out_ended(&settler.walker) {
+                        self.reinforcement_out(settler);
+                        return true;
+                    }
+                }
                 if !arrived {
                     // TRN-FREE-6.4b (T37, T38): his site removed while he
                     // walks to it, he goes home as any settler still moving:
@@ -1504,7 +1557,10 @@ impl World {
                 // warehouse's flag: his walk to the harbour, no site, is
                 // refused; he is sent home in his arrival tick (6.4a), his
                 // home the harbour (TRN-FREE-6.4 step 1).
-                if alive && builder && self.harbour_at(target.at).is_some() {
+                // MIL-SOL-4.7a (T21, T22): so too any settler a warehouse
+                // sent for a harbour's request (it goes to no site).
+                let for_harbour = builder || !self.sites.contains_key(&target.at);
+                if alive && for_harbour && self.harbour_at(target.at).is_some() {
                     self.start_leaving(settler);
                     self.home_warehouse.insert(settler.number, target);
                     return true;
@@ -1549,6 +1605,16 @@ impl World {
             }
             SettlerJob::ToBuilding { target } => {
                 if !arrived {
+                    // TRN-FREE-6.4b (T59): his building removed while he
+                    // walks to it, he goes home as the builder of a removed
+                    // site: his walk ends on the next flag he reaches, then
+                    // the steps of 6.4a (standing A, A + 1, home in A + 2).
+                    if self.target_building(target).is_none() {
+                        let mut walk = settler.walker.clone();
+                        walk.end_at_next(|f| self.flag_at(f).is_some());
+                        self.start_leaving(settler);
+                        settler.walker.path = walk.path;
+                    }
                     return true;
                 }
                 if self.target_building(target).is_none() {
@@ -1749,11 +1815,15 @@ impl World {
                 }
                 // T47 (TRN-FREE-6.4b, the back leg): held until the walk's
                 // arrival tick A, which then counts as the step's start.
-                if matches!(step, LeavingStep::Finish) && at == BACK_LEG_HOLD {
+                if matches!(step, LeavingStep::Finish)
+                    && (at == BACK_LEG_HOLD || at == BACK_LEG_HOLD_STANDING)
+                {
                     if settler.timer == 0 {
+                        // T65: ending in T itself, from the tick after.
+                        let late = u64::from(at == BACK_LEG_HOLD_STANDING);
                         settler.job = SettlerJob::Leaving {
                             step,
-                            at: self.tick,
+                            at: self.tick + late,
                             stand,
                             health,
                         };
@@ -1897,10 +1967,11 @@ impl World {
                 // tick. 1: from a flag or road on its field, over the roads
                 // as they now are; inside a building no road walk starts
                 // (6.5 a, Q-361), so 2 decides.
+                // TRN-CARRY-7.1a (T66, E-trn-058): a failed road try goes
+                // on to 2 and 3 in this tick.
                 let at = settler.walker.at;
                 let on_roads = self.flag_at(at).is_some() || self.road_at(at).is_some();
-                if on_roads {
-                    self.plan_home_via(settler, None);
+                if on_roads && self.home_found(settler, None) {
                     return;
                 }
                 // 2: the warehouse chosen from the field south-east, else 3:

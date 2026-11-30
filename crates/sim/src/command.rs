@@ -306,6 +306,74 @@ pub enum Command {
 }
 
 /// Why a command was not carried out. Each names the rule it failed.
+impl Command {
+    /// The player the command is for; `None` for a command of the mission
+    /// itself (`RemoveTrigger`).
+    pub fn player(&self) -> Option<PlayerId> {
+        match self {
+            Self::Noop { player, .. }
+            | Self::PlaceFlag { player, .. }
+            | Self::BuildRoad { player, .. }
+            | Self::PlanRoad { player, .. }
+            | Self::PlaceBuilding { player, .. }
+            | Self::PlanBuilding { player, .. }
+            | Self::BuildWaterway { player, .. }
+            | Self::StartRoute { player, .. }
+            | Self::ExtendRoute { player, .. }
+            | Self::CancelRoute { player, .. }
+            | Self::RemoveBuilding { player, .. }
+            | Self::TearDown { player, .. }
+            | Self::UpgradeBuilding { player, .. }
+            | Self::RemoveRoad { player, .. }
+            | Self::RemoveFlag { player, .. }
+            | Self::ExpeditionStart { player, .. }
+            | Self::ExpeditionStop { player, .. }
+            | Self::ExpeditionBuildHarbor { player, .. }
+            | Self::PlanHarbour { player, .. }
+            | Self::ExpeditionGo { player, .. }
+            | Self::DropWare { player, .. }
+            | Self::ProductionToggle { player, .. }
+            | Self::ProductionSwitch { player, .. }
+            | Self::ToolWeight { player, .. }
+            | Self::ToolExclusive { player, .. }
+            | Self::ToolClearExclusive { player, .. }
+            | Self::ToolReset { player, .. }
+            | Self::WarehouseCycle { player, .. }
+            | Self::WarehouseToggle { player, .. }
+            | Self::WarehouseSet { player, .. }
+            | Self::WarehouseAll { player, .. }
+            | Self::DistributionWeight { player, .. }
+            | Self::DistributionReset { player, .. }
+            | Self::PriorityMove { player, .. }
+            | Self::PriorityReset { player, .. }
+            | Self::MilitaryAllocation { player, .. }
+            | Self::MilitaryAttackStrength { player, .. }
+            | Self::MilitaryDefenders { player, .. }
+            | Self::MilitaryDefenseType { player, .. }
+            | Self::MilitaryReset { player, .. }
+            | Self::ToggleCoinSupply { player, .. }
+            | Self::ToggleMoveOut { player, .. }
+            | Self::SetCastleSoldiers { player, .. }
+            | Self::Attack { player, .. }
+            | Self::AddGoods { player, .. }
+            | Self::ClearGoods { player, .. }
+            | Self::LockBuilding { player, .. }
+            | Self::CreateBuilding { player, .. }
+            | Self::CreateStreet { player, .. }
+            | Self::CreateShip { player, .. }
+            | Self::NameShip { player, .. }
+            | Self::Cheat { player, .. }
+            | Self::OrderGeologist { player, .. }
+            | Self::OrderScout { player, .. }
+            | Self::DebugSupplySite { player, .. }
+            | Self::ChooseRecipe { player, .. }
+            | Self::DeepenMine { player, .. }
+            | Self::PaveRoad { player, .. } => Some(*player),
+            Self::RemoveTrigger { .. } => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rejection {
     OutsideMap,
@@ -400,6 +468,9 @@ pub enum Rejection {
     /// ECO-PLACE-6.2: a military type within 4 fields of a military
     /// building or site ("Too close to other military buildings").
     TooCloseToMilitary,
+    /// The command's player is not one of the game's (a project's AI or a
+    /// command source with a wrong id): nothing is done.
+    NotAPlayer,
 }
 
 impl std::fmt::Display for Rejection {
@@ -453,6 +524,7 @@ impl std::fmt::Display for Rejection {
             Self::BuildingLocked => "locked in this mission (CAM-1.3)",
             Self::NoSuchTrigger => "no trigger of that name (CAM-1.4)",
             Self::TooCloseToMilitary => "too close to other military buildings (ECO-PLACE-6.2)",
+            Self::NotAPlayer => "no such player in this game",
         })
     }
 }

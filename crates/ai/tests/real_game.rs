@@ -12,7 +12,7 @@ pub fn game() -> Option<(s2_rules::RuleSet, AiConfig, World)> {
     let dir = match GameDir::from_env() {
         Ok(dir) => dir,
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return None;
         }
         Err(e) => panic!("{e}"),
@@ -167,7 +167,7 @@ fn game_with_profile(
     let dir = match GameDir::from_env() {
         Ok(dir) => dir,
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return None;
         }
         Err(e) => panic!("{e}"),
@@ -200,18 +200,22 @@ fn game_with_profile(
 /// copy has the game but not the recordings (docs/releasing.md, "The public
 /// copy").
 fn recording_table(name: &str) -> Option<String> {
+    let table = read_recording_table(name);
+    if table.is_none() {
+        s2_assets::skip_test!("specs/traces/{name} is missing (the public copy has no recordings)");
+    }
+    table
+}
+
+/// [`recording_table`] without the skip report.
+fn read_recording_table(name: &str) -> Option<String> {
     use std::io::Read;
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../specs/traces")
         .join(name);
     let file = match std::fs::File::open(&path) {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            eprintln!(
-                "skipped: specs/traces/{name} is missing (the public copy has no recordings)"
-            );
-            return None;
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
         Err(e) => panic!("{}: {e}", path.display()),
     };
     let mut text = String::new();
@@ -224,7 +228,7 @@ fn recording_table(name: &str) -> Option<String> {
 // spec: none (a test without the recordings skips instead of failing)
 #[test]
 fn a_missing_recording_table_skips() {
-    assert_eq!(recording_table("no-such-table.csv.gz"), None);
+    assert_eq!(read_recording_table("no-such-table.csv.gz"), None);
 }
 
 // AI-CON-5 T21: player 1's first ten sites in the recorded game, each at
@@ -374,7 +378,7 @@ fn the_respawn_places_five_animals_in_the_first_thousand_ticks() {
 #[test]
 fn t40_the_respawn_placements_of_the_one_player_game() {
     let Ok(dir) = GameDir::from_env() else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let (rules, _) = s2_rules::load(&dir).expect("rules");
@@ -1358,7 +1362,7 @@ fn a_reserved_animal_finishes_its_walk() {
     game.step();
     let a = rabbit(&game);
     assert_eq!((a.at, a.walker.is_walking()), ((146, 61), false), "2348");
-    assert_eq!(a.state, s2_sim::AnimalState::Hunted);
+    assert!(matches!(a.state, s2_sim::AnimalState::Hunted { .. }));
 }
 
 // ECO-HQ-4.7 (e9118a8), TRN-FREE-6.4a: builder 90292 at the sawmill

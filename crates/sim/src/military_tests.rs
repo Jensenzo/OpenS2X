@@ -1,6 +1,7 @@
 //! Tests of `specs/TER-territory.md`, `specs/MIL-soldiers.md` and
 //! `specs/MIL-coins-promotion.md`, on a small synthetic rule set.
 
+use crate::float::Bits;
 use crate::grid::{self, Point};
 use crate::map::state;
 use crate::movement::Walker;
@@ -1347,8 +1348,13 @@ fn mil_t12_healing() {
 // T13, T14: the duel numbers of MIL-SOL-1.3 (the fight itself is tested with combat).
 #[test]
 fn mil_t13_t14_duel_hit_chance() {
-    assert_eq!(crate::military::duel_hit_outcomes(0, 0), 12);
-    assert_eq!(crate::military::duel_hit_outcomes(4, 0), 24);
+    let hits = |s, o| {
+        (0..49)
+            .filter(|n| crate::military::duel_hit(s, o, n / 7, n % 7))
+            .count()
+    };
+    assert_eq!(hits(0, 0), 12);
+    assert_eq!(hits(4, 0), 24);
 }
 
 // T15: teams.
@@ -1619,7 +1625,7 @@ fn prom_t11_accumulators() {
     for (at, n) in [(a, 10), (b, 30)] {
         let m = world.military.get_mut(&at).unwrap();
         m.enemy_distance = n;
-        m.accumulator = 0.0f32.to_bits();
+        m.accumulator = 0.0f32.bits();
         world.order(at, COIN);
     }
     let acc = |w: &World, at| w.military_at(at).unwrap().accumulator();
@@ -1634,6 +1640,45 @@ fn prom_t11_accumulators() {
     assert_eq!(world.pick_coin_order(&[0, 1]), Some(1));
     assert_eq!(acc(&world, b), 0.0);
     assert_eq!(acc(&world, a), 0.1f32);
+}
+
+// T14 (Q-1099 (1), E-trace-042 player 1 at counter 19 536): the open coin
+// orders are gone through in list order and each raises its building's
+// accumulator by 1 / n, so a building with k open orders rises k times in
+// one choice; an order wins only when its building's value is strictly
+// higher than the best order's building's as it stands, so the best
+// building's first order is served. Four orders of a building at distance
+// 22 (4/22) beat two at distance 14 (2/14); one raise per building would
+// pick the nearer one (1/14 against 1/22).
+// spec: MIL-PROM-3.3 (PROM T14)
+#[test]
+fn prom_t14_one_raise_per_coin_order() {
+    let mut world = quiet_game();
+    let places = [
+        ((26, 20), 22, 4),
+        ((26, 24), 26, 2),
+        ((22, 20), 14, 2),
+        ((22, 24), 22, 1),
+    ];
+    let mut group = Vec::new();
+    for &(at, n, orders) in &places {
+        finished(&mut world, P0, BARRACKS, at);
+        garrison(&mut world, at, 0, 3);
+        let m = world.military.get_mut(&at).unwrap();
+        m.enemy_distance = n;
+        m.accumulator = 0.0f32.bits();
+        for _ in 0..orders {
+            group.push(world.orders.len());
+            world.order(at, COIN);
+        }
+    }
+    let acc = |w: &World, at| w.military_at(at).unwrap().accumulator();
+    let raised = |n: u32, k: u32| (0..k).fold(0.0f32, |a, _| a + 1.0f32 / n as f32);
+    assert_eq!(world.pick_coin_order(&group), Some(group[0]));
+    assert_eq!(acc(&world, places[0].0), 0.0);
+    assert_eq!(acc(&world, places[1].0), raised(26, 2));
+    assert_eq!(acc(&world, places[2].0), raised(14, 2));
+    assert_eq!(acc(&world, places[3].0), raised(22, 1));
 }
 
 // T12
@@ -1799,4 +1844,162 @@ fn trn_free_t53_a_work_walk_ending_in_t_orders_the_line_in_t_plus_1() {
     world.step();
     let (walk, _) = line(&world);
     assert!(walk.done > 0 || walk.progress_bits != 0);
+}
+
+// TRN-FREE T59 (TRN-FREE-6.4b, a worker still walking to his building,
+// E-trn-055): his building removed with lost land while he road-walks to
+// it, he shows the going-home state from the removal tick, walks on
+// without a stop to the next flag he reaches (A), not to the building's
+// field, stands in A and A + 1 and orders his walk home at progress 0 in
+// A + 2.
+// spec: TRN-FREE-6.4b (TRN-FREE T59), TRN-FREE-6.4a
+#[test]
+fn trn_free_t59_a_worker_walking_to_his_removed_building() {
+    let mut world = owned_world(60, 50);
+    let castle = (20, 25);
+    finished(&mut world, P0, CASTLE, castle);
+    let hut_type = world.building_types.get_mut(&HUT).unwrap();
+    hut_type.worker = Some(WOODCUTTER);
+    hut_type.worker_limit = 1;
+    let hut = (40, 25);
+    finished(&mut world, P0, HUT, hut);
+    road_between(&mut world, castle, hut);
+    let middle = (31, 24);
+    assert_eq!(flag(&mut world, middle), Ok(()));
+    world.warehouses.get_mut(&castle).unwrap().stock = vec![(WOODCUTTER, 1)];
+    let walking = |w: &World| -> Option<usize> {
+        w.settlers()
+            .find(|(_, s)| {
+                matches!(s.job, SettlerJob::ToBuilding { .. })
+                    && s.walker.next.is_some_and(|n| w.flag_at(n).is_none())
+                    && w.flag_at(s.walker.at).is_none()
+                    && s.walker.at.0 < middle.0 - 2
+            })
+            .map(|(id, _)| id)
+    };
+    for _ in 0..2000 {
+        if walking(&world).is_some() {
+            break;
+        }
+        world.step();
+    }
+    let id = walking(&world).expect("the worker on his walk");
+    world.remove_with_remains_as(hut, true);
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(
+        matches!(s.job, SettlerJob::Leaving { .. }),
+        "going home from the removal tick: {:?}",
+        s.job
+    );
+    assert!(s.walker.is_walking(), "his walk goes on");
+    let mut a = None;
+    for _ in 0..400 {
+        world.step();
+        let s = world.settlers[id].as_ref().unwrap();
+        if !s.walker.has_walk() {
+            a = Some(world.tick() - 1);
+            break;
+        }
+    }
+    a.expect("he stops");
+    let s = world.settlers[id].as_ref().unwrap();
+    assert_eq!(s.walker.at, middle, "on the next flag, not the building's");
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(!s.walker.has_walk(), "he stands in A + 1");
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(s.walker.has_walk(), "A + 2: the walk home ordered");
+    assert_eq!(s.walker.progress_bits, 0);
+}
+
+/// A castle on (20, 25), its flag unconnected, and a lone flag on `lone`
+/// within reach of a free walk: no road walk from `lone` reaches a
+/// warehouse.
+fn lone_flag_world(lone: Point) -> World {
+    let mut world = owned_world(60, 50);
+    finished(&mut world, P0, CASTLE, (20, 25));
+    assert_eq!(flag(&mut world, lone), Ok(()));
+    world
+}
+
+// TRN-CARRY T66 (TRN-CARRY-7.1a 'its way home is TRN-FREE-6.4's three
+// tries', E-trn-058): a released carrier standing on a flag from which no
+// road walk reaches a warehouse goes on in the same tick to tries 2 and 3:
+// a free walk towards the warehouse's network flag, not the wander step.
+// spec: TRN-CARRY-7.1a (TRN-CARRY T66), TRN-FREE-6.4
+#[test]
+fn trn_carry_t66_a_released_carriers_failed_road_try_goes_on_to_2_and_3() {
+    let lone = (30, 24);
+    let mut world = lone_flag_world(lone);
+    let id = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: HELPER,
+        list: crate::SettlerList::Carriers,
+        walker: Walker::new(lone),
+        job: SettlerJob::Released {
+            carrier: 0,
+            step: crate::ReleasedStep::Standing,
+        },
+        timer: 0,
+        carrying: None,
+    });
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(
+        matches!(
+            s.job,
+            SettlerJob::Released {
+                step: crate::ReleasedStep::ToFlag,
+                ..
+            }
+        ),
+        "the free walk of tries 2 and 3: {:?}",
+        s.job
+    );
+    assert!(s.walker.path.len() > 1, "a walk to the flag, not one step");
+}
+
+// TRN-FREE T61 (TRN-FREE-6.5 (e) for a settler going home, E-trn-059): a
+// settler going home whose road walk ends short on a flag (no route on from
+// there) treats it as his walk's end and chooses again in that tick by
+// tries 1 to 3: a free walk towards the warehouse's network flag, not the
+// wander step.
+// spec: TRN-FREE-6.5 (TRN-FREE T61), TRN-FREE-6.4
+#[test]
+fn trn_free_t61_a_walk_home_ending_short_chooses_again_by_the_three_tries() {
+    let lone = (30, 24);
+    let mut world = lone_flag_world(lone);
+    let castle_flag = world.flag_of((20, 25));
+    let target = world.target_of((20, 25)).unwrap();
+    let mut walker = Walker::new(lone);
+    walker.held = true;
+    walker.road_to = Some(castle_flag);
+    assert!(walker.ended_short());
+    let id = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: WOODCUTTER,
+        list: crate::SettlerList::Workers,
+        walker,
+        job: SettlerJob::Home { target },
+        timer: 0,
+        carrying: None,
+    });
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(
+        matches!(
+            s.job,
+            SettlerJob::Leaving {
+                step: crate::LeavingStep::ToFlag,
+                ..
+            }
+        ),
+        "the free walk of tries 2 and 3: {:?}",
+        s.job
+    );
+    assert!(s.walker.path.len() > 1, "a walk to the flag, not one step");
 }

@@ -85,7 +85,7 @@ fn fixtures_continue_as_never_saved() {
 #[test]
 fn maps_continue_as_never_saved() {
     if std::env::var_os("S2_GAME_DIR").is_none() {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     }
     for map in [
@@ -104,6 +104,7 @@ fn maps_continue_as_never_saved() {
 #[ignore]
 fn long_maps_continue_as_never_saved() {
     if std::env::var_os("S2_GAME_DIR").is_none() {
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     }
     for map in [

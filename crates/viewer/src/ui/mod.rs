@@ -11,6 +11,7 @@ pub mod render;
 pub mod widgets;
 
 use bevy::prelude::*;
+use std::collections::HashMap;
 
 use game::{Catalog, Context, Ctx, GameUi};
 use render::{FontData, UiAssets, UiEvents, UiFrame, UiRoots};
@@ -103,7 +104,7 @@ const ATLASES: [Atlas; 32] = [
     Atlas::TutorialCircle,
 ];
 
-const FONTS: [Font; 5] = [
+pub(crate) const FONTS: [Font; 5] = [
     Font::Heading,
     Font::Body,
     Font::Outlined,
@@ -146,7 +147,13 @@ pub fn load_assets(
     let pictures = (0..widgets::PICTURES.len() as u8).map(Atlas::Picture);
     let projects = (0..crate::extend::project_pictures().len() as u8).map(Atlas::Project);
     for a in ATLASES.into_iter().chain(pictures).chain(projects) {
-        let h = library.raw_image(a.file(), &mut images);
+        let mut h = library.raw_image(a.file(), &mut images);
+        if h.is_none() && library.has_root() {
+            // A sheet the set does not have: a plain colour, so its buttons
+            // keep their size and take clicks (`standin`).
+            crate::standin::note(crate::standin::Kind::Sheet, a.file(), "not found");
+            h = Some(images.add(stand_in_sheet(a)));
+        }
         if h.is_none() {
             eprintln!("interface atlas {} not found", a.file());
         }
@@ -155,21 +162,36 @@ pub fn load_assets(
     let Some(root) = viewer.game_root.clone() else {
         return;
     };
+    let (texts, fonts) = read_language(&root);
+    assets.texts = texts;
+    assets.fonts.extend(fonts);
+}
+
+/// The texts and fonts of the language below `root` (and the asset
+/// folders, `extend::find`): a missing text file leaves its keys as
+/// written, a missing font is the stand-in pixel font (`standin`).
+pub(crate) fn read_language(
+    root: &std::path::Path,
+) -> (s2_assets::lang::Texts, HashMap<Font, Option<FontData>>) {
     let read = |rel: &str| -> Option<Vec<u8>> {
-        let path = crate::extend::find(&root, rel).ok()?;
+        let path = crate::extend::find(root, rel).ok()?;
         crate::game::read_game_file(&path)
             .map_err(|e| eprintln!("{rel}: {e}"))
             .ok()
     };
     let mut texts = s2_assets::lang::Texts::default();
     for file in TEXT_FILES {
-        if let Some(data) = read(&format!("data/language/{LANGUAGE}/{file}")) {
-            texts.extend(s2_assets::lang::Texts::parse(&s2_assets::lang::decode(
+        let rel = format!("data/language/{LANGUAGE}/{file}");
+        match read(&rel) {
+            Some(data) => texts.extend(s2_assets::lang::Texts::parse(&s2_assets::lang::decode(
                 &data,
-            )));
+            ))),
+            None => {
+                crate::standin::note(crate::standin::Kind::Text, &rel, "not found");
+            }
         }
     }
-    assets.texts = texts;
+    let mut fonts = HashMap::new();
     for f in FONTS {
         let dir = format!("data/language/{LANGUAGE}/fonts");
         let data = read(&format!("{dir}/{}.fnt", f.file())).and_then(|fnt| {
@@ -191,7 +213,56 @@ pub fn load_assets(
                 height: img.height,
             })
         });
-        assets.fonts.insert(f, data);
+        let data = data.or_else(|| {
+            let rel = format!("{dir}/{}.fnt", f.file());
+            crate::standin::note(crate::standin::Kind::Font, &rel, "not found");
+            Some(stand_in_font())
+        });
+        fonts.insert(f, data);
+    }
+    (texts, fonts)
+}
+
+/// The stand-in for a missing interface sheet: one pixel of a plain colour
+/// (every cell of the sheet samples it), the backgrounds dark, the dialogs
+/// and buttons lighter, half clear for the masks.
+pub(crate) fn stand_in_sheet(a: Atlas) -> Image {
+    let colour = match a {
+        Atlas::Title | Atlas::Desktop0 | Atlas::Desktop1 | Atlas::Back | Atlas::Loading0 => {
+            [58, 52, 44, 255]
+        }
+        Atlas::ShipMask | Atlas::MinimapCursor | Atlas::TutorialCircle => [255, 255, 255, 96],
+        Atlas::Game
+        | Atlas::Elements0
+        | Atlas::Elements1
+        | Atlas::Elements2
+        | Atlas::Elements3
+        | Atlas::Elements4
+        | Atlas::Elements5 => [150, 128, 96, 255],
+        _ => [112, 96, 74, 255],
+    };
+    Image::new(
+        bevy::render::render_resource::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        bevy::render::render_resource::TextureDimension::D2,
+        colour.to_vec(),
+        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+        bevy::asset::RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
+/// The stand-in for a missing font: our own pixel font
+/// (`s2_assets::pixel_font`).
+pub(crate) fn stand_in_font() -> FontData {
+    let own = s2_assets::pixel_font::font();
+    FontData {
+        font: own.font,
+        page: own.rgba,
+        width: own.width,
+        height: own.height,
     }
 }
 
@@ -1696,6 +1767,42 @@ pub fn update_minimap(
 mod tests {
     use super::*;
     use bevy::input::keyboard::{Key, KeyboardInput};
+
+    /// The test set of our own: its texts and fonts are read through its
+    /// root; a folder without them gives the keys as written and the pixel
+    /// font for every font (`standin`).
+    // spec: UI-GAME-1.3 (a key without an entry is shown unchanged); stand-ins: docs/extending.md "A set of the project's own"
+    #[test]
+    fn the_test_sets_texts_and_fonts_and_their_stand_ins() {
+        let set = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/content-test");
+        let (texts, fonts) = read_language(&set);
+        assert_eq!(texts.get("!SINGLE PLAYER"), "SINGLE PLAYER");
+        assert_eq!(fonts.len(), FONTS.len());
+        let own = stand_in_font();
+        for f in FONTS {
+            let font = fonts[&f].as_ref().expect("a font");
+            assert_eq!(font.font.glyphs, own.font.glyphs, "{f:?}");
+            assert_eq!((font.width, font.height), (own.width, own.height));
+        }
+        let empty = std::env::temp_dir().join(format!("s2-empty-set-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let (texts, fonts) = read_language(&empty);
+        assert_eq!(texts.get("!SINGLE PLAYER"), "!SINGLE PLAYER");
+        assert!(fonts.values().all(Option::is_some));
+        use crate::standin::{noted, Kind};
+        for file in TEXT_FILES {
+            assert!(noted(
+                Kind::Text,
+                &format!("data/language/{LANGUAGE}/{file}")
+            ));
+        }
+        for f in FONTS {
+            let fnt = format!("data/language/{LANGUAGE}/fonts/{}.fnt", f.file());
+            assert!(noted(Kind::Font, &fnt), "{fnt}");
+        }
+        std::fs::remove_dir_all(&empty).unwrap();
+    }
     use bevy::input::ButtonState;
     use widgets::{Edit, Input};
 

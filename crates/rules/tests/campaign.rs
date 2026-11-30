@@ -16,7 +16,7 @@ fn install() -> Option<(GameDir, RuleSet)> {
             Some((dir, rules))
         }
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             None
         }
         Err(e) => panic!("{e}"),
@@ -302,4 +302,47 @@ fn a_triggers_player_is_the_number_after_its_name() {
             "{path}"
         );
     }
+}
+
+/// CAM-1.1, LUA-PROP-1.1: every shipped campaign and tutorial script runs in
+/// a state without the standard library: it loads and its callbacks run for
+/// the first 2 000 ticks (200 seconds) without an error. Our sandbox (no
+/// base library, the instruction limit) takes nothing a script uses.
+// spec: CAM-1.1, CAM-1.2, LUA-PROP-1.1
+#[test]
+fn every_shipped_mission_script_runs_in_the_sandbox() {
+    let Some((dir, rules)) = install() else {
+        return;
+    };
+    let mut ran = 0;
+    for folder in [r"data\maps\campaignMaps", r"data\maps\tutorialMaps"] {
+        let folder = s2_rules::resolve(dir.root(), folder).unwrap();
+        let mut maps: Vec<PathBuf> = std::fs::read_dir(folder)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("s2m")))
+            .collect();
+        maps.sort();
+        for file in maps {
+            if mission::script_for(&file, &rules).unwrap().is_none() {
+                continue;
+            }
+            let rel = file
+                .strip_prefix(dir.root())
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            let (mut world, script, _) = start(&dir, &rules, &rel);
+            for _ in 0..2_000 {
+                world.step();
+                let events = script
+                    .after_step(&world)
+                    .unwrap_or_else(|e| panic!("{rel}: {e}"));
+                mission::submit(&mut world, events);
+            }
+            ran += 1;
+        }
+    }
+    assert!(ran >= 10, "{ran} scripts");
 }

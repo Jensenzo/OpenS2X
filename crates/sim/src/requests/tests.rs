@@ -1341,9 +1341,13 @@ fn t37_a_builder_on_his_way_goes_home_when_the_site_goes() {
     let hut = (16, 12);
     apply_all(&mut world, vec![place(HUT, hut)]);
     apply_all(&mut world, vec![road_cmd(HQ_FLAG, (16, 11))]);
+    // On his way past the walk out of the warehouse (T57 is that case).
     let walking = |w: &World| {
         w.settlers().any(|(_, s)| {
-            matches!(s.job, SettlerJob::ToSite { builder: true, .. }) && s.walker.next.is_some()
+            matches!(s.job, SettlerJob::ToSite { builder: true, .. })
+                && s.walker.next.is_some()
+                && s.walker.pauses.is_empty()
+                && s.walker.at != HQ_FLAG
         })
     };
     run_until(&mut world, 3000, walking);
@@ -1372,6 +1376,132 @@ fn t37_a_builder_on_his_way_goes_home_when_the_site_goes() {
         s.walker.at
     );
     assert_ne!(s.walker.at, (16, 12), "not on the site");
+}
+
+// TRN-FREE T57 (TRN-FREE-6.4a, E-trn-051): a builder still on his walk out
+// of the warehouse (the door step, the step to its own flag) when his site
+// is removed is not sent home then: he walks on as usual, finds the site
+// gone in the update that walk ends on the warehouse's flag (A), stands in
+// A .. A + 3 and starts home at progress 0 in A + 4 (E-trace-038 player 2's
+// builder 19537: on the flag (93, 81) in 4 693, walking back from 4 697).
+// spec: TRN-FREE-6.4a (TRN-FREE T57, TRN-FREE T51)
+#[test]
+fn trn_free_t57_a_builder_walks_out_to_the_flag_first() {
+    let mut world = game(&full_stock());
+    let hut = (16, 12);
+    apply_all(&mut world, vec![place(HUT, hut)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, (16, 11))]);
+    fn out(w: &World) -> Option<usize> {
+        w.settlers()
+            .find(|(_, s)| {
+                matches!(s.job, SettlerJob::ToSite { builder: true, .. })
+                    && !s.walker.pauses.is_empty()
+            })
+            .map(|(id, _)| id)
+    }
+    run_until(&mut world, 3000, |w| out(w).is_some());
+    let id = out(&world).unwrap();
+    world.submit(Command::RemoveBuilding {
+        player: P0,
+        at: hut,
+    });
+    let s = |w: &World| w.settlers[id].clone().expect("the builder");
+    let mut a = false;
+    for _ in 0..200 {
+        world.step();
+        let x = s(&world);
+        if x.walker.at == HQ_FLAG {
+            a = true;
+            break;
+        }
+        assert!(
+            matches!(x.job, SettlerJob::ToSite { .. }),
+            "on his walk out: {:?}",
+            x.job
+        );
+    }
+    assert!(a, "he reaches the warehouse's flag");
+    let x = s(&world);
+    assert!(
+        matches!(x.job, SettlerJob::Leaving { .. }),
+        "A: {:?}",
+        x.job
+    );
+    assert!(!x.walker.has_walk(), "A: his walk stopped there");
+    for tick in ["A + 1", "A + 2", "A + 3"] {
+        world.step();
+        let x = s(&world);
+        assert_eq!(x.walker.at, HQ_FLAG);
+        assert!(!x.walker.has_walk(), "he stands in {tick}");
+    }
+    world.step();
+    let x = s(&world);
+    assert!(x.walker.has_walk(), "A + 4: the walk home");
+    assert_eq!(x.walker.progress_bits, 0);
+}
+
+// TRN-FREE T64 (TRN-FREE-6.4a, T57's rule; E-trace-019 player 2's builder
+// 23048 on his walk out of the castle (52, 24)): the site removed by a
+// computer player, after the settlers' part (AI-2.1a), while he is on his
+// walk out: not sent home then; on the warehouse's flag (A) he finds it
+// gone, stands A .. A + 3 and walks home at progress 0 in A + 4.
+// spec: TRN-FREE-6.4a (TRN-FREE T64), AI-2.1a
+#[test]
+fn trn_free_t64_a_computer_players_removal_on_the_walk_out() {
+    let mut world = game(&full_stock());
+    let hut = (16, 12);
+    apply_all(&mut world, vec![place(HUT, hut)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, (16, 11))]);
+    fn out(w: &World) -> Option<usize> {
+        w.settlers()
+            .find(|(_, s)| {
+                matches!(s.job, SettlerJob::ToSite { builder: true, .. })
+                    && !s.walker.pauses.is_empty()
+            })
+            .map(|(id, _)| id)
+    }
+    run_until(&mut world, 3000, |w| out(w).is_some());
+    let id = out(&world).unwrap();
+    world.step_then(|_, _, _, _| {
+        vec![Command::RemoveBuilding {
+            player: P0,
+            at: hut,
+        }]
+    });
+    assert!(world.building_at(hut).is_none());
+    let s = |w: &World| w.settlers[id].clone().expect("the builder");
+    let mut a = false;
+    for _ in 0..200 {
+        world.step();
+        let x = s(&world);
+        if x.walker.at == HQ_FLAG {
+            a = true;
+            break;
+        }
+        assert!(
+            matches!(x.job, SettlerJob::ToSite { .. }),
+            "on his walk out: {:?}",
+            x.job
+        );
+    }
+    assert!(a, "he reaches the warehouse's flag");
+    let x = s(&world);
+    assert!(
+        matches!(x.job, SettlerJob::Leaving { .. }),
+        "A: {:?}",
+        x.job
+    );
+    assert!(!x.walker.has_walk(), "A: his walk stopped there");
+    for tick in ["A + 1", "A + 2", "A + 3"] {
+        world.step();
+        let x = s(&world);
+        assert_eq!(x.walker.at, HQ_FLAG);
+        assert!(!x.walker.has_walk(), "he stands in {tick}");
+    }
+    world.step();
+    let x = s(&world);
+    assert!(x.walker.has_walk(), "A + 4: the walk home");
+    assert_eq!(x.walker.progress_bits, 0);
 }
 
 // TRN-FREE T47a (TRN-FREE-6.4b, the road goes under him): a builder going
@@ -1817,6 +1947,39 @@ fn a_removed_sites_builder_works_on_in_t() {
     assert_eq!(builder(&world), Some(Action::Walk), "T + 1");
 }
 
+// TRN-FREE T58 (TRN-FREE-6.4a, E-trn-054): T49's land-loss exception holds
+// for the builder hammering at a site too: a site removed with land lost
+// (before the settlers' part) sends him home with T = the removal tick; a
+// removal after the settlers' part gives the tick after (E-trace-038 player
+// 4's builder 25709: the site (71, 32) gone with lost land in 16 686, his
+// fine walk back at progress 0 in 16 687).
+// spec: TRN-FREE-6.4a (TRN-FREE T58, TRN-FREE T49)
+#[test]
+fn trn_free_t58_a_hammering_builder_of_lost_land() {
+    use crate::construction::BuilderPose;
+    for lost in [false, true] {
+        let mut world = game(&full_stock());
+        let hut = (16, 12);
+        apply_all(&mut world, vec![place(HUT, hut)]);
+        apply_all(&mut world, vec![road_cmd(HQ_FLAG, (16, 11))]);
+        run_until(&mut world, 3000, |w| {
+            matches!(w.builder_pose(hut), Some(BuilderPose::Working { .. }))
+        });
+        let r = world.tick();
+        world.remove_with_remains_as(hut, lost);
+        let t = world
+            .settlers()
+            .find_map(|(_, s)| match s.job {
+                SettlerJob::Leaving { at, .. } if Some(s.profession) == world.roles.builder => {
+                    Some(at)
+                }
+                _ => None,
+            })
+            .expect("the builder going home");
+        assert_eq!(t, r + u64::from(!lost), "lost {lost}");
+    }
+}
+
 // TRN-FREE-6.1 (TRN-FREE T31): of two equal road routes from F to D (over
 // B or over C, three steps each road) a walker takes the one read out back
 // from D by the order the roads were attached to its flags: at D the road
@@ -2022,6 +2185,53 @@ fn t47_on_the_back_leg_a_computer_players_removal_too() {
     world.step();
     assert_ne!(home(&world), point, "A + 3: on his way home");
     assert_eq!(world.tick(), a + 3);
+}
+
+// TRN-FREE-6.4b (TRN-FREE T65, E-trace-041 builder 468619): removed by a
+// computer player after the settlers' part of R while the approach's back
+// leg has one tick left: that walk ends in T = R + 1 itself, the tick he is
+// sent home, before his job's update, so he is a settler standing when sent
+// home: on the flag's point in T, T + 1 and T + 2, his walk home at
+// progress 0 in T + 3 and off the point in T + 4 (not T47's A + 2).
+// spec: TRN-FREE-6.4b (TRN-FREE T65), TRN-FREE-6.4a, AI-2.1a
+#[test]
+fn t65_a_back_leg_ending_in_t_counts_as_standing() {
+    let mut world = game(&without(&full_stock(), PLANK));
+    let hut = (16, 12);
+    apply_all(&mut world, vec![place(HUT, hut)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, (16, 11))]);
+    run_until(&mut world, 3000, |w| {
+        w.approach_left(hut).is_some_and(|a| {
+            a.clock > a.out_ticks && a.back_ticks > 3 && a.out_ticks + a.back_ticks - a.clock == 2
+        })
+    });
+    // In R the back leg walks its second last tick; the removal comes
+    // after R's settlers' part.
+    world.step_then(|_, _, _, _| {
+        vec![Command::RemoveBuilding {
+            player: P0,
+            at: hut,
+        }]
+    });
+    assert!(world.building_at(hut).is_none());
+    let home = |world: &World| {
+        world
+            .trace_settlers()
+            .into_iter()
+            .find(|r| r.job == "Home")
+            .map(|r| r.fine)
+            .unwrap()
+    };
+    let flag = world.terrain().neighbour(hut, 1).unwrap();
+    let (c, r) = crate::grid::field_sample(flag);
+    let point = (i64::from(c) * 1000, i64::from(r) * 1000);
+    assert_ne!(home(&world), point, "R: short of the point");
+    for label in ["T", "T + 1", "T + 2", "T + 3: progress 0"] {
+        world.step();
+        assert_eq!(home(&world), point, "{label}");
+    }
+    world.step();
+    assert_ne!(home(&world), point, "T + 4: on his way home");
 }
 
 // TRN-CARRY-5.4 (TRN-CARRY T30): a ware's next flag is found as a walk's
@@ -3429,4 +3639,57 @@ fn a_paved_road_costs_its_stone_and_is_walked_faster() {
         at: inner,
     };
     assert_eq!(apply(&mut plain, pave), Err(crate::Rejection::NotPavable));
+}
+
+// ECO-REQ T47 (ECO-REQ-2.5 'which requests, exactly', E-eco-062): a
+// soldier request of a military building is keyed like a worker's: the
+// profession and the network of its building's flag. M2's request after
+// M1's failed one is skipped though it is for another building (their
+// flags in one network); M3's, in another network, is tried. A geologist's
+// order is keyed by its flag's network.
+// spec: ECO-REQ-2.5 (ECO-REQ T47)
+#[test]
+fn t47_a_soldier_request_is_keyed_by_its_buildings_flag_network() {
+    let mut world = game(&full_stock());
+    let (x, y, z) = ((14, 9), (16, 11), (6, 15));
+    apply_all(&mut world, vec![flag_cmd(x), flag_cmd(y), flag_cmd(z)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, x), road_cmd(x, y)]);
+    // The field whose building's flag is `flag`.
+    let on = |w: &World, flag: Point| -> Target {
+        let at = (2..w.terrain.width - 2)
+            .flat_map(|cx| (2..w.terrain.height - 2).map(move |cy| (cx, cy)))
+            .find(|&c| w.flag_of(c) == flag)
+            .expect("a field with that flag");
+        Target {
+            at,
+            serial: 1,
+            storage: false,
+        }
+    };
+    let soldier = |target| Request {
+        player: P0,
+        requester: Requester::Military(target),
+        profession: HELPER,
+        harbour: None,
+    };
+    let (m1, m2, m3) = (
+        soldier(on(&world, x)),
+        soldier(on(&world, y)),
+        soldier(on(&world, z)),
+    );
+    assert!(
+        world.same_request_key(&m1, &m2),
+        "another building, the same network: skipped"
+    );
+    assert!(!world.same_request_key(&m1, &m3), "another network: tried");
+    let geologist = Request {
+        player: P0,
+        requester: Requester::Specialist { flag: y, order: 1 },
+        profession: HELPER,
+        harbour: None,
+    };
+    assert!(
+        world.same_request_key(&m1, &geologist),
+        "by the flag's network"
+    );
 }

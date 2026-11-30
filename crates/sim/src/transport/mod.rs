@@ -1,5 +1,6 @@
 //! Carriers and ware transport (`specs/TRN-carriers-transport.md`).
 
+use crate::float::Bits;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -285,7 +286,7 @@ impl Traffic {
             // float32, so halves accumulate.
             let traffic = (length * self.transport_count) as f32;
             let average = (traffic + self.average()) * 0.5;
-            self.average_bits = average.to_bits();
+            self.average_bits = average.bits();
             self.ticks = 0;
             self.transport_count = 0;
             if average > DONKEY_THRESHOLD {
@@ -1175,6 +1176,11 @@ impl World {
         if self.flag_at(at).is_some() {
             return self.road_walk_onto(road.owner, own, at, &road.path, idle);
         }
+        // TRN-FREE-6.1 (T63): on a field of his own road he walks along it
+        // to the idle field directly, without the search and without a flag.
+        if road.path.contains(&at) {
+            return Some(along(&road.path, at, idle));
+        }
         // TRN-FREE-6.1 (T43), TRN-CARRY-3.6a: from a field of another road (a
         // swap has just given him this road): the search starts at that road's
         // first flag; if its next flag is the road's other flag he goes there
@@ -1436,6 +1442,20 @@ impl World {
             Some((to, entry)) => field != to || !matches!(entry, Entry::Open { .. }),
             None => true,
         };
+        if c.walker.road_to.is_none() && c.walker.stop_at_flag {
+            // TRN-FREE-6.5 g (T62): the walk ends on the first flag it
+            // reaches; the step's excess is dropped.
+            let (flags, terrain) = (&self.flags, &self.terrain);
+            let walker = &mut self.carriers[carrier].walker;
+            walker.advance_with(terrain, base, may_enter, &mut |w| {
+                if flags[terrain.index(w.at)].is_some() {
+                    w.path.clear();
+                    w.pauses.clear();
+                    w.stop_at_flag = false;
+                }
+            });
+            return;
+        }
         if c.walker.road_to.is_none() {
             let terrain = &self.terrain;
             self.carriers[carrier]
@@ -1702,8 +1722,34 @@ impl World {
                 } else if standing && !self.carriers[carrier].walker.is_walking() && !arrived {
                     // TRN-ROAD-4.2 (T27): his walk ended short of the ware's
                     // flag (on a split's new flag): he stood there in the
-                    // arrival tick; now the walk on, at progress 0.
-                    self.route_carrier(carrier, flag);
+                    // arrival tick. T36 (E-trn-053): now the ware's next
+                    // flag is computed again, over the roads and carriers as
+                    // they are; is it the flag he stands on, the walk on at
+                    // progress 0; else his claim ends and he walks to his
+                    // half's idle field (as T31).
+                    let on_end = road_path.first() == Some(&at) || road_path.last() == Some(&at);
+                    let next = self.wares[ware].as_ref().filter(|_| on_end).and_then(|w| {
+                        let owner = self.flag_at(flag)?;
+                        Some(self.next_flag(owner, flag, w.destination?))
+                    });
+                    if let (Some(next), Some(w)) = (next, self.wares[ware].as_mut()) {
+                        w.next = next;
+                        w.recheck = 0;
+                    }
+                    if next.is_none_or(|n| n == Some(at)) {
+                        self.route_carrier(carrier, flag);
+                    } else {
+                        if let Some(w) = self.wares[ware].as_mut() {
+                            if w.claimed_by == Some(carrier) {
+                                w.claimed_by = None;
+                            }
+                        }
+                        self.carriers[carrier].task = CarrierTask::Arrive {
+                            flag: idle,
+                            stand: false,
+                        };
+                        self.route_carrier(carrier, idle);
+                    }
                 }
             }
             CarrierTask::PickUp { ware, ends, second } => {
@@ -2132,8 +2178,10 @@ impl World {
             to: onward,
             entry: Entry::Open { stop: false },
         };
-        // TRN-CARRY-4.4: a swap resets the flag's bar.
-        self.flag_bar.remove(&full);
+        // TRN-CARRY-4.4 (T64): both carriers leave their roads: the bars
+        // of the end flags of both roads are reset (`full` among them).
+        self.reset_end_bars(&r1_path);
+        self.reset_end_bars(&r2_path);
         let from = self.carriers[other].walker.at;
         if !on_own_road {
             // TRN-CARRY-3.6a: the other only has its road changed. (a) In its own
@@ -2601,6 +2649,15 @@ impl World {
         }
     }
 
+    /// TRN-CARRY-4.4 (T64, E-trn-052): a carrier or donkey unlinked from
+    /// the road `path` sets the bars of both its end flags back to -1.
+    fn reset_end_bars(&mut self, path: &[Point]) {
+        if let (Some(first), Some(last)) = (path.first(), path.last()) {
+            self.flag_bar.remove(first);
+            self.flag_bar.remove(last);
+        }
+    }
+
     /// TRN-CARRY-7.1, 7.1a: the carrier (or donkey) of a removed road
     /// leaves its post: the same settler, with its number and the
     /// step it walks, goes on as a settler that notices the release in its
@@ -2613,6 +2670,9 @@ impl World {
         player: PlayerId,
         road_path: &[Point],
     ) {
+        // TRN-CARRY-4.4 (T64): unlinked from its road, the bars of both
+        // end flags are reset.
+        self.reset_end_bars(road_path);
         // TRN-CARRY-7.1a (T45): still on its way to its road over other
         // roads, its walk ends on the next flag it reaches.
         let c = &self.carriers[carrier];
@@ -2741,6 +2801,16 @@ impl World {
             .filter(|&b| self.building_at(b).is_some());
         for (place, donkey) in places {
             let Some(carrier) = place else { continue };
+            if donkey {
+                // TRN-ROAD-4.2 (T35): only the carrier goes to a half; the
+                // donkey is released as on a removed road (TRN-ROAD-6.3) and
+                // walks home.
+                self.retire_carrier(carrier, true, road.owner, old_path);
+                continue;
+            }
+            // TRN-CARRY-4.4 (T64): a split unlinks the old road's carrier:
+            // the bars of the old road's end flags are reset.
+            self.reset_end_bars(old_path);
             let c = &self.carriers[carrier];
             let field = c.walker.next.unwrap_or(c.walker.at);
             let mine = if first_half.contains(&field) || Some(field) == first_building {
@@ -2824,6 +2894,9 @@ impl World {
                     let terrain = &self.terrain;
                     let walker = &mut self.carriers[carrier].walker;
                     walker.end_at_next(|f| flags[terrain.index(f)].is_some());
+                    // T62: tested again at every flag reached, also one
+                    // set on the way after this cut.
+                    walker.stop_at_flag = walker.is_walking();
                 }
                 self.carriers[carrier].task = CarrierTask::Arrive {
                     flag: idle_field(&path),

@@ -19,6 +19,11 @@ pub mod state {
     pub const FOR_HARBOR: u32 = 0x1000;
 }
 
+/// The longest side of a map, in fields: more than any map of the original
+/// (256) and any of ours, and small enough that no size computed from it
+/// overflows. A map file or a save with a side of 0 or above it is refused.
+pub const MAX_SIDE: u32 = 4096;
+
 /// Per-field data of a map, indexed by `y * width + x`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Terrain {

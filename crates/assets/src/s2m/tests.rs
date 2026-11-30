@@ -743,3 +743,61 @@ fn load_reports_container_errors() {
         }))
     );
 }
+
+// spec: FMT-S2M-1.2, FMT-S2M-1.8, FMT-S2M-2.1, FMT-S2M-3.1, FMT-S2M-4.1, FMT-S2M-5.1, FMT-S2M-6.1 (written back)
+#[test]
+fn writes_back_what_it_reads() {
+    let w = tiny_map();
+    let map = parse(&w.bytes).unwrap();
+    let written = write(&map);
+    assert_eq!(written.len() % PADDING_BLOCK, 0);
+    assert_eq!(written, w.bytes);
+    assert_eq!(parse(&written).unwrap(), map);
+}
+
+/// A map's MapInfo with no start positions and the size `width` x `height`.
+fn map_info_of_size(width: u32, height: u32) -> Vec<u8> {
+    let mut w = Writer::default();
+    w.marker("MapInfo", 7);
+    w.u32(0);
+    w.string("flat");
+    w.u32(width);
+    w.u32(height);
+    for _ in 0..8 + 8 * 4 + 3 {
+        w.i32(0);
+    }
+    w.system("Core UUID", 0);
+    w.bytes.extend(0u8..16);
+    w.bytes
+}
+
+/// A map of width or height 0 (or larger than any map can be drawn and
+/// played) is refused at its size: the game's code takes a field's
+/// neighbours and the last row and column from it. Only start positions were
+/// checked against the size, so a map with none passed.
+// spec: FMT-S2M-2.4
+#[test]
+fn a_map_of_no_fields_is_refused() {
+    let info = |w, h| {
+        let data = map_info_of_size(w, h);
+        read_map_info(&mut Reader {
+            data: &data,
+            pos: 0,
+            fields: None,
+        })
+    };
+    assert_eq!(info(64, 32).map(|i| (i.width, i.height)), Ok((64, 32)));
+    for (w, h) in [(0, 32), (64, 0), (0, 0), (5000, 8), (8, u32::MAX)] {
+        assert!(
+            matches!(
+                info(w, h),
+                Err(S2mError::OutOfRange {
+                    what: "map size",
+                    ..
+                })
+            ),
+            "{w} x {h}: {:?}",
+            info(w, h).map(|i| (i.width, i.height))
+        );
+    }
+}

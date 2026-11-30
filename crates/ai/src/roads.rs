@@ -30,8 +30,8 @@ pub struct FlagWork {
     /// AI-CON-8.1c: flags given up for this flag, and how often.
     pub excluded: Vec<Point>,
     pub give_ups: u32,
-    /// The remembered target and the attempt counter (0 once a new T is
-    /// remembered).
+    /// The remembered target and the attempt counter (0 after a give-up;
+    /// a T replacing a remembered one keeps it, AI-CON-8.1 T113).
     pub target: Option<Point>,
     pub attempts: u32,
     /// The best strategy so far (0 none) and its lengths (8.1a).
@@ -590,8 +590,10 @@ impl AiPlayer {
             return;
         }
         if work.target != Some(target) {
-            // A new target is remembered and the run ends.
-            work.reset_attempts();
+            // A new target is remembered and the run ends. AI-CON-8.1
+            // (T113): a T replacing a remembered one changes only the
+            // remembered T; the attempt counter, the best strategy and its
+            // lengths stay (a give-up resets them, 8.1c).
             work.target = Some(target);
             self.street.work = Some(work);
             return;
@@ -723,7 +725,7 @@ impl AiPlayer {
 
     /// AI-CON-8.1b, attempt 6: build with the best strategy. True if it
     /// worked (the planner accepted every road it could be asked).
-    fn execute(&mut self, ctx: &mut Ctx, work: &FlagWork, t: Point) -> bool {
+    pub(crate) fn execute(&mut self, ctx: &mut Ctx, work: &FlagWork, t: Point) -> bool {
         let world = ctx.world;
         let (id, f) = (self.id, work.flag);
         // The road builder (`PlanRoad`): its stub takes a number and the
@@ -761,22 +763,45 @@ impl AiPlayer {
                 };
                 // R is removed; every variant then rebuilds P's connection
                 // (the network is only torn if the planner refuses it).
-                ctx.out.push(Command::RemoveRoad {
+                let remove = Command::RemoveRoad {
                     player: id,
                     at: stop.hit,
-                });
+                };
+                ctx.out.push(remove.clone());
                 road(ctx, f, t);
+                // AI-CON-8.1b (T115, E-ai-091): the attempt's result is the
+                // planner's verdict on the last road, asked as the roads
+                // stand after R's removal and the road F -> T.
+                let mut after = world.clone();
+                let _ = after.apply_at_once(&remove);
+                let first = plannable(&after, id, f, t);
+                let _ = after.apply_at_once(&Command::PlanRoad {
+                    player: id,
+                    from: f,
+                    to: t,
+                });
                 match work.best {
-                    3 => road(ctx, t, stop.p),
-                    4 => road(ctx, f, stop.p),
-                    _ => {
-                        if let Some(w) = work.waypoint {
-                            ctx.out.push(Command::PlaceFlag { player: id, at: w });
-                            road(ctx, stop.p, w);
-                        }
+                    3 => {
+                        road(ctx, t, stop.p);
+                        plannable(&after, id, t, stop.p)
                     }
+                    4 => {
+                        road(ctx, f, stop.p);
+                        plannable(&after, id, f, stop.p)
+                    }
+                    _ => match work.waypoint {
+                        Some(w) => {
+                            let flag = Command::PlaceFlag { player: id, at: w };
+                            let _ = after.apply_at_once(&flag);
+                            ctx.out.push(flag);
+                            road(ctx, stop.p, w);
+                            plannable(&after, id, stop.p, w)
+                        }
+                        // No last road but F -> T (strategy 5 never
+                        // counts, T75).
+                        None => first,
+                    },
                 }
-                true
             }
             _ => false,
         }

@@ -1277,7 +1277,7 @@ fn t4_build_tabs() {
 #[test]
 fn t39_t40_build_pages() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -1342,7 +1342,7 @@ fn t39_t40_build_pages() {
 #[test]
 fn a_projects_building_type_has_its_cell_and_its_recipe() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");

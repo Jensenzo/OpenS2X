@@ -11,6 +11,7 @@
 //! deposit state; split, each part would reach into the other's helpers.
 //! The tests are in `tests.rs`.
 
+use crate::float::Bits;
 use std::collections::VecDeque;
 
 use crate::grid::{self, Point};
@@ -511,10 +512,11 @@ impl World {
         let now = self.tick;
         let mut withered = false;
         for deposit in self.deposits.values_mut() {
-            if let (Some(left), None, DepositState::Growing { .. }) =
+            if let (Some(left), None, DepositState::Growing { .. } | DepositState::Sapling) =
                 (deposit.life_left, deposit.reserved_by, deposit.state)
             {
-                // ECO-OUT-6.5
+                // ECO-OUT-6.5 (T30): in every state but removal, a field
+                // never planted too.
                 if left <= 1 {
                     deposit.life_left = None;
                     deposit.state = DepositState::Removing {
@@ -943,8 +945,11 @@ impl World {
             }
             // ECO-WORK-3.1b: switched off, he stands in a state of his own;
             // in the tick after it is on again he only returns to waiting,
-            // his first check (3.1) in the next.
-            Work::WaitInputs | Work::Off if !building.production.enabled => Work::Off,
+            // his first check (3.1) in the next. T12 (E-eco-061): a worker
+            // already in his input wait stays in it, his checks failing
+            // while it is off.
+            Work::Off if !building.production.enabled => Work::Off,
+            Work::WaitInputs if !building.production.enabled => work,
             Work::Off => Work::Begin,
             Work::WaitInputs => {
                 if self.can_produce(at) {
@@ -1327,12 +1332,10 @@ impl World {
                 }
             }
             Work::StandBack { stand, score } => {
-                // ECO-OUT-3.8a (1): the standing tick is the wait for his
-                // ware's admission, a check in each.
+                // ECO-FOOD-4.6a corrected (T66, E-eco-064): one standing tick
+                // only; the walk back starts now, admitted or not, and asks
+                // for his ware's place on the way (ECO-OUT-3.8a (2), (3)).
                 let score = self.ask_flag(settler, flag, score);
-                if !self.admitted(settler) {
-                    return Work::StandBack { stand, score };
-                }
                 // TRN-FREE-5.6 step 3 (afcf1a8): standing exactly on the
                 // point of the field his sample truncates to, he walks to
                 // the flag from that field at once.
@@ -1566,8 +1569,8 @@ impl World {
             owner,
             at: site,
             water: Some(water),
-            frame_work: 1.0f32.to_bits(),
-            main_work: 1.0f32.to_bits(),
+            frame_work: 1.0f32.bits(),
+            main_work: 1.0f32.bits(),
             step_amount: None,
             name: None,
             vessel,
@@ -1657,7 +1660,7 @@ impl World {
             rules.main_planks
         };
         let amount = 1.0f32 / (rules.construct_ticks * planks) as f32;
-        ship.step_amount = Some(amount.to_bits());
+        ship.step_amount = Some(amount.bits());
         ship.decrement(amount);
     }
 
@@ -1845,7 +1848,7 @@ impl World {
                 Some(FinePosition {
                     at,
                     next,
-                    progress_bits: progress.to_bits(),
+                    progress_bits: progress.bits(),
                     facing,
                 })
             }
@@ -1887,7 +1890,7 @@ impl World {
                 Some(FinePosition {
                     at,
                     next,
-                    progress_bits: progress.to_bits(),
+                    progress_bits: progress.bits(),
                     facing: next.map(|n| movement::direction_toward(at, n)),
                 })
             }
@@ -2169,27 +2172,35 @@ impl World {
         } else {
             (value + STAT_STEP).min(STAT_MAX)
         };
-        building.productivity_bits = value.to_bits();
+        building.productivity_bits = value.bits();
         if let Some((owner, good)) = made {
             self.count_production(owner, good);
         }
     }
 
-    /// ECO-OUT-2.6: a removed building's reservation ends.
+    /// ECO-OUT-2.6: a removed building's reservation ends. T30 (E-eco-063):
+    /// every deposit reserved for it, the new deposit of a planting spot
+    /// included (a sapling or field whose planting never began).
     pub(crate) fn release_target(&mut self, building: Point) {
         if let Some(found) = self.targets.remove(&building) {
             if let Some(deposit) = self.deposits.get_mut(&found) {
                 deposit.reserved_by = None;
             }
         }
+        for deposit in self.deposits.values_mut() {
+            if deposit.reserved_by.is_some_and(|t| t.at == building) {
+                deposit.reserved_by = None;
+            }
+        }
         if let Some(id) = self.hunted.remove(&building) {
             if let Some(Some(animal)) = self.animals.get_mut(id) {
                 animal.hunted_by = None;
-                // ECO-FOOD-5.7 (T62): released while standing at its hunted
-                // walk's end, it is waiting again in the removal's tick with
-                // the wait its walk left, 0; it spends no update hunted.
-                if animal.state == crate::AnimalState::Hunted {
-                    animal.state = crate::AnimalState::Waiting { left: 0 };
+                // ECO-FOOD-5.7 (T62, T67): released while hunted, it is
+                // waiting again in the removal's tick with its one counter
+                // (the ticket it was choosing with, or its walk's); it
+                // spends no update hunted.
+                if let crate::AnimalState::Hunted { counter } = animal.state {
+                    animal.state = crate::AnimalState::Waiting { left: counter };
                 }
             }
         }
@@ -2586,7 +2597,9 @@ impl World {
         };
         let animal = self.animals[id].as_mut().expect("checked");
         animal.hunted_by = Some(target);
-        animal.state = crate::AnimalState::Hunted;
+        animal.state = crate::AnimalState::Hunted {
+            counter: animal.state.counter(),
+        };
         self.hunted.insert(o.at, id);
         let settler = self.settlers[index].as_mut().expect("found");
         settler.walker = walker;
@@ -2634,8 +2647,8 @@ impl World {
         let mut walker = movement::Walker::new(field);
         walker.walk(path[k..i].iter().rev().copied());
         walker.next = Some(goal);
-        walker.progress_bits = rough.progress.to_bits();
-        walker.rate_bits = rate.to_bits();
+        walker.progress_bits = rough.progress.bits();
+        walker.rate_bits = rate.bits();
         Some(walker)
     }
 
@@ -2705,7 +2718,7 @@ impl World {
             rules.main_planks
         };
         let amount = 1.0f32 / (rules.construct_ticks * planks) as f32;
-        ship.step_amount = Some(amount.to_bits());
+        ship.step_amount = Some(amount.bits());
         Some(())
     }
 }

@@ -32,6 +32,10 @@ refuse_while_recording
 source scripts/input-guard.sh
 refuse_without_desktop_input
 source scripts/player-files-guard.sh
+# The viewer writes its own input (its windows, a display wake) to the
+# shared record (scripts/own-input.sh), which the desktop guards read.
+source scripts/own-input.sh
+own_input_export
 : "${S2_GAME_DIR:?set S2_GAME_DIR to the game install}"
 bless=""
 if [[ "${1:-}" == "--bless" ]]; then bless=1; shift; fi
@@ -101,6 +105,9 @@ if [[ -n "$bless" ]]; then
   (cd "$dir" && sha256sum -- *.png > MANIFEST)
   echo "$dir/MANIFEST written: commit it, naming the spec rule behind the change"
 elif [[ -f "$dir/MANIFEST" ]] && ! (cd "$dir" && sha256sum --quiet -c MANIFEST 2>/dev/null); then
-  echo "note: the stored pictures are not the blessed set of $dir/MANIFEST"
+  # The run compared against pictures nobody blessed: no result (review
+  # finding 18). Get the blessed set, or bless and commit a new MANIFEST.
+  echo "the stored pictures are not the blessed set of $dir/MANIFEST: this run compared against others"
+  status=1
 fi
 exit $status

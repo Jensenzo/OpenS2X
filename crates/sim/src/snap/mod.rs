@@ -28,6 +28,7 @@
 mod tests;
 mod types;
 
+use crate::float::Bits;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::World;
@@ -37,7 +38,7 @@ pub const MAGIC: &[u8; 8] = b"s2-snap\0";
 /// The format this build writes, of the world and of the computer players.
 /// Changed whenever the bytes or the meaning of any of their types change
 /// (`docs/snapshot.md`, "Changing the format").
-pub const VERSION: u32 = 100;
+pub const VERSION: u32 = 105;
 /// The oldest format this build reads: the first whose saves every later
 /// version loads. Never raised.
 pub const OLDEST: u32 = 65;
@@ -688,6 +689,10 @@ impl World {
             })?;
         r.format = format;
         let mut world = World::get(r)?;
+        // A world that decodes but does not hang together (a damaged or
+        // hand-made save) is refused here, before the migrations walk it.
+        world.validate_shape()?;
+        world.validate_references()?;
         // UI-GAME-8.5a, 8.5e: the production statistics of format 66.
         if format < 66 {
             world.statistics_from_format_65();
@@ -700,6 +705,11 @@ impl World {
         if format < 84 {
             world.attackers_back_on_their_lists();
         }
+        // SHIP-5.3 (T37): the expedition call out of the one shared link.
+        if format < 101 {
+            world.expedition_calls_from_the_shared_link();
+        }
+        world.validate_structure()?;
         Ok(world)
     }
 }
@@ -764,11 +774,11 @@ impl Snap for &'static str {
     }
 }
 
-/// Floats as their exact bits (the computer players' scores are floats; the
-/// simulation keeps none in its state).
+/// Floats as their exact bits, every NaN as one pattern (the computer
+/// players' scores are floats; the simulation keeps its own as `u32` bits).
 impl Snap for f32 {
     fn put(&self, w: &mut Writer) {
-        w.raw(&self.to_bits().to_le_bytes());
+        w.raw(&self.bits().to_le_bytes());
     }
     fn get(r: &mut Reader) -> Result<Self, SnapError> {
         let bytes = r.raw(4)?;

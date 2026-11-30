@@ -6,6 +6,7 @@
 //! [`World::update_navy`], ships first, then harbours (the order between the
 //! two is not traced, Q-154).
 
+use crate::float::Bits;
 use std::collections::VecDeque;
 
 use crate::grid::{self, Point};
@@ -88,8 +89,12 @@ pub struct Vessel {
     pub walker: Walker,
     /// The harbour it is linked to (reserved or docked there), by field.
     pub harbour: Option<Point>,
-    /// The harbour that has called it (SHIP-4.4, 5.3).
+    /// SHIP-4.4: the transfer-call link, the harbour that has called it to
+    /// load.
     pub called: Option<Point>,
+    /// SHIP-5.3 (T37, E-ship-031): the expedition-call link, a link of its
+    /// own: no transfer call tests or clears it.
+    pub expedition_call: Option<Point>,
     /// SHIP-2.5, 6.4: the last port position.
     pub port: Option<Point>,
     pub cargo: Vec<Cargo>,
@@ -111,6 +116,7 @@ impl Vessel {
             walker: Walker::new(at),
             harbour: None,
             called: None,
+            expedition_call: None,
             port: None,
             cargo: Vec::new(),
             expedition: false,
@@ -514,6 +520,10 @@ impl World {
             r.harbour = None;
         }
         let gone = self.harbours.remove(index);
+        // What is lost here leaves the ware ledger as used up (SHIP-4.8 2:
+        // the goods set aside; the cargo entries dropped, the stand-in until
+        // Q-1089), as the stock lost with the building does.
+        let mut lost: Vec<(u32, u32)> = gone.aside.clone();
         for ship in &mut self.ships {
             let v = &mut ship.vessel;
             if v.harbour == Some(at) {
@@ -522,7 +532,19 @@ impl World {
             if v.called == Some(at) {
                 v.called = None;
             }
-            v.cargo.retain(|c| c.destination != at);
+            if v.expedition_call == Some(at) {
+                v.expedition_call = None;
+            }
+            v.cargo.retain(|c| {
+                let keep = c.destination != at;
+                if !keep {
+                    lost.extend_from_slice(&c.goods);
+                }
+                keep
+            });
+        }
+        for (good, n) in lost {
+            self.used(good, n);
         }
         for h in &mut self.harbours {
             h.transfers.retain(|t| t.destination != at);
@@ -532,7 +554,6 @@ impl World {
                 }
             }
         }
-        let _ = gone;
     }
 
     /// SHIP-1.3: the harbour has a docking place that is neither reserved
@@ -631,7 +652,8 @@ impl World {
     }
 
     /// SHIP-4.4: a ship that can be called: finished, not on an expedition,
-    /// not moving, without assignment, empty.
+    /// not moving, without a transfer-call link, empty. SHIP-5.3 (T37): the
+    /// expedition-call link is not tested, by either call.
     fn ship_is_free(&self, i: usize) -> bool {
         let s = &self.ships[i];
         let v = &s.vessel;
@@ -679,7 +701,12 @@ impl World {
     /// link, exactly' (T34): "linked" is the transfer-call link only; where
     /// the ship lies docked does not matter, so a free ship lying idle at
     /// another harbour is a candidate, and a sailing ship is never free.
-    fn transfer_ship(&self, h: usize, owner: PlayerId, destination: Point) -> Option<usize> {
+    pub(crate) fn transfer_ship(
+        &self,
+        h: usize,
+        owner: PlayerId,
+        destination: Point,
+    ) -> Option<usize> {
         let at = self.harbours[h].at;
         let seas: Vec<u32> = self
             .harbour_at(destination)
@@ -713,10 +740,19 @@ impl World {
         None
     }
 
-    /// A ship is called to a harbour: it leaves what it was doing.
+    /// A ship is called to a harbour to load (SHIP-4.4): it leaves what it
+    /// was doing.
     fn call_ship(&mut self, ship: usize, harbour: Point) {
         let v = &mut self.ships[ship].vessel;
         v.called = Some(harbour);
+        v.state = ShipState::Idle;
+    }
+
+    /// SHIP-5.3 (T37): a ship is called for the expedition of `harbour`:
+    /// its expedition-call link only.
+    fn call_ship_for_expedition(&mut self, ship: usize, harbour: Point) {
+        let v = &mut self.ships[ship].vessel;
+        v.expedition_call = Some(harbour);
         v.state = ShipState::Idle;
     }
 
@@ -820,42 +856,36 @@ impl World {
             self.ships[i].vessel.state = ShipState::Unloading;
             return;
         }
-        // 2: an expedition without a target
+        // 2 (SHIP-2.3 read whole, T37): the expedition-call link first.
+        if let Some(harbour) = self.ships[i].vessel.expedition_call {
+            if self.docked_at(i) == Some(harbour) || self.answer_call(i, harbour) {
+                return;
+            }
+            // The harbour cannot be reached: the call is void.
+            self.ships[i].vessel.expedition_call = None;
+            if let Some(h) = self.harbours.iter_mut().find(|h| h.at == harbour) {
+                if h.expedition == ExpeditionState::WaitingForShip(i) {
+                    h.expedition = ExpeditionState::GettingShip;
+                    h.expedition_counter = 0;
+                }
+            }
+        }
+        // 3: an expedition without a target
         if self.ships[i].vessel.expedition && self.ships[i].vessel.target.is_none() {
             self.start_waiting(i);
             return;
         }
-        // 3: called to a harbour
+        // 4: the transfer-call link
         if let Some(harbour) = self.ships[i].vessel.called {
-            if self.docked_at(i) == Some(harbour) {
-                // Waiting for the harbour to load it (SHIP-4.4).
+            // Docked there: waiting for the harbour to load it (SHIP-4.4).
+            if self.docked_at(i) == Some(harbour) || self.answer_call(i, harbour) {
                 return;
-            }
-            self.release_links(i);
-            let at = self.ships[i].vessel.walker.at;
-            // SHIP-2.4a: with no place free, an idle ship lying there makes
-            // room.
-            self.push_out_idle(harbour, i);
-            if self.reachable_by_sea(harbour, at) {
-                if let Some(dock) = self.reserve_dock(harbour, i) {
-                    if self.sail(i, dock) {
-                        let v = &mut self.ships[i].vessel;
-                        v.harbour = Some(harbour);
-                        v.state = ShipState::ToHarbour;
-                        return;
-                    }
-                    self.release_dock_reservation(harbour, i);
-                }
             }
             // The harbour cannot be reached: the call is void.
             self.ships[i].vessel.called = None;
             if let Some(h) = self.harbours.iter_mut().find(|h| h.at == harbour) {
                 if h.called == Some(i) {
                     h.called = None;
-                }
-                if h.expedition == ExpeditionState::WaitingForShip(i) {
-                    h.expedition = ExpeditionState::GettingShip;
-                    h.expedition_counter = 0;
                 }
             }
         }
@@ -878,6 +908,49 @@ impl World {
         if v.harbour.is_none() {
             v.state = ShipState::Search;
         }
+    }
+
+    /// SHIP-5.3 (T37), a game saved before format 101: the one shared
+    /// "called" link of a ship that a harbour's expedition waits for, and
+    /// which that harbour has not called to load, was the expedition call.
+    pub(crate) fn expedition_calls_from_the_shared_link(&mut self) {
+        for h in 0..self.harbours.len() {
+            let ExpeditionState::WaitingForShip(i) = self.harbours[h].expedition else {
+                continue;
+            };
+            let at = self.harbours[h].at;
+            if self.harbours[h].called == Some(i) {
+                continue;
+            }
+            if let Some(v) = self.ships.get_mut(i).map(|s| &mut s.vessel) {
+                if v.called == Some(at) {
+                    v.called = None;
+                    v.expedition_call = Some(at);
+                }
+            }
+        }
+    }
+
+    /// SHIP-2.3 (2), (4): a called ship not docked at `harbour` reserves a
+    /// place there and goes to harbour; false when it cannot reach it.
+    fn answer_call(&mut self, i: usize, harbour: Point) -> bool {
+        self.release_links(i);
+        let at = self.ships[i].vessel.walker.at;
+        // SHIP-2.4a: with no place free, an idle ship lying there makes
+        // room.
+        self.push_out_idle(harbour, i);
+        if self.reachable_by_sea(harbour, at) {
+            if let Some(dock) = self.reserve_dock(harbour, i) {
+                if self.sail(i, dock) {
+                    let v = &mut self.ships[i].vessel;
+                    v.harbour = Some(harbour);
+                    v.state = ShipState::ToHarbour;
+                    return true;
+                }
+                self.release_dock_reservation(harbour, i);
+            }
+        }
+        false
     }
 
     /// SHIP-2.4a (T25): a ship reserving a docking place at `harbour` for a
@@ -912,6 +985,7 @@ impl World {
                     && !v.expedition
                     && v.target.is_none()
                     && v.called.is_none()
+                    && v.expedition_call.is_none()
             });
         if let Some(j) = lying {
             self.release_links(j);
@@ -1035,6 +1109,10 @@ impl World {
                 for &(good, count) in &first.goods {
                     w.add(good, count);
                 }
+            } else {
+                for &(good, count) in &first.goods {
+                    self.used(good, count);
+                }
             }
             // SHIP-4.6: the requests waiting are told by the goods being
             // there: the next ware order pass serves them from the harbour's
@@ -1056,8 +1134,12 @@ impl World {
                 self.release_dock_reservation(destination, i);
             }
         }
-        // The destination cannot be reached: the entry is lost (Q-066).
-        self.ships[i].vessel.cargo.remove(0);
+        // The destination cannot be reached: the entry is lost (Q-066), and
+        // its goods leave the ware ledger as used up.
+        let lost = self.ships[i].vessel.cargo.remove(0);
+        for (good, count) in lost.goods {
+            self.used(good, count);
+        }
     }
 
     /// SHIP-6.1, 2.3 case 2: the ship starts waiting for orders.
@@ -1633,7 +1715,7 @@ impl World {
     }
 
     /// SHIP-5.3
-    fn get_ship(&mut self, h: usize) {
+    pub(crate) fn get_ship(&mut self, h: usize) {
         let at = self.harbours[h].at;
         let Some(owner) = self.harbour_owner(at) else {
             return;
@@ -1645,7 +1727,7 @@ impl World {
                 w.region_of(w.ships[i].vessel.walker.at) == sea
             });
             if let Some(ship) = ship {
-                self.call_ship(ship, at);
+                self.call_ship_for_expedition(ship, at);
                 self.harbours[h].expedition = ExpeditionState::WaitingForShip(ship);
                 return;
             }
@@ -1653,7 +1735,7 @@ impl World {
     }
 
     /// SHIP-5.5
-    fn transfer_to_ship(&mut self, h: usize, ship: usize) {
+    pub(crate) fn transfer_to_ship(&mut self, h: usize, ship: usize) {
         let mut goods = std::mem::take(&mut self.harbours[h].aside);
         if self.harbours[h].builder_aside {
             if let Some(builder) = self.roles.builder {
@@ -1667,7 +1749,8 @@ impl World {
         let v = &mut self.ships[ship].vessel;
         v.aboard = goods;
         v.expedition = true;
-        v.called = None;
+        // SHIP-5.3 (T37): only the expedition link; a transfer call stays.
+        v.expedition_call = None;
         v.target = None;
         v.state = ShipState::Idle;
     }
@@ -1870,7 +1953,7 @@ impl World {
         if let Some(site) = self.sites.get_mut(&spot) {
             let needed = site.levelling_needed;
             site.levelling_needed = false;
-            site.levelling_bits = crate::construction::LEVELLING_DONE.to_bits();
+            site.levelling_bits = crate::construction::LEVELLING_DONE.bits();
             if needed {
                 self.clear_decorations(spot);
             }

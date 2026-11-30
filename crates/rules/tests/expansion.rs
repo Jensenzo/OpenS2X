@@ -16,7 +16,7 @@ fn game() -> Option<(s2_rules::RuleSet, World)> {
     let dir = match GameDir::from_env() {
         Ok(dir) => dir,
         Err(GameDirError::NotSet) => {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return None;
         }
         Err(e) => panic!("{e}"),

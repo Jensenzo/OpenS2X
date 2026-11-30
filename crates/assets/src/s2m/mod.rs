@@ -676,7 +676,19 @@ fn read_map_info(r: &mut Reader) -> Result<MapInfo, S2mError> {
     let starts_at = r.pos;
     let start_positions = r.list(CURSOR_SIZE, Reader::field_cursor)?;
     let name = r.string()?;
+    let size_at = r.pos;
     let (width, height) = (r.u32()?, r.u32()?);
+    // A map of no fields, or larger than the game can hold (our limit,
+    // `s2_sim::map::MAX_SIDE`): the game takes the last row and column.
+    let sides = 1..=s2_sim::map::MAX_SIDE;
+    if !sides.contains(&width) || !sides.contains(&height) {
+        return Err(S2mError::OutOfRange {
+            offset: size_at,
+            what: "map size",
+            x: width,
+            y: height,
+        });
+    }
     if let Some(p) = start_positions
         .iter()
         .find(|p| p.x >= width || p.y >= height)
@@ -1116,6 +1128,9 @@ impl<'a> Reader<'a> {
         }
     }
 }
+
+mod write;
+pub use write::write;
 
 #[cfg(test)]
 mod tests;

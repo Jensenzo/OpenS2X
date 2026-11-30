@@ -1,6 +1,8 @@
 //! Drawing: the 3D view and its geometry, terrain, models, textures and
 //! colours, the 2D map view, the ship window's view.
 
+pub(crate) mod air;
+pub(crate) mod air_presets;
 pub(crate) mod ground_study;
 pub(crate) mod instances;
 pub(crate) mod look_materials;

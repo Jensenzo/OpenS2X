@@ -259,7 +259,10 @@ TRN-MOVE-1 and 2.
   the road directly; otherwise it walks along the road to A and on from there.
   Which end is nearer to the walker does not count (E-trn-028; T43: a
   released carrier on a road's inner field walks 2 fields to A and on, where the
-  walk through B, 4 fields away, is not taken). The flags are connected by a search over
+  walk through B, 4 fields away, is not taken). **A carrier on a field of his own road**
+  (2026-11-28, E-trn-061: the recording E-trace-041 and an experiment build; high for the
+  measured case) walks to its idle field along that road directly, without the search and
+  without a flag first (T63); the rule above is for a field of another road. The flags are connected by a search over
   the flag network (the one used for ware routes, TRN-CARRY-5): each road costs
   its length L (TRN-CARRY-5.2; the walker's own road 1, above), **without** the full-flag and busy-road
   penalties of TRN-CARRY-5.3 (those apply only to ware routing); waterways only
@@ -580,7 +583,11 @@ TRN-MOVE-1 and 2.
   the point going home walks to. Measured: all 17 removed sites' builders of the R6 recording
   that reached the flag's point: the 5 whose walk under way already ended there started home
   in A + 2, the 12 who needed a new walk to the point in A + 1, whether or not the flag still
-  stood.
+  stood. **When that walk ends in T itself** (2026-11-28, E-trn-063: the recording E-trace-041
+  and an experiment build; high for the measured case), the tick he is sent home in (the tick
+  after a computer player's removal, 6.4a), its last step completes in T's movement, before his
+  job's update; so he is a settler **standing** when sent home: T, T + 1, T + 2, his walk home at
+  progress 0 in T + 3 (A + 3, A = T), not A + 2 (T65).
   **A work walk that ends in T itself (2026-11-22 pm; E-trn-044, the R6 recording and an experiment
   build, high for this case).** When the site goes with land lost to a take-over, T is the removal
   tick itself (6.4a). If the builder's work walk under way (T34: his walk to a construction
@@ -610,6 +617,12 @@ TRN-MOVE-1 and 2.
   flag nearest to him (tries 2 and 3), started at progress 0 in A and first advancing in A + 1; on that
   flag, in its arrival tick, he chooses again and road-walks on (6.4, "at the end of the walk"). Test
   T47b.
+  **A walk home ordered in the removal's own tick (2026-11-30; E-trn-064, the Paradise Island
+  recording and an experiment build, high for this case).** When his home search ordered the road
+  walk earlier in the same tick, its first step set at progress 0 but not yet moved (he moves from
+  the next tick, TRN-MOVE-2.1), that first step counts as the step in progress: if it runs along the
+  removed road, the walk is cut to it. He walks that one step, ends it on its point with the excess
+  dropped, and chooses his way home again there in the arrival tick, as in T47b. Test T66.
   **When the step in progress ends on that road's own end flag (2026-11-24 a; E-trn-046, the R6
   recording and an experiment build, high for this case).** The cut of T47a and T47b stops the walk
   on a field that is no road field any more. When the step under way at the removal is the road's
@@ -640,6 +653,20 @@ TRN-MOVE-1 and 2.
   in A + 2. He does not walk on to the site. In T37 the step in progress ends on a
   flag; in T38 he walks on over a road field to the flag beyond (measured T37, T38,
   added 2026-10-29).
+  **A worker still walking to his building** (his road walk from the warehouse to the
+  building he is to work in, `ECO-worker-cycle.md`) when that building is removed does the
+  same (added 2026-11-27, E-trn-055: the war recording and an experiment build; high for
+  the measured case, a building lost with its land): from T (6.4a's T: the removal tick
+  for a removal with lost land, else the tick after) he shows the going-home state, walks on
+  without a stop over the road fields of his walk to **the next flag** he reaches (A), stands
+  in A and A + 1 and starts his walk home at progress 0 in A + 2. He does not walk on to the
+  building's field, and he does not stop at the end of the step in progress. Test T59.
+  **A soldier released on his way to a military building** (`MIL-soldiers.md` MIL-SOL-4.4
+  step 2: the building wants fewer soldiers) does the same (added 2026-11-27, E-trn-057: the war
+  recording and an experiment build; high for the measured case): from the release he shows the
+  going-home state, walks on over the road fields of his walk to the next flag he reaches (A),
+  stands in A and A + 1 and walks home at progress 0 in A + 2. His walk home is not searched at
+  once from where he is (he does not turn back on the step under way). Test T60.
 - **TRN-FREE-6.4c A walk with no step still takes a tick (2026-10-26 night, Q-366 b).** A
   walk ordered to the field the settler already stands on has no step; it ends in the
   settler's movement update of the **next** tick, and what follows its end is ordered
@@ -686,6 +713,12 @@ TRN-MOVE-1 and 2.
       splitting it, after the walk took the road's fields).
   (e) **No route.** When a search from a flag finds no route, the walk ends on
       that flag (what the job then does: 6.3, 6.4 step 4).
+      **For a settler going home (2026-11-27, E-trn-059: the war recording and an
+      experiment build; high for the measured case)** that flag is the end of its walk in
+      the sense of 6.4: in the same tick it chooses again from the flag by tries 1 to 3;
+      when the road try finds no warehouse, 2 and 3 follow (a free walk to the chosen
+      warehouse's network flag), and only when all three fail does 6.4 step 4 (the wait,
+      the wander step) come. Test T61.
   (f) **Parallel roads.** Between two flags joined by more than one road the walk
       takes the walker's own road when it is the carrier of one of them,
       otherwise the shortest of them (smallest length L, TRN-CARRY-5.2; the
@@ -702,7 +735,11 @@ TRN-MOVE-1 and 2.
       TRN-CARRY-1.4) is ordered in the next tick at progress 0 and first advances
       in the tick after: the same ticks as a new carrier on the warehouse's flag
       (TRN-CARRY-1.4, T24 there). A split of its road counts as taking it away
-      (`TRN-roads-flags.md` TRN-ROAD-4.2).
+      (`TRN-roads-flags.md` TRN-ROAD-4.2). **The stop is tested at each flag the walk
+      reaches** (2026-11-28, E-trn-060: the recording E-trace-041 and an experiment build;
+      high for the measured case), so a flag set on the walk's way after the road was
+      taken away is the next flag it reaches and ends the walk there too; the walk is not
+      cut back once, at the flag that was next when the road went (T62).
   Confidence: (a) high (the start lookup; E-trace-006, constructor
   90255: out of the castle at counter 647, job state 0 -> 4 on the castle's flag
   (140, 50) in its arrival tick 691, first road step east to (141, 50) over the
@@ -804,6 +841,14 @@ produce over all six starting draws (TRN-FREE-3.2a).
 | T56 | 6.3 carrier (Q-046): a carrier assigned to a road whose flags it cannot reach by road from where it stands (the road joining them was cut behind it), no ware waiting at either flag | its updates over 5 ticks; then a ware is put at one of the road's flags | each update orders the road walk to its idle field again (one search per update) and it does not move; it stays linked to the road (no go-home); after the ware appears it starts a road walk for it (which fails the same way while no route exists); with the road removed it goes home in the next update |
 | T57 | 6.4a (a builder on his walk out, the reinforcement rule of T51): E-trace-038 (MP_6P_the_others), player 2's builder 19537 leaving the headquarters (door field (92, 83), building field (93, 82), flag (93, 81)) for the site (100, 84); the site is removed at counter 4 663 (its rows end between 4 660 and 4 670) while he is in the door step | his rows from trace tick 4 650 | the door step goes on (371 170, 329 659 in 4 660); on (93, 82)'s point at progress 0 in 4 670 (the excess dropped: the door step is a walk of its own, ECO-WORK-3.8b), the step to the flag to (373 800, 324 399) in 4 690, on the flag in 4 693 (A), going-home state from A, standing in 4 693 .. 4 696, walking back at progress 0 in 4 697 (373 729, 324 540 in 4 700). Sending him home at the removal fine-walks him on with the excess (on the flag in 4 692) and home from 4 695. Experiment build: the game's settlers 4 670 -> 5 500; every other pair unchanged |
 | T58 | 6.4a (T49's land-loss exception for a builder): E-trace-038, player 4's builder 25709 hammering on (70, 31) (285 000, 125 000) at the site 24969 on (71, 32); the site's flag is on land lost in the tick of counter 16 686 (the roads' part, before the settlers' part) | his rows | going-home state from 16 686 (T); standing in 16 687; the fine walk back to the flag's point at progress 0 in 16 687 (trace 16 688), (285 180, 124 819) in trace 16 690; on the point (286 000, 124 000) in 16 700, walking home from 16 701 (284 379 in 16 710). T = the tick after the removal puts every row one tick late. Experiment build: the game's settlers 16 690 -> 18 530, generator 16 701 -> 19 251; every other pair unchanged |
+| T59 | 6.4b (a worker on his walk to his building): E-trace-019 (R6, the war), player 2's worker 22182 on his road walk to his building, on the step (54, 29) -> (55, 30) when the building goes with land lost in a take-over (the buildings table loses it from 25 259, the removal tick) | his rows | going-home state from 25 259 (T), the walk going on (progress 0.10); over (55, 30) in 25 279 without a stop, on to the flag (54, 31), reached in 25 302 (A); standing 25 302, 25 303; walk home (54, 31) -> (55, 30) at progress 0 in 25 304 (A + 2). Walking on to the building's field (the rule before) makes the war's settlers differ from 25 310; with the rule 26 130 (experiment build; every other pair unchanged) |
+| T60 | 6.4b (a soldier released on his way): E-trace-019 (R6, the war), player 1's soldier 23051 on his road walk to a military building, on the step (56, 47) -> (57, 46); the building's wanted number falls and he is released in counter 29 295 (no building is removed) | his rows | going-home state from 29 295 with the step going on (progress 0.79); over (57, 46) in 29 300 without a stop; on the flag (58, 46) in 29 322 (A), standing 29 322, 29 323; walk home (58, 46) -> (57, 45) at progress 0 in 29 324 (A + 2). Searching his way home at once from his field (the rule before) turns him back on his step: the war's settlers differ from 29 300; with the rule (experiment build) 29 310 |
+| T61 | 6.5 (e) for a settler going home (E-trn-059): E-trace-019 (R6, the war), player 2's worker 14957 sent home from a removed building at counter 28 995; his free walk (tries 2 and 3) to the network flag (50, 24), then a road walk home; in counter 29 340 he is on the flag (51, 26), from which the road search finds no way on to a warehouse | his rows; the draws of 29 340 | in 29 340 a new walk (51, 26) -> (52, 26) at progress 0, the free walk of try 2 or 3 (5 draws in that counter, recorded generator). Ending in the wander step at once (one draw, the step to (50, 26)) makes the war's generator differ from trace tick 29 341; with the rule (experiment build) generator 29 341 -> 29 446, settlers 29 350 -> 29 410, every other pair unchanged |
+| T62 | 6.5 (g), the stop at a flag set after the cut (E-trn-060): E-trace-041 (MP_6P_Paradise_Island), player 4's new carrier 467685 on his road walk from the flag (116, 42) to his road (111, 49) .. (109, 45); that road is split at (110, 48) at counter 1453 while he is on the long road (116, 42) .. (113, 50) | his walk | his walk is cut to end at the next flag; a flag on (113, 50), on his way, is set after the cut; he arrives on its point at counter 1760 with the excess dropped, is at progress 0 there in 1761, moves from 1762 and walks on to his half's idle field (109, 47) (recorded: (451 279, 198 559) at trace tick 1770). Cutting the walk once at the split, at the flag (111, 49) that was next then, passes (113, 50) at full speed: 0.9 ticks ahead from 1770. With the rule (experiment build): the game's settlers first differ at 2630 instead of 1770 |
+| T63 | 6.1, a carrier on his own road's field (E-trn-061): E-trace-041, carrier 468282 of the road (54, 92) .. (51, 92) (idle field (52, 93)), standing on (51, 93) at counter 2679 with the walk to the idle field to be ordered | his walk | one step along the road to (52, 93), standing there from about trace tick 2717; his check finds work and he walks on towards (53, 92) about six ticks later (recorded: (210 000, 372 000) at trace tick 2720). The rule for another road's field (to the road's first flag (54, 92) and back) passes (52, 93) without a stop. With the rule (experiment build): settlers 2720 -> 4660 |
+| T64 | 6.4a (T57's rule, a second builder; engine question of 2026-11-28): E-trace-019 (R6, the war), player 2's builder 23048 made in the castle (52, 24) at about counter 28 979 for a site near (52, 23); on his walk out (door field (51, 25), the castle's field, its flag (52, 23)) the site is removed (about counter 28 995) | his walk and the start home | the step in progress goes on unchanged ((208 270, 95 459) at trace tick 29 000, as recorded); on the flag's point (210 000, 92 000) at 29 020 (A), going-home state from A; standing A .. A + 3; the walk home at progress 0 in A + 4 (recorded: (209 567, 92 864) at 29 030). Sending him home at the removal moves his step on by 70 units, puts him on the point at 29 019 and walks him home at 29 022: the war's settlers then first differ at 29 000. The experiment build that applies T57 matches every row (the war's settlers to 29 410) |
+| T65 | 6.4b, the back leg ending in T (E-trn-063): E-trace-041 (MP_6P_Paradise_Island), player 5's builder 468619 of the site (46, 83), on the back leg of his waiting walk towards the flag's point (188 000, 328 000), 29 units (about a third of a tick) short of it, when player 5 tears the site down at counter 4648, after the settlers' part | his start home | sent home in counter 4649 (T), in whose movement he reaches the point; standing 4649, 4650, 4651; his walk home at progress 0 in counter 4652 (trace tick 4653), moving from 4653 (recorded: (188 629, 329 259) at trace tick 4660). T47's A + 2 puts the walk home a tick earlier ((188 720, 329 440) at 4660): the game's settlers first differed there. With the rule (experiment build): settlers 4660 -> 4680, buildings 6060 -> 6290; the war, Hard, Weak, catapult, africans and chinese games and the fidelity set unchanged |
+| T66 | 6.4b, a walk home ordered in the removal's tick (E-trn-064): E-trace-041 (MP_6P_Paradise_Island), player 5's builder 468619 sent home from the site (46, 83) (T65); at counter 4 652 he stands on the site's flag (47, 82) and his home search orders the road walk (47, 82) -> (47, 83) -> (47, 84) -> ... to the warehouse (53, 85) at progress 0; in the same counter the computer player's flag run (`AI-construction.md` AI-CON-9.5) removes the flag (47, 82) with its road ((47, 84) follows in 4 654, (47, 86) in 4 657) | his walk | he walks the one step to (47, 83) (rows (188 629, 329 259) at trace tick 4 660, (189 530, 331 060) at 4 670), arrives there in counter 4 675 with the excess dropped and chooses home again in that tick: the road try finds nothing on that field, so a free walk to the network flag (its 3 read-out draws in counter 4 675) at progress 0; on (47, 83) .. (47, 84) at (189 639, 332 720) at trace tick 4 680. Walking on over the removed roads (no cut, the step not yet moved) makes the generator differ from trace tick 4 676 and the settlers from 4 680; with the rule (experiment build) 6 560 and 6 550, every other pair unchanged |
 
 ## Evidence
 
@@ -852,6 +897,13 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trn-051, E-trace-038 | recording and experiment build | (session 2026-11-27 rec): builder 19537's rows 4 640 .. 4 700 and the site (100, 84)'s rows | TRN-FREE-6.4a, T57 |
 | E-trn-054, E-trace-038 | recording and experiment build | (session 2026-11-27 rec): builder 25709's rows 16 669 .. 16 710, the site 24969 and its flag | TRN-FREE-6.4a, T58 |
 | E-ship-014 | code reading, experiment build | (session 2026-11-21 pm) | 6.4a the reinforcement's fourth standing tick (Q-1075) |
+| E-trn-055, E-trace-019 | recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the war's settlers table at counters 25 250 .. 25 310 | 6.4b a worker walking to his removed building (T59) |
+| E-trn-057, E-trace-019 | recording, experiment build | (session 2026-11-27 b2): the war's settlers table at counters 29 280 .. 29 330 (soldier 23051) and buildings table (none removed) | 6.4b a soldier released on his way (T60) |
+| E-trn-059, E-trace-019 | recording, experiment build | (session 2026-11-27 b2): the war's settlers table (worker 14957, counters 29 300 .. 29 345) and generator rows 29 338 .. 29 343 | 6.5 (e) for a settler going home (T61) |
+| E-trn-060, E-trace-041 | recording, experiment build | (session 2026-11-28 rec): E-trace-041 settlers and streets tables, carrier 467685 counters 1367 .. 1800 | 6.5 (g), stop at a flag set after the cut (T62) |
+| E-trn-061, E-trace-041 | recording, experiment build | (session 2026-11-28 rec): E-trace-041 settlers table, carrier 468282 counters 2600 .. 2760 | 6.1, own road's field (T63) |
+| E-trn-063, E-trace-041 | recording, experiment build | (session 2026-11-28 rec): E-trace-041 settlers and buildings tables, builder 468619 and site (46, 83) counters 4600 .. 4700 | 6.4b back leg ending in T (T65) |
+| E-trn-064, E-trace-041 | recording, experiment build | (session 2026-11-30 points): E-trace-041 settlers, flags and generator tables, builder 468619 counters 4 640 .. 4 720 | 6.4b a walk home ordered in the removal's tick (T66) |
 
 ## Open questions
 

@@ -348,16 +348,12 @@ pub fn enemy_distance(world: &World, player: PlayerId, at: Point) -> u32 {
 }
 
 impl AiPlayer {
-    /// Soldiers of all ranks in the player's warehouses.
+    /// AI-MIL 'soldiers in stock' (T38, E-ai-093): the soldiers of the five
+    /// ranks as the player's lagging stock record counts them (AI-CON-1.7's
+    /// stock(g), recounted at cycle tick 0), not the live warehouses.
     pub(crate) fn soldiers_in_stock(&self, ctx: &Ctx) -> u32 {
-        ctx.snapshot
-            .of(self.id)
-            .iter()
-            .filter(|b| {
-                !b.under_construction && self.records.get(&b.at).is_some_and(|r| r.protect.depot)
-            })
-            .map(|b| ctx.world.stock_soldiers(b.at).iter().sum::<u32>())
-            .sum()
+        self.econ
+            .stock_where(|good| ctx.world.soldier_rank(good).is_some())
     }
 
     /// The strength of a player: its soldiers in buildings and in the field
@@ -810,6 +806,16 @@ impl AiPlayer {
 
     /// AI-MIL-4.4: the handlers of military and catapult orders.
     pub(crate) fn military_order_done(&mut self, order: Order, outcome: Outcome, ctx: &mut Ctx) {
+        // AI-MIL-6.4 'a failed order marks its cell', AI-MIL-1.3 (T39): a
+        // catapult order ending with no site raises K of its point's cell;
+        // one ending for lack of material leaves K.
+        if let (Slot::Catapult, Outcome::NoSite, Area::Point { at, .. }) =
+            (order.slot, outcome, order.area)
+        {
+            if let Some(c) = self.territory.get_mut(mcell_of(at)) {
+                c.catapults += 1;
+            }
+        }
         let Tag::Military {
             attempts,
             cell,

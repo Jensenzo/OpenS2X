@@ -41,8 +41,9 @@ the computer players, the report
 ```
 
 Values: unsigned integers LEB128, signed ones zigzag and then LEB128,
-`u8` and `bool` one byte, `f32`/`f64` (the AI's scores only; the simulation
-keeps none) their bits little-endian, strings and sequences their length
+`u8` and `bool` one byte, `f32`/`f64` their bits little-endian (the
+simulation's own floats are already kept as `u32` bits, every NaN as one
+pattern; `s2_sim::float`), strings and sequences their length
 first, maps as (key, value) pairs in key order, an `Option` a byte 0 or 1
 and then the value, an enum the index of its variant and then its fields.
 Struct fields follow in declaration order.
@@ -61,24 +62,44 @@ the autosave and Continue (`PLAYING.md`, `crates/viewer/src/game/save.rs`)
 write and read `<Documents>\S2\saves\<name>.s2save`:
 
 ```
-"s2-save\0" (8 bytes), save format (2), world version (66)
-map file (string), tick, world hash, AI hash (Option), slots ([(player, profile)])
+"s2-save\0" (8 bytes), save format (3), world version (105)
+map (string: its name below the maps folder, `campaign/MISS_01.s2m`;
+  before 30 Nov 2026 the writer's whole path), tick, world hash, AI hash
+  (Option), slots ([(player, profile)])
 the mission's interface: target, tutorial step, debriefing, extro, letters,
   the script's variables ([(name, u32)], FMT-SAV-3.12)
 the mark (from save format 2): the project's name (string, empty for
   s2-reborn), its rules overlays ([(name, u64 FNV-1a of the text)])
 the world (as above, with its own "s2-snap\0" and version)
 whether there are computer players (bool), then their state
+from save format 3: a CRC-32 (the zlib one) of every byte before it, 4 bytes,
+  little end first
 ```
 
 The file format is `crates/ai/src/save.rs` (`s2_ai::save`), which needs no
 Bevy, so its tests run without building the viewer. The two version numbers
 come first. A save of a format this build does not read (before world format
 65, or newer than this build) is refused with a notice naming both before
-anything else is read, and never crashes. The hashes are those of the game when
+anything else is read, and never crashes. A save that decodes but does not hang
+together (damaged on the disk, or made by hand) is refused too: the world
+is checked before it is played (`crates/sim/src/validate.rs`: the map's
+size, 1 to 4096 fields a side, every per-field layer of that length,
+players below 8, every field, road, carrier, ware and building named
+pointing at something, then the soak runs' structural invariants), and so
+is the computer players' state (one entry per player slot, each military
+map the world's size). The game program also plays a second copy of the
+loaded game 50 ticks first (`s2_ai::save::read_tried`); a save that stops
+the game in them is refused as damaged, with the same notice. The map is
+looked up only among the game's own maps (the install's and the project's
+content set) by that name, then by the file name alone; a path in the
+file is never opened. A map of another size than the saved world (edited
+since, or another of the same name) is refused with a notice. The hashes are those of the game when
 it was saved: a game of this build's format must give them again (the play
-harness's save-quit-load step checks it, and the program logs a warning if
-not). A game of an earlier format cannot: a new field is part of the state hash.
+harness's save-quit-load step checks it; if not, the program logs both
+and shows the player a notice, "SAVE LOADED WITH A DIFFERENCE", the game
+paused behind it). From save format 3 the file's checksum must match its
+bytes, or the save is refused as damaged; formats 1 and 2 have none and load
+as before. A game of an earlier format cannot: a new field is part of the state hash.
 A save whose mark (`s2_ai::save::SaveMark`) is not the running program's,
 a project's game or one played with other rules overlays, is refused with
 the same notice of another version, naming the program that wrote it
@@ -125,6 +146,7 @@ What an older game shows, by format:
 
 | Saved in | What it shows when loaded |
 |---|---|
+| 104 (before 2026-11-30) | Nothing different: no game of that format has a command refused for a player not in the game (the result `NotAPlayer`). |
 | 99 (before 2026-11-24) | The interceptors out at the save have no send order (a defender's `sent` is 0): among them an attacker arriving on his meeting field takes the first in settler order (MIL-ATK-3.2 T47); every one sent after the load comes after them. |
 | 90 (before 2026-11-19 evening, exact f) | Nothing differs in what loads (format 91 adds the attack step `Capturing`, MIL-CON-1.2 T18): before it an attacker took the building in the update he reached the door, so none is capturing at the save. |
 | 89 (before 2026-11-19 evening, exact e) | A soldier who had stepped into his building on the update of the save is idle at once (MIL-ATK-4.4 before T33, T33a); after the load each soldier's return ends one update after his step in, at a castle when his walk on to the door field ends (format 90 adds the steps `In`). |
@@ -208,6 +230,13 @@ a snapshot of the tick before it: the last checkpoint loaded and played on.
   Broken, longer and other-version snapshots are refused, and a type with
   later fields or variants reads older bytes.
 - `crates/ai/src/save.rs`: the fixtures and the format ("Changing the format").
+- `crates/sim/src/snap/tests.rs` and `crates/ai/src/save.rs`: a world or
+  computer players' state that does not hang together is refused (a layer
+  one short, player 8, a road off the map, a street naming no road, ...),
+  as is a save that stops the game within 50 ticks.
+- `crates/ai/tests/save_fuzz.rs`: every fixture of `tests/saves` damaged
+  at random (40 copies each on CI, `FUZZ_ROUNDS` for more) is refused or
+  plays 50 ticks, never panics.
 - `crates/app/src/snapshot_tests.rs`, the property: a game of computer
   players saved at 25 ticks spread by a fixed pseudo-random sequence. Each
   save is loaded into one other runner (all of whose state it must replace)

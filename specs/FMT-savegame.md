@@ -806,6 +806,14 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
   Confidence: high.
 - **FMT-SAV-3.12** `GameScript` (v0): `bool`; `string` script path; list of (`string` name, `u32`
   value): the mission script's persistent variables (campaign spec). Empty in free games.
+- **FMT-SAV-3.12a Which variables the list holds (2026-11-30, Q-100 b; E-cam-020, code reading and
+  data).** Only values a script stores through the global function `sd_setValue(name, number)` (read back
+  by `sd_getValue(name)`, 0 when unknown), and only while a mission script is loaded. Plain Lua globals
+  are never saved: after a load the script runs again (CAM-1.1) and its globals hold what its own top level
+  assigns. **No shipped mission or tutorial script calls either function**, and the only globals they assign
+  are the constants `player0` .. `player4`; so the list is **empty in every save of a shipped mission**,
+  and a mission's progress lives in its triggers, the interface state and the world, not here. A loader
+  restores the listed pairs for `sd_getValue` and touches nothing else. Confidence: high. Test T18.
 
 ### FMT-SAV-4 Classes and versions
 
@@ -1126,6 +1134,7 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
 | T15a | FMT-SAV-3.5a (e), row 16 (Q-204): the Fight autosave of 2026-11-01, the constructor with (c, r) = (4, 27) at his site | the site's remaining work and the builder, tick by tick after the load | 27 decrements of the saved work per tick in the first 27 ticks, the extra decrement in the 28th and the unit ends there (4.6a); the next unit's material is taken in the tick after (4.6b step 5) only if one lies on the site; the site's work never jumps to a unit's end at the load |
 | T16 | FMT-SAV-3.7a: a `Military Fight` block (v1) with one list-2 record (both arrived, counter 3, hit pending 1) and one list-3 record | read, then one military update | the reader accepts the non-empty lists and reads on to `Military Attack` and `Military Training`; in the next update the pair's round starts with the pending hit taking 1 health from the striker of counter 3 (the defender, odd), then counter 4 |
 | T17 | FMT-SAV-3.7a samples (E-sav-017): load the original's save at counter 12854 (fights 2 / 2 / 1) and run 497 ticks | the fight lists at counter 13351 against the original's second save | list 1: attacker 16592 alone (state 20), unpaired, waiting field (33, 20), round counter 21; list 2: 16600 against 18545 (counter 11, hit pending) and 17868 against 18560 (counter 14); list 3 empty; 16579 and the interceptor 16370 gone; reading alone: both files read to the last byte, every soldier's links agree with the records |
+| T18 | FMT-SAV-3.12a (Q-100 b): a campaign01 save written by the original; a test script that calls `sd_setValue("stage", 3)` then is saved and loaded | the `GameScript` block; `sd_getValue("stage")` after the load | campaign01: path set, list empty (count 0); the test script: one pair (`stage`, 3), and `sd_getValue` gives 3 after the load while its plain globals start from the script's own values |
 
 ## Evidence
 
@@ -1147,6 +1156,7 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
 | E-sav-015 | code reading and save data | (session 2026-11-11, no bundle): every class marker's construction (name, version) re-read in the program; each loader scanned for version tests; the markers counted in four sample saves, the player's profile and the 34 release maps | FMT-SAV-4.1 |
 | E-sav-016 | code reading and save data | (session 2026-11-12) the loaders of `Military Fight`, `Military Fighters` (versions 0 .. 2), `Military FightConnections` and `Military Defender` against their savers; the defender's creation (its `u32`); the soldier's link setters (attack, opponent, interception); the harvest state's save order, the wait's update, the walk to the target's part, the routine dispatch by building type; the four save samples scanned for workers in state 33 | 3.5a (b), 3.5c, 3.7a, T15, T16 |
 | E-sav-017 | save data (two saves made by the original, kept outside the repository) | (session 2026-11-13) a free game on `MP_4P_Fight`, three Hard computer players, saved with the game's own Save Game at counters 12854 and 13351 during player 2's first attack; the fight lists and the soldiers involved read with the investigation's reader | 3.7a, 3.5c, T17 |
+| E-cam-020 | code reading, data | (session 2026-11-30 standins): the `GameScript` list's writer (`sd_setValue`) and reader, the load, and a search of every shipped script | 3.12a (Q-100 b), T18 |
 | E-sav-014 | code reading and save data | (session 2026-11-11): which state object each routine runs in 33 (the worker's constructor order checked); the indoor production job (start, update, its one saved `bool`, the miner's ore taken at the start), the farmer's harvest job and its walk out (two legs); both saves read with the investigation's parser | FMT-SAV-3.5a (b) "State 33 of an indoor producer", "A farmer going out to harvest" |
 | E-sav-011 | code reading and sample | (session 2026-11-09): the animation record's save, the worker's state routines (state 38 = the main job state could not start, retried each update), the carrier states; the Fight autosave of 2026-11-01 read with the investigation's parser (workers in 33, 34, 38, constructors at step 13 and 10) | FMT-SAV-3.5a b, e; Q-257 |
 | E-sav-010 | code reading | (= E-gfx-040, session 2026-11-07): the settler common part's, the worker's, the ship's and the navy's saves; the Fight autosave of 2026-11-01 and the 2023 sample read with the investigation's parser | FMT-SAV-3.5a, 3.8, T10 .. T12 |

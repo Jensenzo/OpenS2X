@@ -594,7 +594,7 @@ fn ship_t05_t06_getting_the_ship_and_loading() {
         w.harbour_at(WEST_HARBOUR).unwrap().expedition,
         ExpeditionState::WaitingForShip(s)
     );
-    assert_eq!(w.ships()[s].vessel.called, Some(WEST_HARBOUR));
+    assert_eq!(w.ships()[s].vessel.expedition_call, Some(WEST_HARBOUR));
     // T6: the tick the ship is docked there the transfer is done.
     step_until(&mut w, 3000, |w| {
         w.harbour_at(WEST_HARBOUR).unwrap().expedition == ExpeditionState::Inactive
@@ -605,7 +605,7 @@ fn ship_t05_t06_getting_the_ship_and_loading() {
     aboard.sort_unstable();
     assert_eq!(aboard, [(PLANK, 4), (STONE, 6), (BUILDER, 1)]);
     assert_eq!(v.harbour, None);
-    assert_eq!(v.called, None);
+    assert_eq!((v.called, v.expedition_call), (None, None));
     assert!(w.harbour_at(WEST_HARBOUR).unwrap().aside.is_empty());
     assert!(w
         .harbour_at(WEST_HARBOUR)
@@ -1826,6 +1826,67 @@ fn the_continent_layer_is_the_setups_as_loaded() {
 // warehouse he just left): he stands in A + 1 and A + 2 and starts his road
 // walk at progress 0 in A + 3, and goes into the harbour, where he is set
 // aside at once (Q-1077, reading (a)).
+// MIL-SOL T21, T22 (MIL-SOL-4.7a; E-mil-047, E-trn-062): a settler a
+// warehouse sends for a harbour's request leaves as a released one: out to
+// the warehouse's own flag only, sent home on arriving there (A), his home
+// the harbour; he stands in A, A + 1 and A + 2 and walks to the harbour from
+// A + 3 (the Weak game's soldier 97690 on the castle's flag (140, 50) in
+// 63 170, walking on at progress 0 in 63 173; the hunter 97739 likewise).
+// A soldier stands in his creation tick first, a worker moves in it.
+// spec: MIL-SOL-4.7a (MIL-SOL T21, MIL-SOL T22), TRN-FREE-6.4a
+#[test]
+fn mil_sol_t21_a_settler_for_a_harbour_stops_on_the_warehouses_flag() {
+    use crate::requests::Request;
+    const WORKER: u32 = 0x30;
+    let (mut w, _) = gather_world();
+    let store = (4, 10);
+    warehouse(&mut w, store);
+    road_between(&mut w, store, WEST_HARBOUR);
+    stock(&mut w, store, WORKER, 1);
+    let target = w.target_of(WEST_HARBOUR).unwrap();
+    w.queue.push(Request {
+        player: P0,
+        requester: Requester::Harbour(target),
+        profession: WORKER,
+        harbour: None,
+    });
+    let sent = |w: &World| {
+        w.settlers
+            .iter()
+            .flatten()
+            .find(|s| s.profession == WORKER)
+            .cloned()
+    };
+    step_until(&mut w, 400, |w| sent(w).is_some());
+    let s = sent(&w).unwrap();
+    assert_eq!(
+        s.walker.destination(),
+        w.flag_of(store),
+        "out to its flag only"
+    );
+    let flag = w.flag_of(store);
+    step_until(&mut w, 200, |w| {
+        sent(w).is_some_and(|s| matches!(s.job, crate::SettlerJob::Leaving { .. }))
+    });
+    let s = sent(&w).unwrap();
+    assert_eq!(s.walker.at, flag, "A: sent home on the warehouse's flag");
+    for tick in ["A + 1", "A + 2"] {
+        w.step();
+        let s = sent(&w).unwrap();
+        assert_eq!(s.walker.at, flag);
+        assert!(!s.walker.has_walk(), "he stands in {tick}");
+    }
+    w.step();
+    let s = sent(&w).unwrap();
+    assert!(s.walker.has_walk(), "A + 3: the walk to the harbour");
+    assert_eq!(s.walker.progress_bits, 0);
+    assert!(
+        matches!(s.job, crate::SettlerJob::Home { target } if target.at == WEST_HARBOUR),
+        "home: the harbour, {:?}",
+        s.job
+    );
+}
+
 // spec: SHIP-5.2 (SHIP T23, Q-1077), TRN-FREE-6.4, TRN-FREE-6.4a
 #[test]
 fn ship_t23_the_expedition_builders_way() {
@@ -2054,4 +2115,129 @@ fn ship_t35_ships_pass_through_each_other() {
     assert!(met, "A passes B's field");
     assert_eq!(through[0], alone_a[0], "A does not stop for B");
     assert_eq!(w.ships()[still].vessel.walker.at, (20, 10));
+}
+
+// T37 (SHIP-5.3 'the expedition call is a link of its own', E-ship-031):
+// the expedition call and the transfer call are two links; neither call
+// tests or clears the other's. (a) A ship S lying idle at H2 just called by
+// H1's expedition is still a free candidate for H2's transfer call, and
+// holding both it goes to H1 first; (c) a ship holding a transfer-call link
+// is not taken by an expedition; 5.5's transfer clears only the expedition
+// link, 4.5's release only the transfer link.
+// spec: SHIP-5.3 (T37), SHIP-4.4, SHIP-2.3
+#[test]
+fn ship_t37_the_two_calls_two_links() {
+    let index = |w: &World, at: Point| w.harbours.iter().position(|h| h.at == at).unwrap();
+    // (a)
+    let mut w = t19_world();
+    let s = ship(&mut w, P0, (24, 10));
+    step_until(&mut w, 600, |w| {
+        state_of(w, s) == ShipState::Idle && w.ships()[s].vessel.harbour == Some(EAST_HARBOUR)
+    });
+    let (h1, h2) = (index(&w, WEST_HARBOUR), index(&w, EAST_HARBOUR));
+    w.harbours[h1].expedition = ExpeditionState::GettingShip;
+    w.get_ship(h1);
+    assert_eq!(
+        w.harbours[h1].expedition,
+        ExpeditionState::WaitingForShip(s)
+    );
+    assert_eq!(w.ships()[s].vessel.expedition_call, Some(WEST_HARBOUR));
+    assert_eq!(w.ships()[s].vessel.called, None, "not a transfer call");
+    assert_eq!(
+        w.transfer_ship(h2, P0, WEST_HARBOUR),
+        Some(s),
+        "free for any harbour's transfer call"
+    );
+    w.ships[s].vessel.called = Some(EAST_HARBOUR);
+    w.harbours[h2].called = Some(s);
+    w.step();
+    assert_eq!(state_of(&w, s), ShipState::ToHarbour);
+    assert_eq!(
+        w.ships()[s].vessel.harbour,
+        Some(WEST_HARBOUR),
+        "the expedition call first"
+    );
+    // 5.5's transfer clears only the expedition link.
+    w.transfer_to_ship(h1, s);
+    let v = &w.ships()[s].vessel;
+    assert_eq!(v.expedition_call, None);
+    assert_eq!(v.called, Some(EAST_HARBOUR), "the transfer link kept");
+    assert_eq!(w.harbours[h2].called, Some(s));
+
+    // (c)
+    let mut w = t19_world();
+    let s = ship(&mut w, P0, (24, 10));
+    step_until(&mut w, 600, |w| {
+        state_of(w, s) == ShipState::Idle && w.ships()[s].vessel.harbour == Some(EAST_HARBOUR)
+    });
+    let h1 = index(&w, WEST_HARBOUR);
+    w.ships[s].vessel.called = Some(WEST_HARBOUR);
+    w.harbours[h1].expedition = ExpeditionState::GettingShip;
+    w.get_ship(h1);
+    assert_eq!(
+        w.harbours[h1].expedition,
+        ExpeditionState::GettingShip,
+        "a ship with a transfer-call link is not taken"
+    );
+    assert_eq!(w.ships()[s].vessel.expedition_call, None);
+}
+
+// The ware ledger when a harbour goes (SHIP-4.8 2 and item 4's stand-in,
+// Q-1089) and when a cargo entry's destination cannot be reached (SHIP-4.6,
+// Q-066): the goods set aside and the cargo entries dropped are lost, and
+// they leave the ledger as used up, so the soak's ware conservation holds.
+// The 200 000-tick Storm Coast soak broke it at tick 180 743 (ship 0's two
+// wares) before.
+// spec: SHIP-4.8, SHIP-4.6
+#[test]
+fn wares_lost_with_a_harbour_or_an_unreachable_cargo_leave_the_ledger() {
+    let mut w = sea_world();
+    for g in [PLANK, STONE] {
+        w.goods.insert(
+            g,
+            crate::GoodRules {
+                kind: crate::GoodKind::Ware,
+                ..crate::GoodRules::default()
+            },
+        );
+    }
+    let h2 = (11, 20);
+    harbour(&mut w, P0, WEST_HARBOUR);
+    harbour(&mut w, P0, h2);
+    let s = ship(&mut w, P0, (16, 10));
+    w.ships[s].vessel.cargo = vec![
+        crate::navy::Cargo {
+            destination: h2,
+            goods: vec![(PLANK, 2)],
+        },
+        crate::navy::Cargo {
+            destination: (4, 10),
+            goods: vec![(STONE, 3)],
+        },
+    ];
+    let i = w.harbours.iter().position(|h| h.at == h2).unwrap();
+    w.harbours[i].aside = vec![(STONE, 1)];
+    let used = |w: &World, g: u32| w.ledger().used.get(&g).copied().unwrap_or(0);
+    let (planks, stones) = (used(&w, PLANK), used(&w, STONE));
+    let mut checker = crate::invariants::Checker::new(&w);
+    assert_eq!(
+        apply(&mut w, Command::TearDown { player: P0, at: h2 }),
+        Ok(())
+    );
+    assert_eq!(w.ships()[s].vessel.cargo.len(), 1, "h2's entry dropped");
+    assert_eq!(used(&w, PLANK) - planks, 2, "the cargo for h2");
+    assert_eq!(used(&w, STONE) - stones, 1, "the goods set aside in h2");
+    for _ in 0..200 {
+        w.step();
+        let broken = checker.check(&w);
+        assert!(broken.is_empty(), "tick {}: {broken:?}", w.tick());
+        if w.ships()[s].vessel.cargo.is_empty() {
+            break;
+        }
+    }
+    assert!(
+        w.ships()[s].vessel.cargo.is_empty(),
+        "the unreachable entry lost"
+    );
+    assert_eq!(used(&w, STONE) - stones, 4, "and its stones used up");
 }

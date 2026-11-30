@@ -627,14 +627,15 @@ impl crate::navy::Vessel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::float::Bits;
 
     // spec: none (the view model reads the state as it is)
     #[test]
     fn a_walker_step_is_the_walker() {
         let mut w = Walker::new((3, 4));
         w.next = Some((4, 4));
-        w.progress_bits = 0.25f32.to_bits();
-        w.rate_bits = 0.045f32.to_bits();
+        w.progress_bits = 0.25f32.bits();
+        w.rate_bits = 0.045f32.bits();
         let s = Step::from(&w);
         assert_eq!((s.at, s.next, s.speed), ((3, 4), Some((4, 4)), 45_000));
         assert_eq!(s.fraction(), 0.25);

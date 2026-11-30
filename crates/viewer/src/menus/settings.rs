@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use s2_assets::cfg;
+use s2_assets::replace::write_replacing;
 
 /// `--play`: nothing the harness does writes the player's settings or profile
 /// file (shared with the original, the campaign's unlocks included).
@@ -53,6 +54,9 @@ pub struct Settings {
     /// The profile file as read, with the fields above copied in on save
     /// (SET-2, SET-4) and the map states (CAM-3.5).
     pub(crate) cfg: cfg::Settings,
+    /// The profile file was there but did not parse: it is never written
+    /// (SET-1.2), so the campaign's unlocks in it are not lost to defaults.
+    pub(crate) profile_unreadable: bool,
 }
 
 impl Default for Settings {
@@ -157,6 +161,7 @@ impl Settings {
             fullscreen: false,
             volumes: [u.volumes[0], u.volumes[1], u.volumes[2], u.volumes[3]],
             cfg,
+            profile_unreadable: false,
         }
     }
 
@@ -286,9 +291,14 @@ impl Settings {
         let name = format!("{profile}.cfg");
         let copy = copies.map(|dir| dir.join(&name)).filter(|f| f.is_file());
         let file = copy.or_else(|| users.map(|u| u.join(&name)));
+        let mut unreadable = false;
         let cfg = match file.as_ref().map(std::fs::read) {
             Some(Ok(data)) => cfg::parse(&data).unwrap_or_else(|e| {
-                eprintln!("{}: {e}", file.as_ref().expect("read").display());
+                eprintln!(
+                    "{}: {e}; the game runs on the default settings and leaves this file as it is",
+                    file.as_ref().expect("read").display()
+                );
+                unreadable = true;
                 cfg::Settings::default()
             }),
             _ => {
@@ -302,11 +312,15 @@ impl Settings {
             s.parse_own(t);
         }
         s.profile = profile;
+        s.profile_unreadable = unreadable;
         s
     }
 
-    /// SET-1.2: write both files. The first time the profile file of the
-    /// original is overwritten, it is kept as `<profile>.cfg.bak`. A
+    /// SET-1.2: write both files, each whole or not at all (temporary file,
+    /// flushed, renamed). The first time the profile file of the original
+    /// is overwritten, it is kept as `<profile>.cfg.bak`; each write keeps
+    /// the file it replaces, when that parses, as `<profile>.cfg.last`. A
+    /// profile file that did not parse is never written. A
     /// project may keep the profile file unwritten, keep a copy of it in a
     /// folder of its own and hears of every change (`docs/extending.md`).
     pub(crate) fn save(&self) {
@@ -336,14 +350,17 @@ impl Settings {
             if let Some(dir) = p.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            if let Err(e) = std::fs::write(&p, self.own_text()) {
+            if let Err(e) = write_replacing(&p, self.own_text().as_bytes()) {
                 eprintln!("{}: {e}", p.display());
             }
+        }
+        if self.profile_unreadable {
+            return;
         }
         if let Some(dir) = copies {
             let _ = std::fs::create_dir_all(dir);
             let file = dir.join(format!("{}.cfg", self.profile));
-            if let Err(e) = std::fs::write(&file, cfg::write(&self.to_cfg())) {
+            if let Err(e) = write_replacing(&file, &cfg::write(&self.to_cfg())) {
                 eprintln!("{}: {e}", file.display());
             }
         }
@@ -356,7 +373,14 @@ impl Settings {
         if file.exists() && !backup.exists() {
             let _ = std::fs::copy(&file, &backup);
         }
-        if let Err(e) = std::fs::write(&file, cfg::write(&self.to_cfg())) {
+        // The file replaced, when it parses, is the last good copy.
+        if let Ok(data) = std::fs::read(&file) {
+            if cfg::parse(&data).is_ok() {
+                let last = users.join(format!("{}.cfg.last", self.profile));
+                let _ = write_replacing(&last, &data);
+            }
+        }
+        if let Err(e) = write_replacing(&file, &cfg::write(&self.to_cfg())) {
             eprintln!("{}: {e}", file.display());
         }
     }
@@ -459,6 +483,71 @@ mod tests {
         );
         let kept = Settings::load_from(Some("profile=aaa\n"), Some(users), None);
         assert_eq!(kept.profile, "aaa");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A profile file our reader does not understand (cut short, or written
+    /// by a patched original) is never written over: the game runs on the
+    /// defaults and every change leaves the file's bytes as they were, the
+    /// campaign's unlocks with them. The program's own file is still
+    /// written.
+    // spec: SET-1.2 (the profile file is written only when it was read)
+    #[test]
+    fn a_profile_that_does_not_parse_is_never_written() {
+        let root = std::env::temp_dir().join(format!("s2-profile-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (users, copies) = (root.join("users"), root.join("copies"));
+        std::fs::create_dir_all(&users).unwrap();
+        let bad = b"\x01\x00\x00\x00cut short".to_vec();
+        assert!(cfg::parse(&bad).is_err());
+        std::fs::write(users.join("default01.cfg"), &bad).unwrap();
+        let mut s = Settings::load_from(None, Some(users.clone()), None);
+        assert_eq!(s.profile, "default01");
+        s.autosave = 900;
+        let own = root.join("app").join("settings.txt");
+        s.write_files(Some(own.clone()), Some(users.clone()), true, Some(&copies));
+        assert_eq!(std::fs::read(users.join("default01.cfg")).unwrap(), bad);
+        assert!(!copies.join("default01.cfg").exists());
+        assert!(!users.join("default01.cfg.bak").exists());
+        assert!(!users.join("default01.cfg.last").exists());
+        assert!(own.is_file());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Each write keeps the profile file it replaces, when that one parsed,
+    /// as `<profile>.cfg.last` (the last good copy); `<profile>.cfg.bak`
+    /// stays the first original. No `.part` file is left.
+    // spec: SET-1.2 (the profile file's copies)
+    #[test]
+    fn the_last_good_profile_is_kept_beside_it() {
+        let root = std::env::temp_dir().join(format!("s2-profile-last-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let users = root.join("users");
+        let mut s = Settings {
+            profile: "tester".into(),
+            autosave: 300,
+            ..Settings::default()
+        };
+        s.write_files(None, Some(users.clone()), true, None);
+        let first = std::fs::read(users.join("tester.cfg")).unwrap();
+        s.autosave = 600;
+        s.write_files(None, Some(users.clone()), true, None);
+        let second = std::fs::read(users.join("tester.cfg")).unwrap();
+        s.autosave = 900;
+        s.write_files(None, Some(users.clone()), true, None);
+        assert_eq!(std::fs::read(users.join("tester.cfg.bak")).unwrap(), first);
+        assert_eq!(
+            std::fs::read(users.join("tester.cfg.last")).unwrap(),
+            second
+        );
+        assert!(!users.join("tester.cfg.part").exists());
+        // A damaged file is not kept as the last good one.
+        std::fs::write(users.join("tester.cfg"), b"damaged").unwrap();
+        s.write_files(None, Some(users.clone()), true, None);
+        assert_eq!(
+            std::fs::read(users.join("tester.cfg.last")).unwrap(),
+            second
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

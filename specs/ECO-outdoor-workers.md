@@ -95,6 +95,13 @@ ECO-WORK-2; walking as in `TRN-settler-movement.md`; field state bits as in
 - **ECO-OUT-2.6** A target found is reserved for the building (a deposit can
   be reserved by one building only). The reservation ends when the worker has
   harvested it (ECO-OUT-3.6) or the building is removed.
+  **Which deposits the removal frees (2026-11-27, E-eco-063: the war recording and
+  an experiment build; high for the measured case):** every deposit reserved for the
+  building, the new deposit of a planting spot included: the sapling or grain field
+  that a forester's or farmer's spot choice has just made and reserved (ECO-OUT-4.5,
+  `ECO-food-mining.md` ECO-FOOD-3.3), even when its planting never began. The freed
+  field stays as it is, not growing (it is never planted), and its lifetime runs
+  (6.5). Test T30.
 
 ### ECO-OUT-3 Woodcutter and stonemason cycle
 
@@ -400,6 +407,11 @@ repeat. Times are on level ground with room at the flag.
   `field_01`): counted down by 1 each tick while the deposit is not reserved;
   at 0 it starts being removed. Trees and stones have no lifetime and never
   wither.
+  **In every state but removal (2026-11-27, E-eco-063):** the count does not wait for
+  the field to grow: a field whose planting never finished (freed by 2.6 with its
+  growth not begun) counts down from 3000 as well and starts being removed at 0. A
+  field being planted is reserved and does not count (the recorded fields hold 3000
+  through their planting and count from its end). Test T30.
 
 ### ECO-OUT-7 Fisher cycle (new, medium)
 
@@ -539,6 +551,7 @@ ticks for 1 .. 4 lattice steps (TRN-FREE-5.3).
 | T27 | 8.1 (the animal's walk goal): E-trace-013 (R3, the Hard game), hunter 95536 of the hut at (127, 26) (flag (127, 25)), animal 90047 | the hunter's walk | the animal walks (120, 28) -> (120, 27) -> (121, 26), its walk goal (121, 26), stepping onto (121, 26) from counter 42883 and registered there from 42905; the hunter's free walk starts at counter 42904 from the flag (127, 25), ends on (121, 25) (one field short of (121, 26)) at trace tick 43039, walks the lattice to (485000, 101080) by 43051 and the animal dies at 43061 (recorded). Aiming at the field the animal stands on at the walk's start, (120, 27), walks him onto (121, 26) (the Hard game vs R3 differs from settlers 43039). With the rule (experiment build, with TRN-CARRY T56 and AI-CON T97): settlers 43100 -> 43500, buildings 44700 -> 45400, generator 43124 -> 43426 (the pair's rows); every other pair unchanged |
 | T28 | 3.8a (3), the view on admission: E-trace-012 (the Hard game to 20 000), woodcutter 90664 back from (135, 57), standing from trace tick 18 308 on (136, 56) next to his flag (137, 56), which is full; a ware leaves the flag in 18 415 (counter 18 414) and his ware is admitted in trace tick 18 417 | his rows 18 416 .. 18 419 | 18 416 Stand; 18 417 the walk clip at time 0 on (136, 56) (544 000, 224 000); 18 418 walk clip 1 at 544 180; 18 419 at 544 360 (recorded). Showing the stand clip in 18 417 (as before) is the Hard 20 000 pair's only difference (trace tick 18 417, the animation column); with the rule (experiment build) the pair is equal to 20 000 and every other pair unchanged |
 | T29 | 4.4 'a forester switched off while he waits': E-trace-034 (the Weak game, `MP_2P_Storm_Coast`, player 1 Weak), the forester's hut at (146, 40) (worker 93511), switched off by its computer player at counter 54 009 and not switched on again before 62 000; the field (146, 34) free from about 60 100 and its neighbour (145, 33) a grain field harvested at 60 872 (removed 18 ticks later) | the forester from 54 009 | he stays inside in the switched-off state: no search, no planting, no draw up to 62 000 (recorded: state unchanged from 54 059; the farm sows grain on (146, 34) at about 61 600). Searching on while switched off (as before) finds (146, 34) at counter 60 927 and plants there (three draws). Experiment build: the Weak game's generator first difference 60 928 -> 60 999 (with SHIP T31 on); Hard 150 000 (58 115) and the war (24 343) unchanged |
+| T30 | 2.6, 6.5 (a freed new field withers): E-trace-019 (R6, the war), player 2's farm 20151 on (40, 19); in counter 23 684 its farmer 21749 chooses the spot (41, 17), where the grain field 21836 is made and reserved, and the farm is torn down in the same counter (the computer player's part, after the settlers') | the field's rows (deposits table, every 100) | from 23 685 unreserved, growth not begun (-1) in every row, lifetime 2985 at 23 699, 2885 at 23 799, ..., 85 at 26 599, 0 at 26 699 with its removal under way; the farmer walks home from 23 685. Keeping the field reserved for the removed farm (or not counting a field that does not grow) keeps it for ever: player 2's woodcutter then goes to (47, 22) instead of (42, 17) and the war's buildings first differ at 27 720; with both parts (experiment build) settlers 27 730 -> 28 420, buildings 27 720 -> 29 180, generator 27 721 -> 28 412, every other pair unchanged |
 
 ## Evidence
 
@@ -579,6 +592,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-041, E-trace-013 | code reading and recording | the hunter's two walks (the free walk to the animal's walk goal, then the lattice walk to its position); R3 `animals` (90047, counters 42880 .. 43061) | 8.1, T27 |
 | E-eco-054, E-trace-012 | recording, experiment build | (session 2026-11-22 day): the woodcutter's rows and the wares of his flag, counters 18 405 .. 18 420 | ECO-OUT-3.8a (3) the view on admission (T28), Q-1078 |
 | E-eco-059 | code reading, recording, experiment build | | (session 2026-11-25 a) the forester's restart after a search without a spot refuses while switched off; E-trace-034, the hut at (146, 40) | ECO-OUT-4.4 (T29) |
+| E-eco-063, E-trace-019 | recording, experiment build | (session 2026-11-27 b2): the war's deposits table at (41, 17) from counter 23 599 to 26 699, the buildings table (farm 20151, last row 23 684), the farmer's rows | 2.6 'which deposits the removal frees', 6.5 'in every state but removal' (T30) |
 
 ## Open questions
 

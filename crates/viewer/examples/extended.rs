@@ -244,6 +244,10 @@ fn main() -> std::process::ExitCode {
             })
             .into_iter()
             .collect(),
+        // A project's content set (`S2_NEXT_CONTENT`): the game starts from
+        // it, with or without an install (none: `--content`, a `content`
+        // folder beside the program, else the install alone).
+        content: std::env::var_os("S2_NEXT_CONTENT").map(Into::into),
     };
     s2_viewer::run_with(true, extensions)
 }

@@ -79,6 +79,12 @@ fn data_folder(key: &str) -> &str {
 }
 
 impl ModelLibrary {
+    /// Whether the library reads from a game folder (an install or a
+    /// content set).
+    pub fn has_root(&self) -> bool {
+        self.root.is_some()
+    }
+
     pub fn new(root: Option<&Path>, textures: HashMap<String, PathBuf>) -> Self {
         let landscape = root.map(read_landscape).unwrap_or_default();
         Self {
@@ -273,7 +279,9 @@ impl ModelLibrary {
     fn read_gr2(&self, file: &str) -> Option<Gr2> {
         let root = self.root.as_ref()?;
         let path = crate::extend::find(root, file)
-            .map_err(|e| eprintln!("model {e}"))
+            .map_err(|e| {
+                crate::standin::note(crate::standin::Kind::Model, file, &e);
+            })
             .ok()?;
         let data = crate::files::read(&path).ok()?;
         gr2::load(&path.to_string_lossy(), &data)
@@ -1286,7 +1294,7 @@ mod texture_tests {
     #[test]
     fn t38_colour_map_lookups() {
         let Ok(dir) = s2_assets::GameDir::from_env() else {
-            eprintln!("skipped: S2_GAME_DIR is not set");
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
         };
         let path =

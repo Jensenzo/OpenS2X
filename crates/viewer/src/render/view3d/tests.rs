@@ -11,7 +11,7 @@ use bevy::camera::CameraProjection;
 #[test]
 fn lying_tree_box_heights() {
     let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     for (model, along_x, along_z) in [
@@ -631,7 +631,7 @@ fn the_drawn_rectangle_is_the_union_of_the_cells_seen() {
 #[test]
 fn a_played_ahead_tree_falls_toward_its_woodcutter() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -719,7 +719,7 @@ fn a_played_ahead_tree_falls_toward_its_woodcutter() {
 fn t11a_a_load_restores_no_fall_and_no_sink() {
     use crate::world::scene3d::{fall_angle_from, seen_fall_start, sink_seen, Fall};
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
@@ -826,7 +826,7 @@ fn t11a_a_load_restores_no_fall_and_no_sink() {
 #[test]
 fn t36a_the_farm_picture_after_playing_ahead_on_the_castle() {
     let Ok(dir) = s2_assets::GameDir::from_env() else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let (rules, _) = s2_rules::load(&dir).expect("rules");
@@ -1011,7 +1011,7 @@ fn mean_lambert(rgba: &[u8], size: u32, l: [f32; 3], normalised: bool, count: u3
 #[test]
 fn t41_the_sea_grounds_normal_map_at_its_own_size() {
     let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let rel = "data/map/textures/z_seaground_00_n.dds";
@@ -1228,7 +1228,7 @@ fn a_clip_particle_starts_once_per_play() {
 #[test]
 fn the_settler_clips_with_particles() {
     let Ok(dir) = std::env::var("S2_GAME_DIR") else {
-        eprintln!("skipped: S2_GAME_DIR is not set");
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
     let mut library = crate::render::models3d::ModelLibrary::new(
