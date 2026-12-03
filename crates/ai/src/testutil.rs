@@ -46,7 +46,7 @@ pub fn finished_snapshot(world: &World, at: Point, productivity: i32) -> crate::
         b.active = true;
         b.workers = 1;
         b.productivity = productivity;
-        // ECO-OUT-3.11 (T24): the float32 value the computer player reads.
+        // ECO-OUT-3.11: the float32 value the computer player reads.
         b.productivity_bits = if productivity < 0 {
             (-1.0f32).to_bits()
         } else {

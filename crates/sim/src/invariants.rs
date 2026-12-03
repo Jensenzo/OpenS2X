@@ -317,6 +317,7 @@ fn settler_places(world: &World, fail: &mut impl FnMut(&'static str, String)) {
     }
 }
 
+#[expect(clippy::too_many_lines)]
 fn one_job(world: &World, fail: &mut impl FnMut(&'static str, String)) {
     // One worker per building, counting those on their way.
     let mut workers: BTreeMap<Target, Vec<usize>> = BTreeMap::new();
@@ -413,11 +414,11 @@ fn one_job(world: &World, fail: &mut impl FnMut(&'static str, String)) {
                 CarrierTask::PutDown { exchange, .. } | CarrierTask::Stop { exchange, .. } => {
                     exchange == Some(id)
                 }
-                // TRN-ROAD-6.3 (T32, Q-294): released, he stays bound to
-                // his exchange ware until he is taken in or dies.
+                // TRN-ROAD-6.3: released, he stays bound to his exchange ware
+                // until he is taken in or dies.
                 CarrierTask::Retired => unnoticed.contains(&c) || carrier.bound == Some(id),
-                // TRN-ROAD-4.2 (T31): on his way to the new flag after a
-                // split, a fetching carrier keeps his claim until he arrives.
+                // TRN-ROAD-4.2: on his way to the new flag after a split, a
+                // fetching carrier keeps his claim until he arrives.
                 CarrierTask::Arrive { stand: true, .. } => true,
                 _ => false,
             });

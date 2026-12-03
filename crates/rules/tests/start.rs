@@ -54,10 +54,9 @@ fn count(world: &World, rules: &RuleSet, at: Point, name: &str) -> u32 {
         .sum()
 }
 
-// ECO-HQ T1
-// spec: ECO-HQ-2.1 (T1)
+// spec: ECO-HQ-2.1 (ECO-HQ T1)
 #[test]
-fn t1_start_stock() {
+fn start_stock() {
     let Some((world, rules, _)) = game(T01, 0) else {
         return;
     };
@@ -80,7 +79,7 @@ fn t1_start_stock() {
 // ECO-HQ T15: the donkeys are settlers.
 // spec: ECO-HQ-2.1, ECO-CAT-3.4 (T15)
 #[test]
-fn t15_donkeys_are_settlers() {
+fn donkeys_are_settlers() {
     let Some((world, rules, _)) = game(T01, 0) else {
         return;
     };
@@ -88,10 +87,9 @@ fn t15_donkeys_are_settlers() {
     assert_eq!(count(&world, &rules, (45, 38), "donkey"), 0);
 }
 
-// ECO-HQ T2
-// spec: ECO-HQ-2.2 (T2)
+// spec: ECO-HQ-2.2 (ECO-HQ T2)
 #[test]
-fn t2_start_resources_setting_2() {
+fn start_resources_setting_2() {
     let Some((world, rules, _)) = game(T01, 2) else {
         return;
     };
@@ -101,10 +99,9 @@ fn t2_start_resources_setting_2() {
     assert_eq!(count(&world, &rules, at, "good_helper"), 104);
 }
 
-// ECO-HQ T3, T4
-// spec: ECO-HQ-3.1, ECO-HQ-3.3 (T3, T4)
+// spec: ECO-HQ-3.1, ECO-HQ-3.3 (ECO-HQ T3, T4)
 #[test]
-fn t3_t4_territory_and_exploration_on_mp_4p_fight() {
+fn territory_and_exploration_on_mp_4p_fight() {
     let Some((world, _, map)) = game(FIGHT, 0) else {
         return;
     };
@@ -130,10 +127,9 @@ fn t3_t4_territory_and_exploration_on_mp_4p_fight() {
     assert_eq!(world.field_owner((37, 57)), None);
 }
 
-// ECO-HQ T5
-// spec: ECO-HQ-3.1 (T5)
+// spec: ECO-HQ-3.1 (ECO-HQ T5)
 #[test]
-fn t5_owned_field_count_on_tutorial01() {
+fn owned_field_count_on_tutorial01() {
     let Some((world, _, map)) = game(T01, 0) else {
         return;
     };
@@ -303,14 +299,13 @@ fn planks_from_a_fresh_game() {
     );
 }
 
-/// ECO-HQ T10a (ECO-HQ-1.2a, Q-118; corrected by ECO-HQ-4.8a): on
-/// `MP_4P_Fight` the headquarters at (27,57), height 492, first takes the
-/// integer mean of the 19 fields within 2 of it, then levels its six
-/// neighbours, flag included, to that value before the first tick; fields
-/// two away are unchanged.
-// spec: ECO-HQ-1.2, ECO-HQ-4.8a (T10a)
+/// ECO-HQ T10a (ECO-HQ-1.2a, ECO-HQ-4.8a): on `MP_4P_Fight` the headquarters at
+/// (27,57), height 492, first takes the integer mean of the 19 fields within 2
+/// of it, then levels its six neighbours, flag included, to that value before
+/// the first tick; fields two away are unchanged.
+// spec: ECO-HQ-1.2, ECO-HQ-4.8a (ECO-HQ T10a)
 #[test]
-fn t10a_headquarters_levelled_at_creation() {
+fn headquarters_levelled_at_creation() {
     let Some((world, _, map)) = game(FIGHT, 0) else {
         return;
     };
@@ -458,19 +453,19 @@ fn trn_free_routes_on_mp_4p_fight() {
             ]
         );
     }
-    // T3
+    // TRN-FREE T3
     for (cost, fields, ticks) in walks(terrain, (36, 58)) {
         assert_eq!((cost, fields.len(), ticks), (39, 9, 260));
     }
-    // T4 (TRN-FREE-3.2a): one route for every starting draw.
+    // TRN-FREE T4 (TRN-FREE-3.2a): one route for every starting draw.
     let t4 = walks(terrain, (28, 48));
     let routes: std::collections::BTreeSet<_> = t4.iter().map(|(_, f, _)| f.clone()).collect();
     for (cost, fields, ticks) in &t4 {
         assert_eq!((*cost, fields.len(), *ticks), (33, 8, 278));
     }
     assert_eq!(routes.len(), 1, "{routes:?}");
-    // T5: to the tree at (30,62), stopping short 1: 5 steps, 112 ticks, one
-    // route.
+    // TRN-FREE T5: to the tree at (30,62), stopping short 1: 5 steps, 112
+    // ticks, one route.
     assert!(world.deposit((30, 62)).is_some(), "the map's tree");
     let t5 = walks(terrain, (30, 62));
     let routes: std::collections::BTreeSet<_> = t5.iter().map(|(_, f, _)| f.clone()).collect();
@@ -506,7 +501,7 @@ fn trn_free_routes_on_mp_4p_fight() {
 /// woodcutter hut are its flag field's sample plus the owner's tribe's
 /// offsets, whole samples, no odd-row correction.
 #[test]
-fn t15_construction_positions() {
+fn the_construction_positions_of_the_install() {
     use s2_sim::{Command, Placement};
     let Some((mut world, rules, map)) = game(T01, 0) else {
         return;
@@ -646,9 +641,9 @@ fn food_t31_animals_choose_and_draw_as_the_original() {
     assert_eq!(draws, DRAWS, "draws per counter tick");
 }
 
-// ECO-FOOD T65 (5.14a, E-eco-058): sp02_the_river's walking animals hold
-// the start clock 0.0 in their records, so at a new game their walks count
-// from the game's start, the clock's value then.
+// ECO-FOOD T65 (5.14a): sp02_the_river's walking animals hold the start clock
+// 0.0 in their records, so at a new game their walks count from the game's
+// start, the clock's value then.
 // spec: ECO-FOOD-5.14a (ECO-FOOD T65), FMT-S2M-5.4
 #[test]
 fn food_t65_the_rivers_walking_animals_start_at_zero() {
@@ -674,7 +669,7 @@ fn food_t65_the_rivers_walking_animals_start_at_zero() {
 // FMT-S2M-4.9: a new game keeps the map file's continent index of every
 // field as loaded (-1 none), not one recomputed from the field states: on
 // MP_2P_Storm_Coast the mountains west of the castle are -1 and a recomputed
-// layer would make them land (AI-CON-6.3, T34).
+// layer would make them land (AI-CON-6.3, AI-CON T34).
 // spec: FMT-S2M-4.8, FMT-S2M-4.9
 #[test]
 fn a_new_game_keeps_the_maps_stored_continents() {

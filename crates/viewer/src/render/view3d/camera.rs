@@ -1,13 +1,14 @@
 //! The 3D camera (GFX-VIEW-3) and picking the field under the pointer (GFX-VIEW-1.5).
 
 use super::*;
+use s2_sim::grid::direction::FLAG_DIRECTION;
 
 /// The 3D camera's transform and projection.
 pub(crate) type CameraParts = (&'static mut Transform, &'static mut Projection);
 
 /// Put the 3D camera where the rig says (GFX-VIEW-3.3), with the
 /// projection of GFX-VIEW-3.5.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn place_camera(
     viewer: Res<crate::game::Viewer>,
     mut view: ResMut<View3d>,
@@ -51,13 +52,13 @@ pub fn place_camera(
         Some((s, follow_matrix(&movers, &placed, r)))
     });
     let mut eye = None;
-    // GFX-VIEW-1.5 (Q-1067): the point looked at, for the sectors' P.
+    // GFX-VIEW-1.5: the point looked at, for the sectors' P.
     let mut look_at = None;
     match followed {
         Some((s, Some((p, f, side)))) => {
             // The building pose: he stands where a building is.
             let door = world.building_at(s.walk.at).and_then(|_| {
-                let d = world.terrain().neighbour(s.walk.at, 1)?;
+                let d = world.terrain().neighbour(s.walk.at, FLAG_DIRECTION)?;
                 let [x, z] = view.frame.field_xz(d.0, d.1);
                 Some([x, world3d::ground_height(world.terrain(), x, z), z])
             });
@@ -117,8 +118,8 @@ pub fn place_camera(
     let position = Vec3::from(world3d::to_bevy(eye.position));
     let direction = Vec3::from(world3d::to_bevy(eye.direction));
     *camera = Transform::from_translation(position).looking_to(direction, Vec3::Y);
-    // GFX-VIEW-1.5 (Q-1067): this frame's list of terrain sectors, for the
-    // pick: P = eye + 0.7 (target - eye), the view's planes and far distance.
+    // GFX-VIEW-1.5: this frame's list of terrain sectors, for the pick: P = eye
+    // + 0.7 (target - eye), the view's planes and far distance.
     {
         use bevy::camera::CameraProjection;
         let target = look_at.unwrap_or(view.rig.target);
@@ -200,8 +201,8 @@ pub(crate) fn seen_by(
     }
 }
 
-/// GFX-VIEW-3.7: where the followed settler's model stands and its world
-/// matrix's forward and side axes, in the game frame.
+/// Where the followed settler's model stands and its world matrix's forward and
+/// side axes, in the game frame (GFX-VIEW-3.7).
 fn follow_matrix(
     movers: &Movers,
     placed: &Query<&GlobalTransform>,
@@ -244,7 +245,7 @@ pub(crate) fn rig_state(rig: &world3d::CameraRig) -> [f32; 4] {
 /// what the follow left), looks around (GFX-VIEW-3.2a) or follows a
 /// settler (UI-GAME-12.1 O), the follow ends and says so. A point the
 /// project sets while O already follows a settler (no point of its own was
-/// followed in the last frame) ends O's follow instead (W10): the normal
+/// followed in the last frame) ends O's follow instead: the normal
 /// camera goes on from O's eye (GFX-VIEW-3.7) and follows the point.
 pub(crate) fn follow_target(view: &mut View3d, follow: &mut crate::extend::CameraFollow) {
     let Some(target) = follow.target else {
@@ -316,9 +317,8 @@ pub(crate) fn watched(
     Some(at)
 }
 
-/// GFX-VIEW-3.2 (Q-172 closed): the options' camera speed s is the
-/// profile's scroll speed (`SET-settings.md` SET-2 field 7; 0.25 without a
-/// file).
+/// GFX-VIEW-3.2: the options' camera speed s is the profile's scroll speed
+/// (`SET-settings.md` SET-2 field 7; 0.25 without a file).
 pub(crate) fn camera_speed(menu: &crate::menus::menu::MenuState) -> f32 {
     menu.settings.cfg.user.scroll_speed
 }
@@ -327,7 +327,7 @@ pub(crate) fn camera_speed(menu: &crate::menus::menu::MenuState) -> f32 {
 /// it, the wheel zooms by one step, Page Up and Page Down rotate (key
 /// bindings are Q-086; A pans only when not over an enemy building, as in
 /// the 2D view). GFX-VIEW-3.2a: the right button held is the look mode.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn camera_input(
     viewer: Res<crate::game::Viewer>,
     menu: Res<crate::menus::menu::MenuState>,
@@ -413,8 +413,8 @@ pub fn camera_input(
         let step = 2.0 * world3d::key_step(time.delta_secs(), camera_speed(&menu));
         rig.pan(&frame, right * step, forward * step);
     }
-    // The drag is taken as a fraction of the window (Q-172); the ground
-    // moves with the mouse, as when dragging the 2D map.
+    // The drag is taken as a fraction of the window; the ground moves with the
+    // mouse, as when dragging the 2D map.
     if buttons.pressed(MouseButton::Middle) && motion.delta != Vec2::ZERO {
         let factor = world3d::drag_factor(camera_speed(&menu));
         let dx = motion.delta.x / window.width().max(1.0);
@@ -524,8 +524,8 @@ pub fn hover_3d(
             .ok()
     });
     let _ = map;
-    // GFX-VIEW-1.5 (Q-202 a, Q-1067): over the field points, the sectors of
-    // the frame last drawn in their order, the first triangle hit.
+    // GFX-VIEW-1.5 (Q-202 a): over the field points, the sectors of the frame
+    // last drawn in their order, the first triangle hit.
     hover.0 = ray.and_then(|ray| {
         let origin = world3d::from_bevy(ray.origin.to_array());
         let direction = world3d::from_bevy(ray.direction.as_vec3().to_array());
@@ -535,7 +535,7 @@ pub fn hover_3d(
     });
 }
 
-/// UI-GAME-9.3: what the pointer is over on the map this frame.
+/// What the pointer is over on the map this frame (UI-GAME-9.3).
 #[derive(Resource, Default)]
 pub struct MapHover(pub Option<crate::ui::game::MapPick>);
 
@@ -565,7 +565,7 @@ pub(crate) fn ray_box(origin: Vec3, direction: Vec3, centre: Vec3, half: Vec3) -
 /// model: a box 0.8 wide and 2 high where he is drawn), else by the field
 /// under the pointer an own flag, else a building of any owner (a box by
 /// its size over its field point).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn pick_map(
     viewer: Res<crate::game::Viewer>,
     view: Res<View3d>,
@@ -658,8 +658,8 @@ pub fn pick_map(
     picked.0 = best.map(|(_, pick)| pick);
 }
 
-/// UI-GAME-9.4: the ship whose model is under the pointer this frame (its
-/// index in the world's list), of any owner.
+/// The ship whose model is under the pointer this frame (its index in the
+/// world's list), of any owner (UI-GAME-9.4).
 #[derive(Resource, Default)]
 pub struct ShipHover(pub Option<usize>);
 
@@ -667,7 +667,7 @@ pub struct ShipHover(pub Option<usize>);
 /// ship's model: its bounding sphere first, then, as the finer test, the
 /// model's box turned with the ship; the hit nearest along the ray wins.
 /// A ship is never found from its field.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn pick_ship(
     viewer: Res<crate::game::Viewer>,
     view: Res<View3d>,

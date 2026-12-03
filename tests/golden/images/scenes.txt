@@ -25,20 +25,20 @@ woodcutter-site-25 | --compare MP_2P_Storm_Coast --scene woodcutter-site --until
 woodcutter-site-50 | --compare MP_2P_Storm_Coast --scene woodcutter-site --until-built 50 --zoom 2
 woodcutter-site-75 | --compare MP_2P_Storm_Coast --scene woodcutter-site --until-built 75 --zoom 2
 woodcutter-site-100 | --compare MP_2P_Storm_Coast --scene woodcutter-site --until-built 100 --zoom 2
-# Hook W30: a project's own building model (tests/models/facets.glb, made by
-# scripts/make-test-glb.py) drawn as the well beside a woodcutter's hut.
-project-model | --compare MP_2P_Storm_Coast --scene pair:WoodcutterHut:Spring --assets tests/models --building-model Spring=facets.glb --zoom 2
-# Hook W30b: a project's own trees (tests/models/tree_*.glb, made by
+# A replaced building model (--replace-model; tests/models/facets.glb, made
+# by scripts/make-test-glb.py) drawn as the well beside a woodcutter's hut.
+project-model | --compare MP_2P_Storm_Coast --scene pair:WoodcutterHut:Spring --assets tests/models --replace-model building:Spring=facets.glb --zoom 2
+# Replaced trees (tests/models/tree_*.glb, made by
 # scripts/make-test-trees.py) for the birches and firs at the default zoom:
 # the far versions along the view's top (TREE_FAR_BELOW), the full models
 # below, the broad-leaf trees the original's.
-project-trees | --compare MP_2P_Storm_Coast --zoom 3 --assets tests/models --tree-model BirchA=tree_round.glb,far=tree_round_far.glb --tree-model BirchB=tree_round.glb,far=tree_round_far.glb --tree-model BirchC=tree_round.glb,far=tree_round_far.glb --tree-model FirA=tree_cone.glb,far=tree_cone_far.glb --tree-model FirB=tree_cone.glb,far=tree_cone_far.glb
-# Hook W30c: a project's own map objects (tests/models, made by
+project-trees | --compare MP_2P_Storm_Coast --zoom 3 --assets tests/models --replace-model tree:BirchA=tree_round.glb,far=tree_round_far.glb --replace-model tree:BirchB=tree_round.glb,far=tree_round_far.glb --replace-model tree:BirchC=tree_round.glb,far=tree_round_far.glb --replace-model tree:FirA=tree_cone.glb,far=tree_cone_far.glb --replace-model tree:FirB=tree_cone.glb,far=tree_cone_far.glb
+# Replaced map objects (tests/models, made by
 # scripts/make-test-objects.py) by the Storm Coast headquarters: the stone
 # piles by their states (one, two, three or more stones), the bushes as
 # grain tufts, the small stones as signs; the other decorations the
 # original's.
-project-objects | --compare MP_2P_Storm_Coast --no-fog --focus 25,52,1 --zoom 2 --assets tests/models --object-model StoneResourceA01=stones_1.glb --object-model StoneResourceA02=stones_2.glb --object-model StoneRessourceA03=stones_3.glb --object-model StoneRessourceA04=stones_3.glb --object-model StoneRessourceA05=stones_3.glb --object-model StoneRessourceA06=stones_3.glb --object-model bush01=grain_tuft.glb --object-model stone01=sign_post.glb --object-model stone02=sign_post.glb --object-model stone03=sign_post.glb --object-model stone04=sign_post.glb
+project-objects | --compare MP_2P_Storm_Coast --no-fog --focus 25,52,1 --zoom 2 --assets tests/models --replace-model object:StoneResourceA01=stones_1.glb --replace-model object:StoneResourceA02=stones_2.glb --replace-model object:StoneRessourceA03=stones_3.glb --replace-model object:StoneRessourceA04=stones_3.glb --replace-model object:StoneRessourceA05=stones_3.glb --replace-model object:StoneRessourceA06=stones_3.glb --replace-model object:bush01=grain_tuft.glb --replace-model object:stone01=sign_post.glb --replace-model object:stone02=sign_post.glb --replace-model object:stone03=sign_post.glb --replace-model object:stone04=sign_post.glb
 # The menus (UI-MENU): the title, the main menu, the free play page and the
 # other pages. Their save folder is tests/golden/images/saves (one stand-in
 # autosave), not the player's: CONTINUE and the save list stay the same.

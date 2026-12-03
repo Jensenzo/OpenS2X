@@ -132,10 +132,10 @@ fn release_maps() -> Option<Vec<String>> {
     Some(found)
 }
 
-// T1
-// spec: FMT-S2M-2.1, FMT-S2M-2.2, FMT-S2M-2.3, FMT-S2M-2.4, FMT-S2M-2.5, FMT-S2M-2.7, FMT-S2M-3.1, FMT-S2M-3.4 (T1)
+// spec: FMT-S2M-2.1, FMT-S2M-2.2, FMT-S2M-2.3, FMT-S2M-2.4, FMT-S2M-2.5, FMT-S2M-2.7, FMT-S2M-3.1,
+// FMT-S2M-3.4 (FMT-S2M T1)
 #[test]
-fn t01_tutorial_header() {
+fn tutorial_header() {
     let Some(map) = m1() else { return };
     assert_eq!(map.info.name, "tutorial01");
     assert_eq!((map.info.width, map.info.height), (80, 80));
@@ -146,10 +146,9 @@ fn t01_tutorial_header() {
     assert_eq!(map.logic.tick, -1);
 }
 
-// T2
-// spec: FMT-S2M-4.2 (T2)
+// spec: FMT-S2M-4.2 (FMT-S2M T2)
 #[test]
-fn t02_tutorial_height_grid() {
+fn tutorial_height_grid() {
     let Some(map) = m1() else { return };
     let heights = &map.heights;
     assert_eq!((heights.width, heights.height), (321, 321));
@@ -161,10 +160,9 @@ fn t02_tutorial_height_grid() {
     assert_eq!(heights.floor, -100);
 }
 
-// T3, T4
-// spec: FMT-S2M-4.3, FMT-S2M-4.4 (T3, T4)
+// spec: FMT-S2M-4.3, FMT-S2M-4.4 (FMT-S2M T3, T4)
 #[test]
-fn t03_t04_tutorial_fields() {
+fn tutorial_fields() {
     let Some(map) = m1() else { return };
     let sea = map.field_index(field(0, 0)).unwrap();
     assert_eq!(map.patterns[sea], 0xBABE_B00B);
@@ -179,10 +177,9 @@ fn t03_t04_tutorial_fields() {
     assert_eq!(map.continent_of[start], 1);
 }
 
-// T5
-// spec: FMT-S2M-4.5 (T5)
+// spec: FMT-S2M-4.5 (FMT-S2M T5)
 #[test]
-fn t05_tutorial_first_resource() {
+fn tutorial_first_resource() {
     let Some(map) = m1() else { return };
     let first = all_fields(&map)
         .find(|&at| map.resources[map.field_index(at).unwrap()].good != NO_GOOD)
@@ -192,10 +189,10 @@ fn t05_tutorial_first_resource() {
     assert_eq!((resource.amount, resource.good), (7, FISH));
 }
 
-// T6
-// spec: FMT-S2M-1.8, FMT-S2M-5.1, FMT-S2M-5.3, FMT-S2M-6.1, FMT-S2M-6.3 (T6)
+// spec: FMT-S2M-1.8, FMT-S2M-5.1, FMT-S2M-5.3, FMT-S2M-6.1, FMT-S2M-6.3
+// (FMT-S2M T6)
 #[test]
-fn t06_tutorial_object_counts() {
+fn tutorial_object_counts() {
     let Some(map) = m1() else { return };
     assert_eq!(object_counts(&map), [771, 6, 1416, 0, 40, 10, 0, 51]);
     assert_eq!(map.padding, 106);
@@ -204,7 +201,7 @@ fn t06_tutorial_object_counts() {
 // T7, MAP-GRID T21
 // spec: FMT-S2M-5.2, MAP-GRID-4.2 (T7, MAP-GRID T21)
 #[test]
-fn t07_tutorial_first_deposit() {
+fn tutorial_first_deposit() {
     let Some(map) = m1() else { return };
     let deposit = &map.deposits[0];
     assert_eq!(deposit.type_id, 0x5D93_6A9E);
@@ -215,20 +212,19 @@ fn t07_tutorial_first_deposit() {
     assert_eq!(deposit.position, deposit.field.sample());
 }
 
-// T8
-// spec: FMT-S2M-4.4 (T8)
+// spec: FMT-S2M-4.4 (FMT-S2M T8)
 #[test]
-fn t08_tutorial_state_layer() {
+fn tutorial_state_layer() {
     let Some(map) = m1() else { return };
     assert_eq!(count_state(&map, state::WATER), 2925);
     assert_eq!(count_state(&map, state::FOR_BUILDING), 2415);
     assert_eq!(count_state(&map, state::DEPOSIT_BLOCKED), 771);
 }
 
-// T9
-// spec: FMT-S2M-2.2, FMT-S2M-2.4, FMT-S2M-2.5, FMT-S2M-2.7, FMT-S2M-3.1 (T9)
+// spec: FMT-S2M-2.2, FMT-S2M-2.4, FMT-S2M-2.5, FMT-S2M-2.7, FMT-S2M-3.1
+// (FMT-S2M T9)
 #[test]
-fn t09_campaign_header() {
+fn campaign_header() {
     let Some(map) = m2() else { return };
     assert_eq!(map.info.name, "campaign01");
     assert_eq!((map.info.width, map.info.height), (100, 100));
@@ -238,10 +234,9 @@ fn t09_campaign_header() {
     assert_eq!(map.logic.next_unique_id, 56747);
 }
 
-// T10
-// spec: FMT-S2M-3.2, FMT-S2M-3.3 (T10)
+// spec: FMT-S2M-3.2, FMT-S2M-3.3 (FMT-S2M T10)
 #[test]
-fn t10_campaign_triggers() {
+fn campaign_triggers() {
     let Some(map) = m2() else { return };
     let triggers: Vec<_> = map
         .triggers
@@ -257,10 +252,9 @@ fn t10_campaign_triggers() {
     );
 }
 
-// T11
-// spec: FMT-S2M-4.2 (T11)
+// spec: FMT-S2M-4.2 (FMT-S2M T11)
 #[test]
-fn t11_campaign_height_grid() {
+fn campaign_height_grid() {
     let Some(map) = m2() else { return };
     let heights = &map.heights;
     assert_eq!((heights.width, heights.height), (401, 401));
@@ -269,10 +263,9 @@ fn t11_campaign_height_grid() {
     assert_eq!(heights.get(sample(132, 132)), Some(503));
 }
 
-// T12
-// spec: FMT-S2M-4.8, FMT-S2M-4.9, FMT-S2M-5.1, FMT-S2M-6.1 (T12)
+// spec: FMT-S2M-4.8, FMT-S2M-4.9, FMT-S2M-5.1, FMT-S2M-6.1 (FMT-S2M T12)
 #[test]
-fn t12_campaign_object_counts() {
+fn campaign_object_counts() {
     let Some(map) = m2() else { return };
     assert_eq!(object_counts(&map), [1122, 68, 2427, 0, 130, 14, 2, 67]);
     let sea = &map.continents[0];
@@ -281,10 +274,9 @@ fn t12_campaign_object_counts() {
     assert_eq!(sea.bounds, [0, 0, 99, 99]);
 }
 
-// T13
-// spec: FMT-S2M-2.2, FMT-S2M-2.3, FMT-S2M-3.1 (T13)
+// spec: FMT-S2M-2.2, FMT-S2M-2.3, FMT-S2M-3.1 (FMT-S2M T13)
 #[test]
-fn t13_fight_header() {
+fn fight_header() {
     let Some(map) = m3() else { return };
     assert_eq!(map.info.name, "MP_4P_Fight");
     assert_eq!((map.info.width, map.info.height), (80, 80));
@@ -295,30 +287,27 @@ fn t13_fight_header() {
     assert_eq!(map.logic.next_unique_id, 14153);
 }
 
-// T14
-// spec: FMT-S2M-4.2 (T14)
+// spec: FMT-S2M-4.2 (FMT-S2M T14)
 #[test]
-fn t14_fight_height_grid() {
+fn fight_height_grid() {
     let Some(map) = m3() else { return };
     assert_eq!(map.heights.samples.first(), Some(&-10000));
     assert_eq!(map.heights.samples.last(), Some(&-10000));
     assert_eq!(map.heights.get(sample(108, 228)), Some(347));
 }
 
-// T15
-// spec: FMT-S2M-1.8, FMT-S2M-4.8 (T15)
+// spec: FMT-S2M-1.8, FMT-S2M-4.8 (FMT-S2M T15)
 #[test]
-fn t15_fight_object_counts() {
+fn fight_object_counts() {
     let Some(map) = m3() else { return };
     assert_eq!(object_counts(&map)[..6], [180, 56, 546, 0, 56, 14]);
     assert_eq!(map.continents.len(), 19);
     assert_eq!(map.padding, 57);
 }
 
-// T16
-// spec: FMT-S2M-2.2, FMT-S2M-2.4 (T16)
+// spec: FMT-S2M-2.2, FMT-S2M-2.4 (FMT-S2M T16)
 #[test]
-fn t16_paradise_island_header() {
+fn paradise_island_header() {
     let Some(map) = m4() else { return };
     assert_eq!(map.info.name, "MP_6P_Paradise_Island");
     assert_eq!((map.info.width, map.info.height), (240, 240));
@@ -335,10 +324,9 @@ fn t16_paradise_island_header() {
     );
 }
 
-// T17
-// spec: FMT-S2M-4.2 (T17)
+// spec: FMT-S2M-4.2 (FMT-S2M T17)
 #[test]
-fn t17_paradise_island_height_grid() {
+fn paradise_island_height_grid() {
     let Some(map) = m4() else { return };
     let heights = &map.heights;
     assert_eq!((heights.width, heights.height), (961, 961));
@@ -348,20 +336,18 @@ fn t17_paradise_island_height_grid() {
     assert_eq!(heights.samples.iter().max(), Some(&29537));
 }
 
-// T18
-// spec: FMT-S2M-1.8, FMT-S2M-4.8 (T18)
+// spec: FMT-S2M-1.8, FMT-S2M-4.8 (FMT-S2M T18)
 #[test]
-fn t18_paradise_island_object_counts() {
+fn paradise_island_object_counts() {
     let Some(map) = m4() else { return };
     assert_eq!(object_counts(&map)[..6], [2563, 809, 26426, 0, 1906, 418]);
     assert_eq!(map.continents.len(), 196);
     assert_eq!(map.padding, 7);
 }
 
-// T20
-// spec: FMT-S2M-1.6 (T20)
+// spec: FMT-S2M-1.6 (FMT-S2M T20)
 #[test]
-fn t20_demo_maps_are_rejected() {
+fn demo_maps_are_rejected() {
     for rel in ["data/map/Presentation.s2m", "data/map/X_MediterranDemo.s2m"] {
         let Some(file) = read_game_file(rel) else {
             return;
@@ -377,10 +363,9 @@ fn t20_demo_maps_are_rejected() {
     }
 }
 
-// T23
-// spec: FMT-S2M-1.6, FMT-S2M-3.1a (T23)
+// spec: FMT-S2M-1.6, FMT-S2M-3.1a (FMT-S2M T23)
 #[test]
-fn t23_uncorrected_versions_are_rejected() {
+fn uncorrected_versions_are_rejected() {
     let Some(wrapped) = read_game_file(M1) else {
         return;
     };
@@ -405,10 +390,9 @@ fn t23_uncorrected_versions_are_rejected() {
     }
 }
 
-// T24
-// spec: FMT-S2M-5.4 (T24)
+// spec: FMT-S2M-5.4 (FMT-S2M T24)
 #[test]
-fn t24_tutorial_animals() {
+fn tutorial_animals() {
     let Some(map) = m1() else { return };
     assert_eq!(map.animals.len(), 6);
     let (walking, stopped): (Vec<_>, Vec<_>) = map.animals.iter().partition(|a| a.path.is_some());
@@ -420,10 +404,9 @@ fn t24_tutorial_animals() {
     assert!(map.animals.iter().all(|a| a.step_target.is_some()));
 }
 
-// T25
-// spec: FMT-S2M-5.4 (T25)
+// spec: FMT-S2M-5.4 (FMT-S2M T25)
 #[test]
-fn t25_animals_that_never_moved() {
+fn animals_that_never_moved() {
     for (map, count) in [(m2(), 68), (m3(), 56), (m4(), 809)] {
         let Some(map) = map else { return };
         assert_eq!(map.animals.len(), count);
@@ -447,7 +430,6 @@ fn t25_animals_that_never_moved() {
     }
 }
 
-// MAP-GRID T19
 // spec: MAP-GRID-4.1, MAP-GRID-4.2 (MAP-GRID T19)
 #[test]
 fn grid_t19_tutorial_field_heights() {
@@ -463,7 +445,6 @@ fn grid_t19_tutorial_field_heights() {
     }
 }
 
-// MAP-GRID T24
 // spec: MAP-GRID-7.1, MAP-GRID-7.2 (MAP-GRID T24)
 #[test]
 fn grid_t24_tutorial_coast() {
@@ -483,7 +464,8 @@ fn grid_t24_tutorial_coast() {
 // FMT-S2M-1.6 and every out-of-range cursor other than a none step target, so
 // loading all maps is most of T22 and T26; the counts are checked here.
 #[test]
-fn t21_all_release_maps() {
+#[expect(clippy::too_many_lines)]
+fn all_release_maps() {
     let Some(maps) = release_maps() else { return };
     assert_eq!(maps.len(), 34);
 
@@ -501,7 +483,7 @@ fn t21_all_release_maps() {
         let (width, height) = (map.info.width, map.info.height);
         let cells = width as usize * height as usize;
 
-        // T21
+        // FMT-S2M T21
         assert!(map.padding < PADDING_BLOCK, "{rel}");
 
         // FMT-S2M-2.3, FMT-S2M-2.4, FMT-S2M-3.4
@@ -514,7 +496,7 @@ fn t21_all_release_maps() {
         assert_eq!(map.states.len(), cells, "{rel}");
         assert_eq!(map.resources.len(), cells, "{rel}");
 
-        // T22
+        // FMT-S2M T22
         continents += map.continents.len();
         deposits += map.deposits.len();
         animals += map.animals.len();

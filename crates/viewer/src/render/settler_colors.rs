@@ -8,12 +8,12 @@ use std::collections::HashMap;
 use s2_assets::color_slots::{ColorSlots, Ramp};
 use s2_assets::tga;
 
-/// GFX-OBJ-3.2: the atlas side and the block side in texels.
+/// The atlas side and the block side in texels (GFX-OBJ-3.2).
 pub const ATLAS_SIZE: u32 = 1024;
 pub const BLOCK: u32 = 16;
 /// Blocks per atlas row.
 const PER_ROW: u32 = ATLAS_SIZE / BLOCK;
-/// GFX-OBJ-3.2 (3): the seed of the view's generator.
+/// The seed of the view's generator (GFX-OBJ-3.2 3).
 pub const FIGURE_SEED: u32 = 1_412_607_200;
 
 /// GFX-OBJ-3.2 (3): the view's own generator for the settler figures'
@@ -67,8 +67,8 @@ fn ramp_colours(
     }
 }
 
-/// GFX-OBJ-3.1: the ramp rows a slot offers: a texture's `rows` (default
-/// its height), one for a solid or a gradient.
+/// The ramp rows a slot offers: a texture's `rows` (default its height), one
+/// for a solid or a gradient (GFX-OBJ-3.1).
 fn ramp_rows(ramp: &Ramp, image: &impl Fn(&str) -> Option<tga::Image>) -> u32 {
     match ramp {
         Ramp::Texture { file, rows } => {
@@ -358,8 +358,8 @@ mod tests {
         assert!(atlas.figure("missing").is_none());
     }
 
-    /// T42: the colour map `default` (entries 1 .. 16 with 16, 1, 16, 16,
-    /// 6, 16 x 8, 8, 8, 1 ramp rows), the view's generator seeded
+    /// GFX-OBJ T42: the colour map `default` (entries 1 .. 16 with 16, 1, 16,
+    /// 16, 6, 16 x 8, 8, 8, 1 ramp rows), the view's generator seeded
     /// 1412607200, three figures made one after the other: each draws one
     /// number per entry, its row the draw mod the entry's rows.
     // spec: GFX-OBJ-3.2
@@ -447,15 +447,15 @@ mod tests {
         assert_ne!(a, b);
     }
 
-    /// T45 (GFX-OBJ-3.2 (3a), Q-1043): blocks A, B, C take (0, 0), (16, 0),
-    /// (32, 0); A's figure removed frees its place, the next new block D
-    /// takes it; a figure with B's block shares (16, 0), which stays until
-    /// both are removed; a new game starts the atlas empty (the first block
-    /// at (0, 0) again) while the draws go on; a full atlas gives a block no
-    /// place (and nothing back), the figure still made.
-    // spec: GFX-OBJ-3.2 (T45)
+    /// GFX-OBJ T45 (GFX-OBJ-3.2 (3a)): blocks A, B, C take (0, 0), (16, 0),
+    /// (32, 0); A's figure removed frees its place, the next new block D takes
+    /// it; a figure with B's block shares (16, 0), which stays until both are
+    /// removed; a new game starts the atlas empty (the first block at (0, 0)
+    /// again) while the draws go on; a full atlas gives a block no place (and
+    /// nothing back), the figure still made.
+    // spec: GFX-OBJ-3.2 (GFX-OBJ T45)
     #[test]
-    fn t45_blocks_are_counted_freed_and_new_each_game() {
+    fn blocks_are_counted_freed_and_new_each_game() {
         let slots = ColorSlots::read(
             r#"<c><ColorRamps>
             <ColorRamp slot="Hair" texture="hair.tga" rows="16"/>

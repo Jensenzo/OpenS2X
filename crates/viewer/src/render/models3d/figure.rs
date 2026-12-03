@@ -1,10 +1,10 @@
-//! Hook W30d: a project's own figure, a binary glTF file (`.glb`) of rigid
+//! A project's own figure, a binary glTF file (`.glb`) of rigid
 //! parts that turn at their joints, moved by clips of its own, drawn by the
 //! engine where and as it draws the settler kind it stands for. Not part of
 //! the original game; nothing here runs unless a project names a figure
-//! (`extend::FigureLook`).
+//! (`extend::ReplacedFigure`).
 //!
-//! How it is drawn (`docs/extending.md`, "A figure's own model"):
+//! How it is drawn (`docs/extending.md`, "A figure"):
 //! - As a project's building (`project`): every node a bone, every mesh
 //!   rigid on its node; flat faces, the palette x the vertex colour, in the
 //!   map objects' facet family (the game's light, shadows, night).
@@ -19,7 +19,7 @@
 //!   they are written in real seconds. Walk and WalkCarry are played by the
 //!   ground the figure covers, one cycle per [`STRIDE`], never by the clock.
 
-use super::project::{self, FacetKind, PartData};
+use super::project::{self, PartData, ReplacedKind};
 use super::*;
 use crate::animation::settler_anim::{PICKUP, PUT_DOWN, STAND, SWIM_FWD, SWIM_IDLE, WALK};
 use s2_assets::glb::Glb;
@@ -204,7 +204,7 @@ pub fn on_team_cell(uvs: [[f32; 2]; 3]) -> bool {
 /// owner's colour) and the others (as it was); a part with only one kind
 /// stays whole.
 pub fn split_team(part: PartData) -> Vec<PartData> {
-    if part.kind != FacetKind::Solid || part.uvs.len() != part.positions.len() {
+    if part.kind != ReplacedKind::Solid || part.uvs.len() != part.positions.len() {
         return vec![part];
     }
     let (mut team, mut rest) = (Vec::new(), Vec::new());
@@ -221,12 +221,12 @@ pub fn split_team(part: PartData) -> Vec<PartData> {
     }
     if rest.is_empty() {
         return vec![PartData {
-            kind: FacetKind::Team,
+            kind: ReplacedKind::Team,
             ..part
         }];
     }
     let team_part = PartData {
-        kind: FacetKind::Team,
+        kind: ReplacedKind::Team,
         indices: team,
         ..part.clone()
     };
@@ -275,6 +275,72 @@ pub fn far_on_model(far: &Glb, model: &anim::Skeleton) -> Result<Vec<PartData>, 
 /// What a figure file lacks to be drawn, if anything: a mesh, at most
 /// [`anim::MAX_BONES`] nodes, the clips [`REQUIRED_CLIPS`] and the point
 /// [`HAND_POINT`].
+/// A figure's file made ready by its look: a skinned figure of
+/// rigid parts cut into parts (`Glb::rigid_skins`), the look's clips under
+/// the engine's names, and a point `attach_hand` under the look's `hand`
+/// node where the file has none.
+///
+/// Where the look names no clip for `Stand` and the file has none, a clip
+/// named `idle` or ending in `_idle` (any case) stands for it. A point
+/// under a skinned figure's bone takes the bone's rest frame undone (the
+/// inverse bind matrix's turn and size, no move): at rest the ware lies in
+/// the file's own axes at the bone's head, as a piece made for the figure
+/// expects.
+pub fn prepare(glb: &mut Glb, look: &crate::extend::ReplacedFigure) {
+    let hand_rest = look
+        .hand
+        .as_deref()
+        .and_then(|h| glb.node(h))
+        .and_then(|hand| rest_undone(glb, hand));
+    glb.rigid_skins();
+    for (ours, theirs) in &look.clips {
+        glb.alias_animation(theirs, ours);
+    }
+    if glb.animation(STAND_CLIP).is_none() {
+        if let Some(idle) = idle_clip(glb) {
+            glb.alias_animation(&idle, STAND_CLIP);
+        }
+    }
+    if let Some(hand) = look.hand.as_deref().and_then(|h| glb.node(h)) {
+        if glb.node(HAND_POINT).is_none() {
+            let (scale, rotation) = hand_rest.unwrap_or(([1.0; 3], [0.0, 0.0, 0.0, 1.0]));
+            glb.nodes.push(s2_assets::glb::Node {
+                name: HAND_POINT.into(),
+                parent: Some(hand),
+                mesh: None,
+                skin: None,
+                translation: [0.0; 3],
+                rotation,
+                scale,
+            });
+        }
+    }
+}
+
+/// The file's idle clip: one named `idle` or ending in `_idle`
+/// (any case), the first in the file's order.
+pub fn idle_clip(glb: &Glb) -> Option<String> {
+    glb.animations
+        .iter()
+        .map(|a| &a.name)
+        .find(|n| {
+            let n = n.to_ascii_lowercase();
+            n == "idle" || n.ends_with("_idle")
+        })
+        .cloned()
+}
+
+/// The turn and size (scale, rotation quaternion) of a skin joint's inverse
+/// bind matrix: its rest frame undone. None when no skin binds the node.
+fn rest_undone(glb: &Glb, node: usize) -> Option<([f32; 3], [f32; 4])> {
+    glb.skins.iter().find_map(|skin| {
+        let slot = skin.joints.iter().position(|&j| j == node)?;
+        let m = Mat4::from_cols_array(skin.inverse_bind.get(slot)?);
+        let (scale, rotation, _) = m.to_scale_rotation_translation();
+        Some((scale.to_array(), rotation.to_array()))
+    })
+}
+
 pub fn lacks(glb: &Glb) -> Option<String> {
     if glb.meshes.is_empty() {
         return Some("the file holds no mesh".into());
@@ -301,7 +367,7 @@ pub fn lacks(glb: &Glb) -> Option<String> {
 /// is two drawn meshes, not one per node.
 pub struct MergedPart {
     pub far: bool,
-    pub kind: FacetKind,
+    pub kind: ReplacedKind,
     pub palette: Vec<usize>,
     pub bones: Vec<u32>,
     pub positions: Vec<[f32; 3]>,
@@ -418,7 +484,7 @@ fn build_merged(
                 decal: Vec::new(),
                 piece: group,
                 group,
-                facet: Some(project::Facet {
+                replaced: Some(project::ReplacedPart {
                     kind: m.kind,
                     decal_colours: Vec::new(),
                     far: m.far,
@@ -439,12 +505,12 @@ fn build_merged(
 }
 
 impl ModelLibrary {
-    /// Hook W30d: a figure's model (with its far version's parts, flagged
+    /// A figure's model (with its far version's parts, flagged
     /// `far`), turned into the settlers' frame, its faces on the `team`
     /// swatch tinted by the owner; loaded once.
     pub(crate) fn figure_model(
         &mut self,
-        look: &crate::extend::FigureLook,
+        look: &crate::extend::ReplacedFigure,
         meshes: &mut Assets<Mesh>,
         images: &mut Assets<Image>,
     ) -> Option<LoadedModel> {
@@ -467,7 +533,7 @@ impl ModelLibrary {
 
     fn load_figure(
         &mut self,
-        look: &crate::extend::FigureLook,
+        look: &crate::extend::ReplacedFigure,
         meshes: &mut Assets<Mesh>,
         images: &mut Assets<Image>,
     ) -> Option<LoadedModel> {
@@ -484,7 +550,8 @@ impl ModelLibrary {
                 .map(|p| transformed(p, turn))
                 .collect()
         };
-        let own_images = project::material_images(&glb, images);
+        let own_images =
+            project::material_images(&glb, crate::extend::keeps_images(&look.model), images);
         let mut data = project::textured_parts(
             prepared(project::parts(&glb, &skeleton, &bone_of)),
             &own_images,
@@ -494,7 +561,11 @@ impl ModelLibrary {
             let far = self.read_project_model(far_file)?;
             match far_on_model(&far, &skeleton) {
                 Ok(parts) => {
-                    let far_images = project::material_images(&far, images);
+                    let far_images = project::material_images(
+                        &far,
+                        crate::extend::keeps_images(far_file),
+                        images,
+                    );
                     data.extend(project::textured_parts(prepared(parts), &far_images, true));
                 }
                 Err(e) => eprintln!("figure {far_file}: {e}, the model at every size"),
@@ -526,7 +597,7 @@ impl ModelLibrary {
         ))
     }
 
-    /// Hook W30d: the clip names of a figure's file (none before
+    /// The clip names of a figure's file (none before
     /// [`Self::figure_model`] loaded it).
     pub(crate) fn figure_clips(&self, model: &str) -> &[String] {
         self.figure_clips
@@ -552,7 +623,7 @@ mod tests {
         glb.animations.iter().map(|a| a.name.clone()).collect()
     }
 
-    // spec: none (hook W30d: the motion the game asks for picks the figure's clip)
+    // spec: none (a replaced figure: the motion the game asks for picks the figure's clip)
     #[test]
     fn the_motion_picks_the_clip() {
         assert_eq!(motion(STAND, false), (STAND_CLIP, true));
@@ -569,7 +640,7 @@ mod tests {
         assert_eq!(motion(HIT, false), ("Hit", false));
     }
 
-    // spec: none (hook W30d: a motion the file has no clip for falls back to Stand or Walk, naming the clip)
+    // spec: none (a replaced figure: a motion the file has no clip for falls back to Stand or Walk, naming the clip)
     #[test]
     fn a_missing_clip_falls_back() {
         let available = names(&fixture("figure"));
@@ -604,7 +675,7 @@ mod tests {
         );
     }
 
-    // spec: none (hook W30d: the walk is played by the ground covered, a cycle a stride, in 32 shared phases)
+    // spec: none (a replaced figure: the walk is played by the ground covered, a cycle a stride, in 32 shared phases)
     #[test]
     fn the_walk_follows_the_ground() {
         assert!(walks(WALK_CLIP) && walks(WALK_CARRY_CLIP));
@@ -635,7 +706,7 @@ mod tests {
         assert_eq!(parse_clip("figure:Walk@x"), None);
     }
 
-    // spec: none (hook W30d: the clips in real seconds; a walking phase holds its pose)
+    // spec: none (a replaced figure: the clips in real seconds; a walking phase holds its pose)
     #[test]
     fn the_clips_play_in_real_seconds() {
         let glb = fixture("figure");
@@ -664,7 +735,7 @@ mod tests {
         assert!(clip(&glb, "StandCarry", None, &skeleton, &bone_of).is_none());
     }
 
-    // spec: none (hook W30d: the faces on the team swatch take the owner's colour, the others keep theirs)
+    // spec: none (a replaced figure: the faces on the team swatch take the owner's colour, the others keep theirs)
     #[test]
     fn the_tunic_takes_the_owners_colour() {
         assert!(on_team_cell([[0.5625, 0.5625]; 3]));
@@ -677,7 +748,7 @@ mod tests {
             .into_iter()
             .flat_map(split_team)
             .collect();
-        let kinds = |node: &str| -> Vec<FacetKind> {
+        let kinds = |node: &str| -> Vec<ReplacedKind> {
             parts
                 .iter()
                 .filter(|p| p.node == node)
@@ -685,10 +756,10 @@ mod tests {
                 .collect()
         };
         // The hips: the belt as it was, the tunic in the owner's colour.
-        assert_eq!(kinds("hips"), [FacetKind::Solid, FacetKind::Team]);
-        assert_eq!(kinds("chest"), [FacetKind::Team]);
-        assert_eq!(kinds("head"), [FacetKind::Solid]);
-        assert_eq!(kinds("thigh_l"), [FacetKind::Solid]);
+        assert_eq!(kinds("hips"), [ReplacedKind::Solid, ReplacedKind::Team]);
+        assert_eq!(kinds("chest"), [ReplacedKind::Team]);
+        assert_eq!(kinds("head"), [ReplacedKind::Solid]);
+        assert_eq!(kinds("thigh_l"), [ReplacedKind::Solid]);
         // Every face in one of them, none twice.
         let hips: usize = parts
             .iter()
@@ -698,7 +769,7 @@ mod tests {
         assert_eq!(hips, 72);
     }
 
-    // spec: none (hook W30d: a figure is drawn as one mesh per version and kind, each vertex rigid on its node)
+    // spec: none (a replaced figure: a figure is drawn as one mesh per version and kind, each vertex rigid on its node)
     #[test]
     fn a_figure_is_few_meshes() {
         let glb = fixture("figure");
@@ -718,14 +789,14 @@ mod tests {
         let mut data = project::textured_parts(near, &[], false);
         data.extend(project::textured_parts(far, &[], true));
         let merged = merge_parts(data);
-        let kinds: Vec<(bool, FacetKind)> = merged.iter().map(|m| (m.far, m.kind)).collect();
+        let kinds: Vec<(bool, ReplacedKind)> = merged.iter().map(|m| (m.far, m.kind)).collect();
         assert_eq!(
             kinds,
             [
-                (false, FacetKind::Solid),
-                (false, FacetKind::Team),
-                (true, FacetKind::Team),
-                (true, FacetKind::Solid)
+                (false, ReplacedKind::Solid),
+                (false, ReplacedKind::Team),
+                (true, ReplacedKind::Team),
+                (true, ReplacedKind::Solid)
             ]
         );
         assert_eq!(
@@ -746,7 +817,7 @@ mod tests {
             .all(|&i| (i as usize) < solid.positions.len()));
     }
 
-    // spec: none (hook W30d: the figure turned to the settlers' facing, in game units; its far version on the model's nodes)
+    // spec: none (a replaced figure: the figure turned to the settlers' facing, in game units; its far version on the model's nodes)
     #[test]
     fn the_figure_faces_its_heading() {
         let glb = fixture("figure");
@@ -807,7 +878,7 @@ mod tests {
         assert!(err.contains("hips"), "{err}");
     }
 
-    // spec: GFX-OBJ-7.2 (hook W30d: the ware at the hand point, its pose in the playing clip, nothing added)
+    // spec: GFX-OBJ-7.2 (the ware at the hand point, its pose in the playing clip, nothing added)
     #[test]
     fn the_ware_hangs_at_the_hand() {
         let glb = fixture("figure");
@@ -834,7 +905,7 @@ mod tests {
         }
     }
 
-    // spec: none (hook W30d: what a figure file must hold; a file that cannot be drawn is an error starting with its name)
+    // spec: none (a replaced figure: what a figure file must hold; a file that cannot be drawn is an error starting with its name)
     #[test]
     fn what_a_figure_file_holds() {
         assert_eq!(lacks(&fixture("figure")), None);
@@ -842,46 +913,129 @@ mod tests {
         assert_eq!(lacks(&fixture("facets")), Some("no clip Stand".into()));
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let folders = [root.join("tests/models")];
+        let looks = |models: &[&str]| -> Vec<crate::extend::ReplacedFigure> {
+            models
+                .iter()
+                .map(|m| crate::extend::ReplacedFigure::new("Carrier", m))
+                .collect()
+        };
         assert_eq!(
-            crate::extend::unusable_figure(&folders, &root, ["figure.glb", "figure_far.glb"]),
+            crate::extend::unusable_figure(
+                &folders,
+                &root,
+                &looks(&["figure.glb", "figure_far.glb"])
+            ),
             Ok(())
         );
-        let missing =
-            crate::extend::unusable_figure(&folders, &root, ["figure.glb", "data/no/carrier.glb"])
-                .expect_err("missing");
+        let missing = crate::extend::unusable_figure(
+            &folders,
+            &root,
+            &looks(&["figure.glb", "data/no/carrier.glb"]),
+        )
+        .expect_err("missing");
         assert!(missing.starts_with("data/no/carrier.glb: "), "{missing}");
-        let building = crate::extend::unusable_figure(&folders, &root, ["facets.glb"])
+        let building = crate::extend::unusable_figure(&folders, &root, &looks(&["facets.glb"]))
             .expect_err("a building");
         assert_eq!(building, "facets.glb: no clip Stand");
-        let not_a_model =
-            crate::extend::unusable_figure(&folders, &root, ["Cargo.toml"]).expect_err("no glb");
+        // Its own clips under the engine's names and a hand node make it one.
+        let mut named = crate::extend::ReplacedFigure::new("Carrier", "facets.glb");
+        named.clips = vec![
+            ("Stand".into(), "DoorOpen".into()),
+            ("Walk".into(), "Working".into()),
+        ];
+        assert_eq!(
+            crate::extend::unusable_figure(&folders, &root, std::slice::from_ref(&named)),
+            Err("facets.glb: no point attach_hand".into())
+        );
+        named.hand = Some("door".into());
+        assert_eq!(
+            crate::extend::unusable_figure(&folders, &root, &[named]),
+            Ok(())
+        );
+        let not_a_model = crate::extend::unusable_figure(&folders, &root, &looks(&["Cargo.toml"]))
+            .expect_err("no glb");
         assert!(not_a_model.starts_with("Cargo.toml: "), "{not_a_model}");
     }
 
-    // spec: none (hook W30d: --figure-model; no look: no figure)
+    // spec: GFX-OBJ-7.2 (a figure's own load pieces stand for the game's items; a figure holding its own load shows none)
     #[test]
-    fn the_figure_model_option() {
-        use crate::app::options::figure_look;
-        let look =
-            figure_look("Carrier=data/s/carrier.glb,far=data/s/carrier_far.glb,far-below=0.05")
-                .expect("parses");
-        assert_eq!(look.figure, "Carrier");
-        assert_eq!(look.model, "data/s/carrier.glb");
-        assert_eq!(look.far.as_deref(), Some("data/s/carrier_far.glb"));
-        assert_eq!(look.far_below, 0.05);
+    fn a_figures_own_loads() {
+        let mut look = crate::extend::ReplacedFigure::new("Carrier", "c.glb");
+        let game = || Some("items/GO_Log01.GR2".to_string());
+        // No pieces: the game's item, as before.
+        assert_eq!(look.held(Some("Wood"), game()), game());
+        look.loads = vec![("Wood".into(), "data/models/load_log.glb".into())];
         assert_eq!(
-            figure_look("Carrier=c.glb").expect("parses"),
-            crate::extend::FigureLook::new("Carrier", "c.glb")
+            look.held(Some("wood"), game()),
+            Some("data/models/load_log.glb".into())
         );
-        assert_eq!(
-            crate::extend::FigureLook::new("Carrier", "c.glb").far_below,
-            crate::extend::FIGURE_FAR_BELOW
+        // An item without a piece is the game's; nothing carried, nothing.
+        assert_eq!(look.held(Some("Plank"), game()), game());
+        assert_eq!(look.held(None, None), None);
+    }
+
+    // spec: none (a replaced figure: a figure's idle clip stands for Stand; a point under a skinned bone takes the bone's rest frame undone)
+    #[test]
+    fn idle_clip_and_the_hand_at_rest() {
+        let mut glb = fixture("facets");
+        let door = glb.node("door").expect("door");
+        let idle = glb.animations[0].clone();
+        glb.animations.retain(|a| a.name != STAND_CLIP);
+        glb.animations.push(s2_assets::glb::Animation {
+            name: "carrier_Idle".into(),
+            ..idle
+        });
+        // The door as a skin's joint whose rest frame is a quarter turn
+        // about Y, 2 up.
+        let rest = Mat4::from_rotation_translation(
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            Vec3::new(0.0, 2.0, 0.0),
         );
-        assert!(figure_look("Carrier").is_err());
-        assert!(figure_look("=c.glb").is_err());
-        assert!(figure_look("Carrier=c.glb,far-below=-1").is_err());
-        assert!(figure_look("Carrier=c.glb,colour=red").is_err());
-        // Without a project's figure every settler is the original's.
-        assert!(crate::extend::figure_look_of("Carrier").is_none());
+        glb.skins.push(s2_assets::glb::Skin {
+            name: "s".into(),
+            joints: vec![door],
+            inverse_bind: vec![rest.inverse().to_cols_array()],
+        });
+        let mut look = crate::extend::ReplacedFigure::new("Carrier", "facets.glb");
+        look.hand = Some("door".into());
+        prepare(&mut glb, &look);
+        assert!(
+            glb.animation(STAND_CLIP).is_some(),
+            "the idle clip is Stand"
+        );
+        let point = &glb.nodes[glb.node(HAND_POINT).expect("the point")];
+        assert_eq!(point.parent, Some(door));
+        assert_eq!(point.translation, [0.0; 3]);
+        // The point's turn undoes the bone's rest turn.
+        let turned =
+            Quat::from_array(point.rotation) * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        assert!(turned.abs_diff_eq(Quat::IDENTITY, 1e-5), "{turned}");
+        // A file with its own Stand keeps it.
+        let mut own = fixture("figure");
+        let before = own.animation(STAND_CLIP).cloned();
+        prepare(
+            &mut own,
+            &crate::extend::ReplacedFigure::new("Carrier", "figure.glb"),
+        );
+        assert_eq!(own.animation(STAND_CLIP).cloned(), before);
+    }
+
+    // spec: none (a replaced figure: out of step: a figure's own phase offset in eight steps; off, every figure in step)
+    #[test]
+    fn figures_out_of_step() {
+        let mut look = crate::extend::ReplacedFigure::new("Carrier", "c.glb");
+        assert!((0..64).all(|id| look.phase_offset(id) == 0.0));
+        look.out_of_step = true;
+        let offsets: Vec<f32> = (0..64).map(|id| look.phase_offset(id)).collect();
+        assert!(offsets.iter().all(|o| (0.0..1.0).contains(o)));
+        assert!(offsets
+            .iter()
+            .all(|o| (o * crate::extend::FIGURE_PHASES as f32).fract() == 0.0));
+        let mut seen: Vec<u32> = offsets.iter().map(|o| (o * 8.0) as u32).collect();
+        seen.sort();
+        seen.dedup();
+        assert!(seen.len() >= 6, "{seen:?}");
+        // The same id, the same offset.
+        assert_eq!(look.phase_offset(7), look.phase_offset(7));
     }
 }

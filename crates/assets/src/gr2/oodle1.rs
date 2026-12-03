@@ -1,13 +1,13 @@
 //! Oodle1 decompression of Granny file sections (`specs/GFX-granny-format.md`
 //! GFX-GR2-2).
 
-/// GFX-GR2-2.4: the cumulative table of a model spans this range.
+/// The cumulative table of a model spans this range (GFX-GR2-2.4).
 const RANGE: u32 = 0x4000;
-/// GFX-GR2-2.3: refill while the denominator is at most this.
+/// Refill while the denominator is at most this (GFX-GR2-2.3).
 const REFILL_AT: u32 = 0x80_0000;
-/// GFX-GR2-2.8: one size model per previous size symbol 0..64.
+/// One size model per previous size symbol 0..64 (GFX-GR2-2.8).
 const SIZE_SYMBOLS: u32 = 65;
-/// GFX-GR2-2.9: copy lengths of the size symbols 61..64.
+/// Copy lengths of the size symbols 61..64 (GFX-GR2-2.9).
 const LONG_COPIES: [usize; 4] = [128, 192, 256, 512];
 
 /// Why a section did not decompress.
@@ -53,7 +53,7 @@ impl std::fmt::Display for Oodle1Error {
     }
 }
 
-/// GFX-GR2-2.3: the arithmetic decoder on 7-bit stream units.
+/// The arithmetic decoder on 7-bit stream units (GFX-GR2-2.3).
 struct Decoder<'a> {
     data: &'a [u8],
     pos: usize,
@@ -188,8 +188,7 @@ impl Model {
         }
     }
 
-    /// GFX-GR2-2.6: list every entry in a new table, then raise the
-    /// threshold.
+    /// List every entry in a new table, then raise the threshold (GFX-GR2-2.6).
     fn recompute(&mut self) {
         let f = 0x20000 / self.total;
         self.table.clear();
@@ -291,7 +290,7 @@ impl Model {
     }
 }
 
-/// GFX-GR2-2.2: one part's parameters.
+/// One part's parameters (GFX-GR2-2.2).
 struct Params {
     literal_limit: u32,
     reference_limit: u32,
@@ -314,7 +313,7 @@ impl Params {
     }
 }
 
-/// GFX-GR2-2.8: the models of one part.
+/// The models of one part (GFX-GR2-2.8).
 struct PartModels {
     sizes: Vec<Model>,
     low: Model,
@@ -554,10 +553,9 @@ mod tests {
         assert_eq!((m.increment, m.table_threshold), (128, 256));
     }
 
-    /// GFX-GR2 T10
     // spec: GFX-GR2-2.5, GFX-GR2-2.9 (GFX-GR2 T10)
     #[test]
-    fn t10_tokens() {
+    fn the_first_tokens_of_a_section() {
         let Some((out, p)) = section(SAWMILL, 0) else {
             return;
         };
@@ -601,10 +599,9 @@ mod tests {
         assert!(p.tokens.contains(&(8542, 0, 1)));
     }
 
-    /// GFX-GR2 T11
     // spec: GFX-GR2-2.6 (GFX-GR2 T11)
     #[test]
-    fn t11_first_recompute() {
+    fn first_recompute() {
         let Some((_, p)) = section(SAWMILL, 2) else {
             return;
         };
@@ -627,10 +624,9 @@ mod tests {
         );
     }
 
-    /// GFX-GR2 T12
     // spec: GFX-GR2-2.7 (GFX-GR2 T12)
     #[test]
-    fn t12_first_halving() {
+    fn first_halving() {
         let Some((_, p)) = section(SAWMILL, 0) else {
             return;
         };

@@ -27,11 +27,10 @@ struct BoundPose {
     skeleton: Arc<Skeleton>,
     clip: Option<Arc<Clip>>,
     parts: HashMap<PartKey, PosePart>,
-    /// F55 (the long play): the pose's users by look. A look's parts and
-    /// their palette slots go when its last user leaves: a settler figure's
-    /// look holds its own atlas block (GFX-OBJ-3.2 (3)), and a shared pose
-    /// that never empties (the walk of a busy map) kept one slot more for
-    /// every figure that ever walked in it.
+    /// The pose's users by look. A look's parts and their palette slots go when
+    /// its last user leaves: a settler figure's look holds its own atlas block
+    /// (GFX-OBJ-3.2 (3)), and a shared pose that never empties (the walk of a
+    /// busy map) kept one slot more for every figure that ever walked in it.
     looks: HashMap<String, u32>,
     /// The bones' world matrices (file axes) of the last sample.
     world: Vec<Mat4>,
@@ -44,13 +43,13 @@ pub struct Animator {
     poses: HashMap<PoseKey, BoundPose>,
     /// The palette slots of the poses let go, for [`animate`] to give back.
     freed: Vec<u32>,
-    /// Hook W30d: the shared poses held for good (a figure's looping clips
+    /// The shared poses held for good (a figure's looping clips
     /// and walking phases, by model, clip and look), so that figures moving
     /// between them only change materials, never make new ones.
     pinned: std::collections::HashSet<(String, String, String)>,
 }
 
-/// F55: the palette slots the poses hold (`--bench`).
+/// The palette slots the poses hold (`--bench`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PoseSlots {
     pub poses: usize,
@@ -155,7 +154,7 @@ impl Animator {
         out
     }
 
-    /// Hook W30d: hold the shared pose `want` asks for, drawn in `look`,
+    /// Hold the shared pose `want` asks for, drawn in `look`,
     /// for good: one user that never leaves (the first time only). A pose
     /// whose last figure leaves then keeps its parts' materials for the
     /// next. At most one pose per figure clip and walking phase and look.
@@ -182,8 +181,8 @@ impl Animator {
     }
 
     /// One user drawing `look` leaves the pose (GFX-ANIM-2.4 c). The last
-    /// user of the pose gives all its parts' palette slots back; the last
-    /// user of a look its look's (F55).
+    /// user of the pose gives all its parts' palette slots back; the last user
+    /// of a look its look's.
     pub fn detach(&mut self, pose: &PoseKey, look: &Look) {
         self.pool.release(pose);
         if self.pool.elapsed(pose).is_none() {
@@ -222,7 +221,7 @@ impl Animator {
         }
     }
 
-    /// F55: the palette slots the poses hold.
+    /// The palette slots the poses hold.
     pub fn slot_counts(&self) -> PoseSlots {
         let held = |b: &BoundPose| b.parts.values().filter(|p| p.offset != 0).count();
         PoseSlots {
@@ -253,8 +252,8 @@ impl Animator {
             .map(|c| c.duration)
     }
 
-    /// GFX-ANIM-3.5: a bone's world matrix (file axes) in a pose, as last
-    /// sampled.
+    /// A bone's world matrix (file axes) in a pose, as last sampled
+    /// (GFX-ANIM-3.5).
     pub fn bone_world(&self, pose: &PoseKey, bone: usize) -> Option<Mat4> {
         self.poses.get(pose)?.world.get(bone).copied()
     }
@@ -275,9 +274,9 @@ fn world(bound: &BoundPose, elapsed: f32, looping: bool) -> Vec<Mat4> {
     bound.skeleton.world(&locals)
 }
 
-/// GFX-ANIM-2.5, TOOL-1.2: advance the poses and the pool's sweep by the
-/// game time step (TOOL-trace TRACE-5.3), sample each pose once and write
-/// the palettes of the parts drawn in it.
+/// Advance the poses and the pool's sweep by the game time step (TOOL-trace
+/// TRACE-5.3), sample each pose once and write the palettes of the parts drawn
+/// in it (GFX-ANIM-2.5, TOOL-1.2).
 pub fn animate(
     clock: Res<crate::game::GameClock>,
     mut animator: ResMut<Animator>,
@@ -306,7 +305,7 @@ pub fn animate(
                     })
                 })
                 .collect();
-            // F51: into the shared palette buffer, the material unchanged.
+            // Into the shared palette buffer, the material unchanged.
             if let Some(m) = materials.get(&part.material) {
                 let offset = crate::render::models3d::palette_offset(&m.params);
                 for (slot, c) in converted.into_iter().enumerate().take(anim::MAX_BONES) {
@@ -348,8 +347,8 @@ mod tests {
         }
     }
 
-    /// F55 (the long play): a pose's palette slots are given back when its last
-    /// user leaves, not while another still draws with them.
+    /// A pose's palette slots are given back when its last user leaves, not
+    /// while another still draws with them.
     // spec: GFX-ANIM-2.4, GFX-ANIM-8.2
     #[test]
     fn the_last_user_gives_a_poses_slots_back() {
@@ -403,7 +402,7 @@ mod tests {
                 decal: Vec::new(),
                 piece: 0,
                 group: 0,
-                facet: None,
+                replaced: None,
             }],
             skeleton: Some(Arc::new(Skeleton {
                 name: "root".into(),
@@ -428,10 +427,10 @@ mod tests {
         )
     }
 
-    /// Hook W30d: a figure's pinned pose keeps its materials when its last
+    /// A figure's pinned pose keeps its materials when its last
     /// figure leaves, so a walker moving from phase to phase makes no new
     /// material; a play-once clip is never pinned.
-    // spec: none (hook W30d: the figures' shared poses are held for good)
+    // spec: none (a replaced figure: the figures' shared poses are held for good)
     #[test]
     fn a_pinned_pose_keeps_its_materials() {
         let (mut library, model, mut images, mut materials, _buffers) = walker();
@@ -498,11 +497,11 @@ mod tests {
         look
     }
 
-    /// F55 (the long play): the walk of a busy map is one shared looping pose
-    /// that never empties while figures, each with a look of its own, come
-    /// and go. A look's part and palette slot go with its last user, so the
-    /// slots held are those of the figures walking and the buffer stops
-    /// growing (it kept one slot more for every figure that ever walked).
+    /// The walk of a busy map is one shared looping pose that never empties
+    /// while figures, each with a look of its own, come and go. A look's part
+    /// and palette slot go with its last user, so the slots held are those of
+    /// the figures walking and the buffer stops growing (it kept one slot more
+    /// for every figure that ever walked).
     // spec: GFX-ANIM-2.4, GFX-ANIM-8.2, GFX-OBJ-3.2
     #[test]
     fn a_pose_that_never_empties_gives_a_leaving_looks_slot_back() {
@@ -546,8 +545,8 @@ mod tests {
         );
     }
 
-    /// F55: two figures drawn with the same look share its part: the slot
-    /// stays while one still walks and goes with the second.
+    /// Two figures drawn with the same look share its part: the slot stays
+    /// while one still walks and goes with the second.
     // spec: GFX-ANIM-2.4, GFX-ANIM-8.2
     #[test]
     fn a_shared_looks_slot_stays_while_one_draws_with_it() {

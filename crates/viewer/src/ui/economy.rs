@@ -11,7 +11,7 @@ use s2_sim::{Building, PlayerId, ToolPriorities, WorkCycle, World, TOOL_SLOTS};
 /// A building type and its display name, in build-menu order.
 pub type TypeName = (u32, String);
 
-/// ECO-PROD-6.1: a mine keeps up to this many of each food on order.
+/// A mine keeps up to this many of each food on order (ECO-PROD-6.1).
 const MINE_FOOD_LIMIT: u32 = 2;
 
 fn name_of(names: &HashMap<u32, String>, good: u32) -> String {

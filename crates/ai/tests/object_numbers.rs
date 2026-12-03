@@ -1,6 +1,6 @@
-//! Object numbers in the recorded game (SIM-START-4, T3, T6): the default
-//! set-up of MP_2P_Storm_Coast with the computer player in slot 1, on the
-//! real rules and map (`S2_GAME_DIR`; skipped when unset).
+//! Object numbers in the recorded game (SIM-START-4, SIM-START T3, T6): the
+//! default set-up of MP_2P_Storm_Coast with the computer player in slot 1, on
+//! the real rules and map (`S2_GAME_DIR`; skipped when unset).
 
 use std::collections::BTreeMap;
 
@@ -33,7 +33,7 @@ fn recorded_game() -> Option<(World, AiSystem)> {
         &setup,
     );
     let mut ai = AiSystem::new(AiConfig::new(&rules, &sim), &world);
-    // UI-SETUP-2.5: strength 0, profile 1 (Weak; Q-275).
+    // UI-SETUP-2.5: strength 0, profile 1 (Weak).
     ai.activate_all(&mut world, &[(P1, 1)]);
     Some((world, ai))
 }
@@ -56,14 +56,16 @@ fn first_numbers(world: &mut World, ai: &mut AiSystem, last: u64) -> BTreeMap<u3
     seen
 }
 
-// T3, T8: castle 0 < flag 0 < castle 1 < flag 1 < soldier 0 < soldier 1.
+// SIM-START T3, T8: castle 0 < flag 0 < castle 1 < flag 1 < soldier 0 < soldier
+// 1.
 // The counter starts at the map file's next id (90 175 here; the 261
 // animals are 89 914 .. 90 174 in the file); the computer player's cell of
 // its castle takes the number between its flag and the soldiers (90 181 in
 // the original, before the flag; no building or settler differs).
-// spec: SIM-START-4.1, SIM-START-4.2 (T3), SIM-START-4.5 (T8), SIM-START-1.1
+// spec: SIM-START-4.1, SIM-START-4.2 (SIM-START T3), SIM-START-4.5 (SIM-START
+// T8), SIM-START-1.1
 #[test]
-fn t3_the_start_objects_take_the_original_numbers() {
+fn the_start_objects_take_the_original_numbers() {
     let Some((mut world, mut ai)) = recorded_game() else {
         return;
     };
@@ -84,7 +86,7 @@ fn t3_the_start_objects_take_the_original_numbers() {
 // 386 put every one where the original has it.
 // spec: SIM-START-4.1, SIM-START-4.3, SIM-START-4.4 (T6, T9, T10), TRN-CARRY-2.1
 #[test]
-fn t6_the_numbers_of_the_recorded_game() {
+fn the_numbers_of_the_recorded_game() {
     let Some((mut world, mut ai)) = recorded_game() else {
         return;
     };

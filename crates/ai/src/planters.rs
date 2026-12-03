@@ -20,8 +20,8 @@ impl AiPlayer {
     /// AI-CON-7.1, 7.3: trees (or rocks) of `good` in the cell on the
     /// landmass of its current position (its stored continent index,
     /// AI-CON-1.1b; every cell has a position, AI-CON-1.1a), as the
-    /// cell-coordinate resource map holds them (AI-CON-1.1c, T52: it lags
-    /// the deposits by up to a round of its refresh).
+    /// cell-coordinate resource map holds them (AI-CON-1.1c, it lags the
+    /// deposits by up to a round of its refresh).
     fn deposits_in_cell(&self, ctx: &Ctx, cell: CellPos, good: u32) -> u32 {
         let world = ctx.world;
         let landmass = self
@@ -132,9 +132,9 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-7.2 (Q-363, T42): the respawn record's count of the cell
-    /// (ECO-FOOD-5.15): the living animals whose home field lies in it,
-    /// wherever they stand, explored or not.
+    /// The respawn record's count of the cell (ECO-FOOD-5.15): the living
+    /// animals whose home field lies in it, wherever they stand, explored or
+    /// not (AI-CON-7.2).
     fn animals_in_cell(&self, ctx: &Ctx, cell: CellPos) -> u32 {
         let (x0, y0) = origin(cell);
         ctx.world
@@ -163,8 +163,7 @@ impl AiPlayer {
         if self.cells.get(cell).is_none() {
             return;
         }
-        // The cell's productions of the good or of a good in its group
-        // (corrected 2026-10-26 night).
+        // The cell's productions of the good or of a good in its group.
         let producers = |good: u32| {
             self.plan
                 .prods
@@ -221,7 +220,7 @@ impl AiPlayer {
         let n = ctx.config.names.clone();
         let world = ctx.world;
         let now = world.tick();
-        // AI-CON-7.5: harbours are always enabled (Q-169).
+        // AI-CON-7.5: harbours are always enabled.
         if self.build.busy(Slot::Harbour) {
             return;
         }

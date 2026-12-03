@@ -224,6 +224,15 @@ atlas rectangles, the tooltip keys and the command each control sends.
   and warps. The building windows (construction site, military, warehouse) warp too
   when they close (their destroy button, which then opens the confirmation dialog,
   or a close request). Confidence: high (E-sim-006: the build menu's close request, flag button and type buttons).
+- **UI-GAME-1.10d The destroy confirmation (2026-12-01, E-ui-055, code reading).** The confirmation
+  dialog of 1.10b and 3.1 is titled `!WARNING!` and is placed at the click (1.9). From the list origin
+  (80, 70): the text `!Destroy this wonderful innocent structure?` at (80, 70); two text buttons of the
+  menu style, `!Yes` at (150, 90) and `!No` at (150, 122); and the building's picture, its
+  `uiBuildings<tribe>` icon cell (80 x 80) drawn 80 x 80 left of the buttons, with the type's name as
+  tooltip. Confidence: high for the title, text, buttons and picture; medium for the picture's exact x
+  (a list value the reading did not show); which buttons open it and the Yes / No actions are those of
+  1.10b and 3.1 (Yes sends the destroy command of the window that asked, No only closes; medium, the
+  dialog's click handler was not read).
 - **UI-GAME-1.10c No double click (F50, Q-288, 2026-10-29; E-ui-012).** The
   original has **no double-click rule** of any kind: the game's window class
   does not ask for double-click messages, the game never reads the system's
@@ -647,7 +656,10 @@ Headings use the heading font (1.7). The window is placed next to the bar.
   with, under it, one slot per good still to come: the planks' icon in a slot at about (380, 42) and the
   number still needed as **`x<n>`** (`x2`) to the right of the slot, centred on about (447, 73); the
   completion gauge from (137, 112) to (443, 128) with `0%` centred in it; status line 1 (4.1a: left edge
-  x 40, centred on y 160) reads `!Construction in progress...`; the destroy button at (407, 157) (the
+  x 40, centred on y 160) reads `!Construction in progress...` (**while the site's ground is still being
+  levelled**, levelling progress under 1.0, it reads `!Bulldozing...` and the gauge shows the levelling
+  progress; afterwards the gauge shows ((1 - main work left) + (1 - frame work left)) / 2; code reading
+  2026-12-01, E-ui-055); the destroy button at (407, 157) (the
   button row of 4.1a d), no production switch. Confidence: high for what is shown, medium for the
   place of further goods' slots (only one good seen).
 - **UI-GAME-4.3 Military building.** Headings `!COINS` (392, 37),
@@ -1373,6 +1385,14 @@ are these four pages).
   (520 + 24 (c mod 2), 216 + 24 (c div 2), 24 x 24). Confidence: high for the control and its
   behaviour; medium for the list buttons' exact look (made by a helper that was not read) and for
   where a new game's player names come from.
+- **UI-GAME-8.5h Productivity page (2026-12-01, E-ui-055, code reading).** Title `!Productivity`, help
+  `dialog30_0`, the family's 512 x 536 frame and position (8.5), content moved 10 px right. One cell per
+  building type that has a product, in the order of the building table, in a grid at (25, 64) with
+  74 x 74 cells, six per row: the type's `uiBuildings<tribe>` picture (80 x 80) with the type's name as
+  tooltip, a short label and a productivity gauge at (+82, +47) of the cell. **The player cannot open
+  it:** its only opener found is the Planning menu's `!Productivity` entry (8.5), and the Planning menu
+  is never opened; the family's tab row does not hold it. An implementation need not build it.
+  Confidence: high for the layout (code); medium for "unreachable" (other openers not searched).
 - **UI-GAME-8.5c Inventory pages (Q-227 d; E-sim-002, both pages).** Two
   dialogs titled `!Inventory`, 512 x 536 (or the remembered position): the
   goods page (help `dialog26_0`, tab 19) and the settlers page (help
@@ -1897,6 +1917,7 @@ are these four pages).
 | T67 | 1.4 (Q-199 c): tutorial one, click a field other than the marked one when the tutorial asks for it | the message | the tutorial's text `T01_ERROR_SelectMarkedPosition` translated, in pure red, font `light_system` without outline, with no box behind it, in the tutorial panel's area; `uiCancel` plays; the text is gone 5 s later |
 | T68 | 5.2a (Q-1093 a): open the attack dialog on an enemy guard house with A = 5; set v to 0.25 with the low button, press weak, close it; open it again on the same building | the second opening | v = 1, the label shows 5, strong pressed, weak released (nothing kept); `!ATTACK` sends `attack-building` with 5 and strong first; the medium button then gives v = 0.5 and n = 3 |
 | T69 | 5.2b (Q-1093 b): the dialog open at logic clock 20.0 (its opening's check at 20.0, A = 4, v = 1); the soldiers in reach drop to 2 at clock 20.3 and to 0 at clock 20.6; the game is paused from clock 20.7 for 5 real seconds, then runs | the label at each refresh | 20.3 .. 20.5: 2 (counted afresh); from 20.6: n = trunc(1 x (0 - 1) + 1.5) = 0, the slider and `!ATTACK` still shown; while paused the clock stays and the check does not run; the first refresh with the clock above 21.0 (the eleventh tick after 20.0 in single precision, or the tenth if the float sum passes 21.0 there) hides the slider and `!ATTACK` and shows `!Can not attack this building!` |
+| T70 | 1.10d, 4.2 (2026-12-01, E-ui-055): (a) a woodcutter's site just placed on uneven ground, its window open; (b) the same after levelling; (c) its destroy button when the game asks for a confirmation | the window's status line and gauge; the dialog that opens | (a) `!Bulldozing...`, gauge = levelling progress; (b) `!Construction in progress...`, gauge ((1 - main left) + (1 - frame left)) / 2, 0% at the start; (c) a dialog titled WARNING! at the click with `!Destroy this wonderful innocent structure?`, Yes at (150, 90), No at (150, 122) and the hut's 80 x 80 picture |
 
 ## Evidence
 

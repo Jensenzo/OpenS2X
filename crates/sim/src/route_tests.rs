@@ -1,5 +1,5 @@
-//! Test cases of `specs/TRN-roads-flags.md` TRN-ROAD-8 (T12 to T16): the
-//! road built click by click.
+//! Test cases of `specs/TRN-roads-flags.md` TRN-ROAD-8 (TRN-ROAD T12 to T16):
+//! the road built click by click.
 
 use crate::grid::{self, Point};
 use crate::map::state;
@@ -53,7 +53,7 @@ fn east(n: u32) -> Point {
 // TRN-ROAD T12, 8.1, 8.2: a route to a free field three fields away has
 // four fields that carry Street; no road yet.
 #[test]
-fn t12_route_to_a_free_field() {
+fn route_to_a_free_field() {
     let mut world = game();
     let roads = world.roads().count();
     start(&mut world);
@@ -82,7 +82,7 @@ fn t12_route_to_a_free_field() {
 // TRN-ROAD T13, 8.3: a flag on the route's end: the next tick the road
 // exists and asks for a carrier, the route is gone.
 #[test]
-fn t13_a_flag_on_the_end_builds_the_road() {
+fn a_flag_on_the_end_builds_the_road() {
     let mut world = game();
     start(&mut world);
     extend(&mut world, east(3)).unwrap();
@@ -97,7 +97,7 @@ fn t13_a_flag_on_the_end_builds_the_road() {
     assert!(world.route(P0).is_none());
     let road = world.roads().last().unwrap();
     assert_eq!((road.path[0], *road.path.last().unwrap()), (A, east(3)));
-    // TRN-ROAD-3.1 (T26): the end flag carries Street with its road.
+    // TRN-ROAD-3.1 (TRN-ROAD T26): the end flag carries Street with its road.
     assert!(world.terrain().has(east(3), state::STREET));
     assert!(
         world.requests(P0).len() > requests,
@@ -108,7 +108,7 @@ fn t13_a_flag_on_the_end_builds_the_road() {
 // TRN-ROAD T14, 8.3: extended to an existing flag, the road is built at
 // once.
 #[test]
-fn t14_a_click_on_a_flag_ends_the_road() {
+fn a_click_on_a_flag_ends_the_road() {
     let mut world = game();
     apply_all(
         &mut world,
@@ -129,7 +129,7 @@ fn t14_a_click_on_a_flag_ends_the_road() {
 // TRN-ROAD T15, 8.2: a click on a field of the route cuts it back there;
 // the dropped fields lose Street.
 #[test]
-fn t15_a_click_on_the_route_cuts_it_back() {
+fn a_click_on_the_route_cuts_it_back() {
     let mut world = game();
     start(&mut world);
     extend(&mut world, east(3)).unwrap();
@@ -150,7 +150,7 @@ fn t15_a_click_on_the_route_cuts_it_back() {
 // TRN-ROAD T16, 8.3: a route ending on a field of another road where a
 // flag fits: the flag is placed, that road is split, the road is built.
 #[test]
-fn t16_ending_on_another_road_splits_it() {
+fn ending_on_another_road_splits_it() {
     let mut world = game();
     let (c, d) = ((A.0 + 4, A.1 - 3), (A.0 + 4, A.1 + 3));
     apply_all(

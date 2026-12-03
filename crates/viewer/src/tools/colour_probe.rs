@@ -4,13 +4,13 @@
 //! quad's centre pixel must be `min(255, v x D)` (GFX-VIEW-2.3: the light
 //! works on the texture values as stored, no gamma, the sum not scaled).
 //! Two more rows lay a see-through road and decal texel over lit grass:
-//! the pixel must be the straight blend of the stored values,
-//! round(255 x (rgb x a + d x (1 - a))) (GFX-VIEW-2.6 c1, T25, T26).
-//! Two quads lay a decal texel over a road texel, the decal farther from
-//! the camera: the decal must still be blended on top (GFX-VIEW-2.7, T27).
-//! Two lit quads get a piece of the interface over them, the paused view's
-//! black layer and a colour at half alpha: the interface too must blend
-//! straight on the stored values (GFX-VIEW-2.6 c, UI-GAME-1.11).
+//! the pixel must be the straight blend of the stored values, round(255 x (rgb
+//! x a + d x (1 - a))) (GFX-VIEW-2.6 c1).
+//! Two quads lay a decal texel over a road texel, the decal farther from the
+//! camera: the decal must still be blended on top (GFX-VIEW-2.7). Two lit quads
+//! get a piece of the interface over them, the paused view's black layer and a
+//! colour at half alpha: the interface too must blend straight on the stored
+//! values (GFX-VIEW-2.6 c, UI-GAME-1.11).
 //! The report gets one line per quad and the swapchain's format; the exit
 //! code is 1 when a pixel is off by more than one step.
 
@@ -72,7 +72,7 @@ pub const DECAL_OVER: [[u8; 4]; 6] = [
     [94, 84, 47, 34],
     [114, 103, 60, 0],
 ];
-/// GFX-VIEW-2.7, T27: road texels with the decal texel laid over each.
+/// GFX-VIEW-2.7, GFX-VIEW T27: road texels with the decal texel laid over each.
 pub const DECAL_OVER_ROAD: [([u8; 4], [u8; 4]); 2] = [
     ([150, 40, 40, 128], [40, 40, 150, 128]),
     ([150, 40, 40, 255], [40, 40, 150, 128]),
@@ -92,16 +92,16 @@ enum Row {
     Flat,
     Shadowed,
     Ambient,
-    /// GFX-OBJ-2.3a d: a ground decal wound the other way round is lit by
-    /// its mesh's own up normal (play test 10, F19).
+    /// A ground decal wound the other way round is lit by its mesh's own up
+    /// normal (GFX-OBJ-2.3a d).
     Decal,
     /// GFX-VIEW-2.6 c1, T25: a road texel (normal map straight up) blended
     /// over lit grass.
     RoadOver,
     /// T26: a decal border texel blended over lit grass.
     DecalOver,
-    /// GFX-VIEW-2.7, T27: a decal texel over a road texel over lit grass,
-    /// the decal lying between the two (farther from the camera than the
+    /// GFX-VIEW-2.7, GFX-VIEW T27: a decal texel over a road texel over lit
+    /// grass, the decal lying between the two (farther from the camera than the
     /// road), so only the fixed layer order puts it on top.
     DecalOverRoad,
 }
@@ -149,8 +149,8 @@ pub fn blended(texel: [u8; 4], d_light: [f32; 3], under: [u8; 3]) -> [u8; 3] {
     })
 }
 
-/// GFX-VIEW-2.6 c: an interface colour of alpha a over the stored pixel
-/// d, blended straight: round(c x a + d x (1 - a)).
+/// An interface colour of alpha a over the stored pixel d, blended straight:
+/// round(c x a + d x (1 - a)) (GFX-VIEW-2.6 c).
 pub fn interface_over(colour: [u8; 4], under: [u8; 3]) -> [u8; 3] {
     let a = f32::from(colour[3]) / 255.0;
     std::array::from_fn(|c| {
@@ -242,7 +242,7 @@ fn row_light(row: Row, light: &world3d::DayLight) -> [f32; 3] {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn drive(
     mut commands: Commands,
     mut probe: ResMut<ColourProbe>,
@@ -339,6 +339,7 @@ pub fn drive(
 /// The quads, about 12 units in front of the camera and above everything
 /// on the map: a row lying flat, a flat row with an occluder 3 units
 /// toward the sun of each quad, and a row turned edge-on to the light.
+#[expect(clippy::too_many_lines)]
 fn place(
     commands: &mut Commands,
     probe: &mut ColourProbe,
@@ -561,7 +562,7 @@ mod tests {
     // GFX-VIEW T25, T26 (2.6 c1): straight blending of stored values over
     // the lit grass pixel (105, 131, 48).
     #[test]
-    fn t25_t26_blended_rows() {
+    fn blended_rows() {
         let d = row_light(Row::Flat, &world3d::DayLight::XML);
         let ground = expected(GRASS, d);
         assert_eq!(ground, [105, 131, 48]);
@@ -584,10 +585,10 @@ mod tests {
         }
     }
 
-    // GFX-VIEW-2.6 c, UI-GAME-1.11 (T46): the interface blends straight on
-    // the stored values: the paused view's layer keeps 90 / 255 of a pixel
-    // (128 grey lit flat: (169, 152, 153) -> (60, 54, 54)); in linear light
-    // it would keep about 0.6 of it, (116, 104, 105).
+    // GFX-VIEW-2.6 c, UI-GAME-1.11 (UI-GAME T46): the interface blends straight
+    // on the stored values: the paused view's layer keeps 90 / 255 of a pixel
+    // (128 grey lit flat: (169, 152, 153) -> (60, 54, 54)); in linear light it
+    // would keep about 0.6 of it, (116, 104, 105).
     // spec: GFX-VIEW-2.6, UI-GAME-1.11 (UI-GAME T46)
     #[test]
     fn interface_blends_on_stored_values() {
@@ -605,9 +606,9 @@ mod tests {
     }
 
     // GFX-VIEW T27 (2.7): the strip first, then the decal over it.
-    // spec: GFX-VIEW-2.7 (T27)
+    // spec: GFX-VIEW-2.7 (GFX-VIEW T27)
     #[test]
-    fn t27_decal_over_strip() {
+    fn decal_over_strip() {
         let strip = blended([200, 0, 0, 128], [1.0; 3], [100; 3]);
         assert_eq!(strip, [150, 50, 50]);
         assert_eq!(blended([0, 0, 200, 128], [1.0; 3], strip), [75, 25, 125]);

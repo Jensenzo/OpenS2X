@@ -12,7 +12,7 @@ pub enum Atlas {
     Game,
     Elements0,
     Elements1,
-    /// UI-GAME-6.5: the economy sliders' bar and fill.
+    /// The economy sliders' bar and fill (UI-GAME-6.5).
     Elements2,
     Elements3,
     Elements4,
@@ -21,15 +21,15 @@ pub enum Atlas {
     Buildings(u8),
     SmallDialog,
     MediumDialog,
-    /// UI-GAME-1.8, 4.3: the military window's frame picture.
+    /// The military window's frame picture (UI-GAME-1.8, 4.3).
     Medium2Dialog,
     BigDialog,
     XxlDialog,
-    /// UI-GAME-8.5d: the buildings statistics page's frame.
+    /// The buildings statistics page's frame (UI-GAME-8.5d).
     XxlDialogTabbed,
-    /// UI-GAME-6 (E-ui-036): the economy dialogs' frame.
+    /// The economy dialogs' frame (UI-GAME-6).
     DepotLong,
-    /// UI-MENU-4.0: the settings pages' frame picture.
+    /// The settings pages' frame picture (UI-MENU-4.0).
     Depot,
     Desktop0,
     /// UI-MENU-1.6: the parchment with the pale town in fog (the tutorial
@@ -38,7 +38,7 @@ pub enum Atlas {
     /// OBS-19: the main menu's parchment with the publisher logos on its
     /// scroll (`uiTitle.dds`).
     Title,
-    /// UI-MENU-0.2: the start screen's parchment with the town by a pond.
+    /// The start screen's parchment with the town by a pond (UI-MENU-0.2).
     Loading0,
     Back,
     Logo,
@@ -48,21 +48,18 @@ pub enum Atlas {
     Book,
     /// CAM-4.2: the campaign map (`uicampaign.dds`).
     Campaign,
-    /// CAM-5.3: the tutorial's pointer and circle.
+    /// The tutorial's pointer and circle (CAM-5.3).
     TutorialPointer,
     TutorialCircle,
     /// UI-GAME-11: the game screen's frame (`uiframe.dds`).
     Frame,
     /// UI-GAME-4.5: the ship window's porthole mask (`uiShipMask.dds`).
     ShipMask,
-    /// CAM-1.3, 3.6: a briefing picture, by its index in [`PICTURES`].
+    /// A briefing picture, by its index in [`PICTURES`] (CAM-1.3, 3.6).
     Picture(u8),
     /// A film's picture (`video::FILM_TITLE`, `FILM_INTRO`), made by the
     /// program.
     Film(u8),
-    /// A project's picture (`Extensions::button_pictures`), by its index in
-    /// `extend::project_pictures()`.
-    Project(u8),
 }
 
 /// CAM-1.3, 3.6: the briefing pictures (`data/gfx/<name>.dds`).
@@ -147,7 +144,6 @@ impl Atlas {
             },
             // Not a file: the program draws it.
             Self::Film(_) => "",
-            Self::Project(i) => crate::extend::project_picture(i),
         }
     }
 }
@@ -182,9 +178,9 @@ impl Font {
     }
 }
 
-/// UI-GAME-1.7: the heading colour.
+/// The heading colour (UI-GAME-1.7).
 pub const HEADING: [u8; 3] = [126, 183, 174];
-/// UI-GAME-1.8: the dialog title colour (0.996, 0.937, 0.486).
+/// The dialog title colour (UI-GAME-1.8, 0.996, 0.937, 0.486).
 pub const TITLE: [u8; 3] = [254, 239, 124];
 pub const WHITE: [u8; 3] = [255, 255, 255];
 
@@ -208,9 +204,9 @@ pub enum SliderKind {
     AttackStrength,
     Defenders,
     AttackShare,
-    /// UI-GAME-4.4: the headquarters' reserve of soldiers of a rank.
+    /// The headquarters' reserve of soldiers of a rank (UI-GAME-4.4).
     Castle(u8),
-    /// SND-5.1: 0 master, 1 music, 2 UI, 3 sound.
+    /// 0 master, 1 music, 2 UI, 3 sound (SND-5.1).
     Volume(u8),
     /// SET-4a, SET-5.3: an engine page slider: the scene field it writes
     /// (1-based, file order).
@@ -219,8 +215,8 @@ pub enum SliderKind {
     ScrollSpeed,
 }
 
-/// UI-MENU-1.4: a text button's bar: its size and the top-left corners
-/// of its normal, hovered and pressed looks in `uiElements0`.
+/// A text button's bar: its size and the top-left corners of its normal,
+/// hovered and pressed looks in `uiElements0` (UI-MENU-1.4).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bar {
     pub size: [f32; 2],
@@ -233,8 +229,8 @@ pub struct Bar {
     pub disabled_dim: Option<f32>,
 }
 
-/// UI-MENU-1.4: the menus' 208 x 32 bar: red-brown, blue when hovered,
-/// orange when pressed or disabled.
+/// The menus' 208 x 32 bar: red-brown, blue when hovered, orange when pressed
+/// or disabled (UI-MENU-1.4).
 pub const MENU_BAR: Bar = Bar {
     size: [208.0, 32.0],
     normal: [8, 184],
@@ -253,17 +249,16 @@ pub const DIALOG_BAR: Bar = Bar {
     disabled_dim: None,
 };
 
-/// CAM-3.6a (E-trace-033, seen): the end screen's buttons, the dialog bar;
-/// a disabled one (CONTINUE on a defeat) keeps its normal face, darker
-/// (about 55 grey levels against 77), and its label's colour; no hover, no
-/// click.
+/// CAM-3.6a (seen): the end screen's buttons, the dialog bar; a disabled one
+/// (CONTINUE on a defeat) keeps its normal face, darker (about 55 grey levels
+/// against 77), and its label's colour; no hover, no click.
 pub const END_BAR: Bar = Bar {
     disabled_dim: Some(55.0 / 77.0),
     ..DIALOG_BAR
 };
 
-/// UI-MENU-1.4: the 224 x 19 bar with a drop-down arrow, teal when
-/// highlighted.
+/// The 224 x 19 bar with a drop-down arrow, teal when highlighted
+/// (UI-MENU-1.4).
 pub const DROP_BAR: Bar = Bar {
     size: [224.0, 19.0],
     normal: [264, 8],
@@ -272,8 +267,8 @@ pub const DROP_BAR: Bar = Bar {
     disabled_dim: None,
 };
 
-/// UI-MENU-1.4: the 152 x 20 bar (with a drop-down arrow, OBS-20), teal
-/// when highlighted.
+/// The 152 x 20 bar (with a drop-down arrow, OBS-20), teal when highlighted
+/// (UI-MENU-1.4).
 pub const SLOT_BAR: Bar = Bar {
     size: [152.0, 20.0],
     normal: [264, 176],
@@ -308,7 +303,7 @@ pub enum Action {
     BuildTab(u8),
     BuildingTab(u8),
     StartRoad(Point),
-    /// TRN-ROAD-7.1: waterway building from the flag.
+    /// Waterway building from the flag (TRN-ROAD-7.1).
     StartWaterway(Point),
     Slider(SliderKind, f32),
     AttackPreset(usize),
@@ -321,13 +316,13 @@ pub enum Action {
     /// UI-GAME-11.4: a message row's icon: a left click marks the message
     /// read and jumps to its field; a right click deletes it.
     MessageRow(super::game::MessageKey),
-    /// UI-GAME-11.4 (E-trace-030): a message row's text: a left click does
-    /// nothing; a right click deletes the message.
+    /// UI-GAME-11.4: a message row's text: a left click does nothing; a right
+    /// click deletes the message.
     MessageText(super::game::MessageKey),
     DeleteMessage(super::game::MessageKey),
     /// Move the camera over a field.
     Focus(Point),
-    /// UI-GAME-8.1: the next "For all wares." mode of a depot page.
+    /// The next "For all wares." mode of a depot page (UI-GAME-8.1).
     DepotAll {
         at: Point,
         settlers: bool,
@@ -344,30 +339,30 @@ pub enum Action {
         ship: usize,
         right: bool,
     },
-    /// UI-GAME-8.5: a fleet row: the ship is selected as by `OpenShip` and
-    /// the fleet dialog closes.
+    /// A fleet row: the ship is selected as by `OpenShip` and the fleet dialog
+    /// closes (UI-GAME-8.5).
     FleetShip(usize),
     /// UI-GAME-8.5a: a span option of the player statistics page (its
     /// index in the options).
     StatisticsSpan(u8),
-    /// UI-GAME-8.5a: a series option of the player statistics page (the
-    /// series' index), kept by the interface.
+    /// A series option of the player statistics page (the series' index), kept
+    /// by the interface (UI-GAME-8.5a).
     StatisticsSeries(u8),
-    /// UI-GAME-8.5f: a player's portrait on the player statistics page:
-    /// shows or hides his curve.
+    /// A player's portrait on the player statistics page: shows or hides his
+    /// curve (UI-GAME-8.5f).
     StatisticsPlayer(u8),
-    /// UI-GAME-8.5b: a span option of the production statistics page.
+    /// A span option of the production statistics page (UI-GAME-8.5b).
     ProductionSpan(u8),
-    /// UI-GAME-8.5b: a good's toggle: its curve marked or not.
+    /// A good's toggle: its curve marked or not (UI-GAME-8.5b).
     ProductionMark(u8),
-    /// UI-GAME-8.5b: `!Unmark all`.
+    /// `!Unmark all` (UI-GAME-8.5b).
     ProductionUnmarkAll,
     /// UI-GAME-8.1: the expedition page's "Jump to next expedition".
     /// UI-GAME-8.5g: a statistics page's drop-down button: its list opens,
     /// or closes when open.
     StatsList(u8),
-    /// UI-GAME-8.1a (c): select a ship (by its index): the camera moves to
-    /// it and its window opens.
+    /// Select a ship (by its index): the camera moves to it and its window
+    /// opens (UI-GAME-8.1a c).
     JumpToShip(usize),
     None,
 }
@@ -378,13 +373,12 @@ pub enum Action {
 pub enum Input {
     SaveName,
     ShipName(usize),
-    /// UI-GAME-12.1: the chat line (RETURN), where cheats are typed.
+    /// The chat line (RETURN), where cheats are typed (UI-GAME-12.1).
     Chat,
 }
 
-/// UI-MENU-5.3: the text input that has the keys, its caret (the
-/// characters left of it) and the caret's look this draw: `|`, or `.` on
-/// every other draw.
+/// The text input that has the keys, its caret (the characters left of it) and
+/// the caret's look this draw: `|`, or `.` on every other draw (UI-MENU-5.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Focus {
     pub input: Input,
@@ -392,9 +386,9 @@ pub struct Focus {
     pub dot: bool,
 }
 
-/// UI-MENU-5.3: a text input's style: its bar's size, the bar art in
-/// `uiElements0` (normal, hovered, being edited) and its text's offset
-/// from the bar's top-left.
+/// A text input's style: its bar's size, the bar art in `uiElements0` (normal,
+/// hovered, being edited) and its text's offset from the bar's top-left
+/// (UI-MENU-5.3).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InputStyle {
     pub size: [u32; 2],
@@ -437,6 +431,13 @@ pub enum Edit {
     Ignored,
 }
 
+/// Whether the restricted character mode lets `c` through: space, digits,
+/// A .. Z, a .. z and `äÄöÖüÜß!&()+-_çâáàôéèê`. The characters a file name
+/// cannot hold are not among them (UI-MENU-5.3).
+pub fn restricted_char(c: char) -> bool {
+    c == ' ' || c.is_ascii_alphanumeric() || "äÄöÖüÜß!&()+-_çâáàôéèê".contains(c)
+}
+
 /// UI-MENU-5.3: one pressed key on a focused text input whose caret is
 /// `caret` characters in: a printable character (code 32 and above) is
 /// inserted at the caret while the text is shorter than `limit` (none:
@@ -446,13 +447,6 @@ pub enum Edit {
 /// result (what clearing does is not given: the caller keeps the old text,
 /// Q-256 e). UI-MENU-5.3a: a character is kept as its Windows-1252 byte;
 /// `<` is never inserted.
-/// UI-MENU-5.3: what the restricted character mode lets through: space, digits,
-/// A .. Z, a .. z and `äÄöÖüÜß!&()+-_çâáàôéèê`. The characters a file name cannot
-/// hold are not among them.
-pub fn restricted_char(c: char) -> bool {
-    c == ' ' || c.is_ascii_alphanumeric() || "äÄöÖüÜß!&()+-_çâáàôéèê".contains(c)
-}
-
 pub fn edit(
     text: &mut String,
     caret: &mut usize,
@@ -465,11 +459,11 @@ pub fn edit(
     *caret = (*caret).min(n);
     let byte = |text: &String, k: usize| text.char_indices().nth(k).map_or(text.len(), |(b, _)| b);
     let mut insert = |c: char| {
-        // UI-MENU-5.3a (Q-1088 b, E-ui-045): the key's character arrives as
-        // one byte of the Windows-1252 code page and is stored as it is; a
-        // character the code page lacks has been made `?` by Windows (medium).
-        // Every byte from 0x20 up is printable, 0x80 .. 0xFF too, except `<`
-        // (0x3C), which no input ever inserts.
+        // UI-MENU-5.3a: the key's character arrives as one byte of the
+        // Windows-1252 code page and is stored as it is; a character the code
+        // page lacks has been made `?` by Windows (medium). Every byte from
+        // 0x20 up is printable, 0x80 .. 0xFF too, except `<` (0x3C), which no
+        // input ever inserts.
         let code = if c.is_control() {
             None
         } else {
@@ -526,9 +520,9 @@ pub fn edit(
     }
 }
 
-/// UI-MENU-5.3: the caret a click `x` px right of a text's origin puts:
-/// before the character that ends the first prefix wider than `x` - 3 px,
-/// after the last one if no prefix is.
+/// The caret a click `x` px right of a text's origin puts: before the character
+/// that ends the first prefix wider than `x` - 3 px, after the last one if no
+/// prefix is (UI-MENU-5.3).
 pub fn caret_at(font: &s2_assets::bmfont::Font, text: &str, x: f32) -> usize {
     let mut width = 0;
     for (i, c) in text.chars().enumerate() {
@@ -543,33 +537,33 @@ pub fn caret_at(font: &s2_assets::bmfont::Font, text: &str, x: f32) -> usize {
 /// The menu actions (UI-MENU, UI-SETUP).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MenuAction {
-    /// UI-MENU-0.2: START on the start screen.
+    /// START on the start screen (UI-MENU-0.2).
     StartScreenDone,
     SinglePlayer,
-    /// The single-player choices (Q-185 (b)).
+    /// The single-player choices.
     Campaign,
     FreeGame,
     Tutorial,
-    /// CAM-4.3: start mission n (1 to 10).
+    /// Start mission n (CAM-4.3, 1 to 10).
     StartMission(u8),
-    /// CAM-5.1: start lesson n (1 to 4).
+    /// Start lesson n (CAM-5.1, 1 to 4).
     StartLesson(u8),
-    /// CAM-1.3: the book dialog's page buttons and its close.
+    /// The book dialog's page buttons and its close (CAM-1.3).
     BookPage(i32),
     CloseBook,
     /// CAM-3.6: the end screen's EXIT MAP and CONTINUE (EXIT MAP also ends a
     /// tutorial).
     EndExit,
     EndContinue,
-    /// CAM-5: the tutorial window's next and Play.
+    /// The tutorial window's next and Play (CAM-5).
     TutorialNext,
     TutorialPlay,
-    /// CAM-5.2a: the tutorial window's Cancel: back to the TUTORIAL page.
+    /// The tutorial window's Cancel: back to the TUTORIAL page (CAM-5.2a).
     TutorialCancel,
     Settings,
     Credits,
     Exit,
-    /// OBS-20: open (or close) a drop-down of the free play setup.
+    /// Open (or close) a drop-down of the free play setup (OBS-20).
     OpenDrop(Drop),
     /// Take entry n of a drop-down.
     Choose(Drop, usize),
@@ -580,7 +574,7 @@ pub enum MenuAction {
     /// UI-SETUP-1.8: the next colour of a slot (its colour square).
     SlotColour(usize),
     StartGame,
-    /// UI-MENU-1.5: the single-player page's CONTINUE: the autosave.
+    /// The single-player page's CONTINUE: the autosave (UI-MENU-1.5).
     Continue,
     Back,
     SaveGame,
@@ -588,45 +582,45 @@ pub enum MenuAction {
     SelectSave(usize),
     /// FMT-SAV: continue the chosen save.
     LoadSave,
-    /// UI-MENU-5.1: `!Save`: the game under the typed name.
+    /// `!Save`: the game under the typed name (UI-MENU-5.1).
     WriteSave,
     /// UI-MENU-5.1: `!Delete` asks `!Remove this file?`; Yes (true) or No.
     AskDelete,
     Delete(bool),
-    /// The save list's arrows: one row up (-1) or down (Q-298 c).
+    /// The save list's arrows: one row up (-1) or down.
     SaveScroll(i32),
-    /// UI-MENU-2.1 (Q-1042): the save list's bar pressed, the pointer this
-    /// many px below the bar's top (sent every update while it is held).
+    /// UI-MENU-2.1: the save list's bar pressed, the pointer this many px below
+    /// the bar's top (sent every update while it is held).
     SaveTrack(i32),
-    /// UI-MENU-3.3: `!Exit to Title` (false) or `!Exit to Desktop` (true) in the
-    /// game menu: the leave dialog.
+    /// `!Exit to Title` (false) or `!Exit to Desktop` (true) in the game menu:
+    /// the leave dialog (UI-MENU-3.3).
     AskLeave(bool),
-    /// UI-MENU-3.3a (c): the main menu's `!EXIT`: the leave dialog in its
-    /// desktop mode, or closed if it is open.
+    /// The main menu's `!EXIT`: the leave dialog in its desktop mode, or closed
+    /// if it is open (UI-MENU-3.3a c).
     ExitAsked,
-    /// UI-MENU-3.3: the leave dialog's `!No` and its close button.
+    /// The leave dialog's `!No` and its close button (UI-MENU-3.3).
     StayInGame,
-    /// UI-MENU-3.3: the `!Autosave...` box, setting 22.
+    /// The `!Autosave...` box, setting 22 (UI-MENU-3.3).
     AutosaveOnLeave,
     ExitToTitle,
     SettingsPage(u8),
-    /// UI-MENU-4.0 (E-ui-034): `!Reset` on settings page n (ours: 0 game, 1
-    /// sound) puts that page's values back.
+    /// `!Reset` on settings page n (ours: 0 game, 1 sound) puts that page's
+    /// values back (UI-MENU-4.0).
     SettingsReset(u8),
-    /// UI-MENU-3.1a: the game menu's close button.
+    /// The game menu's close button (UI-MENU-3.1a).
     CloseGameMenu,
-    /// UI-MENU-2.1: the free play page's map button opens Select Map.
+    /// The free play page's map button opens Select Map (UI-MENU-2.1).
     OpenSelectMap,
     /// UI-GAME-12.1 (S), SET-5: the settings dialog at its last page.
     SettingsLastPage,
-    /// UI-MENU-2.1: a map row of the list (the map's index): takes the map
-    /// and closes the dialog.
+    /// A map row of the list (the map's index): takes the map and closes the
+    /// dialog (UI-MENU-2.1).
     SelectMap(usize),
     /// UI-MENU-2.1: the list scrolled by rows (the list box's own
     /// scrolling, Q-256 a).
     MapScroll(i32),
-    /// UI-MENU-2.1 (Q-1042): Select Map's bar pressed, the pointer this many
-    /// px below the bar's top (sent every update while it is held).
+    /// UI-MENU-2.1: Select Map's bar pressed, the pointer this many px below
+    /// the bar's top (sent every update while it is held).
     MapTrack(i32),
     /// The notice's close button.
     CloseNotice,
@@ -634,7 +628,7 @@ pub enum MenuAction {
     OpenPage(usize),
     /// The player changed row n of a project's page.
     Page(usize, crate::extend::menu::PageInput),
-    /// Hook W22: show part n of a project's page.
+    /// Show part n of a project's page.
     PagePart(usize),
 }
 
@@ -650,18 +644,18 @@ pub enum Drop {
     DayNight,
     Preset,
     ShaderDetail,
-    /// SET-5.2: the Graphics page's RESOLUTION and MODE.
+    /// The Graphics page's RESOLUTION and MODE (SET-5.2).
     Resolution,
     DisplayMode,
-    /// SET-5.5: the Input page's MOUSE SCROLLING (field 6), BORDER
-    /// SCROLLING (8), SMART CURSOR (9) and FREE CAMERA (21).
+    /// The Input page's MOUSE SCROLLING (field 6), BORDER SCROLLING (8), SMART
+    /// CURSOR (9) and FREE CAMERA (SET-5.5, 21).
     MouseScrolling,
     BorderScrolling,
     SmartCursor,
     FreeCamera,
-    /// SET-5.7: the Network page's INTERNET SPEED.
+    /// The Network page's INTERNET SPEED (SET-5.7).
     InternetSpeed,
-    /// ECO-HQ-2.2: the start resources setting.
+    /// The start resources setting (ECO-HQ-2.2).
     Resources,
     Victory,
     Fog,
@@ -678,14 +672,14 @@ pub enum Global {
     Military,
     Distribution(u8),
     Transport,
-    /// UI-GAME-8.5: the player statistics, showing one of the eight series.
+    /// The player statistics, showing one of the eight series (UI-GAME-8.5).
     Statistics(u8),
-    /// UI-GAME-8.5b: the production statistics.
+    /// The production statistics (UI-GAME-8.5b).
     Production,
-    /// UI-GAME-8.5, 7.1: all goods (false) or all settlers (true) in all
-    /// depots and the castle.
+    /// All goods (false) or all settlers (true) in all depots and the castle
+    /// (UI-GAME-8.5, 7.1).
     Inventory(bool),
-    /// UI-GAME-8.5: the fleet list.
+    /// The fleet list (UI-GAME-8.5).
     Fleet,
     /// UI-GAME-8.5d: the buildings overview ("Size of village and
     /// productivity").
@@ -700,7 +694,7 @@ pub enum Widget {
         at: [f32; 2],
         /// Drawn at another size than the rectangle's.
         size: Option<[f32; 2]>,
-        /// UI-GAME-1.5: drawn greyed, as the icon of a disabled control.
+        /// Drawn greyed, as the icon of a disabled control (UI-GAME-1.5).
         greyed: bool,
     },
     Button {
@@ -734,9 +728,9 @@ pub enum Widget {
         action: Action,
         enabled: bool,
     },
-    /// UI-MENU-1.4: a text button on a bar of `uiElements0` with its
-    /// normal, hovered and pressed (or disabled) looks, the label centred
-    /// on the bar and raised by `raise` pixels.
+    /// A text button on a bar of `uiElements0` with its normal, hovered and
+    /// pressed (or disabled) looks, the label centred on the bar and raised by
+    /// `raise` pixels (UI-MENU-1.4).
     BarButton {
         text: String,
         font: Font,
@@ -786,11 +780,11 @@ pub enum Widget {
 pub enum Picture {
     Minimap,
     MapPreview,
-    /// UI-GAME-4.5: the ship window's view of its ship, masked by
-    /// `uiShipMask`.
+    /// The ship window's view of its ship, masked by `uiShipMask`
+    /// (UI-GAME-4.5).
     ShipView,
-    /// UI-GAME-4.3a (T64): the building windows' portrait, a view of the
-    /// world at the building, stretched to 80 x 80.
+    /// The building windows' portrait, a view of the world at the building,
+    /// stretched to 80 x 80 (UI-GAME-4.3a).
     BuildingView,
 }
 
@@ -798,12 +792,12 @@ pub enum Picture {
 /// changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PanelId {
-    /// UI-GAME-11: the game screen's frame, under everything.
+    /// The game screen's frame, under everything (UI-GAME-11).
     Frame,
-    /// UI-GAME-9.1: the construction view's labels over the buildings.
+    /// The construction view's labels over the buildings (UI-GAME-9.1).
     Labels,
     Hud,
-    /// UI-GAME-2.7: the speed indicator.
+    /// The speed indicator (UI-GAME-2.7).
     Hud2,
     Briefing,
     Minimap,
@@ -811,16 +805,16 @@ pub enum PanelId {
     Context,
     Global,
     Error,
-    /// UI-GAME-12.1: the chat line.
+    /// The chat line (UI-GAME-12.1).
     Chat,
-    /// CAM-5: the tutorial window and its pointer.
+    /// The tutorial window and its pointer (CAM-5).
     Tutorial,
-    /// CAM-1.3, 3.6: the book dialog and the end screen.
+    /// The book dialog and the end screen (CAM-1.3, 3.6).
     Book,
-    /// CAM-3.6a (E-trace-032): the statistics family's window opened from
-    /// the end screen, over it.
+    /// The statistics family's window opened from the end screen, over it
+    /// (CAM-3.6a).
     OverEnd,
-    /// UI-GAME-1.11: the paused view's layer over everything.
+    /// The paused view's layer over everything (UI-GAME-1.11).
     Pause,
     Menu,
     /// A notice over the menus or the game (a save loaded in part).
@@ -939,10 +933,10 @@ impl Panel {
         });
     }
 
-    /// UI-MENU-5.3: a text input of `style` at `at`: its bar (the edited
-    /// look while it has the keys, the hovered one under the pointer), a
-    /// click on which gives it the keys, and its text in `light_system`,
-    /// with the caret while it has them.
+    /// A text input of `style` at `at`: its bar (the edited look while it has
+    /// the keys, the hovered one under the pointer), a click on which gives it
+    /// the keys, and its text in `light_system`, with the caret while it has
+    /// them (UI-MENU-5.3).
     pub fn text_input(
         &mut self,
         input: Input,
@@ -995,7 +989,7 @@ impl Panel {
         });
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn button(
         &mut self,
         atlas: Atlas,
@@ -1070,10 +1064,10 @@ impl Panel {
     }
 }
 
-/// UI-GAME-6.5 (Q-1054, T61): the art of the game's two horizontal slider
-/// kinds. The economy slider (the tools, military and distribution dialogs,
-/// the headquarters' military page) is 200 x 20 with a fill; the settings
-/// slider (the settings pages, the attack dialog) 152 x 24 without one.
+/// UI-GAME-6.5: the art of the game's two horizontal slider kinds. The economy
+/// slider (the tools, military and distribution dialogs, the headquarters'
+/// military page) is 200 x 20 with a fill; the settings slider (the settings
+/// pages, the attack dialog) 152 x 24 without one.
 /// Which kind a slider is follows from its width.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SliderArt {
@@ -1083,15 +1077,15 @@ pub struct SliderArt {
     pub fill: bool,
 }
 
-/// UI-GAME-6.5 (a): the economy slider's width.
+/// The economy slider's width (UI-GAME-6.5 a).
 pub const ECONOMY_SLIDER: f32 = 200.0;
-/// UI-GAME-6.5 (b): the settings slider's width.
+/// The settings slider's width (UI-GAME-6.5 b).
 pub const SETTINGS_SLIDER: f32 = 152.0;
-/// UI-GAME-6.5: the knob, 20 x 20 of `uiElements0`: normal, highlighted,
-/// pressed.
+/// The knob, 20 x 20 of `uiElements0`: normal, highlighted, pressed
+/// (UI-GAME-6.5).
 pub const SLIDER_KNOB: [Rect; 3] = [[8, 104, 20, 20], [40, 104, 20, 20], [72, 104, 20, 20]];
-/// UI-GAME-6.5 (a): a disabled slider's fill colour, (170, 170, 255) at
-/// alpha 170/255.
+/// A disabled slider's fill colour, (170, 170, 255) at alpha 170/255
+/// (UI-GAME-6.5 a).
 pub const DISABLED_FILL: [f32; 4] = [170.0 / 255.0, 170.0 / 255.0, 1.0, 170.0 / 255.0];
 
 impl SliderArt {
@@ -1146,9 +1140,9 @@ mod slider_tests {
     // uiElements2, fill (0, 104, 100 x 20), the knob's left at 2 + 88.5; at
     // 0.2 the fill row 80, 40 px wide; the settings slider at 1.0: its bar
     // (264, 344, 152 x 24) of uiElements0, no fill, the knob's left at 131.
-    // spec: UI-GAME-6.5 (T61)
+    // spec: UI-GAME-6.5 (UI-GAME T61)
     #[test]
-    fn t61_the_sliders_art() {
+    fn the_sliders_art() {
         let economy = SliderArt::of(ECONOMY_SLIDER);
         assert_eq!(economy.bar, (Atlas::Elements2, [0, 0, 200, 20]));
         assert_eq!(economy.size(), [200.0, 20.0]);

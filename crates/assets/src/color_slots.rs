@@ -4,7 +4,7 @@
 
 use crate::xml;
 
-/// GFX-OBJ-3.1: how a slot's ramp is given.
+/// How a slot's ramp is given (GFX-OBJ-3.1).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ramp {
     /// One colour, all 16 steps alike.

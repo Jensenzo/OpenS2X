@@ -6,7 +6,7 @@
 
 use bevy::math::{Mat4, Vec3};
 
-/// GFX-OBJ-7.4: the settler kinds, for which job's tool they hold.
+/// The settler kinds, for which job's tool they hold (GFX-OBJ-7.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Holder {
     /// A worker or specialist: its own job.
@@ -21,13 +21,13 @@ pub enum Holder {
 /// What a settler holds this tick and what picks its clips.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Look {
-    /// GFX-ANIM-1.3: the lookup good.
+    /// The lookup good (GFX-ANIM-1.3).
     pub good: Option<String>,
-    /// GFX-ANIM-1.3: the profession list's name.
+    /// The profession list's name (GFX-ANIM-1.3).
     pub profession: Option<String>,
     /// The good whose mesh is drawn at the attach bone.
     pub held: Option<String>,
-    /// GFX-ANIM-3.4: the base index the kind overrides, if it does.
+    /// The base index the kind overrides, if it does (GFX-ANIM-3.4).
     pub base: Option<usize>,
 }
 
@@ -45,8 +45,8 @@ pub fn tool_job(holder: Holder, job: &str) -> Option<&str> {
     }
 }
 
-/// GFX-OBJ-7.4: a job's tool: the first good of its cost list, in file
-/// order, that has an `items.xml` entry.
+/// A job's tool: the first good of its cost list, in file order, that has an
+/// `items.xml` entry (GFX-OBJ-7.4).
 pub fn tool_of<'a>(
     costs: impl IntoIterator<Item = &'a str>,
     has_item: impl Fn(&str) -> bool,
@@ -67,7 +67,6 @@ pub fn tool_shown(carries_ware: bool, fogged: bool) -> bool {
 /// profession (the job's name; `Carrier`, `Donkey`), GFX-OBJ-7.5's drawn
 /// item, and 3.4's override: a rowing carrier plays WorkLoop0 standing and
 /// WorkLoop1 moving, its ware in the boat (7.6) instead of at the bone.
-#[allow(clippy::too_many_arguments)]
 pub fn look(
     holder: Holder,
     job: &str,
@@ -115,8 +114,8 @@ pub fn boat_ware_matrix(offset: [f32; 2], rotation: f32) -> Mat4 {
         * Mat4::from_rotation_y(rotation.to_radians())
 }
 
-/// GFX-OBJ-7.6: the boat relative to the rowing carrier's W, moved by
-/// `boatOffset` (x, 0, y) the same way.
+/// The boat relative to the rowing carrier's W, moved by `boatOffset` (x, 0, y)
+/// the same way (GFX-OBJ-7.6).
 pub fn boat_matrix(offset: [f32; 2]) -> Mat4 {
     Mat4::from_translation(Vec3::new(offset[0], 0.0, offset[1]))
 }
@@ -433,6 +432,7 @@ mod tests {
     /// GFX-ANIM-1.3's table, T13 to T15, GFX-OBJ-7.5 and T11, T13, T14:
     /// each settler's clip and what it holds.
     #[test]
+    #[expect(clippy::too_many_lines)]
     fn clips_and_held_items() {
         let Some(dir) = game_dir() else { return };
         let t = crate::render::models3d::read_animations(&dir);
@@ -564,7 +564,7 @@ mod tests {
                 ));
             }
         }
-        // T15: standing in the boat.
+        // GFX-OBJ T15: standing in the boat.
         let still = l(Holder::Carrier, "Carrier", None, false, false, true);
         let (name, _) = clip_of(&t, STAND, &still);
         if name != "WorkLoop0Boat" {
@@ -573,11 +573,11 @@ mod tests {
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
-    /// GFX-OBJ-7.6, T12: a rowing carrier's ware lies in the boat, turned
-    /// 10 degrees about the vertical and moved by (-0.5, 0, 0.4) in the
+    /// GFX-OBJ-7.6, GFX-OBJ T12: a rowing carrier's ware lies in the boat,
+    /// turned 10 degrees about the vertical and moved by (-0.5, 0, 0.4) in the
     /// settler's frame; the boat by (-0.25, 0, 0.2).
     #[test]
-    fn t12_ware_in_the_boat() {
+    fn ware_in_the_boat() {
         let m = boat_ware_matrix([-0.5, 0.4], 10.0);
         assert!(close(
             m.transform_point3(Vec3::ZERO).to_array(),

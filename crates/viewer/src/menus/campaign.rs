@@ -6,8 +6,8 @@
 //! commands go to the simulation like the player's.
 //!
 //! The book, the victory book, the defeat and end screens and the tutorial
-//! window are laid out by CAM-1.3c, 3.6, 3.6a to 3.6c and 5.3 (Q-187 e, f
-//! answered); what is still open is in `docs/stand-ins.md` (Missions).
+//! window are laid out by CAM-1.3c, 3.6, 3.6a to 3.6c and 5.3 (Q-187 e, f);
+//! what is still open is in `docs/stand-ins.md` (Missions).
 
 use bevy::prelude::*;
 use s2_assets::lang::Texts;
@@ -25,7 +25,7 @@ use crate::ui::widgets::{
 /// CAM-4.1
 pub const MISSIONS: u8 = 10;
 
-/// CAM-4.1: the map name (and settings key) of mission `n` (1 to 10).
+/// The map name (and settings key) of mission `n` (CAM-4.1, 1 to 10).
 pub fn mission_name(n: u8) -> String {
     format!("campaign{n:02}")
 }
@@ -66,12 +66,12 @@ pub struct Book {
     pub debriefing: bool,
     /// CAM-1.3c: the map's name, the key of the book's title (`book_title`).
     pub title: String,
-    /// CAM-3.6b, 3.6: the victory book or the defeat screen of a campaign
-    /// mission, made on the book dialog.
+    /// The victory book or the defeat screen of a campaign mission, made on the
+    /// book dialog (CAM-3.6b, 3.6).
     pub end: Option<EndScreen>,
 }
 
-/// CAM-3.6: the end screen.
+/// The end screen (CAM-3.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndScreen {
     /// The map completed with this value (1 to 4).
@@ -94,14 +94,14 @@ pub struct MissionUi {
     pub extro: Vec<String>,
     pub letters: Vec<String>,
     pub end: Option<EndScreen>,
-    /// CAM-3.5: the map was completed this game, not yet acknowledged.
+    /// The map was completed this game, not yet acknowledged (CAM-3.5).
     pub completed: Option<u8>,
     pub tutorial: Option<Tutorial>,
     /// A notice for the player (a defeated computer player, a script
     /// error), shown in the message box.
     pub notice: Option<String>,
-    /// FMT-SAV-3.12: the script's variables as of the last tick, which a
-    /// save keeps.
+    /// The script's variables as of the last tick, which a save keeps
+    /// (FMT-SAV-3.12).
     pub script_variables: Vec<(String, u32)>,
 }
 
@@ -283,8 +283,8 @@ fn origin(screen: [f32; 2]) -> [f32; 2] {
     ]
 }
 
-/// UI-MENU-1.4: a menu text button: the 208 x 32 bar with its label
-/// centred, raised by 0.003 of the 768 px menu height.
+/// A menu text button: the 208 x 32 bar with its label centred, raised by 0.003
+/// of the 768 px menu height (UI-MENU-1.4).
 fn text_button(p: &mut Panel, text: String, at: [f32; 2], action: MenuAction, enabled: bool) {
     p.widgets.push(Widget::BarButton {
         text,
@@ -297,10 +297,10 @@ fn text_button(p: &mut Panel, text: String, at: [f32; 2], action: MenuAction, en
     });
 }
 
-/// CAM-1.3c (Q-1055 answered): the book's title is the map's name used as
-/// a key of the interface texts (`campaign01` gives `Mission 1`, shown in
-/// capitals); the key is the map's name as written, else in small letters
-/// (the file's); a map without a key shows its name (medium, CAM-1.3c).
+/// CAM-1.3c: the book's title is the map's name used as a key of the interface
+/// texts (`campaign01` gives `Mission 1`, shown in capitals); the key is the
+/// map's name as written, else in small letters (the file's); a map without a
+/// key shows its name (medium, CAM-1.3c).
 pub(crate) fn book_title(texts: &Texts, name: &str) -> String {
     texts
         .entry(name)
@@ -309,18 +309,18 @@ pub(crate) fn book_title(texts: &Texts, name: &str) -> String {
         .to_owned()
 }
 
-/// CAM-1.3c (E-cam-008, E-cam-012, E-trace-028): the book dialog: the
-/// frame `uiBriefing` (0, 0, 728 x 568) drawn 1:1, centred, no close
-/// button; the title (the map's name's text, `font_big_white` in (254, 239, 124))
-/// centred on (264, 74); the strips `uiBriefing` (8, 568) 248 x 8 at (142,
-/// 100) and (142, 405); the page picture (201, 30) 512 x 512; the page text
-/// from (150, 120), 230 wide, `dark_system` black; the page arrows at (210,
-/// 430) and (300, 430) with the label `<page>/<pages>` centred on (267,
-/// 442); CONTINUE (190, 465). CAM-3.6b: the victory book has the title
-/// VICTORY, the target's text centred under it on (264, 91), the debriefing
-/// pages, CONTINUE (play goes on) and EXIT MAP (190, 487); CAM-3.6: the
-/// defeat screen has no CONTINUE, arrows or label, its text centred on (260,
-/// 90) in `light_system_outlined` and EXIT MAP.
+/// CAM-1.3c: the book dialog: the frame `uiBriefing` (0, 0, 728 x 568) drawn 1:1,
+/// centred, no close button; the title (the map's name's text, `font_big_white`
+/// in (254, 239, 124)) centred on (264, 74); the strips `uiBriefing` (8, 568) 248
+/// x 8 at (142, 100) and (142, 405); the page picture (201, 30) 512 x 512; the
+/// page text from (150, 120), 230 wide, `dark_system` black; the page arrows at
+/// (210, 430) and (300, 430) with the label `<page>/<pages>` centred on (267,
+/// 442); CONTINUE (190, 465). CAM-3.6b: the victory book has the title VICTORY,
+/// the target's text centred under it on (264, 91), the debriefing pages,
+/// CONTINUE (play goes on) and EXIT MAP (190, 487); CAM-3.6: the defeat screen
+/// has no CONTINUE, arrows or label, its text centred on (260, 90) in
+/// `light_system_outlined` and EXIT MAP.
+#[expect(clippy::too_many_lines)]
 pub fn book_panel(texts: &Texts, screen: [f32; 2], book: &Book) -> Panel {
     const SIZE: [f32; 2] = [728.0, 568.0];
     const TITLE: [u8; 3] = [254, 239, 124];
@@ -363,10 +363,10 @@ pub fn book_panel(texts: &Texts, screen: [f32; 2], book: &Book) -> Panel {
             );
         }
         Some(EndScreen::Defeat) => {
-            // CAM-3.6c (T20a): the book's own title, the `!DEFEAT` label at
-            // (260, 90) in `light_system_outlined` (centred on it, as the
-            // title is; the spec gives the point only), and the lost text
-            // in the book's text box.
+            // CAM-3.6c: the book's own title, the `!DEFEAT` label at (260, 90)
+            // in `light_system_outlined` (centred on it, as the title is; the
+            // spec gives the point only), and the lost text in the book's text
+            // box.
             centred(
                 &mut p,
                 book_title(texts, &book.title).to_uppercase(),
@@ -451,7 +451,7 @@ pub fn book_panel(texts: &Texts, screen: [f32; 2], book: &Book) -> Panel {
     p
 }
 
-/// CAM-3.6: the target's text of a victory with map value `value`.
+/// The target's text of a victory with map value `value` (CAM-3.6).
 fn target_text(value: u8) -> &'static str {
     match value {
         1 => "!You have destroyed all enemies!",
@@ -461,30 +461,30 @@ fn target_text(value: u8) -> &'static str {
     }
 }
 
-/// CAM-3.6a (E-cam-012, E-cam-015, T20a): the end screen of a free game:
-/// the book's frame `uiBriefing` (0, 0, 728 x 568), centred; the book's
-/// title (the map's name's text, 1.3c) centred on (374, 74) (the standard
-/// place moved by (+10, +60)); the result `!VICTORY` or `!DEFEAT` on (374,
-/// 110) in `light_system_outlined` and 25 px lower its reason in
-/// `dark_system`; one row per player from (140, 190), 25 px apart: `Player
-/// #n` at x 140 and `!Team n` at 400 (`light_system_outlined`), the name at
-/// 230 (`dark_system`), the player's own result at 500 in (255, 255, 155)
-/// while in the game and (190, 190, 90) once defeated; `!Statistics` (300,
-/// 445), `!EXIT MAP` (300, 467) and `!CONTINUE` (300, 489), CONTINUE
-/// disabled on a defeat (and after a portal victory, CAM-3.5); Statistics
-/// opens the statistics window over the end screen (E-trace-032). Centring the
-/// result lines on their points is ours (the spec gives the points only).
-/// The name column (Q-1057, T20b): the human's profile name, every computer
-/// player's the interface text `!AI`; only the game's players have a row
-/// (a closed slot made none), the rows close up and keep their slot's
-/// number.
-/// CAM-3.6a (E-trace-032): an end screen row's label colour, the player's
-/// colour (GFX-OBJ-2.11) as a text colour.
+/// The colour of an end screen row's label: the player's colour (GFX-OBJ-2.11)
+/// as a text colour (CAM-3.6a).
 pub fn label_colour(player: s2_sim::PlayerId) -> [u8; 3] {
     crate::render::models3d::player_colour(player)
         .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
+/// The end screen of a free game (CAM-3.6a).
+///
+/// The book's frame `uiBriefing` (0, 0, 728 x 568) is centred on the screen. On
+/// it stand the book's title, which is the text of the map's name (CAM-1.3c),
+/// the result `!VICTORY` or `!DEFEAT`, 25 px lower its reason, and one row per
+/// player from (140, 190), 25 px apart: `Player #n` in the player's colour, his
+/// name, his team and his own result, brighter while he is in the game.
+/// `!Statistics` opens the statistics window over the end screen; `!CONTINUE` is
+/// disabled on a defeat and after a portal victory (CAM-3.5).
+///
+/// The name is the human's profile name, or the interface text `!AI` for every
+/// computer player. Only the game's players have a row: a closed slot makes
+/// none, and the rows close up and keep their slot's number (CAM-3.6a T20b).
+///
+/// The spec gives the points of the result lines only; centring the lines on
+/// them is ours.
+#[expect(clippy::too_many_lines)]
 pub fn end_panel(
     texts: &Texts,
     screen: [f32; 2],
@@ -547,7 +547,7 @@ pub fn end_panel(
     );
     for (k, &player) in world.players().iter().take(8).enumerate() {
         let y = 190.0 + 25.0 * k as f32;
-        // E-trace-032 (seen): "Player #n:", with a colon, in the player's
+        // As the original shows it: "Player #n:", with a colon, in the player's
         // colour.
         p.text(
             format!("Player #{}:", player.0 + 1),
@@ -585,8 +585,8 @@ pub fn end_panel(
             );
         }
     }
-    // CAM-3.6a (E-trace-033): the end screen's bar; a disabled one keeps its
-    // face (darker) and its label's colour.
+    // CAM-3.6a: the end screen's bar; a disabled one keeps its face (darker)
+    // and its label's colour.
     let end_button = |p: &mut Panel, text: &str, y: f32, action: Action, enabled: bool| {
         p.widgets.push(Widget::BarButton {
             text: texts.get(text).to_owned(),
@@ -605,9 +605,9 @@ pub fn end_panel(
         Action::Menu(MenuAction::EndExit),
         true,
     );
-    // CAM-3.6a (E-trace-032): Statistics opens the ordinary statistics
-    // window (UI-GAME-8.5a, on the series kept) over the end screen, which
-    // stays behind it; the window's close button returns to the end screen.
+    // CAM-3.6a: Statistics opens the ordinary statistics window (UI-GAME-8.5a,
+    // on the series kept) over the end screen, which stays behind it; the
+    // window's close button returns to the end screen.
     end_button(
         &mut p,
         "!Statistics",
@@ -615,8 +615,8 @@ pub fn end_panel(
         Action::OpenGlobal(crate::ui::widgets::Global::Statistics(0)),
         true,
     );
-    // A portal victory has left the game (CAM-3.5); a defeat cannot go on
-    // (E-trace-033: the button keeps its label's colour, no hover, no click).
+    // A portal victory has left the game (CAM-3.5); a defeat cannot go on (the
+    // button keeps its label's colour, no hover, no click).
     let continues = !matches!(end, EndScreen::Victory(4) | EndScreen::Defeat);
     end_button(
         &mut p,
@@ -646,12 +646,12 @@ pub fn mission_markers(settings: &Settings) -> Vec<(u8, [f32; 2], bool)> {
         .collect()
 }
 
-/// UI-MENU-1.7 (F29): the campaign page: `uicampaign` (the sea map with
-/// the islands I to X and the empty scroll), the single-player scroll of
-/// 1.5 with CAMPAIGN pressed, an SPQR eagle (64 x 90, `uiElements0`) on
-/// each island whose mission may be played, silver for the one to win and
-/// gold for those won; the hovered marker's `campaign<nn>_dsc` in the box
-/// at the map's lower left; a click starts the mission.
+/// UI-MENU-1.7: the campaign page: `uicampaign` (the sea map with the islands I
+/// to X and the empty scroll), the single-player scroll of 1.5 with CAMPAIGN
+/// pressed, an SPQR eagle (64 x 90, `uiElements0`) on each island whose mission
+/// may be played, silver for the one to win and gold for those won; the hovered
+/// marker's `campaign<nn>_dsc` in the box at the map's lower left; a click
+/// starts the mission.
 pub fn campaign_menu(
     menu: &crate::menus::menu::MenuState,
     texts: &Texts,
@@ -698,11 +698,11 @@ pub fn campaign_menu(
     p
 }
 
-/// UI-MENU-1.6 (Run D): the tutorial page: the single-player scroll with
-/// TUTORIAL pressed; the left sheet on `uiDesktop1` with the strip of four
-/// lesson medallions at (210, 215) and, right of each, `!Lesson k` at
-/// (290, 240 + 70 (k - 1)) under its `!Info k` caption (15 px above). The
-/// language files spell the keys without a space (`!Lesson1`, `!Info1`).
+/// UI-MENU-1.6: the tutorial page: the single-player scroll with TUTORIAL
+/// pressed; the left sheet on `uiDesktop1` with the strip of four lesson
+/// medallions at (210, 215) and, right of each, `!Lesson k` at (290, 240 + 70
+/// (k - 1)) under its `!Info k` caption (15 px above). The language files spell
+/// the keys without a space (`!Lesson1`, `!Info1`).
 pub fn tutorial_menu(texts: &Texts, screen: [f32; 2], can_continue: bool) -> Panel {
     let mut p = Panel::new(crate::ui::widgets::PanelId::Menu, [0.0, 0.0]);
     crate::menus::menu::background(&mut p, screen);
@@ -735,9 +735,9 @@ pub fn tutorial_menu(texts: &Texts, screen: [f32; 2], can_continue: bool) -> Pan
 
 // ---- The tutorial (CAM-5) ----
 
-/// CAM-5.2: the text key of every step by step index: T04 (0x00..0x0d), T03
+/// The text key of every step by step index: T04 (0x00..0x0d), T03
 /// (0x0e..0x1c), T01 (0x1d..0x34), T02 (0x35..0x50), each in `tutorial.txt`
-/// order but T02, whose two Scholar steps come after its Flag steps.
+/// order but T02, whose two Scholar steps come after its Flag steps (CAM-5.2).
 pub const STEPS: [&str; 81] = [
     "T04_Introduction",
     "T04_BuildShip_SelectShipYard",
@@ -822,7 +822,7 @@ pub const STEPS: [&str; 81] = [
     "T02_End",
 ];
 
-/// CAM-5.2: lesson n's first step.
+/// Lesson n's first step (CAM-5.2).
 pub fn lesson_start(lesson: u8) -> u8 {
     match lesson {
         1 => 0x1d,
@@ -890,12 +890,12 @@ pub fn ship_by_field(step: u8) -> bool {
 /// arrow; a map click then does nothing and shows no message.
 const SHIP_ARROW_STEP: u8 = 0x0a;
 
-/// CAM-5.3c (Q-1090, E-cam-019): lesson 1's `T01_StoneMason_SelectFlag`,
-/// the step of the place-flag menu (UI-GAME-3.6).
+/// Lesson 1's `T01_StoneMason_SelectFlag`, the step of the place-flag menu
+/// (CAM-5.3c, UI-GAME-3.6).
 pub const PLACE_FLAG_STEP: u8 = 0x32;
 
-/// CAM-5.3c (Q-1090): the map click of step 0x31 (`T01_StoneMason_OpenFlagDialog`)
-/// opens the place-flag menu (UI-GAME-3.6) at its field, whatever lies there.
+/// The map click of step 0x31 (`T01_StoneMason_OpenFlagDialog`) opens the
+/// place-flag menu (UI-GAME-3.6) at its field, whatever lies there (CAM-5.3c).
 pub fn opens_place_flag_menu(step_before_click: u8) -> bool {
     step_before_click == PLACE_FLAG_STEP - 1
 }
@@ -905,11 +905,11 @@ pub fn step_key(step: u8) -> &'static str {
     STEPS.get(usize::from(step)).copied().unwrap_or("T01_End")
 }
 
-/// CAM-5.3c (E-cam-011, E-cam-014), CAM-5.3a: the one control each step
-/// expects, per dialog: whether `action` is it. `None` for the steps that
-/// only explain (advanced with the window's button) and the map-click steps
-/// (CAM-5.3, [`pointer`]). The build menu's SelectBuilding steps are
-/// checked by their cell first ([`expected_cell`]).
+/// CAM-5.3c, CAM-5.3a: the one control each step expects, per dialog: whether
+/// `action` is it. `None` for the steps that only explain (advanced with the
+/// window's button) and the map-click steps (CAM-5.3, [`pointer`]). The build
+/// menu's SelectBuilding steps are checked by their cell first
+/// ([`expected_cell`]).
 pub(crate) fn expects(step: u8, action: &Action) -> Option<bool> {
     use s2_sim::Command as C;
     use widgets::Global;
@@ -937,8 +937,8 @@ pub(crate) fn expects(step: u8, action: &Action) -> Option<bool> {
         }
         // 0x37: the build menu's flag button (cell 0). 0x32
         // (`T01_StoneMason_SelectFlag`): the place-flag menu's Create Flag
-        // (CAM-5.3c, Q-1090), checked by [`Tutorial::place_flag_menu_click`];
-        // a flag placed any other way does not advance it.
+        // (CAM-5.3c), checked by [`Tutorial::place_flag_menu_click`]; a flag
+        // placed any other way does not advance it.
         0x37 | 0x32 => matches!(action, Action::Command(C::PlaceFlag { .. })),
         // Build menu, SelectPage steps: only the medium buildings tab.
         0x15 | 0x25 | 0x48 | 0x4b => matches!(action, Action::BuildTab(6)),
@@ -962,8 +962,8 @@ pub(crate) fn expects(step: u8, action: &Action) -> Option<bool> {
     })
 }
 
-/// CAM-5.3c (E-cam-011): the build menu cell each SelectBuilding step
-/// expects (cell 0 the flag button, then the page's buildings in order).
+/// CAM-5.3c: the build menu cell each SelectBuilding step expects (cell 0 the
+/// flag button, then the page's buildings in order).
 pub(crate) fn expected_cell(step: u8) -> Option<usize> {
     Some(match step {
         0x10 => 8,
@@ -978,11 +978,10 @@ pub(crate) fn expected_cell(step: u8) -> Option<usize> {
     })
 }
 
-/// CAM-5.3c (E-cam-011, E-cam-014): the error of a click on the wrong
-/// control: the page-choice steps (the build menu's 0x15, 0x25, 0x48, 0x4b,
-/// the harbour window's 5, the economy dialog's 0x1a) show
-/// `T01_ERROR_SelectStreetIcon` (the original's own choice of key), every
-/// other step `T01_ERROR_SelectMarkedButton`.
+/// The error of a click on the wrong control: the page-choice steps (the build
+/// menu's 0x15, 0x25, 0x48, 0x4b, the harbour window's 5, the economy dialog's
+/// 0x1a) show `T01_ERROR_SelectStreetIcon` (the original's own choice of key),
+/// every other step `T01_ERROR_SelectMarkedButton` (CAM-5.3c).
 pub(crate) fn wrong_click_error(step: u8) -> &'static str {
     let name = step_key(step);
     if name.ends_with("_SelectPage") {
@@ -1018,22 +1017,22 @@ pub fn moves_camera(step: u8) -> bool {
     )
 }
 
-/// UI-GAME-1.4 (T67): how long the tutorial's red text stays.
+/// How long the tutorial's red text stays (UI-GAME-1.4).
 pub const ERROR_MS: u64 = 5_000;
 
-/// CAM-5.2: the tutorial's state: one step index and the error shown.
+/// The tutorial's state: one step index and the error shown (CAM-5.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tutorial {
     pub lesson: u8,
     pub step: u8,
     pub error: Option<&'static str>,
-    /// UI-GAME-1.4 (T67): an error set since the interface last looked
-    /// (it plays `uiCancel` and starts the 5 s), and when the shown one
-    /// goes (milliseconds of the interface's clock).
+    /// UI-GAME-1.4: an error set since the interface last looked (it plays
+    /// `uiCancel` and starts the 5 s), and when the shown one goes
+    /// (milliseconds of the interface's clock).
     pub error_fresh: bool,
     pub error_until: Option<u64>,
-    /// CAM-5.3b: the field a scripted camera move is to go to, until the
-    /// view takes it.
+    /// The field a scripted camera move is to go to, until the view takes it
+    /// (CAM-5.3b).
     pub camera_move: Option<Point>,
 }
 
@@ -1049,15 +1048,15 @@ impl Tutorial {
         }
     }
 
-    /// UI-GAME-1.4 (T67): show the tutorial text `key` in red.
+    /// Show the tutorial text `key` in red (UI-GAME-1.4).
     fn refuse(&mut self, key: &'static str) {
         self.error = Some(key);
         self.error_fresh = true;
     }
 
-    /// UI-GAME-1.4 (T67, E-ui-052): at the interface's clock `now_ms`: a
-    /// newly set error starts its 5.0 s (true: play `uiCancel`); when they
-    /// run out the text is cleared.
+    /// UI-GAME-1.4: at the interface's clock `now_ms`: a newly set error starts
+    /// its 5.0 s (true: play `uiCancel`); when they run out the text is
+    /// cleared.
     pub fn error_timer(&mut self, now_ms: u64) -> bool {
         if std::mem::take(&mut self.error_fresh) {
             self.error_until = Some(now_ms + ERROR_MS);
@@ -1083,7 +1082,7 @@ impl Tutorial {
         self.error = None;
     }
 
-    /// CAM-5.3: a click on the map at `field`.
+    /// A click on the map at `field` (CAM-5.3).
     pub fn field_click(&mut self, field: Point) -> FieldClick {
         if is_last_step(self.step) {
             return FieldClick::Allow;
@@ -1120,8 +1119,8 @@ impl Tutorial {
             return;
         }
         match expects(self.step, action) {
-            // CAM-5.3c (Q-1090): a flag placed other than by the place-flag
-            // menu (the build menu's flag cell) does not advance 0x32.
+            // CAM-5.3c: a flag placed other than by the place-flag menu (the
+            // build menu's flag cell) does not advance 0x32.
             Some(true) if self.step == PLACE_FLAG_STEP => {}
             Some(true) => self.advance(),
             Some(false) => self.refuse(wrong_click_error(self.step)),
@@ -1129,10 +1128,10 @@ impl Tutorial {
         }
     }
 
-    /// CAM-5.3c (E-cam-011): a click on cell `cell` of the build menu (0 the
-    /// flag button): a SelectBuilding step advances on its one cell only and
-    /// shows `T01_ERROR_SelectMarkedButton` for any other; other steps take
-    /// the click as [`Tutorial::action`].
+    /// CAM-5.3c: a click on cell `cell` of the build menu (0 the flag button):
+    /// a SelectBuilding step advances on its one cell only and shows
+    /// `T01_ERROR_SelectMarkedButton` for any other; other steps take the click
+    /// as [`Tutorial::action`].
     pub fn build_menu_click(&mut self, action: &Action, cell: usize) {
         if pointer(self.step).is_some() {
             return;
@@ -1144,11 +1143,10 @@ impl Tutorial {
         }
     }
 
-    /// CAM-5.3c (Q-1090, E-cam-019): a click on a control of the place-flag
-    /// menu (UI-GAME-3.6). At step 0x32 its Create Flag advances to 0x33 and
-    /// is carried out; any other of its controls shows
-    /// `T01_ERROR_SelectMarkedButton` and is not carried out (`false`: the
-    /// menu stays as it is). At other steps the click is
+    /// CAM-5.3c: a click on a control of the place-flag menu (UI-GAME-3.6). At
+    /// step 0x32 its Create Flag advances to 0x33 and is carried out; any other
+    /// of its controls shows `T01_ERROR_SelectMarkedButton` and is not carried
+    /// out (`false`: the menu stays as it is). At other steps the click is
     /// [`Tutorial::action`]'s and carried out.
     pub fn place_flag_menu_click(&mut self, action: &Action) -> bool {
         if self.step != PLACE_FLAG_STEP {
@@ -1172,20 +1170,19 @@ impl Tutorial {
     }
 }
 
-/// CAM-5.2a (E-trace-028): the tutorial window, titled TUTORIAL (the title
-/// font's capitals, centred in the header bar), the step's text in white
-/// from the frame's (20, 66). An explaining step (and a lesson's last) on
-/// `uiBigDialog` (8, 8, 360 x 448) at ((W - 360) / 2, 22), with Cancel
-/// (190, 376) and Continue (190, 401)
-/// (the last step: Play and EXIT MAP there); a step that waits for a click
-/// on the production window's frame `uiMediumDialog` (8, 8, 480 x 224) at
-/// the top right, its right edge 5 px from the screen's, with Cancel (289,
-/// 167). A wrong click's error in red under the text.
+/// CAM-5.2a: the tutorial window, titled TUTORIAL (the title font's capitals,
+/// centred in the header bar), the step's text in white from the frame's (20,
+/// 66). An explaining step (and a lesson's last) on `uiBigDialog` (8, 8, 360 x
+/// 448) at ((W - 360) / 2, 22), with Cancel (190, 376) and Continue (190, 401)
+/// (the last step: Play and EXIT MAP there); a step that waits for a click on
+/// the production window's frame `uiMediumDialog` (8, 8, 480 x 224) at the top
+/// right, its right edge 5 px from the screen's, with Cancel (289, 167). A
+/// wrong click's error in red under the text.
 pub fn tutorial_panel(texts: &Texts, screen: [f32; 2], t: &Tutorial) -> Panel {
     let last = is_last_step(t.step);
     let tall = last || t.explains();
     let (size, at) = if tall {
-        // E-cam-012: `uiBigDialog` (8, 8, 360 x 448) at ((W - 360) / 2, 22).
+        // `uiBigDialog` (8, 8, 360 x 448) at ((W - 360) / 2, 22).
         ([360.0, 448.0], [((screen[0] - 360.0) / 2.0).floor(), 22.0])
     } else {
         ([480.0, 224.0], [screen[0] - 480.0 - 5.0, 22.0])
@@ -1265,8 +1262,8 @@ pub fn tutorial_panel(texts: &Texts, screen: [f32; 2], t: &Tutorial) -> Panel {
 #[derive(Component)]
 pub struct PointerSprite;
 
-/// CAM-5.3: the pointer over the step's field in the 3D view.
-#[allow(clippy::too_many_arguments)]
+/// The pointer over the step's field in the 3D view (CAM-5.3).
+#[expect(clippy::too_many_arguments)]
 pub fn pointer_sprite(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -1288,9 +1285,8 @@ pub fn pointer_sprite(
     let (Some(world), Some(t)) = (&viewer.world, &mission.tutorial) else {
         return;
     };
-    // CAM-5.3: the step's field; CAM-5.2a (E-trace-028): else the widget
-    // the step expects, the arrow's tip on its top-left corner, over the
-    // dialogs.
+    // CAM-5.3: the step's field; CAM-5.2a: else the widget the step expects,
+    // the arrow's tip on its top-left corner, over the dialogs.
     let (tip, z) = match pointer(t.step) {
         Some(field) => {
             let Some(p) = view.field_on_screen(world, *camera, field) else {
@@ -1405,9 +1401,9 @@ pub fn panels(
 #[cfg(test)]
 mod tests {
 
-    // UI-MENU-1.7 (F29): the pointer on mission 1's eagle shows its
-    // `campaign01_dsc` text in the box at the map's lower left, (116, 596)
-    // from the map's corner, 268 wide; nothing without a hovered eagle.
+    // UI-MENU-1.7: the pointer on mission 1's eagle shows its `campaign01_dsc`
+    // text in the box at the map's lower left, (116, 596) from the map's
+    // corner, 268 wide; nothing without a hovered eagle.
     // spec: UI-MENU-1.7
     #[test]
     fn the_hovered_eagle_shows_its_description() {
@@ -1441,9 +1437,9 @@ mod tests {
     // UI-MENU T16 (1.7): no mission won: one silver eagle, on island I at
     // (278, 112); with mission 1 won, a gold one there and a silver one on
     // island II.
-    // spec: CAM-5.3 (T16)
+    // spec: CAM-5.3 (CAM T16)
     #[test]
-    fn t16_campaign_markers() {
+    fn campaign_markers() {
         let mut settings = Settings::default();
         assert_eq!(mission_markers(&settings), [(1, [278.0, 112.0], false)]);
         settings.mark_completed(&mission_name(1));
@@ -1509,7 +1505,7 @@ mod tests {
         Some((rules, world))
     }
 
-    /// CAM-5.3c (T19): the cell each SelectBuilding step expects holds, in
+    /// CAM-5.3c (CAM T19): the cell each SelectBuilding step expects holds, in
     /// our build menu pages, the building the step names (cell 0 the flag
     /// button), so the exact-cell check never refuses the right click.
     // spec: CAM-5.3c (T19), UI-GAME-3.2
@@ -1562,13 +1558,13 @@ mod tests {
         })
     }
 
-    // CAM T19c (Q-1090): step 0x31's click opens the place-flag menu; at
-    // 0x32 only its Create Flag advances (to 0x33, whose control is the
-    // construction-view button); a click elsewhere shows the error and
-    // changes nothing; a flag from the build menu does not advance 0x32.
+    // CAM T19c: step 0x31's click opens the place-flag menu; at 0x32 only its
+    // Create Flag advances (to 0x33, whose control is the construction-view
+    // button); a click elsewhere shows the error and changes nothing; a flag
+    // from the build menu does not advance 0x32.
     // spec: CAM-5.3c
     #[test]
-    fn t19c_the_place_flag_menu_takes_only_its_create_flag() {
+    fn the_place_flag_menu_takes_only_its_create_flag() {
         use s2_sim::Command as C;
         let mut t = Tutorial::new(1);
         t.step = 0x31;
@@ -1612,6 +1608,7 @@ mod tests {
     // every button step finds its button, enabled, in the panels on the
     // screen (the flag menu's "Build road", the road menu's "Erect flag").
     #[test]
+    #[expect(clippy::too_many_lines)]
     fn tutorial_one_runs_to_its_end() {
         use crate::ui::game::{self, Catalog, Context, Ctx, GameUi};
         use s2_sim::Command as C;
@@ -1647,8 +1644,7 @@ mod tests {
                             to: field,
                         });
                     }
-                    // CAM-5.3c (Q-1090): 0x31's click opens the place-flag
-                    // menu.
+                    // CAM-5.3c: 0x31's click opens the place-flag menu.
                     None if opens_place_flag_menu(step) => {
                         ui.context = Some(Context::DeployFlag(field));
                     }
@@ -1712,8 +1708,8 @@ mod tests {
                     })
                     .unwrap_or_else(|| panic!("{name}: no button for it in {:?}", ui.context));
                 if let Some(Context::DeployFlag(_)) = ui.context {
-                    // CAM-5.3c (Q-1090): outside road building the menu has
-                    // Create Flag alone.
+                    // CAM-5.3c: outside road building the menu has Create Flag
+                    // alone.
                     assert_eq!(
                         panels
                             .iter()
@@ -1793,9 +1789,9 @@ mod tests {
         assert!(!destroy.2);
     }
 
-    /// Keys the specs name that have no entry in the shipped language
-    /// files; the game shows them as they are (UI-GAME-8.5).
-    /// (`!Disk Full!`, UI-MENU-5.1: no text in the shipped files, Q-1019.)
+    /// Keys the specs name that have no entry in the shipped language files;
+    /// the game shows them as they are (UI-GAME-8.5).
+    /// (`!Disk Full!`, UI-MENU-5.1: no text in the shipped files.)
     const SHOWN_AS_KEYS: &[&str] = &["!INVALID_MAP", "!INVALID_FILE", "!Disk Full!"];
 
     // UI-GAME-1.3: every `!` key the interface shows has an entry in the
@@ -1865,9 +1861,9 @@ mod tests {
         assert!(missing.is_empty(), "keys without text: {missing:?}");
     }
 
-    // spec: CAM-5.2 (T8)
+    // spec: CAM-5.2 (CAM T8)
     #[test]
-    fn t8_lesson_one_steps() {
+    fn lesson_one_steps() {
         // CAM T8
         let mut t = Tutorial::new(1);
         assert_eq!(step_key(t.step), "T01_Introduction");
@@ -1891,7 +1887,7 @@ mod tests {
 
     // spec: CAM-5.3a (T13), UI-GAME-4.5
     #[test]
-    fn t13_lesson_four_voyage_steps() {
+    fn lesson_four_voyage_steps() {
         use s2_sim::Command as C;
         let go = |direction| {
             Action::Command(C::ExpeditionGo {
@@ -1940,9 +1936,9 @@ mod tests {
         assert_eq!(t.step, 0x0d);
     }
 
-    // spec: CAM-5.3b (T14)
+    // spec: CAM-5.3b (CAM T14)
     #[test]
-    fn t14_step_starts_move_the_camera() {
+    fn step_starts_move_the_camera() {
         // Lesson 3: finishing the introduction moves the camera to (43, 31);
         // finishing step 0x10 moves nothing.
         let mut t = Tutorial::new(3);
@@ -1963,9 +1959,9 @@ mod tests {
         assert!(moving.iter().all(|&s| pointer(s).is_some()));
     }
 
-    // spec: CAM-4.2 (T9)
+    // spec: CAM-4.2 (CAM T9)
     #[test]
-    fn t9_campaign_unlock_chain() {
+    fn campaign_unlock_chain() {
         let mut s = Settings::default();
         assert!(unlocked(&s, 1));
         assert!(!unlocked(&s, 2));

@@ -1,7 +1,7 @@
 //! `s2-app colour-mean A.png [B.png] NAME=X,Y,W,H... [--mark OUT.png]`: the
 //! mean colour of rectangles of a picture, for the look comparison
-//! (`scripts/look-compare.sh`, F53): the same regions of the original's
-//! picture and ours, channel by channel.
+//! (`scripts/look-compare.sh`): the same regions of the original's picture and
+//! ours, channel by channel.
 //!
 //! Prints one line per region and picture: the mean red, green and blue
 //! (0..255) and the pixel count. With two pictures it also prints the ratio

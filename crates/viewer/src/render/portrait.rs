@@ -1,8 +1,8 @@
-//! UI-GAME-4.3a (T64, Q-1091): the building windows' portrait. The
-//! production, site and military windows show a 128 x 128 picture of the
-//! **world scene** (not the model alone) through the portrait camera of
-//! UI-GAME-4.5 a: the main camera's viewing direction and field of view,
-//! aimed at the centre of the building's bounding box from 1.25 s / tan(f)
+//! UI-GAME-4.3a: the building windows' portrait. The production, site and
+//! military windows show a 128 x 128 picture of the **world scene** (not the
+//! model alone) through the portrait camera of UI-GAME-4.5 a: the main camera's
+//! viewing direction and field of view, aimed at the centre of the building's
+//! bounding box from 1.25 s / tan(f)
 //! (s its largest side, f the field of view), near plane 0.1, far plane
 //! 200. It is drawn stretched to 80 x 80 at (26, 47), with no mask. The
 //! picture is made once, when the window is built: settlers in it stand
@@ -117,7 +117,7 @@ fn portrait_building(ui: &GameUi, world: &s2_sim::World) -> Option<s2_sim::grid:
 /// aimed along the main camera's view of that moment at the building's
 /// box and draws [`WARM_FRAMES`] frames; then it stops, and the picture
 /// keeps that view. Closing the window keeps the picture (it is shared).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn aim(
     viewer: Res<crate::game::Viewer>,
     ui: Res<GameUi>,

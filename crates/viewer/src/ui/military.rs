@@ -144,14 +144,13 @@ pub fn setting_command(
     }
 }
 
-/// MIL-ATK-1.4: the names of the dialog's four count buttons.
+/// The names of the dialog's four count buttons (MIL-ATK-1.4).
 pub const COUNT_NAMES: [&str; 4] = ["Low", "Medium", "High", "Highest number of soldiers"];
 
-/// Whether a click on the building on `at` opens the attack dialog for
-/// `player` (MIL-ATK-1.3, Q-144): a finished building of a hostile player
-/// that is its headquarters, or whose type has a soldier limit above 0 and
-/// that is occupied (has had its first soldier). Anything else opens
-/// nothing.
+/// Whether a click on the building on `at` opens the attack dialog for `player`
+/// (MIL-ATK-1.3): a finished building of a hostile player that is its
+/// headquarters, or whose type has a soldier limit above 0 and that is occupied
+/// (has had its first soldier). Anything else opens nothing.
 pub fn attackable(world: &World, player: PlayerId, at: Point) -> bool {
     let Some(b) = world.building_at(at) else {
         return false;
@@ -168,8 +167,8 @@ pub fn attackable(world: &World, player: PlayerId, at: Point) -> bool {
     )
 }
 
-/// MIL-ATK-1.3 (Q-144, T1b): the headquarters always; another building only
-/// with a soldier limit above 0 and occupied.
+/// MIL-ATK-1.3: the headquarters always; another building only with a soldier
+/// limit above 0 and occupied.
 fn opens_attack(headquarters: bool, soldier_limit: u32, occupied: bool) -> bool {
     headquarters || (soldier_limit > 0 && occupied)
 }
@@ -235,8 +234,8 @@ pub fn message_lines(world: &World, limit: usize) -> Vec<String> {
         .collect()
 }
 
-/// MIL-SOL-2 to 4, MIL-PROM-3: the soldiers, wanted number, enemy distance
-/// and coins of the military building on `at`.
+/// The soldiers, wanted number, enemy distance and coins of the military
+/// building on `at` (MIL-SOL-2 to 4, MIL-PROM-3).
 pub fn building_lines(world: &World, at: Point, coin: Option<u32>) -> Vec<String> {
     let (Some(m), Some(building)) = (world.military_at(at), world.building_at(at)) else {
         return Vec::new();
@@ -308,11 +307,11 @@ mod tests {
         }
     }
 
-    // MIL-ATK T1b (Q-144): the enemy headquarters opens the attack dialog;
-    // a barracks, guard house, watchtower or fortress only once occupied; a
-    // lookout tower (no soldiers), a harbour, a storehouse or a workshop
-    // never. In a game: the enemy's headquarters yes, one's own no.
-    // spec: MIL-ATK-1.3 (T1b)
+    // MIL-ATK T1b: the enemy headquarters opens the attack dialog; a barracks,
+    // guard house, watchtower or fortress only once occupied; a lookout tower
+    // (no soldiers), a harbour, a storehouse or a workshop never. In a game:
+    // the enemy's headquarters yes, one's own no.
+    // spec: MIL-ATK-1.3 (MIL-ATK T1b)
     #[test]
     fn which_buildings_open_the_attack_dialog() {
         assert!(opens_attack(true, 0, false));

@@ -10,6 +10,11 @@ with a two-line preface.
   scripts/changelog.py --check X.Y.Z [--file F]   exit 1 unless the changelog
                                                   has the release's section
   scripts/changelog.py --notes X.Y.Z [--file F]   print the release notes
+
+--check also wants every breaking change of the release (docs/breaking.txt,
+--breaking F) in the section's "breaking changes" part: the first two names
+in backticks of each line must be named there. `--check unreleased X.Y.Z`
+checks the section "Unreleased" against the next version's lines.
 """
 
 import argparse
@@ -42,20 +47,59 @@ def section(text, version):
     return body.strip("\n")
 
 
+def breaking(path, version):
+    """The lines of docs/breaking.txt for the version, without it; a line
+    "none: ..." says there is no breaking change."""
+    lines = []
+    for line in open(path, encoding="utf-8"):
+        v, sep, what = line.partition(" | ")
+        if sep and v.strip() == version and not what.startswith("none:"):
+            lines.append(what.strip())
+    return lines
+
+
+def unnamed(body, lines):
+    """Those of `lines` the section's breaking part does not name."""
+    m = re.search(r"^### For projects built on OpenS2X: breaking changes\s*$", body, re.M)
+    part = body[m.end():].split("\n### ")[0] if m else ""
+    missing = []
+    for line in lines:
+        names = []
+        for code in re.findall(r"`([^`]+)`", line):
+            name = re.split(r"::|\.", re.match(r"[\w:.]*", code).group())[-1]
+            if name and name not in names:
+                names.append(name)
+        if not names or not all(re.search(rf"\b{re.escape(n)}\b", part) for n in names[:2]):
+            missing.append(line)
+    return missing
+
+
 def main():
     ap = argparse.ArgumentParser()
     group = ap.add_mutually_exclusive_group(required=True)
-    group.add_argument("--check", metavar="X.Y.Z")
+    group.add_argument("--check", metavar="X.Y.Z", nargs="+")
     group.add_argument("--notes", metavar="X.Y.Z")
     ap.add_argument("--file", default=os.path.join(ROOT, "CHANGELOG.md"))
+    ap.add_argument("--breaking", default=os.path.join(ROOT, "docs", "breaking.txt"))
     a = ap.parse_args()
-    version = a.check or a.notes
+    version = a.check[-1] if a.check else a.notes
     text = open(a.file, encoding="utf-8").read()
-    body = section(text, version)
+    if a.check and a.check[0] == "unreleased":
+        m = re.search(r"^## Unreleased\s*$(.*?)(?=^## )", text, re.M | re.S)
+        body = m and m.group(1)
+    else:
+        body = section(text, version)
     if not body:
         print(f"{a.file} has no section '## OpenS2X {version} (YYYY-MM-DD)': write it first",
               file=sys.stderr)
         return 1
+    if a.check:
+        missing = unnamed(body, breaking(a.breaking, version))
+        for line in missing:
+            print(f"{a.file}: the breaking changes of {version} do not name: {line[:160]}",
+                  file=sys.stderr)
+        if missing:
+            return 1
     if a.notes:
         print(PREFACE.format(version=version))
         print()

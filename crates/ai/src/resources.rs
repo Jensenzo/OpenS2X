@@ -5,22 +5,22 @@
 //! refreshed per tick, after the think, in block order (T116); and the
 //! cell-coordinate map (16 x 16 fields) keeps per coordinate the sums of its
 //! squares as they were at its own refresh, one coordinate when n x c is a
-//! multiple of 16 (AI-CON-1.1c, T52, T116).
+//! multiple of 16 (AI-CON-1.1c).
 
 use s2_sim::grid::Point;
-use s2_sim::{Deposit, PlayerId, World};
+use s2_sim::{Deposit, World};
 
 use crate::config::AiConfig;
 
-/// AI-CON-1.1: square size in fields.
+/// Square size in fields (AI-CON-1.1).
 pub const SQUARE: u32 = 4;
-/// AI-CON-1.1c (T116): squares refreshed per tick: max(1, trunc(N / this)),
-/// N the squares of the map (3 on 43 x 43 squares, 1 on 20 x 20).
+/// AI-CON-1.1c: squares refreshed per tick: max(1, trunc(N / this)), N the
+/// squares of the map (3 on 43 x 43 squares, 1 on 20 x 20).
 const SQUARES_PER_REFRESH: u32 = 600;
-/// AI-CON-1.1c (T52, T116): one cell coordinate is refreshed when n x c is
-/// a multiple of this (n the squares per tick, c the AI counter).
+/// AI-CON-1.1c: one cell coordinate is refreshed when n x c is a multiple of
+/// this (n the squares per tick, c the AI counter).
 const COORDINATE_PERIOD: u64 = 16;
-/// AI-CON-1.1c (T116): a block is the 4 x 4 squares of one cell coordinate.
+/// A block is the 4 x 4 squares of one cell coordinate (AI-CON-1.1c).
 const BLOCK: u32 = crate::cells::CELL / SQUARE;
 
 /// A square by its coordinates (field coordinates / 4).
@@ -52,7 +52,7 @@ pub const SURFACE: u8 = 2;
 pub struct Entry {
     pub good: u32,
     pub kind: u8,
-    /// AI-CON-3.5: the stored continent index of the fields it counts.
+    /// The stored continent index of the fields it counts (AI-CON-3.5).
     pub landmass: i32,
     pub amount: u32,
 }
@@ -62,12 +62,12 @@ pub struct ResourceMap {
     pub cols: u32,
     pub rows: u32,
     squares: Vec<Vec<Entry>>,
-    /// AI-CON-1.1c (T116): the square refreshed next, as its index in block
-    /// order (blocks x fastest, the squares of a block x fastest), off-map
-    /// squares of the edge blocks included.
+    /// The square refreshed next, as its index in block order (blocks x
+    /// fastest, the squares of a block x fastest), off-map squares of the edge
+    /// blocks included (AI-CON-1.1c).
     cursor: u32,
-    /// AI-CON-1.1c (T52): the cell-coordinate map, per coordinate (x
-    /// fastest) the entries of its squares summed when it was refreshed.
+    /// The cell-coordinate map, per coordinate (x fastest) the entries of its
+    /// squares summed when it was refreshed (AI-CON-1.1c).
     coordinates: Vec<Vec<Entry>>,
     coordinate_cursor: u32,
 }
@@ -105,8 +105,8 @@ impl ResourceMap {
         (self.cols * SQUARE).div_ceil(crate::cells::CELL)
     }
 
-    /// AI-CON-1.1c (T52): the entries of the cell coordinate `cell` as its
-    /// last refresh summed them (per good, kind and stored landmass).
+    /// AI-CON-1.1c: the entries of the cell coordinate `cell` as its last
+    /// refresh summed them (per good, kind and stored landmass).
     pub fn coordinate(&self, cell: crate::cells::CellPos) -> &[Entry] {
         let ccols = self.coordinate_cols();
         let index = (cell.1 * ccols + cell.0) as usize;
@@ -116,8 +116,8 @@ impl ResourceMap {
         self.coordinates.get(index).map_or(&[], Vec::as_slice)
     }
 
-    /// AI-CON-1.1c: the coordinate `index` (x fastest) summed from its
-    /// squares as they are now.
+    /// The coordinate `index` (x fastest) summed from its squares as they are
+    /// now (AI-CON-1.1c).
     fn refresh_coordinate(&mut self, index: u32) {
         let ccols = self.coordinate_cols();
         let cell = (index % ccols, index / ccols);
@@ -137,17 +137,11 @@ impl ResourceMap {
         self.coordinates[index as usize] = entries;
     }
 
-    /// AI-CON-1.1c (T52, T116): after the think of the AI counter `c`, the
-    /// next n squares and, when n x c is a multiple of 16, the next cell
-    /// coordinate from its squares as they are then.
-    pub fn refresh_after_think(
-        &mut self,
-        world: &World,
-        player: PlayerId,
-        config: &AiConfig,
-        c: u64,
-    ) {
-        self.refresh_next(world, player, config);
+    /// After the think of the AI counter `c`, the next n squares and, when n x
+    /// c is a multiple of 16, the next cell coordinate from its squares as they
+    /// are then (AI-CON-1.1c).
+    pub fn refresh_after_think(&mut self, world: &World, config: &AiConfig, c: u64) {
+        self.refresh_next(world, config);
         let n = u64::from(self.per_tick());
         if (n * c).is_multiple_of(COORDINATE_PERIOD) && !self.coordinates.is_empty() {
             let index = self.coordinate_cursor;
@@ -190,14 +184,13 @@ impl ResourceMap {
         (0..self.cols * self.rows).map(move |i| (i % cols, i / cols))
     }
 
-    /// AI-CON-1.1c (T116): squares refreshed per tick, max(1, trunc(N /
-    /// 600)).
+    /// Squares refreshed per tick, max(1, trunc(N / 600)) (AI-CON-1.1c).
     fn per_tick(&self) -> u32 {
         (self.cols * self.rows / SQUARES_PER_REFRESH).max(1)
     }
 
-    /// AI-CON-1.1c (T116): the square at `index` of the block order, none
-    /// when it lies off the map (in an edge block).
+    /// AI-CON-1.1c: the square at `index` of the block order, none when it lies
+    /// off the map (in an edge block).
     fn block_square(&self, index: u32) -> Option<Square> {
         let block_cols = self.cols.div_ceil(BLOCK);
         let (block, within) = (index / (BLOCK * BLOCK), index % (BLOCK * BLOCK));
@@ -208,16 +201,14 @@ impl ResourceMap {
         (square.0 < self.cols && square.1 < self.rows).then_some(square)
     }
 
-    /// AI-CON-1.1c (T116): the length of the block order, off-map squares
-    /// included.
+    /// The length of the block order, off-map squares included (AI-CON-1.1c).
     fn block_order_len(&self) -> u32 {
         self.cols.div_ceil(BLOCK) * self.rows.div_ceil(BLOCK) * BLOCK * BLOCK
     }
 
-    /// AI-2.3 resource system, AI-CON-1.1c (T116): refresh the next n
-    /// squares in block order, cycling; an off-map square is skipped and
-    /// costs no count.
-    pub fn refresh_next(&mut self, world: &World, player: PlayerId, config: &AiConfig) {
+    /// AI-2.3 resource system, AI-CON-1.1c: refresh the next n squares in block
+    /// order, cycling; an off-map square is skipped and costs no count.
+    pub fn refresh_next(&mut self, world: &World, config: &AiConfig) {
         let len = self.block_order_len();
         if self.cols * self.rows == 0 {
             return;
@@ -230,18 +221,13 @@ impl ResourceMap {
                     break square;
                 }
             };
-            self.refresh(square, world, player, config);
+            self.refresh(square, world, config);
         }
     }
 
-    pub fn refresh_all(&mut self, world: &World, player: PlayerId, config: &AiConfig) {
+    pub fn refresh_all(&mut self, world: &World, config: &AiConfig) {
         for index in 0..self.cols * self.rows {
-            self.refresh(
-                (index % self.cols, index / self.cols),
-                world,
-                player,
-                config,
-            );
+            self.refresh((index % self.cols, index / self.cols), world, config);
         }
         for index in 0..self.coordinates.len() as u32 {
             self.refresh_coordinate(index);
@@ -251,7 +237,7 @@ impl ResourceMap {
     /// AI-CON-1.1c: per field of the square, explored or not, a deposit
     /// gives a surface entry of its good; a field without one its
     /// underground resource (water excepted).
-    fn refresh(&mut self, square: Square, world: &World, _player: PlayerId, config: &AiConfig) {
+    fn refresh(&mut self, square: Square, world: &World, config: &AiConfig) {
         let terrain = world.terrain();
         let (x0, y0) = square_origin(square);
         let mut entries: Vec<Entry> = Vec::new();
@@ -289,17 +275,16 @@ impl ResourceMap {
     }
 }
 
-/// AI-CON-1.1c (T57, T116): the surface entry a deposit gives, whatever
-/// its state (a sapling being planted, a tree growing or being felled, a
-/// pile being quarried): its good and 1 + its next-deposit links.
+/// The surface entry a deposit gives, whatever its state (a sapling being
+/// planted, a tree growing or being felled, a pile being quarried): its good
+/// and 1 + its next-deposit links (AI-CON-1.1c).
 fn deposit_entry(world: &World, deposit: &Deposit) -> Option<(u32, u32)> {
     let kind = world.deposit_kind(deposit.kind)?;
     Some((kind.good?, 1 + next_links(world, kind.next)))
 }
 
-/// AI-CON-1.1c (T57): the next-deposit links (`dp_nextDeposit`) from a
-/// deposit type followed to the end: a stone pile of six has five, a tree
-/// none.
+/// The next-deposit links (`dp_nextDeposit`) from a deposit type followed to
+/// the end: a stone pile of six has five, a tree none (AI-CON-1.1c).
 fn next_links(world: &World, mut next: Option<u32>) -> u32 {
     let mut links = 0;
     while let Some(id) = next {
@@ -329,23 +314,21 @@ mod tests {
     use super::*;
     use crate::testutil::*;
 
-    const P0: PlayerId = PlayerId(0);
-
     // AI-CON-1.1c (AI-CON T52): three squares are refreshed after each
     // think; one cell coordinate every 16 counts, by its own cursor (x
     // fastest), summed from its squares as they are then.
     // spec: AI-CON-1.1c (AI-CON T52)
     #[test]
-    fn t52_three_squares_a_tick_and_a_coordinate_every_16_counts() {
+    fn three_squares_a_tick_and_a_coordinate_every_16_counts() {
         let world = world(&[0]);
         let config = config();
         // 43 x 43 squares: 3 a tick (T116).
         let mut map = ResourceMap::new(172, 172);
         for c in 1..16 {
-            map.refresh_after_think(&world, P0, &config, c);
+            map.refresh_after_think(&world, &config, c);
         }
         assert_eq!((map.cursor, map.coordinate_cursor), (45, 0));
-        map.refresh_after_think(&world, P0, &config, 16);
+        map.refresh_after_think(&world, &config, 16);
         assert_eq!((map.cursor, map.coordinate_cursor), (48, 1));
         let mut sum: Vec<Entry> = Vec::new();
         for square in squares_of((0, 0)) {
@@ -364,7 +347,7 @@ mod tests {
         // Until its next turn a coordinate keeps what it held.
         assert!(map.coordinate((1, 0)).is_empty());
         for c in 17..32 {
-            map.refresh_after_think(&world, P0, &config, c);
+            map.refresh_after_think(&world, &config, c);
         }
         assert_eq!(map.coordinate_cursor, 1);
     }
@@ -374,33 +357,32 @@ mod tests {
         map.block_square(map.cursor)
     }
 
-    // AI-CON-1.1c 'refresh rate, order and deposit states' (AI-CON T116,
-    // E-ai-092): (a) 20 x 20 squares: 1 a tick (trunc(400 / 600) = 0, at
-    // least 1), in block order: after 102, 202 and 301 squares the cursor is
-    // on (6, 5), (10, 10), (13, 15) (the war's dumps at 4 502, 5 002,
-    // 5 501), and a coordinate every 16 counts; (b) 43 x 43 squares: 3 a
-    // tick, the off-map squares of the edge blocks skipped, (20, 16) to
-    // (19, 10) in 500 ticks (E-trace-011's dumps 9 500, 10 000); (c) every
-    // deposit counts whatever its state.
+    // AI-CON-1.1c 'refresh rate, order and deposit states' (AI-CON T116): (a)
+    // 20 x 20 squares: 1 a tick (trunc(400 / 600) = 0, at least 1), in block
+    // order: after 102, 202 and 301 squares the cursor is on (6, 5), (10, 10),
+    // (13, 15) (the war's dumps at 4 502, 5 002, 5 501), and a coordinate every
+    // 16 counts; (b) 43 x 43 squares: 3 a tick, the off-map squares of the edge
+    // blocks skipped, (20, 16) to (19, 10) in 500 ticks (the dense recording's
+    // dumps 9 500, 10 000); (c) every deposit counts whatever its state.
     // spec: AI-CON-1.1c (AI-CON T116)
     #[test]
-    fn t116_refresh_rate_block_order_and_every_deposit() {
+    fn refresh_rate_block_order_and_every_deposit() {
         let world = world(&[0]);
         let config = config();
         let mut map = ResourceMap::new(80, 80);
         assert_eq!(map.per_tick(), 1);
         for (done, square) in [(102, (6, 5)), (202, (10, 10)), (301, (13, 15))] {
             while map.cursor < done {
-                map.refresh_next(&world, P0, &config);
+                map.refresh_next(&world, &config);
             }
             assert_eq!(next_square(&map), Some(square), "after {done}");
         }
         let mut map = ResourceMap::new(80, 80);
         for c in 1..16 {
-            map.refresh_after_think(&world, P0, &config, c);
+            map.refresh_after_think(&world, &config, c);
         }
         assert_eq!(map.coordinate_cursor, 0);
-        map.refresh_after_think(&world, P0, &config, 16);
+        map.refresh_after_think(&world, &config, 16);
         assert_eq!(map.coordinate_cursor, 1, "n x c = 16");
         // (b)
         let mut map = ResourceMap::new(172, 172);
@@ -411,7 +393,7 @@ mod tests {
             .find(|&i| map.block_square(i) == Some((20, 16)))
             .unwrap();
         for _ in 0..500 {
-            map.refresh_next(&world, P0, &config);
+            map.refresh_next(&world, &config);
         }
         assert_eq!(next_square(&map), Some((19, 10)), "1 500 squares on");
         // (c)

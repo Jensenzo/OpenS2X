@@ -37,10 +37,9 @@ fn file_of(texture: &str) -> String {
         .to_ascii_lowercase()
 }
 
-// GFX-PAT T1
-// spec: GFX-PAT-2.2, GFX-PAT-2.3 (T1)
+// spec: GFX-PAT-2.2, GFX-PAT-2.3 (GFX-PAT T1)
 #[test]
-fn t1_rock_01_borrows_rock_00_at_its_own_scale() {
+fn rock_01_borrows_rock_00_at_its_own_scale() {
     let Some((_, _, list)) = install() else {
         return;
     };
@@ -49,10 +48,9 @@ fn t1_rock_01_borrows_rock_00_at_its_own_scale() {
     assert_eq!(found.tex_scale, [0.062, 0.062]);
 }
 
-// GFX-PAT T2
-// spec: GFX-PAT-2.2 (T2)
+// spec: GFX-PAT-2.2 (GFX-PAT T2)
 #[test]
-fn t2_l_rock_00_uses_l_ground_00() {
+fn l_rock_00_uses_l_ground_00() {
     let Some((_, _, list)) = install() else {
         return;
     };
@@ -63,7 +61,7 @@ fn t2_l_rock_00_uses_l_ground_00() {
 
 // GFX-PAT T3, 2.4
 #[test]
-fn t3_sand_01_is_an_alias_of_seaground() {
+fn sand_01_is_an_alias_of_seaground() {
     let Some((_, _, list)) = install() else {
         return;
     };
@@ -72,10 +70,9 @@ fn t3_sand_01_is_an_alias_of_seaground() {
     assert_eq!(found.tex_scale, [0.06, 0.06]);
 }
 
-// GFX-PAT T4
-// spec: GFX-PAT-2.3, GFX-PAT-3.2 (T4)
+// spec: GFX-PAT-2.3, GFX-PAT-3.2 (GFX-PAT T4)
 #[test]
-fn t4_rock_04_scales_differently_along_and_across() {
+fn rock_04_scales_differently_along_and_across() {
     let Some((_, _, list)) = install() else {
         return;
     };
@@ -86,7 +83,7 @@ fn t4_rock_04_scales_differently_along_and_across() {
 
 // GFX-PAT T5, 1.3: every gfx name of patterns.lua resolves to a file.
 #[test]
-fn t5_every_gfx_name_resolves_to_an_existing_file() {
+fn every_gfx_name_resolves_to_an_existing_file() {
     let Some((dir, rules, list)) = install() else {
         return;
     };

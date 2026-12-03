@@ -146,6 +146,11 @@ file ending in `.gz` is written gzip compressed, without a time stamp.
 `s2-app trace --snapshot FILE TICKS` starts from a game snapshot
 (`docs/snapshot.md`) instead, writing the ticks after the snapshot's up to
 `TICKS`; its `clip_time` counts from the snapshot's tick.
+`s2-app trace --mission N TICKS` and `s2-app trace --lesson N TICKS` play
+campaign mission N or tutorial lesson N as its menu starts it (CAM-4.3,
+UI-SETUP-2.4: the map's players and start setting, the mission's target;
+the script's `onLoaded` and `onStarted` before tick 1 and its calls after
+every tick, CAM-1.2), the human giving no command, as the viewer's game.
 
 `trace-diff` reads gzip files as they are (`specs/traces/*.gz`). `--from T`
 leaves out the ticks before `T`. `s2-app fidelity` makes our traces

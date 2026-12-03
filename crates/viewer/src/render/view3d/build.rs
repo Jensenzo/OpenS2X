@@ -2,42 +2,10 @@
 
 use super::*;
 
-/// Hook W17b: what Bevy's occlusion (its visibility-bitmask GTAO at High
-/// quality, 3 samples per slice side, 6 sectors a slice) gives a flat
-/// surface: a sample lying on the surface marks the sector at the
-/// hemisphere's edge, one of six, so open ground reads 1 - 1/6 (measured
-/// 0.80 to 0.83 on Storm Coast's ground). The shaders divide by it
-/// (`AO_FLAT` in terrain.wesl and object.wesl), so open ground is
-/// unoccluded and only real occlusion darkens. The shaders hold the number;
-/// this one is the tests' account of it.
-#[cfg(test)]
-pub(crate) const AO_FLAT: f32 = 1.0 - 1.0 / 6.0;
-
-/// Hook W17b: the map camera's parts for a project's ambient occlusion:
-/// Bevy's screen-space ambient occlusion (which brings the depth and normal
-/// prepasses the terrain and object materials draw) and no multisampling,
-/// which it needs; none by default.
-pub(crate) fn ambient_occlusion(
-    on: bool,
-) -> Option<(
-    bevy::pbr::ScreenSpaceAmbientOcclusion,
-    bevy::render::view::Msaa,
-)> {
-    on.then(|| {
-        (
-            bevy::pbr::ScreenSpaceAmbientOcclusion {
-                quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::High,
-                ..default()
-            },
-            bevy::render::view::Msaa::Off,
-        )
-    })
-}
-
 pub fn setup_3d(mut commands: Commands, menu: Res<crate::menus::menu::MenuState>) {
     let render = crate::extend::render();
     let shadow_map = drawn_shadow_map(&menu.settings);
-    let mut camera = commands.spawn((
+    commands.spawn((
         MapCamera3d,
         Camera3d::default(),
         Camera {
@@ -68,33 +36,24 @@ pub fn setup_3d(mut commands: Commands, menu: Res<crate::menus::menu::MenuState>
         Tonemapping::None,
         bevy::render::view::DebandDither::Disabled,
         // GFX-VIEW-2.5c: 2 x 2 percentage-closer filtering (a project's
-        // filter instead, hook W17).
+        // filter instead).
         render.shadow_filter.method(),
         RenderLayers::layer(MAP_LAYER),
         Transform::from_xyz(0.0, 50.0, 50.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-    // A development switch: the look study's prepasses (and its contact
-    // shadows), none by default.
-    let look = crate::render::look_study::look();
-    let contact_shadows = look.is_some_and(|l| l.kind.contact_shadows());
-    if let Some(occlusion) = ambient_occlusion(render.ambient_occlusion || contact_shadows) {
-        camera.insert(occlusion);
-    }
-    if let Some(look) = look.filter(|l| l.kind.has_pass()) {
-        camera.insert(crate::render::look_study::camera_parts(look));
-    }
     // GFX-VIEW-2.5: the light's shadow map (where it differs from the
-    // spec: docs/shadows.md, Q-215). The shaders do their own
-    // lighting (GFX-VIEW-2.3) and only read its shadow; its frustum is
-    // fitted to the view (2.5d) in two cascades.
-    // GFX-VIEW-2.5 e: with shadows off the map stays at its smallest and
-    // the receivers' shadow factor is 1 (`receivers_light`).
+    // spec: docs/shadows.md). The shaders do their own lighting (GFX-VIEW-2.3)
+    // and only read its shadow; its frustum is fitted to the view (2.5d) in two
+    // cascades.
+    // GFX-VIEW-2.5 e: with shadows off the map stays at its smallest and the
+    // receivers' shadow factor is 1 (`receivers_light`).
     commands.insert_resource(bevy::light::DirectionalLightShadowMap {
         size: shadow_map.unwrap_or(SHADOWS_OFF_MAP),
     });
     // The light of the map shown is set when its scene is built.
     let direction = Vec3::from(world3d::to_bevy(world3d::DayLight::XML.direction()));
     commands.spawn((
+        MapSun,
         shadow_light(),
         bevy::light::CascadeShadowConfigBuilder {
             num_cascades: render.shadow_cascades,
@@ -109,12 +68,11 @@ pub fn setup_3d(mut commands: Commands, menu: Res<crate::menus::menu::MenuState>
     ));
 }
 
-/// GFX-VIEW-2.5 c, f (T43): the light of the shadow map. Its test is the
-/// pixel's own light-space depth with a constant bias toward the light and
-/// no offset along the surface normal, so a wall the sun only grazes, right
-/// under its roof's overhang, stays in the overhang's shadow (Bevy's
-/// default pushes the lookup 1.8 map texels out along the normal, which
-/// lit the houses' door walls).
+/// GFX-VIEW-2.5 c, f: the light of the shadow map. Its test is the pixel's own
+/// light-space depth with a constant bias toward the light and no offset along
+/// the surface normal, so a wall the sun only grazes, right under its roof's
+/// overhang, stays in the overhang's shadow (Bevy's default pushes the lookup
+/// 1.8 map texels out along the normal, which lit the houses' door walls).
 pub fn shadow_light() -> DirectionalLight {
     DirectionalLight {
         shadow_maps_enabled: true,
@@ -124,12 +82,11 @@ pub fn shadow_light() -> DirectionalLight {
     }
 }
 
-/// GFX-VIEW-2.5 c (Q-215: an empirical bias with neither acne nor visibly
-/// detached shadows): the depth bias in world units toward the light. At
-/// the town camera of 12 Nov (tick 6000) 0.02 and 0.05 left acne on the
-/// quarries' roofs (6 .. 12 %, 3 .. 7 % darker than the original); 0.1
-/// leaves 2 .. 4.5 % and darkens the woodcutter's door wall as the
-/// original's (docs/shadows.md).
+/// GFX-VIEW-2.5 c (an empirical bias with neither acne nor visibly detached
+/// shadows): the depth bias in world units toward the light. At the town camera
+/// of 12 Nov (tick 6000) 0.02 and 0.05 left acne on the quarries' roofs (6 ..
+/// 12 %, 3 .. 7 % darker than the original); 0.1 leaves 2 .. 4.5 % and darkens
+/// the woodcutter's door wall as the original's (docs/shadows.md).
 pub const SHADOW_DEPTH_BIAS: f32 = 0.1;
 
 /// GFX-VIEW-2.5 e: the map's size while shadows are off (it stays: see
@@ -154,7 +111,7 @@ pub fn drawn_shadow_map(settings: &crate::menus::settings::Settings) -> Option<u
 pub struct GameShadows {
     project: Option<usize>,
     map: Option<usize>,
-    /// Hook W17: a project's factor on the profile's size (`None` is 1).
+    /// A project's factor on the profile's size (`None` is 1).
     scale: Option<u32>,
 }
 
@@ -168,7 +125,7 @@ impl GameShadows {
         }
     }
 
-    /// SET-4b: the shadow map this frame draws with, none with shadows off.
+    /// The shadow map this frame draws with, none with shadows off (SET-4b).
     pub fn now(&self, settings: &crate::menus::settings::Settings) -> Option<usize> {
         match self.project {
             Some(0) => None,
@@ -178,7 +135,7 @@ impl GameShadows {
     }
 }
 
-/// Hook W17: the profile's map size times a project's factor, at most
+/// The profile's map size times a project's factor, at most
 /// [`crate::extend::MAX_SHADOW_MAP`]; none stays none (shadows off).
 pub fn scaled_shadow_map(size: Option<usize>, scale: Option<u32>) -> Option<usize> {
     let factor = scale.unwrap_or(1).max(1) as usize;
@@ -209,8 +166,8 @@ pub fn frame_shadow_map(
 /// and nothing else changes: the shaders' shadow factor (the light's fourth
 /// value, the factor kept in a shadow) is 1, so whatever the map holds
 /// changes no pixel. The map itself stays, at its smallest: with no light
-/// casting shadows at all, the water's mirror camera drew nothing (Bevy
-/// 0.20; its image stayed black and darkened the sea, 2026-11-12).
+/// casting shadows at all, the water's mirror camera drew nothing (Bevy 0.20;
+/// its image stayed black and darkened the sea).
 pub fn receivers_light(mut light: world3d::ShaderLight, shadows: bool) -> world3d::ShaderLight {
     if !shadows {
         light.direction[3] = 1.0;
@@ -230,9 +187,9 @@ pub fn scene_shadow_map(scene: &s2_assets::cfg::SceneSettings) -> Option<usize> 
     frame_shadow_map(scene, game_shadow_map(scene))
 }
 
-/// GFX-VIEW-2.5 d (Run D): texels per side of the shadow map for
-/// `SHADOW QUALITY` q: 128 x 2^round(4 q), none (shadows off) at 0. Bevy
-/// gives each of its two cascades a map of this size (docs/shadows.md).
+/// GFX-VIEW-2.5 d: texels per side of the shadow map for `SHADOW QUALITY` q:
+/// 128 x 2^round(4 q), none (shadows off) at 0. Bevy gives each of its two
+/// cascades a map of this size (docs/shadows.md).
 pub fn shadow_map_size(quality: f32) -> Option<usize> {
     let level = (4.0 * quality.clamp(0.0, 1.0)).round() as u32;
     (level > 0).then(|| 128 << level)
@@ -263,8 +220,8 @@ pub(crate) fn repeating_sampler() -> ImageSampler {
     })
 }
 
-/// GFX-VIEW-2.4b: the normal maps' sampler: trilinear (linear
-/// magnification, minification and mip filter), wrapping, no anisotropy.
+/// The normal maps' sampler: trilinear (linear magnification, minification and
+/// mip filter), wrapping, no anisotropy (GFX-VIEW-2.4b).
 pub(crate) fn normal_sampler() -> ImageSampler {
     ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
@@ -276,7 +233,7 @@ pub(crate) fn normal_sampler() -> ImageSampler {
     })
 }
 
-/// GFX-VIEW-2.4b: one normal-map array of [`NORMAL_SIZES`]`[class]`.
+/// One normal-map array of [`NORMAL_SIZES`]`[class]` (GFX-VIEW-2.4b).
 pub(crate) fn normal_array_image(layers: &Layers, class: usize) -> Image {
     let mut image = chain_array_image(&layers.normals[class], NORMAL_SIZES[class]);
     image.sampler = normal_sampler();
@@ -347,7 +304,7 @@ pub(crate) fn repeating_image(texture: &s2_assets::dds::Texture) -> Image {
     image
 }
 
-/// GFX-VIEW-5.1: the world texture as an image, clamped at the edges.
+/// The world texture as an image, clamped at the edges (GFX-VIEW-5.1).
 pub(crate) fn world_image(texture: terrain3d::WorldTexture) -> Image {
     let mut image = Image::new(
         Extent3d {
@@ -401,8 +358,8 @@ pub(crate) fn flat_mesh(positions: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
     .with_inserted_indices(Indices::U32(indices))
 }
 
-/// GFX-VIEW-2.1b: the heights the terrain is drawn from: the world's, with
-/// the normals of the set-up heights outside the refreshed corner.
+/// The heights the terrain is drawn from: the world's, with the normals of the
+/// set-up heights outside the refreshed corner (GFX-VIEW-2.1b).
 pub(crate) fn terrain_heights<'a>(
     viewer: &'a crate::game::Viewer,
     terrain: &'a s2_sim::map::Terrain,
@@ -446,23 +403,25 @@ pub(crate) fn cell_heights(
 /// texture is a flat layer of its 2D colour.
 pub(crate) struct Layers {
     pub(crate) colors: Vec<Vec<u8>>,
-    /// GFX-VIEW-2.4b: the normal maps' whole mip chains, by array of
-    /// [`NORMAL_SIZES`].
+    /// The normal maps' whole mip chains, by array of [`NORMAL_SIZES`]
+    /// (GFX-VIEW-2.4b).
     pub(crate) normals: [Vec<Vec<u8>>; NORMAL_SIZES.len()],
     pub(crate) params: [Vec4; MAX_LAYERS],
     pub(crate) kinds: [UVec4; MAX_LAYERS],
-    /// GFX-VIEW-2.4a: per layer the highlight's intensity and power, zero
-    /// but for type-3 patterns.
+    /// Per layer the highlight's intensity and power, zero but for type-3
+    /// patterns (GFX-VIEW-2.4a).
     pub(crate) specular: [Vec4; MAX_LAYERS],
-    /// The ground study (a development switch): each layer's colour by its
-    /// pattern's rules name (none: zero).
-    pub(crate) study: [Vec4; MAX_LAYERS],
     pub(crate) fields: Vec<u8>,
 }
 
-pub(crate) fn pattern_layers(viewer: &crate::game::Viewer, map: &s2_assets::s2m::Map) -> Layers {
+/// The patterns of the terrain's layers, in layer order.
+pub(crate) fn layer_patterns(map: &s2_assets::s2m::Map) -> Vec<u32> {
     let used: BTreeSet<u32> = map.patterns.iter().copied().collect();
-    let ids: Vec<u32> = used.into_iter().take(MAX_LAYERS).collect();
+    used.into_iter().take(MAX_LAYERS).collect()
+}
+
+pub(crate) fn pattern_layers(viewer: &crate::game::Viewer, map: &s2_assets::s2m::Map) -> Layers {
+    let ids = layer_patterns(map);
     let mut layers = Layers {
         colors: Vec::new(),
         normals: Default::default(),
@@ -470,23 +429,8 @@ pub(crate) fn pattern_layers(viewer: &crate::game::Viewer, map: &s2_assets::s2m:
         // Patterns without a texture come last in priority.
         kinds: [UVec4::new(0, u32::MAX, 0, 0); MAX_LAYERS],
         specular: [Vec4::new(0.0, 1.0, 0.0, 0.0); MAX_LAYERS],
-        study: [Vec4::ZERO; MAX_LAYERS],
         fields: Vec::new(),
     };
-    if let Some(study) = crate::render::ground_study::study() {
-        for (i, id) in ids.iter().enumerate() {
-            let name = viewer
-                .rules
-                .as_ref()
-                .and_then(|r| r.patterns.get(*id))
-                .and_then(|p| p.name.as_deref())
-                .unwrap_or("");
-            let [r, g, b] = crate::render::ground_study::colour_of(name, &study.swatches);
-            // w: the kind's family (round 3, `hybrid-crisp`).
-            let family = crate::render::ground_study::family_of(name) as u32 as f32;
-            layers.study[i] = Vec4::new(r, g, b, family);
-        }
-    }
     // A pattern without a normal map: flat, in the smallest array.
     let flat_normal = textures::mip_chain(
         &textures::solid(NORMAL_SIZES[0], [128, 128, 255, 255]),
@@ -561,7 +505,7 @@ pub struct SceneAssets<'w> {
     pub(crate) standard_materials: ResMut<'w, Assets<StandardMaterial>>,
     /// GFX-VIEW-6.3: the sky cap's (the object material's sky family).
     pub(crate) object_materials: ResMut<'w, Assets<crate::render::models3d::ObjectMaterial>>,
-    /// GFX-VIEW-2.3c: the day light buffer of the object materials.
+    /// The day light buffer of the object materials (GFX-VIEW-2.3c).
     pub(crate) buffers: ResMut<'w, Assets<bevy::render::storage::ShaderBuffer>>,
 }
 
@@ -570,7 +514,7 @@ pub(crate) type SceneEntities = Or<(With<Terrain3d>, With<Object3d>)>;
 
 /// Build the terrain, the water and the map-edge skirt of the map on screen
 /// once the 3D view is shown for it.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn build_scene(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -622,6 +566,8 @@ pub fn build_scene(
     day_clock.table = super::day_table(viewer.game_root.as_deref(), &map_name);
     day_clock.hour = day_clock.start;
     let day = world3d::DayLight::at_clock(&day_clock.table, day_clock.hour).unwrap_or_default();
+    // A project's word on it (none: the table's).
+    let day = crate::extend::drawing::lit(day_clock.hour, day);
     daylight.0 = day;
     for mut camera in &mut cameras {
         camera.clear_color = ClearColorConfig::Custom(Color::linear_rgb(
@@ -661,7 +607,7 @@ pub fn build_scene(
             extra: Vec4::ZERO,
             player: Vec4::ZERO,
         },
-        scene_light,
+        scene_light.clone(),
         &mut assets.buffers,
     );
     *movers = Movers::default();
@@ -676,12 +622,12 @@ pub fn build_scene(
             .as_ref()
             .map(|rules| crate::world::scene3d::Lookup::new(rules, &library.tables))
             .unwrap_or_default(),
-        // GFX-OBJ-1.4 (T32): list 1, 2, 3, each by id, the order a load
-        // gives the view.
+        // GFX-OBJ-1.4: list 1, 2, 3, each by id, the order a load gives the
+        // view.
         doodads: crate::world::scene3d::load_doodads(&map.doodads),
-        // GFX-OBJ-1.4 (T32): a map's or the original's save's deposit list
-        // (its map part holds the deposits as saved, FMT-SAV-2.2); a save of
-        // ours has the world's.
+        // GFX-OBJ-1.4: a map's or the original's save's deposit list (its map
+        // part holds the deposits as saved, FMT-SAV-2.2); a save of ours has
+        // the world's.
         load_deposits: (!viewer.own_save)
             .then(|| crate::world::scene3d::load_deposits(&map.deposits)),
         saved: viewer.saved_game,
@@ -776,11 +722,10 @@ pub fn build_scene(
             ambient,
             caustics: Vec4::new(
                 f32::from(u8::from(caustics.is_some() && caustics_on)),
-                crate::render::ground_study::study().map_or(0.0, |s| s.variant as u32 as f32),
-                crate::render::ground_study::study().map_or(0.0, |s| s.variant.step()),
+                0.0,
+                0.0,
                 0.0,
             ),
-            study: layers.study,
         },
         caustics: assets.images.add(caustics.unwrap_or_else(|| {
             Image::new_fill(
@@ -798,6 +743,7 @@ pub fn build_scene(
         normals_1024: assets.images.add(normal_array_image(&layers, 3)),
         fields: assets.images.add(fields),
         world: world_texture.clone(),
+        scene: scene_light.clone(),
         masks: assets.images.add(mask_image(viewer.game_root.as_deref())),
     });
 
@@ -854,18 +800,6 @@ pub fn build_scene(
         assets.images.add(image)
     };
     let (wave0, wave1) = (wave(WAVE_MAPS[0]), wave(WAVE_MAPS[1]));
-    // Hook W18: a project's shore foam, none by default.
-    let (foam, foam_reach) =
-        crate::render::view3d::materials::foam_params(crate::extend::render().shore_foam);
-    // The ground study (a development switch): the water's facets.
-    let study_water = match crate::render::ground_study::study() {
-        Some(study) => (
-            Vec4::new(1.0, study.variant.step(), study.variant as u32 as f32, 0.0),
-            crate::render::ground_study::water_colours_for(study.variant, &study.swatches)
-                .map(|[r, g, b]| Vec4::new(r, g, b, 1.0)),
-        ),
-        None => (Vec4::ZERO, [Vec4::ZERO; 3]),
-    };
     let surface = WaterMaterial {
         params: WaterParams {
             water_color: vec4(WATER_COLOR, 1.0),
@@ -890,16 +824,13 @@ pub fn build_scene(
                 REFLECTION_NOISE[0],
                 REFLECTION_NOISE[1],
             ),
-            foam,
-            foam_reach,
-            study: study_water.0,
-            study_water: study_water.1,
         },
         wave0,
         wave1,
         world: world_texture,
         // Bound by `place_mirror` in the same frame.
         mirror: Handle::default(),
+        scene: scene_light,
     };
     // GFX-WATER-4.5a (a), 6.1: the map border's passes never test the
     // shadow map; its water is the surface's material with the test off.
@@ -1080,7 +1011,7 @@ pub fn update_scene(
     let Some(world) = &viewer.world else { return };
     let terrain = world.terrain();
     let frame = view.frame;
-    // F55: the whole layer first: most changes of the world move no ground.
+    // The whole layer first: most changes of the world move no ground.
     if viewer.world_changed
         && (terrain.samples.is_empty() || terrain.samples != view.height_samples)
     {
@@ -1128,5 +1059,5 @@ pub fn update_scene(
     }
 }
 
-/// GFX-VIEW-6.3: a sun or moon quad's transform and which it is.
+/// A sun or moon quad's transform and which it is (GFX-VIEW-6.3).
 pub(crate) type SkySpriteParts = (&'static mut Transform, &'static SkySprite);

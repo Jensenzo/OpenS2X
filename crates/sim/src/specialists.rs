@@ -9,16 +9,16 @@ use crate::requests::Requester;
 use crate::territory::player_bit;
 use crate::{PlayerId, Rejection, Settler, SettlerJob, Tick, World};
 
-/// ECO-SPC-2.2: spots a specialist visits per order.
+/// Spots a specialist visits per order (ECO-SPC-2.2).
 pub const SPOTS_PER_ORDER: u8 = 10;
-/// ECO-SPC-2.2: the search radius around the flag.
+/// The search radius around the flag (ECO-SPC-2.2).
 const GEOLOGIST_RADIUS: u32 = 5;
 const SCOUT_RADIUS: u32 = 10;
-/// ECO-SPC-2.3: ticks of work at a spot.
+/// Ticks of work at a spot (ECO-SPC-2.3).
 pub const WORK_TICKS: u32 = 80;
-/// ECO-SPC-4.1: the scout explores this radius around a spot.
+/// The scout explores this radius around a spot (ECO-SPC-4.1).
 const SCOUT_REVEAL: u32 = 4;
-/// ECO-SPC-2.2: a geologist digs only where none of these is set.
+/// A geologist digs only where none of these is set (ECO-SPC-2.2).
 const NOT_FOR_DIGGING: u32 = state::BLOCKED | state::DOODAD_BLOCKED | state::DEPOSIT_BLOCKED;
 
 /// ECO-SPC-3.2 (`si_addSignDoodadId`): the sign planted for `good` (none:
@@ -38,10 +38,10 @@ pub struct SpecialistRules {
     /// `good_scholar`, `good_explorer`.
     pub geologist: Option<u32>,
     pub scout: Option<u32>,
-    /// ECO-PROD-2.5b: what a geologist reports on buildable ground.
+    /// What a geologist reports on buildable ground (ECO-PROD-2.5b).
     pub water: Option<u32>,
     pub signs: Vec<SignRule>,
-    /// ECO-SPC-3.3: the message for each good found.
+    /// The message for each good found (ECO-SPC-3.3).
     pub found: Vec<(u32, &'static str)>,
 }
 
@@ -53,7 +53,7 @@ pub struct Sign {
     /// What was found and how much (none: nothing).
     pub good: Option<u32>,
     pub amount: u32,
-    /// LUA-PROP-9: removed in this tick, if its doodad has a lifetime.
+    /// Removed in this tick, if its doodad has a lifetime (LUA-PROP-9).
     pub gone_at: Option<Tick>,
 }
 
@@ -63,13 +63,13 @@ pub struct Sign {
 /// (`docs/api.md`); this type may change in any release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpecialistStep {
-    /// ECO-SPC-2.1: on the roads to the flag.
+    /// On the roads to the flag (ECO-SPC-2.1).
     ToFlag,
-    /// ECO-SPC-2.2: walking to the spot.
+    /// Walking to the spot (ECO-SPC-2.2).
     ToSpot { spot: Point },
-    /// ECO-SPC-2.3: working at the spot.
+    /// Working at the spot (ECO-SPC-2.3).
     Work { spot: Point },
-    /// ECO-SPC-2.5: walking back to a flag to go home from there.
+    /// Walking back to a flag to go home from there (ECO-SPC-2.5).
     Return { flag: Point },
 }
 
@@ -111,7 +111,7 @@ impl World {
         self.signs.get(&field)
     }
 
-    /// LUA-PROP-9: signs whose lifetime ran out are removed.
+    /// Signs whose lifetime ran out are removed (LUA-PROP-9).
     pub(crate) fn update_signs(&mut self) {
         let now = self.tick;
         let before = self.signs.len();
@@ -143,9 +143,9 @@ impl World {
                 if !arrived {
                     return true;
                 }
-                // ECO-SPC-2.1 (corrected 2026-11-24): off the order's flag
-                // he goes home at once from where he stands, no walk back
-                // to the flag (2.1a: a walk cut short ends here too).
+                // ECO-SPC-2.1: off the order's flag he goes home at once from
+                // where he stands, no walk back to the flag (2.1a: a walk cut
+                // short ends here too).
                 if settler.walker.at != flag || !flag_stands {
                     self.specialist_goes_home(settler, flag);
                 } else {
@@ -319,8 +319,8 @@ impl World {
         }
     }
 
-    /// ECO-SPC-3, ECO-PROD-2.5b: what the geologist finds on `spot`, its
-    /// sign and the message.
+    /// What the geologist finds on `spot`, its sign and the message (ECO-SPC-3,
+    /// ECO-PROD-2.5b).
     pub(crate) fn geologist_reports(&mut self, player: PlayerId, spot: Point) {
         let found = if self.terrain.has(spot, state::FOR_BUILDING) {
             self.specialist_rules.water.map(|w| (w, 1))
@@ -379,14 +379,14 @@ impl World {
         self.specialist_home(settler, flag, true);
     }
 
-    /// ECO-SPC-2.2b: home at once from where he stands (TRN-FREE-6.4), no
-    /// walk back to the order's flag.
+    /// Home at once from where he stands (TRN-FREE-6.4), no walk back to the
+    /// order's flag (ECO-SPC-2.2b).
     fn specialist_goes_home(&mut self, settler: &mut Settler, flag: Point) {
         self.specialist_home(settler, flag, false);
     }
 
-    /// ECO-SPC-2.5: home, by way of the order's flag field when `by_flag`
-    /// and the flag stands, else from where he stands.
+    /// Home, by way of the order's flag field when `by_flag` and the flag
+    /// stands, else from where he stands (ECO-SPC-2.5).
     fn specialist_home(&mut self, settler: &mut Settler, flag: Point, by_flag: bool) {
         let at = settler.walker.at;
         let on_roads = self.flag_at(at).is_some() || self.road_at(at).is_some();

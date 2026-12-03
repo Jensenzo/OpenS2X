@@ -32,7 +32,7 @@ fn program() -> Option<(std::ffi::OsString, PathBuf)> {
     // test reads it fast (`scripts/play-test.sh`: the Windows side's own
     // copy). Read over \\wsl.localhost, the game's first read of a sound,
     // a model or an animation stalls its frame by 30 to 150 ms, which
-    // `panning_stays_smooth` would count against the program (2026-11-10).
+    // `panning_stays_smooth` would count against the program.
     let game_dir = std::env::var_os("S2_PLAY_GAME_DIR").or_else(|| std::env::var_os("S2_GAME_DIR"));
     let Some(game_dir) = game_dir else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
@@ -133,7 +133,8 @@ fn first_ten_minutes() {
 
 /// UI-MENU T17 (3.3a c): the main menu's EXIT asks first, No keeps the main
 /// menu, EXIT closes the question again.
-// spec: UI-MENU-3.3a (T17) (and every rule its steps in crates/viewer/src/tools/play/scripts.rs name)
+// spec: UI-MENU-3.3a (UI-MENU T17) (and every rule its steps in
+// crates/viewer/src/tools/play/scripts.rs name)
 #[test]
 fn main_exit() {
     run_script("main-exit", &["--menu-screen", "main"]);
@@ -198,8 +199,8 @@ fn mission_end() {
     );
 }
 
-/// GFX-VIEW-3.2 (F55): the camera panned at full speed over a late game at speed
-/// 3: the program's frames stay short. Fails when panning gets slow again.
+/// GFX-VIEW-3.2: the camera panned at full speed over a late game at speed 3:
+/// the program's frames stay short. Fails when panning gets slow again.
 // spec: GFX-VIEW-3.2
 #[test]
 fn panning_stays_smooth() {
@@ -266,7 +267,7 @@ fn campaign_state_is_written_and_read_back() {
 
 /// CAM-4.3, ECO-HQ-2.2: a mission after a free game on High holds what setting
 /// 0 gives, not the free game's stock.
-// spec: CAM-4.3, ECO-HQ-2.2 (Q-1002)
+// spec: CAM-4.3, ECO-HQ-2.2
 #[test]
 fn mission_after_a_free_game_on_high() {
     run_script(
@@ -284,7 +285,7 @@ fn mission_after_a_free_game_on_high() {
 }
 
 /// CAM-3.2, 3.6: the defeat screen on a prepared world.
-// spec: CAM-3.2, CAM-3.6 (T6)
+// spec: CAM-3.2, CAM-3.6 (CAM T6)
 #[test]
 fn mission_defeat() {
     run_script(

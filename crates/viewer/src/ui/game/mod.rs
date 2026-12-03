@@ -1,10 +1,9 @@
 //! The in-game interface (`specs/UI-ingame.md`): the main bar, the context
 //! menus on the map, the building windows, the attack dialog, the global
-//! dialogs, messages and the minimap, described as panels. Every frame,
-//! place and piece of art is the spec's (Q-184 answered: UI-GAME-1.8, 1.9,
-//! 3.x, 4, 5.2, 6, 6.5, 6.6, 8.5). One stand-in is left: the building
-//! windows' portrait is the type's icon, not the 3D model (see
-//! `windows::portrait`).
+//! dialogs, messages and the minimap, described as panels. Every frame, place
+//! and piece of art is the spec's (Q-184: UI-GAME-1.8, 1.9, 3.x, 4, 5.2, 6,
+//! 6.5, 6.6, 8.5). One stand-in is left: the building windows' portrait is the
+//! type's icon, not the 3D model (see `windows::portrait`).
 
 mod context;
 mod globals;
@@ -35,7 +34,7 @@ pub struct BuildingEntry {
     /// The two icon indices (`bp_setIconXY`): an 80 x 80 cell.
     pub icon: Option<(u32, u32)>,
     pub military: bool,
-    /// UI-GAME-3.2: the headquarters, which the player never builds.
+    /// The headquarters, which the player never builds (UI-GAME-3.2).
     pub headquarters: bool,
     /// `bp_setSort`, 0 unless given.
     pub sort: i64,
@@ -46,7 +45,7 @@ pub struct BuildingEntry {
     pub production: bool,
 }
 
-/// UI-GAME-8.5c: the inventory pages have 40 slot controls.
+/// The inventory pages have 40 slot controls (UI-GAME-8.5c).
 pub const GOODS_SLOTS: usize = 40;
 
 /// What the builders need from the rules, read once.
@@ -79,7 +78,7 @@ pub struct Catalog {
     /// pages, read as its `gp_setSort` ("position in sorted UI lists",
     /// LUA-PROP; Q-256 d).
     pub good_slots: HashMap<u32, usize>,
-    /// UI-GAME-8.5b: the goods of the fourteen production counters.
+    /// The goods of the fourteen production counters (UI-GAME-8.5b).
     pub production_goods: [Option<u32>; 14],
     /// UI-GAME-4.4: the soldier good of each rank (`mi_` settings).
     pub soldiers: [Option<u32>; 5],
@@ -149,7 +148,7 @@ impl Catalog {
             if let Some(product) = b.goods.map(|a| a.good) {
                 cat.products.insert(b.id, product);
                 let mut inputs = Vec::new();
-                // H6: a project's recipe for the type, else its product's
+                // A project's recipe for the type, else its product's
                 // cost list.
                 let recipe = if b.inputs.is_empty() {
                     rules.goods.get(product).map_or(&[][..], |g| &g.costs[..])
@@ -222,8 +221,7 @@ pub enum Context {
         tab: u8,
     },
     Road(Point),
-    /// UI-GAME-3.6: the deploy-flag menu at the end of the road being
-    /// built.
+    /// The deploy-flag menu at the end of the road being built (UI-GAME-3.6).
     DeployFlag(Point),
     Building {
         at: Point,
@@ -233,6 +231,10 @@ pub enum Context {
         target: Point,
         share: f32,
         strong: bool,
+        /// The logic clock of the last A = 0 check (-1 at the opening) and the
+        /// soldiers that check counted (UI-GAME-5.2b).
+        checked: f32,
+        last: u32,
     },
     /// A ship, by its index in the world's list.
     Ship(usize),
@@ -249,28 +251,27 @@ pub struct GameUi {
     /// UI-GAME-11.3: rows hidden below the newest (0: the window follows
     /// the newest message).
     pub message_scroll: usize,
-    /// UI-GAME-11.3: the kinds 1 to 4 switched off by their filter.
+    /// The kinds 1 to 4 switched off by their filter (UI-GAME-11.3).
     pub message_hidden: [bool; 4],
-    /// UI-GAME-11.4: the messages deleted with a right click.
+    /// The messages deleted with a right click (UI-GAME-11.4).
     pub deleted_messages: std::collections::HashSet<MessageKey>,
-    /// UI-GAME-11.4: the messages marked read by a left click on their
-    /// icon.
+    /// The messages marked read by a left click on their icon (UI-GAME-11.4).
     pub read_messages: std::collections::HashSet<MessageKey>,
-    /// UI-GAME-3.4: road building from this flag.
+    /// Road building from this flag (UI-GAME-3.4).
     pub road_from: Option<Point>,
-    /// TRN-ROAD-7.1: the road being built is a waterway.
+    /// The road being built is a waterway (TRN-ROAD-7.1).
     pub waterway: bool,
     /// The tick road building was started in, until the route exists.
     pub road_since: Option<u64>,
-    /// UI-GAME-1.4: a refused action's reason and when it goes (seconds);
-    /// not drawn (Q-317: only the tutorial shows red text, T67).
+    /// UI-GAME-1.4: a refused action's reason and when it goes (seconds); not
+    /// drawn (only the tutorial shows red text, T67).
     pub error: Option<(String, f64)>,
     /// CAM-3.2: a notice and when it goes (seconds).
     pub notice: Option<(String, f64)>,
-    /// UI-GAME-8.1: the "For all wares." modes of the goods and settlers
-    /// pages, 0 -> 1 -> 2 -> 0.
+    /// The "For all wares." modes of the goods and settlers pages, 0 -> 1 -> 2
+    /// -> 0 (UI-GAME-8.1).
     pub depot_modes: [u8; 2],
-    /// UI-GAME-1.9: the screen point the context dialog was opened at.
+    /// The screen point the context dialog was opened at (UI-GAME-1.9).
     pub context_click: Option<[f32; 2]>,
     /// SND-4.1, UI-GAME-12.2: the text input that has the keys;
     /// UI-MENU-5.3: its caret (characters left of it) and the caret's look
@@ -290,34 +291,34 @@ pub struct GameUi {
     /// UI-GAME-8.5f: the player portraits released (curve hidden) on the
     /// statistics page, kept while the game runs. At the page's first
     /// opening in a game every present player's portrait is pressed, every
-    /// curve drawn (Q-1016 answered 2026-11-08 c).
+    /// curve drawn.
     pub statistics_hidden: [bool; 8],
-    /// UI-GAME-8.5b: which of the production statistics' fourteen curves are
-    /// marked, nothing at first, and its span option.
+    /// Which of the production statistics' fourteen curves are marked, nothing
+    /// at first, and its span option (UI-GAME-8.5b).
     pub production_marks: [bool; 14],
     pub production_span: u8,
-    /// UI-GAME-8.5b: the counters as the production page last read them
-    /// (when opened, on a toggle, on `!Unmark all`, on a change of span, and
-    /// every 601 page updates otherwise), and the page updates since.
+    /// The counters as the production page last read them (when opened, on a
+    /// toggle, on `!Unmark all`, on a change of span, and every 601 page
+    /// updates otherwise), and the page updates since (UI-GAME-8.5b).
     pub production_read: Option<std::sync::Arc<[std::collections::VecDeque<u32>; 14]>>,
-    /// UI-GAME-8.5d: the buildings page's tallies and the 22-tick period
-    /// they were made in.
+    /// The buildings page's tallies and the 22-tick period they were made in
+    /// (UI-GAME-8.5d).
     pub building_tally: Option<(u64, std::collections::HashMap<u32, [u32; 4]>)>,
     /// UI-GAME-8.5g: the open drop-down list of the statistics pages (one
     /// at a time).
     pub stats_list: Option<u8>,
     pub production_updates: u32,
-    /// UI-GAME-8.5a to 8.5d: the statistics family page open at the last
-    /// update, for `STATS_MENUOPENED` at an opening.
+    /// The statistics family page open at the last update, for
+    /// `STATS_MENUOPENED` at an opening (UI-GAME-8.5a to 8.5d).
     pub stats_page: Option<StatsPage>,
-    /// CAM-3.6a (E-trace-032): the global window was opened while the end
-    /// screen showed (its Statistics button, then the family's tabs), so it
-    /// lies over the end screen; one open before lies under it.
+    /// CAM-3.6a: the global window was opened while the end screen showed (its
+    /// Statistics button, then the family's tabs), so it lies over the end
+    /// screen; one open before lies under it.
     pub global_over_end: bool,
     /// UI-GAME-4.5: the names given to ships in their window, by the
     /// ship's index (kept by the interface, Q-228 b).
     pub ship_names: std::collections::BTreeMap<usize, String>,
-    /// UI-GAME-12.1: the chat line's text while it is open.
+    /// The chat line's text while it is open (UI-GAME-12.1).
     pub chat: Option<String>,
     /// The chat line opened in this frame (its RETURN is not typed).
     pub chat_opened: bool,
@@ -326,8 +327,8 @@ pub struct GameUi {
 impl GameUi {
     /// The interface of a new or loaded game. UI-GAME-8.5a, 8.5b: the
     /// statistics pages' series, spans and marks stay for the session.
-    /// UI-GAME-11.3a (F62): the messages window is shown at every game
-    /// start, whatever the last game did (no setting holds it).
+    /// UI-GAME-11.3a: the messages window is shown at every game start,
+    /// whatever the last game did (no setting holds it).
     pub fn for_new_game(&self) -> Self {
         Self {
             statistics_series: self.statistics_series,
@@ -338,9 +339,9 @@ impl GameUi {
         }
     }
 
-    /// UI-GAME-11.3a (F62): the interface when the program starts (a game
-    /// started from the command line included): the messages window shown,
-    /// nothing else open.
+    /// The interface when the program starts (a game started from the command
+    /// line included): the messages window shown, nothing else open
+    /// (UI-GAME-11.3a).
     pub fn at_start() -> Self {
         Self {
             messages: true,
@@ -399,7 +400,7 @@ pub struct StatsMenuOpened {
 }
 
 impl GameUi {
-    /// UI-MENU-5.3: the input with the keys, with its caret.
+    /// The input with the keys, with its caret (UI-MENU-5.3).
     pub fn focus(&self) -> Option<crate::ui::widgets::Focus> {
         self.input.map(|input| crate::ui::widgets::Focus {
             input,
@@ -409,16 +410,16 @@ impl GameUi {
     }
 }
 
-/// UI-GAME-12.1 (Q-258 b): the building the . (`military`) or , key jumps
-/// to, from the key's cursor `cursor` (the creation number of the building
-/// it last jumped to). The list is all the player's buildings in creation
-/// order; the press starts at the cursor's building (with no cursor the
-/// player's first) and takes the first later one, wrapping to the list's
-/// start (the cursor's own building last), that is finished and of the
-/// key's types: barracks, guard house, tower and fortress (not the
-/// watchtower or the catapult), or headquarters, storehouse and harbour.
-/// `back` (SHIFT) walks the other way. `None` when the cursor's building is
-/// gone or nothing qualifies: the press only clears the cursor.
+/// UI-GAME-12.1: the building the . (`military`) or , key jumps to, from the
+/// key's cursor `cursor` (the creation number of the building it last jumped
+/// to). The list is all the player's buildings in creation order; the press
+/// starts at the cursor's building (with no cursor the player's first) and
+/// takes the first later one, wrapping to the list's start (the cursor's own
+/// building last), that is finished and of the key's types: barracks, guard
+/// house, tower and fortress (not the watchtower or the catapult), or
+/// headquarters, storehouse and harbour. `back` (SHIFT) walks the other way.
+/// `None` when the cursor's building is gone or nothing qualifies: the press
+/// only clears the cursor.
 pub fn next_jump(
     world: &World,
     player: PlayerId,
@@ -477,7 +478,7 @@ pub struct Ctx<'a> {
     pub screen: [f32; 2],
     pub texts: &'a Texts,
     pub catalog: &'a Catalog,
-    /// UI-GAME-1.9: the screen point the context dialog was opened at.
+    /// The screen point the context dialog was opened at (UI-GAME-1.9).
     pub click: Option<[f32; 2]>,
     /// A tutorial runs: context dialogs open at (20, 20).
     pub tutorial: bool,
@@ -486,27 +487,27 @@ pub struct Ctx<'a> {
     /// The second clock: real seconds since the program started, which
     /// only the speed indicator reads (TOOL-1.3, TOOL-trace TRACE-5.3).
     pub real_seconds: f64,
-    /// FMT-SAV-5.2, UI-GAME-11.1: the interface's own messages (the
-    /// autosave's), listed with the simulation's.
+    /// The interface's own messages (the autosave's), listed with the
+    /// simulation's (FMT-SAV-5.2, UI-GAME-11.1).
     pub posted_messages: &'a [s2_sim::Message],
-    /// UI-GAME-4.5: the ships' names, and the text input that has the keys.
+    /// The ships' names, and the text input that has the keys (UI-GAME-4.5).
     pub ship_names: &'a std::collections::BTreeMap<usize, String>,
     pub focus: Option<crate::ui::widgets::Focus>,
-    /// UI-GAME-8.5a: the statistics page's span option.
+    /// The statistics page's span option (UI-GAME-8.5a).
     pub statistics_span: u8,
-    /// UI-GAME-8.5f: the player portraits released on the statistics page.
+    /// The player portraits released on the statistics page (UI-GAME-8.5f).
     pub statistics_hidden: [bool; 8],
-    /// UI-GAME-8.5b: which of the production statistics' fourteen curves are
-    /// marked, nothing at first, and its span option.
+    /// Which of the production statistics' fourteen curves are marked, nothing
+    /// at first, and its span option (UI-GAME-8.5b).
     pub production_marks: [bool; 14],
     pub production_span: u8,
     /// UI-GAME-8.5b: the counters as the page last read them (`None`: read
     /// them now).
     pub production_read: Option<&'a [std::collections::VecDeque<u32>; 14]>,
-    /// UI-GAME-8.5d: the player's per-type tallies of the buildings page as
-    /// last recomputed (every 22 logic ticks), none before the first.
+    /// The player's per-type tallies of the buildings page as last recomputed
+    /// (every 22 logic ticks), none before the first (UI-GAME-8.5d).
     pub building_tally: Option<&'a std::collections::HashMap<u32, [u32; 4]>>,
-    /// UI-GAME-8.5g: the statistics pages' open drop-down list.
+    /// The statistics pages' open drop-down list (UI-GAME-8.5g).
     pub stats_list: Option<u8>,
     /// UI-GAME-8.5g (b): the human player's record name (the profile's
     /// player name, `default` without one).
@@ -525,12 +526,12 @@ impl Ctx<'_> {
     }
 }
 
-/// UI-GAME-2.1: the bar's top-left corner.
+/// The bar's top-left corner (UI-GAME-2.1).
 pub fn bar_origin(screen: [f32; 2]) -> [f32; 2] {
     [screen[0] / 2.0 - 252.0, screen[1] - 99.0]
 }
 
-/// UI-GAME-2.2: (x, y, sprite x, tooltip key) of the nine bar buttons.
+/// (x, y, sprite x, tooltip key) of the nine bar buttons (UI-GAME-2.2).
 pub const HUD_BUTTONS: [(f32, f32, u32, &str); 9] = [
     (35.0, 40.0, 392, "!Open Mission Target."),
     (83.0, 45.0, 344, "!Toggle Game Speed."),
@@ -582,10 +583,9 @@ pub fn briefing(ctx: &Ctx) -> Panel {
         4 => "!MissionTarget: Reach the portal",
         _ => "!Missiontarget: None",
     };
-    // UI-GAME-2.4 (E-trace-028, the original's picture): the two lines end
-    // at x 184 and are centred on y 31 and 50, dark on the scroll: the
-    // target, and once the map is completed (CAM-3.5) `!VICTORY` in
-    // brackets.
+    // UI-GAME-2.4 (the original's picture): the two lines end at x 184 and are
+    // centred on y 31 and 50, dark on the scroll: the target, and once the map
+    // is completed (CAM-3.5) `!VICTORY` in brackets.
     let line = |y: f32| [184.0, y - 8.0];
     p.right_text(ctx.t(key), Font::Dark, line(31.0), [0, 0, 0]);
     if ctx.world.mission().is_some_and(|m| m.completed.is_some()) {
@@ -596,10 +596,9 @@ pub fn briefing(ctx: &Ctx) -> Panel {
             [0, 0, 0],
         );
     } else if target == 3 {
-        // UI-GAME-2.4 (Q-1063): the coins target's second line, the local
-        // player's own coins made so far (CAM-3.3), not his team's sum. The
-        // panel is built every frame; the original refreshes the figure
-        // every half second.
+        // UI-GAME-2.4: the coins target's second line, the local player's own
+        // coins made so far (CAM-3.3), not his team's sum. The panel is built
+        // every frame; the original refreshes the figure every half second.
         p.right_text(
             coin_line(ctx.world.coins_produced(ctx.player)),
             Font::Dark,
@@ -610,33 +609,32 @@ pub fn briefing(ctx: &Ctx) -> Panel {
     p
 }
 
-/// UI-GAME-2.4: the coins target's line, `(<n>/100)`.
+/// The coins target's line, `(<n>/100)` (UI-GAME-2.4).
 pub(crate) fn coin_line(coins: u32) -> String {
     format!("({coins}/100)")
 }
 
-/// UI-GAME-1.8 (corrected 2026-11-14 b, F59, E-ui-033): each window passes
-/// a frame picture of its own, drawn 1:1 with its top-left at the window's
-/// origin, and takes its size: the flag, road and deploy-flag menus
-/// `uiSmallDialog` (8, 8, 304 x 96); the production and site windows
-/// `uiMediumDialog` (8, 8, 480 x 224); the military window `uiMedium2Dialog`
-/// (8, 8, 480 x 272). The other windows keep the big panel of
+/// UI-GAME-1.8: each window passes a frame picture of its own, drawn 1:1 with
+/// its top-left at the window's origin, and takes its size: the flag, road and
+/// deploy-flag menus `uiSmallDialog` (8, 8, 304 x 96); the production and site
+/// windows `uiMediumDialog` (8, 8, 480 x 224); the military window
+/// `uiMedium2Dialog` (8, 8, 480 x 272). The other windows keep the big panel of
 /// `uiBigDialog`, drawn from its sheet's top-left corner.
 pub const SMALL_DIALOG: [f32; 2] = [304.0, 96.0];
 pub const MEDIUM_DIALOG: [f32; 2] = [480.0, 224.0];
 pub const MEDIUM2_DIALOG: [f32; 2] = [480.0, 272.0];
-/// UI-GAME-4.4 (F59, E-trace-026): the headquarters' and storehouses'
-/// window, the tabbed `uiDepot` (8, 8, 376 x 464).
+/// UI-GAME-4.4: the headquarters' and storehouses' window, the tabbed `uiDepot`
+/// (8, 8, 376 x 464).
 pub const DEPOT_DIALOG: [f32; 2] = [376.0, 464.0];
 pub const BIG_DIALOG: [f32; 2] = [368.0, 458.0];
-/// UI-GAME-6 (corrected 2026-11-15 night, E-ui-036, E-trace-028): the
-/// economy dialogs' frame `uiDepot_long` (8, 8, 368 x 503), centred.
+/// The economy dialogs' frame `uiDepot_long` (8, 8, 368 x 503), centred
+/// (UI-GAME-6).
 pub const DEPOT_LONG_DIALOG: [f32; 2] = [368.0, 503.0];
 
 /// A dialog frame drawn at `size` with the title centred in its title bar,
 /// and a close button: the pictures of UI-GAME-1.8 at their own size; other
-/// dialogs on the big panel (narrow ones) or the medium sheet (which they
-/// use is not in the spec, Q-184, Q-203).
+/// dialogs on the big panel (narrow ones) or the medium sheet (which they use
+/// is not in the spec, Q-203).
 fn frame(p: &mut Panel, ctx: &Ctx, title: &str, size: [f32; 2], close: Action) {
     let picture: Option<(Atlas, Rect)> = if size == SMALL_DIALOG {
         Some((Atlas::SmallDialog, [8, 8, 304, 96]))
@@ -661,11 +659,11 @@ fn frame(p: &mut Panel, ctx: &Ctx, title: &str, size: [f32; 2], close: Action) {
     frame_title(p, ctx, title, size[0], close);
 }
 
-/// UI-GAME-1.8 addition (T65, E-ui-050): a window whose constructor passes
-/// its own frame picture: `rect` of `atlas` drawn 1:1 at the window's
-/// origin, the window as large as the picture, the title at (w / 2, 14)
-/// and the close button at (w - 40, 5): the build menu on `uiDepot`, the
-/// attack dialog on `uiMediumDialog`, the ship window on `uiBigDialog`.
+/// UI-GAME-1.8 addition (T65): a window whose constructor passes its own frame
+/// picture: `rect` of `atlas` drawn 1:1 at the window's origin, the window as
+/// large as the picture, the title at (w / 2, 14) and the close button at (w -
+/// 40, 5): the build menu on `uiDepot`, the attack dialog on `uiMediumDialog`,
+/// the ship window on `uiBigDialog`.
 pub(crate) fn frame_on(
     p: &mut Panel,
     ctx: &Ctx,
@@ -725,7 +723,7 @@ fn context_origin(ctx: &Ctx, size: [f32; 2]) -> [f32; 2] {
     [x, y]
 }
 
-/// UI-GAME-1.9: the global dialogs open centred.
+/// The global dialogs open centred (UI-GAME-1.9).
 fn global_origin(ctx: &Ctx, size: [f32; 2]) -> [f32; 2] {
     // Whole pixels, rounded down (the 503 px economy frame: y 468 on 1440).
     [
@@ -795,7 +793,9 @@ pub fn panels(ctx: &Ctx, ui: &GameUi, borders: bool) -> Vec<Panel> {
             target,
             share,
             strong,
-        }) => out.push(attack_dialog(ctx, *target, *share, *strong)),
+            last,
+            ..
+        }) => out.push(attack_dialog(ctx, *target, *share, *strong, *last)),
         Some(Context::Ship(i)) => out.extend(ship_window(ctx, *i)),
         None => {}
     }
@@ -820,23 +820,21 @@ pub fn panels(ctx: &Ctx, ui: &GameUi, borders: bool) -> Vec<Panel> {
     out
 }
 
-/// UI-GAME-12.1: where the chat line's box sits (top left) and its size,
-/// as seen at 2560 x 1440 (Q-258 e answered; whether it moves with other
-/// screen sizes was not seen).
+/// UI-GAME-12.1: where the chat line's box sits (top left) and its size, as
+/// seen at 2560 x 1440 (whether it moves with other screen sizes was not seen).
 pub const CHAT_AT: [f32; 2] = [15.0, 275.0];
 pub const CHAT_SIZE: [f32; 2] = [200.0, 32.0];
-/// UI-GAME-12.1: the box is black at about half opacity: the picture under
-/// it keeps 0.49 of its brightness.
+/// The box is black at about half opacity: the picture under it keeps 0.49 of
+/// its brightness (UI-GAME-12.1).
 pub const CHAT_ALPHA: f32 = 0.51;
-/// UI-GAME-12.1: an empty line's white text cursor, 1 x 10, 32 px right of
-/// the box's left edge and 9 px below its top.
+/// An empty line's white text cursor, 1 x 10, 32 px right of the box's left
+/// edge and 9 px below its top (UI-GAME-12.1).
 pub const CHAT_CURSOR_AT: [f32; 2] = [32.0, 9.0];
 
-/// UI-GAME-12.1 (Q-258 e answered 2026-11-08 c): the chat line while it is
-/// open: a box of 200 x 32 at (15, 275), black at half opacity, with no
-/// frame, title or prompt; an empty line shows only the white cursor. The
-/// typed text starts at the cursor's place with the caret in it (how a
-/// typed line looks was not seen).
+/// UI-GAME-12.1: the chat line while it is open: a box of 200 x 32 at (15,
+/// 275), black at half opacity, with no frame, title or prompt; an empty line
+/// shows only the white cursor. The typed text starts at the cursor's place
+/// with the caret in it (how a typed line looks was not seen).
 pub fn chat_line(ctx: &Ctx, line: &str) -> Panel {
     let mut p = Panel::new(PanelId::Chat, CHAT_AT);
     p.widgets.push(Widget::Fill {
@@ -928,13 +926,19 @@ fn context_on_field(world: &World, player: PlayerId, field: Point) -> Option<Con
             return Some(Context::Building { at: field, tab: 9 });
         }
         if crate::ui::military::attackable(world, player, field) {
-            // UI-GAME-5.1, 5.2: the slider's value and the weak / strong
-            // choice when the dialog opens are not given (Q-1093): a
-            // stand-in of the middle and weak first.
+            // UI-GAME-5.2a: every opening builds the dialog afresh, the slider
+            // at 1 (all soldiers) and strong first.
+            let (share, strong) = ATTACK_OPENING;
+            // UI-GAME-5.2b: the last check at -1, so the opening's own refresh
+            // checks.
+            let (mut checked, mut last) = (ATTACK_FIRST_CHECK, 0);
+            attack_check(world, player, field, &mut checked, &mut last);
             return Some(Context::Attack {
                 target: field,
-                share: 0.5,
-                strong: false,
+                share,
+                strong,
+                checked,
+                last,
             });
         }
         return None;

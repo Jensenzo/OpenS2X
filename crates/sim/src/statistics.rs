@@ -12,25 +12,25 @@ pub const SAMPLE_TICKS: u64 = 601;
 pub const MAX_SAMPLES: usize = 960;
 /// The number of series.
 pub const SERIES: usize = 8;
-/// UI-GAME-8.5b, 8.5e: the per-cycle counters: wood, plank, stone, food, water,
-/// beer, coal, iron ore, gold, iron, coin, tools, weapons, boat.
+/// The per-cycle counters: wood, plank, stone, food, water, beer, coal, iron
+/// ore, gold, iron, coin, tools, weapons, boat (UI-GAME-8.5b, 8.5e).
 pub const PRODUCTION_COUNTERS: usize = 14;
-/// UI-GAME-8.5e: the coin counter also adds to the running total of series 5.
+/// The coin counter also adds to the running total of series 5 (UI-GAME-8.5e).
 pub const COIN_COUNTER: u8 = 10;
 
-/// UI-GAME-8.5: the series by index.
+/// The series by index (UI-GAME-8.5).
 pub mod series {
-    /// Owned fields, in hundredths of a percent of all fields (Q-198 d).
+    /// Owned fields, in hundredths of a percent of all fields.
     pub const LAND: usize = 0;
     pub const BUILDINGS: usize = 1;
     pub const INHABITANTS: usize = 2;
     pub const GOODS: usize = 3;
     pub const MILITARY: usize = 4;
-    /// UI-GAME-8.5a, 8.5e: the coins produced so far, a running total.
+    /// The coins produced so far, a running total (UI-GAME-8.5a, 8.5e).
     pub const COINS: usize = 5;
     /// Mean productivity of the buildings, in percent.
     pub const PRODUCTIVITY: usize = 6;
-    /// UI-GAME-8.5a: the frags so far, a running total of the player's kills.
+    /// The frags so far, a running total of the player's kills (UI-GAME-8.5a).
     pub const FRAGS: usize = 7;
 }
 
@@ -41,9 +41,9 @@ pub struct PlayerStatistics {
     /// UI-GAME-8.5e: what each counter counted per 600 ticks. Empty until the
     /// first new sample at tick 600.
     pub production: [VecDeque<u32>; PRODUCTION_COUNTERS],
-    /// UI-GAME-8.5e: the coins produced so far.
+    /// The coins produced so far (UI-GAME-8.5e).
     pub coins: u32,
-    /// UI-GAME-8.5a: the soldiers killed so far.
+    /// The soldiers killed so far (UI-GAME-8.5a).
     pub frags: u32,
 }
 
@@ -75,8 +75,8 @@ impl PlayerStatistics {
         push_sample(&mut self.series[index], value);
     }
 
-    /// UI-GAME-8.5a: at count 600 of a cycle the per-cycle series start a new
-    /// sample and counter 7 is sampled.
+    /// At count 600 of a cycle the per-cycle series start a new sample and
+    /// counter 7 is sampled (UI-GAME-8.5a).
     fn roll_over(&mut self) {
         for counter in &mut self.production {
             push_sample(counter, 0);
@@ -113,7 +113,7 @@ impl World {
         self.statistics.get(&player).map_or(0, |s| s.coins)
     }
 
-    /// FMT-SAV-3.11: `player`'s statistics from a save's 8 + 14 series.
+    /// `player`'s statistics from a save's 8 + 14 series (FMT-SAV-3.11).
     pub(crate) fn restore_statistics(&mut self, player: PlayerId, saved: &[Vec<u32>]) {
         self.statistics
             .insert(player, PlayerStatistics::restored(saved));
@@ -145,8 +145,8 @@ impl World {
     /// is listed with its counter alone, which no other rule reads). A world
     /// of this build's format is left as it is.
     pub fn take_later_rules(&mut self, format: u32, rules: &crate::Rules) {
-        // TRN-CARRY-7.1 (T31a): before format 87 the settings had no
-        // skeleton doodad; without it no dying settler would leave one.
+        // TRN-CARRY-7.1: before format 87 the settings had no skeleton doodad;
+        // without it no dying settler would leave one.
         if format < 87 {
             self.settings.skeleton_doodad = rules.settings.skeleton_doodad;
         }
@@ -176,7 +176,7 @@ impl World {
         }
     }
 
-    /// UI-GAME-8.5a: `player`'s soldier or catapult killed a soldier.
+    /// `player`'s soldier or catapult killed a soldier (UI-GAME-8.5a).
     pub(crate) fn count_frag(&mut self, player: PlayerId) {
         self.statistics.entry(player).or_default().frags += 1;
     }
@@ -220,10 +220,9 @@ impl World {
         }
     }
 
-    /// UI-GAME-8.5a series 0 (Q-198 d, Q-1066 b): the player's owned fields
-    /// on land continents (continent index not -1, not a water continent)
-    /// times 100 over the map's fields on land continents, in whole percent
-    /// (integer division).
+    /// UI-GAME-8.5a series 0: the player's owned fields on land continents
+    /// (continent index not -1, not a water continent) times 100 over the map's
+    /// fields on land continents, in whole percent (integer division).
     pub(crate) fn land_share(&self, player: PlayerId) -> u32 {
         let (mut owned, mut land) = (0u64, 0u64);
         for (i, field) in self.terrain.fields().enumerate() {
@@ -238,7 +237,7 @@ impl World {
         (owned * 100 / land.max(1)) as u32
     }
 
-    /// Every building of the player, construction sites included (Q-198 d).
+    /// Every building of the player, construction sites included.
     fn building_count(&self, player: PlayerId) -> u32 {
         self.buildings().filter(|b| b.owner == player).count() as u32
     }
@@ -251,10 +250,9 @@ impl World {
             .map(|(_, w)| w.stock.as_slice())
     }
 
-    /// UI-GAME-8.5a series 3 (Q-198 d, E-ui-042): the wares in the
-    /// stores of the player's warehouses (headquarters, storehouses,
-    /// harbours) only; the inputs held by workshops and the material on
-    /// sites do not count.
+    /// UI-GAME-8.5a series 3: the wares in the stores of the player's
+    /// warehouses (headquarters, storehouses, harbours) only; the inputs held
+    /// by workshops and the material on sites do not count.
     pub(crate) fn goods_count(&self, player: PlayerId) -> u32 {
         let ware = |good: u32| {
             self.goods
@@ -303,11 +301,11 @@ impl World {
         outside + stocked
     }
 
-    /// UI-GAME-8.5a series 6 (Q-1066 a): the mean over the player's
-    /// buildings that have a productivity entry (ECO-OUT-3.11: placed with
-    /// the site for a type with a product, so sites count; a building
-    /// without one, -1, not at all) of the entry times 100, rounded to a
-    /// whole number; the sum over their count, integer division.
+    /// UI-GAME-8.5a series 6: the mean over the player's buildings that have a
+    /// productivity entry (ECO-OUT-3.11: placed with the site for a type with a
+    /// product, so sites count; a building without one, -1, not at all) of the
+    /// entry times 100, rounded to a whole number; the sum over their count,
+    /// integer division.
     pub(crate) fn mean_productivity(&self, player: PlayerId) -> u32 {
         let values: Vec<u32> = self
             .buildings()
@@ -333,7 +331,7 @@ mod tests {
 
     // UI-GAME-8.5a: one sample per 601-tick cycle per series, each taken at
     // its count of the cycle; the roll-over at count 600; goods are the
-    // warehouses' wares only (Q-198 d).
+    // warehouses' wares only.
     // spec: UI-GAME-8.5a
     #[test]
     fn samples_every_601_ticks() {
@@ -381,7 +379,7 @@ mod tests {
         let s = world.statistics(P0).unwrap();
         // The headquarters is the one building; its land is part of the map.
         assert_eq!(s.series[series::BUILDINGS][0], 1);
-        // Q-1066 b: whole percent of the land fields.
+        // Whole percent of the land fields.
         assert!(s.series[series::LAND][0] > 0 && s.series[series::LAND][0] < 100);
         // Goods: the wares of the start stock (planks, stones, tools).
         let wares = 22 + 34 + 3 + 8 + 2;
@@ -390,7 +388,7 @@ mod tests {
         assert_eq!(s.series[series::INHABITANTS][0], 5 + 3 + 4);
         assert_eq!(s.series[series::MILITARY][0], 0);
         assert!(world.warehouse(HQ).is_some());
-        // Q-198 d: a workshop's inputs do not count, only the warehouses'.
+        // A workshop's inputs do not count, only the warehouses'.
         let before = world.goods_count(P0);
         let shop = (20, 20);
         world.put_building(P0, req::HUT, crate::BuildingSize::Small, shop, false);
@@ -398,10 +396,10 @@ mod tests {
         assert_eq!(world.goods_count(P0), before);
     }
 
-    // UI-GAME-8.5a series 0 and 6 (Q-1066): land is the owned fields on land
-    // over the land fields, in whole percent (water fields count in
-    // neither); productivity averages every building with an entry (a site
-    // too), each entry x 100 rounded, and leaves out one without (-1).
+    // UI-GAME-8.5a series 0 and 6: land is the owned fields on land over the
+    // land fields, in whole percent (water fields count in neither);
+    // productivity averages every building with an entry (a site too), each
+    // entry x 100 rounded, and leaves out one without (-1).
     // spec: UI-GAME-8.5a, ECO-OUT-3.11
     #[test]
     fn land_in_percent_and_productivity_over_the_entries() {

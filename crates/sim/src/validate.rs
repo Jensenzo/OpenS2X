@@ -70,6 +70,7 @@ impl World {
     }
 
     /// Players, fields and indices named anywhere point at something.
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn validate_references(&self) -> Result<(), SnapError> {
         let t = &self.terrain;
         let player = |p: PlayerId, what: &str| {
@@ -246,14 +247,6 @@ impl World {
             (
                 "builder links",
                 self.builder_links.keys().copied().collect(),
-            ),
-            (
-                "chosen recipes",
-                self.chosen_recipes.keys().copied().collect(),
-            ),
-            (
-                "mine deepenings",
-                self.mine_deepenings.keys().copied().collect(),
             ),
             ("deposits", self.deposits.keys().copied().collect()),
             (

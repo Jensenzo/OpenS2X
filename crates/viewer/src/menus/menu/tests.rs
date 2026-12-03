@@ -2,11 +2,11 @@ use super::*;
 use crate::ui::widgets::MENU_BAR;
 
 /// UI-SETUP T6, T19: a single-player free game's slots 1..5 are computers
-/// with strength 0 and tribe 0, and start position, colour and team all
-/// the slot's number (Q-1045); the first click on slot 1's colour gives 2.
-// spec: UI-SETUP-1.1, UI-SETUP-1.6 (T6, T19)
+/// with strength 0 and tribe 0, and start position, colour and team all the
+/// slot's number; the first click on slot 1's colour gives 2.
+// spec: UI-SETUP-1.1, UI-SETUP-1.6 (UI-SETUP T6, T19)
 #[test]
-fn t6_single_player_slots() {
+fn a_single_player_games_slots_are_computers() {
     let mut slots = single_player_slots();
     assert_eq!(slots[0].kind, SlotKind::Human);
     for (i, s) in slots.iter().enumerate().skip(1) {
@@ -97,9 +97,9 @@ fn chosen_start_positions() {
 }
 
 /// UI-SETUP T12, T13: the preview's start markers on Coastal Storm.
-// spec: UI-SETUP-1.8a (T12, T13)
+// spec: UI-SETUP-1.8a (UI-SETUP T12, T13)
 #[test]
-fn t12_t13_start_markers() {
+fn the_previews_start_markers_on_coastal_storm() {
     let menu = free_play_menu();
     let summary = menu.summary.as_ref().unwrap();
     let markers = start_markers(summary, &menu.slots);
@@ -182,17 +182,16 @@ fn sprites(p: &Panel) -> Vec<(Atlas, [u32; 4], [f32; 2])> {
         .collect()
 }
 
-/// UI-MENU-1.5, UI-SETUP-1.8 (Run D): the single-player page on 1024 x
-/// 768: the scroll's rows with FREEPLAY GAME pressed; the map button at
-/// (119, 124), the preview's frame at (119, 156), "Map Size" / "Players"
-/// at (232, 172 / 212) over their values (190 / 230); the options' drop-
-/// downs at (433, 124 + 45 n) in the order start resources, victory
-/// condition, fog of war; slot i at P = (180 + 275 (i mod 2), 405 + 80
-/// (i / 2)) with its emblem at P, colour square at P + (-65, 20),
-/// portrait at P + (-47, -25) and the HQ / kind / team drop-downs at
-/// P.x + 45, P.y - 22 / P.y / P.y + 22; the options' captions 18 px above
-/// their bars (T15, Q-331).
-// spec: UI-SETUP-1.8 (T15)
+/// UI-MENU-1.5, UI-SETUP-1.8: the single-player page on 1024 x 768: the
+/// scroll's rows with FREEPLAY GAME pressed; the map button at (119, 124), the
+/// preview's frame at (119, 156), "Map Size" / "Players" at (232, 172 / 212)
+/// over their values (190 / 230); the options' drop- downs at (433, 124 + 45 n)
+/// in the order start resources, victory condition, fog of war; slot i at P =
+/// (180 + 275 (i mod 2), 405 + 80 (i / 2)) with its emblem at P, colour square
+/// at P + (-65, 20), portrait at P + (-47, -25) and the HQ / kind / team
+/// drop-downs at P.x + 45, P.y - 22 / P.y / P.y + 22; the options' captions 18
+/// px above their bars (T15).
+// spec: UI-SETUP-1.8 (UI-SETUP T15)
 #[test]
 fn free_play_page() {
     let texts = Texts::parse(
@@ -231,9 +230,9 @@ fn free_play_page() {
         })
         .collect();
     let text = |t: &str| texts_at.iter().find(|x| x.0 == t).map(|x| x.1);
-    // UI-SETUP-1.8, T15 (Q-331), UI-MENU-1.8 b: the option captions at
-    // (0, -10) from their bars, on the bars' left edge (their line boxes,
-    // centred there, 18 px above): row 1 at (433, 159).
+    // UI-SETUP-1.8, UI-SETUP T15, UI-MENU-1.8 b: the option captions at (0,
+    // -10) from their bars, on the bars' left edge (their line boxes, centred
+    // there, 18 px above): row 1 at (433, 159).
     assert_eq!(text("!Start resources:"), Some([433.0, 114.0]));
     assert_eq!(text("!Victory condition:"), Some([433.0, 159.0]));
     assert_eq!(text("!FOW"), Some([433.0, 204.0]));
@@ -251,8 +250,8 @@ fn free_play_page() {
             .collect::<Vec<_>>()
     };
     assert_eq!(at([520, 104, 104, 104]), [[119.0, 156.0]]);
-    // The emblem 48 x 48 at P (UI-SETUP-1.8, T16: the human's of level 2,
-    // the weak computer's of level 0), the colour square 24 x 24 at P +
+    // The emblem 48 x 48 at P (UI-SETUP-1.8, UI-SETUP T16: the human's of level
+    // 2, the weak computer's of level 0), the colour square 24 x 24 at P +
     // (-65, 20), the portrait 46 x 80 at P + (-47, -25).
     assert_eq!(at([616, 8, 48, 48]), [[180.0, 405.0]]);
     assert_eq!(at([520, 8, 48, 48]), [[455.0, 405.0]]);
@@ -288,11 +287,11 @@ fn option_lists() {
     assert_eq!(drop_value(&m, Drop::Victory), 3);
 }
 
-/// UI-MENU T9 (Run D): MULTIPLAYER is enabled (the normal bar) even
-/// without network play.
-// spec: UI-MENU-1.2 (T9)
+/// UI-MENU T9: MULTIPLAYER is enabled (the normal bar) even without network
+/// play.
+// spec: UI-MENU-1.2 (UI-MENU T9)
 #[test]
-fn t9_multiplayer_enabled() {
+fn multiplayer_enabled() {
     let texts = Texts::parse("!MULTIPLAYER\tMULTIPLAYER\n");
     let bars = bar_texts(&main_menu(&texts, [1024.0, 768.0], &[], None));
     assert_eq!(
@@ -301,11 +300,10 @@ fn t9_multiplayer_enabled() {
     );
 }
 
-/// UI-MENU T10, 1.5 (Run D): CONTINUE is the profile's autosave
-/// (default `Autosave`) in the save folder, enabled exactly when it
-/// exists; not the newest save.
+/// UI-MENU T10, 1.5: CONTINUE is the profile's autosave (default `Autosave`) in
+/// the save folder, enabled exactly when it exists; not the newest save.
 #[test]
-fn t10_continue_is_the_autosave() {
+fn continue_is_the_autosave() {
     let dir = std::env::temp_dir().join(format!("s2-t10-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("newer.sav"), b"x").unwrap();
@@ -515,7 +513,7 @@ fn select_map_scroll_bar() {
                 Hover::Swap([72, 128]),
                 at(252.0, -1.0),
                 -1,
-                // Q-1042 (b): off with the list at its top.
+                // Off with the list at its top.
                 false
             ),
             (
@@ -533,8 +531,7 @@ fn select_map_scroll_bar() {
     menu.map_bar = 1.0;
     let p = select_map(&menu, &Texts::default(), [1024.0, 768.0]);
     assert_eq!(thumb(&p), [at(252.0, 18.0 + 194.0 - 24.0)]);
-    // Q-1042 (a), (b): everything fits: the thumb in the middle (85 px),
-    // both arrows off.
+    // Everything fits: the thumb in the middle (85 px), both arrows off.
     menu.maps.truncate(9);
     menu.map_names.truncate(9);
     menu.map_scroll = 0;
@@ -550,10 +547,10 @@ fn select_map_scroll_bar() {
     )));
 }
 
-/// UI-MENU-2.1: the map button opens Select Map; the arrows move the bar's
-/// value (Q-1042) and the 14 maps' first row follows it within 0..3; a click on a map whose header does not read
-/// shows the `!INVALID_MAP` box and keeps the dialog and the map; the box's
-/// close button closes it, the dialog's leaves with the map unchanged.
+/// UI-MENU-2.1: the map button opens Select Map; the arrows move the bar's value and the 14 maps'
+/// first row follows it within 0..3; a click on a map whose header does not read shows the
+/// `!INVALID_MAP` box and keeps the dialog and the map; the box's close button closes it, the
+/// dialog's leaves with the map unchanged.
 // spec: UI-MENU-2.1
 #[test]
 fn select_map_actions() {
@@ -572,7 +569,7 @@ fn select_map_actions() {
     )));
     assert!(select_map_apply(&mut menu, &MenuAction::OpenSelectMap));
     assert_eq!(menu.screen, Screen::SelectMap);
-    // Q-1042 (b): 14 maps, a step of 1 / 7; the first row floor(3 v + 0.5).
+    // 14 maps, a step of 1 / 7; the first row floor(3 v + 0.5).
     let mut firsts = Vec::new();
     for _ in 0..8 {
         select_map_apply(&mut menu, &MenuAction::MapScroll(1));
@@ -631,13 +628,13 @@ fn single_player_opens_on_campaign() {
     assert_eq!(menu.maps, free_maps(&maps));
 }
 
-/// UI-MENU-2.1 "How the bar works" (T18, Q-1042): with the 20 shipped maps
-/// an arrow click is 0.1 and the first row after k clicks is round(0.9 k):
-/// 1, 2, 3, 4, 5, 5, 6, 7, 8, 9; the bar stays in 0..1; with everything in
-/// view v is 0.5 and the first row 0.
-// spec: UI-MENU-2.1 (T18)
+/// UI-MENU-2.1 "How the bar works" (UI-MENU T18): with the 20 shipped maps an
+/// arrow click is 0.1 and the first row after k clicks is round(0.9 k): 1, 2,
+/// 3, 4, 5, 5, 6, 7, 8, 9; the bar stays in 0..1; with everything in view v is
+/// 0.5 and the first row 0.
+// spec: UI-MENU-2.1 (UI-MENU T18)
 #[test]
-fn t18_the_bar_steps_by_its_value() {
+fn the_bar_steps_by_its_value() {
     let mut v = 0.0;
     let mut firsts = Vec::new();
     for _ in 0..10 {
@@ -758,9 +755,9 @@ fn main_menu_one_to_one() {
 
 /// UI-MENU T1: on 1280 x 1024 the panel is at (128, 128) and EXIT at
 /// panel (700, 550).
-// spec: UI-MENU-1.1, UI-MENU-1.2 (T1)
+// spec: UI-MENU-1.1, UI-MENU-1.2 (UI-MENU T1)
 #[test]
-fn t1_main_menu() {
+fn the_main_menus_buttons() {
     let texts = Texts::parse("!EXIT\tEXIT GAME\n");
     let p = main_menu(&texts, [1280.0, 1024.0], &[], None);
     assert_eq!(desktop_origin([1280.0, 1024.0]), [128.0, 128.0]);
@@ -786,14 +783,14 @@ fn entries_take_the_empty_rows() {
     let original = bar_texts(&main_menu(&texts, [1024.0, 768.0], &[], None));
     let ys: Vec<f32> = original.iter().map(|b| b.1[1]).collect();
     assert_eq!(ys, [250.0, 300.0, 350.0, 400.0, 550.0]);
-    let entries = ["FRONTIER".to_owned(), "MODS".to_owned()];
+    let entries = ["MY MOD".to_owned(), "MODS".to_owned()];
     let p = main_menu(&texts, [1024.0, 768.0], &entries, None);
     let bars = bar_texts(&p);
     assert_eq!(bars.len(), 7);
     for b in &original {
         assert!(bars.contains(b), "{b:?} moved");
     }
-    assert!(bars.contains(&("FRONTIER".to_owned(), [700.0, 450.0], true)));
+    assert!(bars.contains(&("MY MOD".to_owned(), [700.0, 450.0], true)));
     assert!(bars.contains(&("MODS".to_owned(), [700.0, 500.0], true)));
     let opens = p.widgets.iter().any(|w| {
         matches!(w, Widget::BarButton { text, action: Action::Menu(MenuAction::OpenPage(1)), .. } if text == "MODS")
@@ -823,7 +820,7 @@ fn captions_add_one_line_each() {
     let screen = [1280.0, 1024.0];
     let o = desktop_origin(screen);
     let plain = start_screen(&texts, screen, None);
-    let titled = start_screen(&texts, screen, Some("FRONTIER"));
+    let titled = start_screen(&texts, screen, Some("MY MOD"));
     let added: Vec<&Widget> = titled
         .widgets
         .iter()
@@ -832,7 +829,7 @@ fn captions_add_one_line_each() {
     assert_eq!(
         added,
         [&Widget::Text {
-            text: "FRONTIER".into(),
+            text: "MY MOD".into(),
             font: Font::Big,
             at: [o[0] + 210.0, o[1] + 496.0],
             colour: [229, 209, 196],
@@ -841,12 +838,12 @@ fn captions_add_one_line_each() {
     );
     assert_eq!(titled.widgets.len(), plain.widgets.len() + 1);
     let plain = main_menu(&texts, screen, &[], None);
-    let footed = main_menu(&texts, screen, &[], Some("Frontier 0.1.0"));
+    let footed = main_menu(&texts, screen, &[], Some("My Mod 0.1.0"));
     assert_eq!(footed.widgets[..plain.widgets.len()], plain.widgets[..]);
     assert_eq!(
         footed.widgets[plain.widgets.len()..],
         [Widget::Text {
-            text: "Frontier 0.1.0".into(),
+            text: "My Mod 0.1.0".into(),
             font: Font::Dark,
             at: [o[0] + 908.0, o[1] + 672.0],
             colour: INK,
@@ -859,17 +856,18 @@ fn captions_add_one_line_each() {
 /// the game settings (UI-MENU-4.1): labels at x 24 in the headings'
 /// colour from y 72 stepping 32, a toggle's Off / On at 168 / 268, a
 /// choice's options three to a line, a button's bar at 168; BACK at
-/// (50, 480); rows past the eleventh go on to the page's next part (hook
-/// W22, a switch at the foot). Entry, row and input
+/// (50, 480); rows past the eleventh go on to the page's next part (a
+/// switch at the foot). Entry, row and input
 /// go back as menu actions.
 // spec: UI-MENU-4.1 (the settings pages' rows the hook's page follows)
 #[test]
+#[expect(clippy::too_many_lines)]
 fn an_extension_page_is_laid_out_like_the_settings() {
     use crate::extend::menu::{PageInput, Row};
     let texts = Texts::parse("!Off\tOff\n!On\tOn\n!Back\tBack\n");
     let mut menu = MenuState {
         screen: Screen::Main,
-        entries: vec!["FRONTIER".into()],
+        entries: vec!["MY MOD".into()],
         page: vec![
             Row::Caption("Mods".into()),
             Row::Toggle {
@@ -909,7 +907,7 @@ fn an_extension_page_is_laid_out_like_the_settings() {
         .collect();
     let yellow = [255, 220, 0];
     for expected in [
-        ("FRONTIER".to_owned(), at(200.0, 9.0), WHITE),
+        ("MY MOD".to_owned(), at(200.0, 9.0), WHITE),
         ("Mods".to_owned(), at(24.0, 72.0), HEADING),
         ("Follow camera".to_owned(), at(24.0, 104.0), HEADING),
         ("Off".to_owned(), at(168.0, 104.0), WHITE),
@@ -943,7 +941,7 @@ fn an_extension_page_is_laid_out_like_the_settings() {
         action("Own", 268.0),
         Some(Action::Menu(MenuAction::Page(2, PageInput::Choose(1))))
     );
-    // Eleven rows fit, with no page switch; hook W22: the twelfth goes on
+    // Eleven rows fit, with no page switch; the twelfth goes on
     // to the page's second part.
     menu.page = (0..11).map(|n| Row::Caption(format!("row {n}"))).collect();
     let p = extension_page(&menu, &texts, screen, 0);
@@ -1004,9 +1002,9 @@ fn an_extension_page_is_laid_out_like_the_settings() {
     assert!(shown(&p, "rules") && !shown(&p, "general") && shown(&p, "2/2"));
 }
 
-// Hook W22: the parts of a page: breaks, overflow, a choice's lines, an
+// The parts of a page: breaks, overflow, a choice's lines, an
 // empty part not made.
-// spec: none (hook W22, a project's page; the original has no such page)
+// spec: none (a long page, a project's page; the original has no such page)
 #[test]
 fn a_projects_page_in_parts() {
     use crate::extend::menu::Row;
@@ -1038,11 +1036,10 @@ fn a_projects_page_in_parts() {
     assert_eq!(page_parts(&rows), vec![vec![1], vec![4]]);
 }
 
-// UI-MENU-3.1, 3.1a (Run D): the game menu has the five rows of 3.1
-// and no CONTINUE, every row inside the visible art, the column centred
-// on it. UI-MENU-3.1b: its own frame, `uiBigDialog` (8, 8, 376 x 464)
-// drawn 1:1 and centred (at (324, 152) on 1024 x 768); the art covers
-// 364 x 448 of it from the top-left.
+// UI-MENU-3.1, 3.1a: the game menu has the five rows of 3.1 and no CONTINUE,
+// every row inside the visible art, the column centred on it. UI-MENU-3.1b: its
+// own frame, `uiBigDialog` (8, 8, 376 x 464) drawn 1:1 and centred (at (324,
+// 152) on 1024 x 768); the art covers 364 x 448 of it from the top-left.
 #[test]
 fn game_menu_rows_inside_the_panel() {
     let p = game_menu(&Texts::default(), [1024.0, 768.0]);
@@ -1070,12 +1067,12 @@ fn game_menu_rows_inside_the_panel() {
     )));
 }
 
-/// UI-MENU T11, 1.6 (Run D): the tutorial page keeps the scroll with
-/// TUTORIAL pressed, draws the left sheet on `uiDesktop1` with the
-/// lesson medallions at (210, 215) and `!Lesson 1` .. `!Lesson 4` at
-/// (290, 240 / 310 / 380 / 450), each `!Info k` 15 px above.
+/// UI-MENU T11, 1.6: the tutorial page keeps the scroll with TUTORIAL pressed,
+/// draws the left sheet on `uiDesktop1` with the lesson medallions at (210,
+/// 215) and `!Lesson 1` .. `!Lesson 4` at (290, 240 / 310 / 380 / 450), each
+/// `!Info k` 15 px above.
 #[test]
-fn t11_tutorial_page() {
+fn tutorial_page() {
     let texts = Texts::parse(
         "!TUTORIAL\tTUTORIAL\n!Lesson1\tLesson 1\n!Lesson4\tLesson 4\n!Info1\tInfo 1\n",
     );
@@ -1302,7 +1299,7 @@ fn the_save_list_holds_both_kinds_in_the_file_systems_order() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A project's own save folder (`Extensions::save_dir`, W11 a): ours are
+/// A project's own save folder (`Extensions::save_dir`): ours are
 /// written to and listed from it, the original's `.sav` files still from
 /// `<Documents>\S2\saves`; s2-reborn's own saves there are not listed, and
 /// CONTINUE takes the newer of the project's autosave and the original's.
@@ -1312,7 +1309,7 @@ fn the_save_list_holds_both_kinds_in_the_file_systems_order() {
 fn a_project_saves_in_its_own_folder_and_lists_the_originals_saves() {
     let own = save_folder_for("project-own");
     let original = save_folder_for("project-original");
-    save_file_at(&own, "frontier game.s2save", 100);
+    save_file_at(&own, "mod game.s2save", 100);
     save_file_at(&own, "stray.sav", 100);
     save_file_at(&own, "Autosave.s2save", 300);
     save_file_at(&original, "reborn game.s2save", 100);
@@ -1332,7 +1329,7 @@ fn a_project_saves_in_its_own_folder_and_lists_the_originals_saves() {
             ("17-03-2023 16-40-11 Coastal Storm".to_owned(), false),
             ("Autosave".to_owned(), false),
             ("Autosave".to_owned(), true),
-            ("frontier game".to_owned(), true),
+            ("mod game".to_owned(), true),
         ]
     );
     // CONTINUE: the project's autosave (300) is newer than the original's
@@ -1352,7 +1349,7 @@ fn a_project_saves_in_its_own_folder_and_lists_the_originals_saves() {
     // The folder ours go to: --save-dir, else the project's, else Documents'.
     let (option, project, documents) = (
         PathBuf::from("harness"),
-        PathBuf::from("frontier"),
+        PathBuf::from("my-mod"),
         PathBuf::from("Documents/S2/saves"),
     );
     assert_eq!(
@@ -1399,11 +1396,10 @@ fn a_save_needs_a_name() {
     assert!(!save_enabled(""));
 }
 
-/// UI-MENU-5.1 (T6): while the game is written the dialog shows `!Saving...`
-/// at (50, 50) and no control; (T5) with the drive full `!Disk Full!` is the
-/// caption of the disabled `!Save` button and `!Delete` is disabled. Under 5 MB is full; an unread
-/// amount is not.
-// spec: UI-MENU-5.1 (T5, T6)
+/// UI-MENU-5.1 (UI-MENU T6): while the game is written the dialog shows `!Saving...` at (50, 50)
+/// and no control; (T5) with the drive full `!Disk Full!` is the caption of the disabled `!Save`
+/// button and `!Delete` is disabled. Under 5 MB is full; an unread amount is not.
+// spec: UI-MENU-5.1 (UI-MENU T5, T6)
 #[test]
 fn saving_shows_alone_and_a_full_drive_disables_save_and_delete() {
     let texts = Texts::default();
@@ -1626,9 +1622,10 @@ fn the_leave_dialog() {
 /// 100), its label 32 px right and 4 px lower; `!No` and the close button close only
 /// the dialog, the game menu not coming back. The question is centred on the
 /// frame's middle (3.3a e, seen in the original's picture).
-// spec: UI-MENU-3.3a (T17), UI-MENU-3.3
+// spec: UI-MENU-3.3a (UI-MENU T17), UI-MENU-3.3
 #[test]
-fn t17_exit_from_the_main_menu_asks_first() {
+#[expect(clippy::too_many_lines)]
+fn exit_from_the_main_menu_asks_first() {
     let texts = Texts::default();
     let screen = [1024.0, 768.0];
     let main = main_menu(&texts, screen, &[], None);
@@ -1793,8 +1790,8 @@ fn delete_asks_first() {
     )));
 }
 
-/// Q-298 c: more saves than the 11 rows: arrows right of the first and
-/// last row move the list a row; a row chooses its own save.
+/// More saves than the 11 rows: arrows right of the first and last row move the
+/// list a row; a row chooses its own save.
 // spec: UI-MENU-5.1, UI-MENU-6.1
 #[test]
 fn a_long_save_list_scrolls() {
@@ -1824,7 +1821,7 @@ fn a_long_save_list_scrolls() {
     };
     assert_eq!(rows(&menu).len(), SAVE_ROWS);
     assert_eq!(rows(&menu)[0].0, "save 0");
-    // Q-1042: the save list's bar as Select Map's: 14 saves, a step of 1 / 7.
+    // The save list's bar as Select Map's: 14 saves, a step of 1 / 7.
     for _ in 0..7 {
         menu.save_bar = bar_step(menu.save_bar, menu.saves.len(), 1);
         menu.save_scroll = bar_first(menu.save_bar, menu.saves.len());
@@ -1944,11 +1941,11 @@ fn the_engine_page() {
     assert_eq!(scene_slider_step(field::TERRAIN_QUALITY, 0.3), 0.3);
 }
 
-/// UI-MENU-4.0, 4.1 (Q-1047, E-ui-034): the game page: AUTOSAVE, Infowindow
-/// and DayNightCycle are drop-downs at (168, 72 / 104 / 136), their captions at
-/// x 24; Infowindow lists On first; no BACK and no page button; `!Reset`
-/// at (168, 408) puts the autosave at 10 minutes, Infowindow Off, the
-/// autosave on leaving off and keeps DayNightCycle.
+/// UI-MENU-4.0, 4.1: the game page: AUTOSAVE, Infowindow and DayNightCycle are
+/// drop-downs at (168, 72 / 104 / 136), their captions at x 24; Infowindow
+/// lists On first; no BACK and no page button; `!Reset` at (168, 408) puts the
+/// autosave at 10 minutes, Infowindow Off, the autosave on leaving off and
+/// keeps DayNightCycle.
 // spec: UI-MENU-4.0, UI-MENU-4.1, SET-5.6
 #[test]
 fn the_game_settings_page() {
@@ -1997,11 +1994,11 @@ fn the_game_settings_page() {
     );
 }
 
-/// UI-SETUP-1.8 (Q-211 b, T16): a slot's portrait, emblem and colour cell by
+/// UI-SETUP-1.8 (UI-SETUP T16): a slot's portrait, emblem and colour cell by
 /// its tribe, level (human 2, a computer its strength, open 0) and colour.
-// spec: UI-SETUP-1.8 (T16)
+// spec: UI-SETUP-1.8 (UI-SETUP T16)
 #[test]
-fn t16_slot_pictures_by_level() {
+fn slot_pictures_by_level() {
     let slot = |kind, strength, tribe| Slot {
         kind,
         strength,
@@ -2027,13 +2024,13 @@ fn t16_slot_pictures_by_level() {
     assert_eq!(colour_square(0), [520, 216, 24, 24]);
 }
 
-/// UI-SETUP-1.8 'What a click on them does' (Q-211, T18): a computer slot
-/// at strength 2 (Strong), Chinese, colour 7: its emblem, then its
-/// portrait, then its colour square clicked on the free play page: each
-/// value steps and wraps, and the page then shows the stepped pictures.
-// spec: UI-SETUP-1.8 (T18)
+/// UI-SETUP-1.8 'What a click on them does' (UI-SETUP T18): a computer slot at
+/// strength 2 (Strong), Chinese, colour 7: its emblem, then its portrait, then
+/// its colour square clicked on the free play page: each value steps and wraps,
+/// and the page then shows the stepped pictures.
+// spec: UI-SETUP-1.8 (UI-SETUP T18)
 #[test]
-fn t18_slot_clicks_step_and_wrap() {
+fn slot_clicks_step_and_wrap() {
     let mut menu = free_play_menu();
     menu.slots[1] = Slot {
         kind: SlotKind::Computer,
@@ -2114,12 +2111,11 @@ fn t18_slot_clicks_step_and_wrap() {
     assert!(!slot_click(&mut menu.slots, &MenuAction::StartGame));
 }
 
-/// UI-MENU-2.1 "How the bar works" (Q-1042 c): while the bar is pressed
-/// (track or thumb) each update moves v three quarters of the way to the
-/// pointer's height / 194, so a click moves the thumb toward the pointer
-/// and a drag follows it; with everything shown v stays 0.5. (b) An arrow
-/// held steps at once, then again in the first update in which the 0.05 s
-/// countdown is no longer above 0.
+/// UI-MENU-2.1 "How the bar works": while the bar is pressed (track or thumb)
+/// each update moves v three quarters of the way to the pointer's height / 194,
+/// so a click moves the thumb toward the pointer and a drag follows it; with
+/// everything shown v stays 0.5. (b) An arrow held steps at once, then again in
+/// the first update in which the 0.05 s countdown is no longer above 0.
 // spec: UI-MENU-2.1
 #[test]
 fn the_pressed_bar_chases_the_pointer_and_a_held_arrow_repeats() {
@@ -2163,16 +2159,17 @@ fn the_pressed_bar_chases_the_pointer_and_a_held_arrow_repeats() {
     assert_eq!((menu.map_bar, menu.map_scroll), (1.0, 9));
 }
 
-/// SET-5.2, 5.5, 5.7 (E-ui-035, T7): the Graphics, Input and Network pages.
-/// Graphics: RESOLUTION at (168, 72) showing the mode `<w> x <h>`, MODE at
-/// (168, 104), no Reset. Input: SCROLL SPEED a slider at (168, 72) with its
-/// caption 12 px lower than a drop-down's, then MOUSE SCROLLING, BORDER
-/// SCROLLING, SMART CURSOR, FREE CAMERA at 104, 136, 168, 200 bound to
-/// fields 6, 8, 9, 21, Reset shown (6 off, 7 = 0.25, 8 on, 9 on, 21 off).
-/// Network: CALLSIGN with the player's name at (168, 72), INTERNET SPEED
-/// at (168, 104) NONE to LAN showing NONE, Reset shown. Every tab is on.
+/// SET-5.2, 5.5, 5.7 (T7): the Graphics, Input and Network pages. Graphics:
+/// RESOLUTION at (168, 72) showing the mode `<w> x <h>`, MODE at (168, 104), no
+/// Reset. Input: SCROLL SPEED a slider at (168, 72) with its caption 12 px
+/// lower than a drop-down's, then MOUSE SCROLLING, BORDER SCROLLING, SMART
+/// CURSOR, FREE CAMERA at 104, 136, 168, 200 bound to fields 6, 8, 9, 21, Reset
+/// shown (6 off, 7 = 0.25, 8 on, 9 on, 21 off). Network: CALLSIGN with the
+/// player's name at (168, 72), INTERNET SPEED at (168, 104) NONE to LAN showing
+/// NONE, Reset shown. Every tab is on.
 // spec: SET-5.2, SET-5.5, SET-5.7, UI-MENU-4.0, UI-MENU-4.3
 #[test]
+#[expect(clippy::too_many_lines)]
 fn the_graphics_input_and_network_pages() {
     crate::menus::settings::hold_files();
     let texts = Texts::parse(
@@ -2302,10 +2299,10 @@ fn the_graphics_input_and_network_pages() {
     assert!(!reset_settings_page(&mut menu.settings, 5));
 }
 
-/// UI-SETUP-1.8 (E-ui-035): START's tooltip after the human slot's row is
-/// filled: "Ready to start" while the start positions are distinct, "Double
-/// allocation of HQ" while two slots share one (and START is off).
-// spec: UI-SETUP-1.8 (T20)
+/// UI-SETUP-1.8: START's tooltip after the human slot's row is filled: "Ready
+/// to start" while the start positions are distinct, "Double allocation of HQ"
+/// while two slots share one (and START is off).
+// spec: UI-SETUP-1.8 (UI-SETUP T20)
 #[test]
 fn starts_tooltip_tells_ready_or_a_shared_start() {
     let texts = Texts::parse(
@@ -2332,9 +2329,9 @@ fn starts_tooltip_tells_ready_or_a_shared_start() {
 /// the MP_ rows tan (238, 189, 115), the sp rows (219, 199, 186), another
 /// file (253, 139, 107), left 9 px into the bar, the 16 px line centred on
 /// it.
-// spec: UI-MENU-2.1 (T22), UI-MENU-1.8
+// spec: UI-MENU-2.1 (UI-MENU T22), UI-MENU-1.8
 #[test]
-fn t22_select_map_rows() {
+fn select_map_rows() {
     let mut menu = free_play_menu();
     let files = ["MP_2P_Storm_Coast", "Foo", "sp01_big_fish"];
     menu.maps = files
@@ -2392,9 +2389,9 @@ fn t22_select_map_rows() {
 /// UI-MENU T20: map files AB, A_B, ab2, Zeta list as AB, ab2, A_B, Zeta
 /// (upper-cased, `_` after the letters and digits); the shipped twenty in
 /// the order read live.
-// spec: UI-MENU-2.1 (T20)
+// spec: UI-MENU-2.1 (UI-MENU T20)
 #[test]
-fn t20_select_map_order() {
+fn select_map_order() {
     let files = |names: &[&str]| -> Vec<PathBuf> {
         names
             .iter()
@@ -2440,12 +2437,11 @@ fn t20_select_map_order() {
 }
 
 /// SET-5.2 (ours: both take effect at once, the profile written only on a
-/// change; full screen a borderless window of the monitor's size, Q-1097):
-/// RESOLUTION's list is the device's sizes that fit the monitor with the
-/// window's own; a choice keeps the size in SET-4 fields 5 and 6; MODE
-/// Fullscreen (the first entry) lists the monitor's size alone, and a
-/// RESOLUTION choice then changes nothing; Windowed again goes back to the
-/// kept size.
+/// change; full screen a borderless window of the monitor's size): RESOLUTION's
+/// list is the device's sizes that fit the monitor with the window's own; a
+/// choice keeps the size in SET-4 fields 5 and 6; MODE Fullscreen (the first
+/// entry) lists the monitor's size alone, and a RESOLUTION choice then changes
+/// nothing; Windowed again goes back to the kept size.
 // spec: SET-5.2, SET-4
 #[test]
 fn the_graphics_page_chooses_the_window() {

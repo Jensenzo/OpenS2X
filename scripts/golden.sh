@@ -12,6 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/recording-guard.sh
+source scripts/plain-game.sh
 refuse_while_recording
 bless=""
 [[ "${1:-}" == "--bless" ]] && bless="--bless"

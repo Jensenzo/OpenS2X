@@ -139,8 +139,8 @@ pub fn ship_rotation(heading: f32, pitch: f32, roll: f32) -> bevy::math::Quat {
     Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch) * Quat::from_rotation_z(roll)
 }
 
-/// GFX-ANIM-7.2: each ship's phase starts 0.89759797 x its creation index
-/// further on.
+/// Each ship's phase starts 0.89759797 x its creation index further on
+/// (GFX-ANIM-7.2).
 pub const SHIP_PHASE_OFFSET: f32 = 0.897_597_97;
 
 /// GFX-ANIM-7.2 (Q-181 e): the phase advances by 2 pi x time x 0.25, one
@@ -170,9 +170,9 @@ mod tests {
     /// flag step of 17 ticks from tick 100: the door opens in tick 100,
     /// stays open through tick 116 and closes 0.6 s after it; one open and
     /// one close.
-    // spec: GFX-ANIM-6.1a (T7b)
+    // spec: GFX-ANIM-6.1a (GFX-ANIM T7b)
     #[test]
-    fn t7b_door_open_through_the_step() {
+    fn door_open_through_the_step() {
         let doors: HashMap<Point, Point> = [((5, 5), (6, 5))].into();
         let mut door = Door::Closed;
         let (mut opens, mut closes) = (0, 0);
@@ -278,9 +278,9 @@ mod tests {
     }
 
     /// GFX-ANIM T8: a moving ship at p = 0.
-    // spec: GFX-ANIM-7.2 (T8)
+    // spec: GFX-ANIM-7.2 (GFX-ANIM T8)
     #[test]
-    fn t8_ship() {
+    fn a_moving_ship_bobs() {
         let (pitch, roll, lift) = bobbing(0.0, true);
         assert!(close(pitch, (0.2f32.sin() + 1.0) * 0.04));
         assert!(close(roll, (0.4f32.sin() + 1.0) * 0.08));
@@ -296,7 +296,7 @@ mod tests {
     /// degrees.
     // spec: GFX-ANIM-7.2a (T22), GFX-OBJ-1.8
     #[test]
-    fn t22_ship_turn_axes_and_order() {
+    fn ship_turn_axes_and_order() {
         use crate::render::world3d::{bevy_yaw, from_bevy};
         use bevy::math::{Quat, Vec3};
         use std::f32::consts::FRAC_PI_2;

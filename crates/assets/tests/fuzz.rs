@@ -353,12 +353,12 @@ fn profile_files_round_trip() {
     }
 }
 
-/// Real files of the install (decoded from rc00 where wrapped) by format:
-/// `per_format` of each, spread evenly over the format's files in name
-/// order.
 /// Seed inputs by decoder name.
 type SeedSets = Vec<(&'static str, Vec<Vec<u8>>)>;
 
+/// Real files of the install (decoded from rc00 where wrapped) by format:
+/// `per_format` of each, spread evenly over the format's files in name
+/// order.
 fn install_seeds(per_format: usize) -> Option<SeedSets> {
     let dir = common::game_dir()?;
     let mut files: Vec<PathBuf> = Vec::new();

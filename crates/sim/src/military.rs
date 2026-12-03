@@ -8,24 +8,23 @@ use crate::{
     Building, PlayerId, Rejection, Request, Requester, Settler, SettlerJob, Target, World,
 };
 
-/// MIL-SOL-1.1: soldier ranks 0 to 4.
+/// Soldier ranks 0 to 4 (MIL-SOL-1.1).
 pub const SOLDIER_RANKS: usize = 5;
-/// MIL-SOL-3.1: the enemy distance when there is no enemy building.
+/// The enemy distance when there is no enemy building (MIL-SOL-3.1).
 const NO_ENEMY: i32 = 1000;
-/// MIL-SOL-3.2: distances above / from which the far and medium factors
-/// apply.
+/// Distances above / from which the far and medium factors apply (MIL-SOL-3.2).
 const FAR_ABOVE: i32 = 24;
 const MEDIUM_FROM: i32 = 19;
-/// MIL-SOL-4.4: ticks a building waits between two releases.
+/// Ticks a building waits between two releases (MIL-SOL-4.4).
 pub(crate) const RELEASE_COOLDOWN: u32 = 40;
-/// MIL-SOL-4.7a: the ticks a soldier sent for a request stands before its
-/// walk starts (its creation tick), kept in its action timer.
+/// The ticks a soldier sent for a request stands before its walk starts (its
+/// creation tick), kept in its action timer (MIL-SOL-4.7a).
 pub(crate) const SOLDIER_FIRST_STAND: u32 = 1;
-/// MIL-SOL-1.2: the heal counter passes this, then health rises.
+/// The heal counter passes this, then health rises (MIL-SOL-1.2).
 const HEAL_PASSES: u32 = 600;
-/// MIL-SOL-1.4: radius a walking soldier explores.
+/// Radius a walking soldier explores (MIL-SOL-1.4).
 const SOLDIER_EXPLORE: u32 = 2;
-/// MIL-PROM-3.1: coin check period.
+/// Coin check period (MIL-PROM-3.1).
 const COIN_PERIOD: u32 = 33;
 /// Counters of the global military update (MIL-SOL-3.1, 4.1, 5.1,
 /// MIL-PROM-4.1): they count from these values down to 0, then run.
@@ -33,7 +32,7 @@ const DISTANCE_TOP: u32 = 10;
 const ALLOCATION_TOP: u32 = 20;
 const RECRUIT_TOP: u32 = 100;
 const PROMOTION_TOP: u32 = 300;
-/// MIL-PROM-4.1: the counter after a run.
+/// The counter after a run (MIL-PROM-4.1).
 const PROMOTION_PERIOD_TOP: u32 = 300;
 /// MIL-SOL-7.1: the highest slider position the commands accept (Q-060).
 const MAX_FACTOR: u32 = 1000;
@@ -57,7 +56,7 @@ pub struct MilitarySettings {
     defenders: u32,
     /// Defense type 1, "prefer strong soldiers".
     pub prefer_strong: bool,
-    /// MIL-SOL-5.1: privates one warehouse makes per run.
+    /// Privates one warehouse makes per run (MIL-SOL-5.1).
     pub recruit_count: u32,
 }
 
@@ -74,6 +73,17 @@ impl Default for MilitarySettings {
 }
 
 impl MilitarySettings {
+    /// FMT-SAV-6.11
+    pub(crate) fn restored(m: &crate::RestoredMilitarySettings) -> Self {
+        Self {
+            allocation: m.allocation.map(|f| f.bits()),
+            attack: m.attack.bits(),
+            defenders: m.defenders.bits(),
+            prefer_strong: m.prefer_strong,
+            recruit_count: m.recruit_count,
+        }
+    }
+
     /// The allocation factor of class 0 (near), 1 (medium) or 2 (far).
     pub fn allocation(&self, class: usize) -> f32 {
         f32::from_bits(self.allocation[class])
@@ -95,6 +105,18 @@ pub(crate) struct Timers {
     allocation: u32,
     recruit: u32,
     promotion: u32,
+}
+
+impl Timers {
+    /// The saved counters, in the save's order (FMT-SAV-6.9).
+    pub(crate) fn restored([recruit, distance, allocation, promotion]: [u32; 4]) -> Self {
+        Self {
+            distance: distance.min(DISTANCE_TOP),
+            allocation: allocation.min(ALLOCATION_TOP),
+            recruit: recruit.min(RECRUIT_TOP),
+            promotion: promotion.min(PROMOTION_PERIOD_TOP),
+        }
+    }
 }
 
 impl Default for Timers {
@@ -134,23 +156,23 @@ enum Away {
 /// (TER-2.1, MIL-SOL-2, MIL-PROM-3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MilitaryBuilding {
-    /// TER-2.1: the one-time territory flag.
+    /// The one-time territory flag (TER-2.1).
     pub applied: bool,
-    /// MIL-SOL-2.2: settler ids of its soldiers, in the order they were
-    /// linked.
+    /// Settler ids of its soldiers, in the order they were linked
+    /// (MIL-SOL-2.2).
     pub soldiers: Vec<usize>,
-    /// MIL-SOL-4.4: ticks until the next soldier may leave.
+    /// Ticks until the next soldier may leave (MIL-SOL-4.4).
     pub cooldown: u32,
     /// MIL-SOL-3.1: the enemy distance; -1 before the first update.
     pub enemy_distance: i32,
-    /// MIL-PROM-3.3: the coin accumulator, a 32-bit float as bits.
+    /// The coin accumulator, a 32-bit float as bits (MIL-PROM-3.3).
     pub(crate) accumulator: u32,
-    /// MIL-PROM-3.2: coin supply switch, on at creation.
+    /// Coin supply switch, on at creation (MIL-PROM-3.2).
     pub coin_switch: bool,
-    /// MIL-SOL-4.6: "move soldiers out".
+    /// "move soldiers out" (MIL-SOL-4.6).
     pub move_out: bool,
-    /// MIL-SOL-6.1: soldiers of each rank the headquarters keeps outside
-    /// its stock.
+    /// Soldiers of each rank the headquarters keeps outside its stock
+    /// (MIL-SOL-6.1).
     pub castle: [u32; SOLDIER_RANKS],
 }
 
@@ -199,7 +221,7 @@ impl World {
         self.military_settings.entry(player).or_default()
     }
 
-    /// MIL-SOL-7.1: the settings of `player`.
+    /// The settings of `player` (MIL-SOL-7.1).
     pub fn military_settings(&self, player: PlayerId) -> MilitarySettings {
         self.military_settings
             .get(&player)
@@ -222,12 +244,12 @@ impl World {
         self.military.iter().map(|(&at, m)| (at, m))
     }
 
-    /// TER-5.4: whether the land of the two players has touched.
+    /// Whether the land of the two players has touched (TER-5.4).
     pub fn have_met(&self, a: PlayerId, b: PlayerId) -> bool {
         self.contacts.contains(&(a.0.min(b.0), a.0.max(b.0)))
     }
 
-    /// MIL-SOL-1.1: the rank of a soldier profession.
+    /// The rank of a soldier profession (MIL-SOL-1.1).
     pub fn soldier_rank(&self, profession: u32) -> Option<usize> {
         self.military_rules
             .soldiers
@@ -235,7 +257,7 @@ impl World {
             .position(|&g| g == Some(profession))
     }
 
-    /// MIL-SOL-1.1: the maximum health of a rank.
+    /// The maximum health of a rank (MIL-SOL-1.1).
     pub fn soldier_max_health(&self, rank: usize) -> u32 {
         self.military_rules
             .max_health
@@ -288,11 +310,10 @@ impl World {
         self.present_ranks(at).len()
     }
 
-    /// AI-MIL-5.4 "def as built, restated" (T35, T36; Q-1082, E-ai-086):
-    /// the building's whole soldier list, wherever they are: inside, out
-    /// attacking or defending, and those still walking to it from a
-    /// warehouse (listed from the moment they are sent). The computer
-    /// player's def.
+    /// AI-MIL-5.4 "def as built, restated": the building's whole soldier list,
+    /// wherever they are: inside, out attacking or defending, and those still
+    /// walking to it from a warehouse (listed from the moment they are sent).
+    /// The computer player's def.
     pub fn listed_soldiers(&self, at: Point) -> usize {
         self.military.get(&at).map_or(0, |m| m.soldiers.len())
     }
@@ -313,7 +334,7 @@ impl World {
             .collect()
     }
 
-    /// MIL-SOL-2.1: the building types that count as military.
+    /// The building types that count as military (MIL-SOL-2.1).
     fn is_headquarters_type(&self, building: &Building) -> bool {
         self.building_types[&building.building_type].warehouse
     }
@@ -343,7 +364,7 @@ impl World {
         found.into_iter().map(|(_, at)| at).collect()
     }
 
-    /// MIL-PROM-2.1: whether the building can use coins.
+    /// Whether the building can use coins (MIL-PROM-2.1).
     fn can_use_coins(&self, at: Point) -> bool {
         let Some(building) = self.building_at(at) else {
             return false;
@@ -366,7 +387,7 @@ impl World {
         })
     }
 
-    // ---- The per-building part (ECO-REQ-0.2, E-mil-002) ----
+    // ---- The per-building part (ECO-REQ-0.2) ----
 
     /// The military part of one building update of a finished building:
     /// release cooldown, headquarters soldiers or coin check, and the
@@ -385,10 +406,10 @@ impl World {
         self.check_occupation(at);
     }
 
-    /// MIL-PROM-3.2 (T13), ECO-REQ-5.3f: the orders on the list of the
-    /// building on `at`, whatever their good: those open, and those served
-    /// whose ware is on its way (filed with the ware on a flag or with a
-    /// carrier, or with the warehouse helper carrying it out).
+    /// MIL-PROM-3.2, ECO-REQ-5.3f: the orders on the list of the building on
+    /// `at`, whatever their good: those open, and those served whose ware is on
+    /// its way (filed with the ware on a flag or with a carrier, or with the
+    /// warehouse helper carrying it out).
     #[cfg(test)]
     pub(crate) fn orders_filed_for(&self, at: Point) -> usize {
         let open = self.orders.iter().filter(|o| o.target.at == at).count();
@@ -444,10 +465,9 @@ impl World {
             }
             return;
         }
-        // T13 (E-mil-023): "no open order" is the building's own order list
-        // empty, whatever the good; a served order stays on it until its
-        // ware is delivered (ECO-REQ-5.3f), so no coin is ordered while one
-        // is on its way.
+        // T13: "no open order" is the building's own order list empty, whatever
+        // the good; a served order stays on it until its ware is delivered
+        // (ECO-REQ-5.3f), so no coin is ordered while one is on its way.
         if self.any_order_filed_for(at) {
             return;
         }
@@ -461,10 +481,9 @@ impl World {
         }
     }
 
-    /// MIL-SOL-6.2: every tick the headquarters brings its soldiers to the
-    /// wanted number per rank.
+    /// Every tick the headquarters brings its soldiers to the wanted number per
+    /// rank (MIL-SOL-6.2).
     fn update_headquarters_soldiers(&mut self, at: Point) {
-        let building = *self.building_at(at).expect("a building");
         if self.has_attackers(at) {
             // MIL-SOL-6.3: while attackers are reported and no soldier is
             // present, one of each rank in stock comes out, general first.
@@ -476,9 +495,9 @@ impl World {
             return;
         }
         for rank in 0..SOLDIER_RANKS {
-            let Some(good) = self.military_rules.soldiers[rank] else {
+            if self.military_rules.soldiers[rank].is_none() {
                 continue;
-            };
+            }
             let wanted = self.military[&at].castle[rank] as usize;
             let present: Vec<usize> = self
                 .present_ranks(at)
@@ -489,20 +508,24 @@ impl World {
             if present.len() > wanted {
                 // One goes back into the stock.
                 let id = present[0];
-                self.settlers[id] = None;
                 self.military
                     .get_mut(&at)
                     .expect("military")
                     .soldiers
                     .retain(|&s| s != id);
-                if let Some(w) = self.warehouses.get_mut(&at) {
-                    w.add(good, 1);
+                // MIL-SOL-6.6: he counts in the stock after this tick's
+                // settlers' part, not for a request whose turn comes in it: his
+                // own update in it takes him in (a walk home that has ended,
+                // its last tick left).
+                let target = self.target_of(at).expect("a building");
+                if let Some(s) = self.settlers[id].as_mut() {
+                    s.job = SettlerJob::Home { target };
+                    s.timer = 2;
                 }
             } else if present.len() < wanted {
                 self.bring_out_soldier(at, rank);
             }
         }
-        let _ = building;
     }
 
     /// MIL-SOL-6.2: one soldier of `rank` leaves the stock at the door and
@@ -622,16 +645,16 @@ impl World {
                 health,
                 heal: 0,
             };
-            // MIL-ATK-5.1 (T35, E-mil-029): his walk job ends one update
-            // after the step onto the field: no candidate of 5.1 until his
-            // next update (the timer, counted down there).
+            // MIL-ATK-5.1: his walk job ends one update after the step onto the
+            // field: no candidate of 5.1 until his next update (the timer,
+            // counted down there).
             settler.timer = 1;
         } else {
             self.plan_home_excluding(settler, None);
         }
     }
 
-    /// MIL-SOL-1.2: one tick of a present soldier.
+    /// One tick of a present soldier (MIL-SOL-1.2).
     pub(crate) fn heal_soldier(&self, settler: &mut Settler) {
         let Some(rank) = self.soldier_rank(settler.profession) else {
             return;
@@ -647,7 +670,7 @@ impl World {
         }
     }
 
-    /// MIL-SOL-1.4: a walking soldier uncovers the fields around it.
+    /// A walking soldier uncovers the fields around it (MIL-SOL-1.4).
     pub(crate) fn soldier_explores(&mut self, player: PlayerId, at: Point) {
         if !self.explored(player, at) {
             self.explore(player, at, SOLDIER_EXPLORE);
@@ -670,8 +693,8 @@ impl World {
         self.unlink_target(target, id, leveller);
     }
 
-    /// TRN-FREE-6.3a: what [`World::unlink_home`] does to the building or
-    /// site, for a settler whose object is already taken out.
+    /// What [`World::unlink_home`] does to the building or site, for a settler
+    /// whose object is already taken out (TRN-FREE-6.3a).
     pub(crate) fn unlink_target(&mut self, target: crate::Target, id: usize, leveller: bool) {
         if self.target_building(target).is_none() {
             return;
@@ -685,8 +708,8 @@ impl World {
                 site.builder_on_way = false;
             }
         } else {
-            // 6.3a Worker (Q-1056): the production building counts him no
-            // more; its timer's next firing asks for a worker (ECO-REQ-1.4).
+            // 6.3a Worker: the production building counts him no more; its
+            // timer's next firing asks for a worker (ECO-REQ-1.4).
             let index = self.terrain.index(target.at);
             if let Some(b) = self.buildings[index].as_mut() {
                 b.workers = b.workers.saturating_sub(1);
@@ -701,10 +724,9 @@ impl World {
         let Some(mut settler) = self.settlers[id].take() else {
             return;
         };
-        // MIL-SOL-4.5 (T19): it first takes the one step from the
-        // building's field to its flag and is sent home on arriving there
-        // (TRN-FREE-6.4a from that tick, the walk home searched from the
-        // flag).
+        // MIL-SOL-4.5: it first takes the one step from the building's field to
+        // its flag and is sent home on arriving there (TRN-FREE-6.4a from that
+        // tick, the walk home searched from the flag).
         let flag = self.flag_of(at);
         let inside = matches!(settler.job, SettlerJob::Garrison { .. }) && settler.walker.at == at;
         if inside && grid::distance(at, flag) == 1 {
@@ -715,6 +737,18 @@ impl World {
                 stand: None,
                 health: crate::settlers::carried_health(&settler.job),
             };
+        } else if matches!(settler.job, SettlerJob::ToMilitary { .. })
+            && settler.walker.is_walking()
+        {
+            // TRN-FREE-6.4b: released on his road walk to the building, he goes
+            // home as a worker walking to his removed building does: going home
+            // from the release, his walk ends on the next flag he reaches (A),
+            // then the steps of 6.4a (standing A, A + 1, home in A
+            // + 2); no search from where he is.
+            let mut walk = settler.walker.clone();
+            walk.end_at_next(|f| self.flag_at(f).is_some());
+            self.start_leaving(&mut settler);
+            settler.walker.path = walk.path;
         } else {
             self.plan_home_excluding(&mut settler, None);
         }
@@ -723,9 +757,14 @@ impl World {
 
     // ---- Serving a soldier request (MIL-SOL-4.7) ----
 
-    /// Serve the soldier request of the building `target`; true if a
-    /// soldier was sent.
-    pub(crate) fn serve_soldier(&mut self, player: PlayerId, target: Target) -> bool {
+    /// Serve the soldier request of the building `target` (the queue's
+    /// entry `index`, if it is one); true if a soldier was sent.
+    pub(crate) fn serve_soldier(
+        &mut self,
+        player: PlayerId,
+        target: Target,
+        index: Option<usize>,
+    ) -> bool {
         let destination = self.flag_of(target.at);
         let ranks = self.military_rules.soldiers;
         let has_any = |world: &World, at: &Point| {
@@ -739,11 +778,22 @@ impl World {
             .into_iter()
             .filter(|at| has_any(self, at))
             .collect();
-        let search = crate::transport::Search::Settler;
-        let Some((from, _)) = self.nearest_warehouse(player, candidates, destination, search)
-        else {
+        let Some((from, _)) = self.nearest_warehouse(player, candidates, destination, false) else {
+            // SHIP-4.1: with no warehouse over land holding a soldier of any
+            // rank, the request is attached to a harbour as a settler request
+            // is, its need the request's good (the private's).
+            if let Some(index) = index {
+                self.settler_harbour_step(index);
+            }
             return false;
         };
+        // SHIP-4.1: a request that finds a warehouse over land is detached
+        // before it is served.
+        if let Some(index) = index {
+            if let Some(h) = self.queue[index].harbour.take() {
+                self.detach_need(h, self.queue[index].profession);
+            }
+        }
         if self.warehouses[&from].cooldown > 0 {
             return false;
         }
@@ -807,8 +857,8 @@ impl World {
         }
     }
 
-    /// MIL-SOL-4.2: R, the open requests of the building, whatever their
-    /// profession.
+    /// R, the open requests of the building, whatever their profession
+    /// (MIL-SOL-4.2).
     pub(crate) fn linked_requests(&self, player: PlayerId, target: Target) -> usize {
         self.queue
             .iter()
@@ -826,13 +876,19 @@ impl World {
             .find(|r| r.player == player && Self::linked_to(r, target))
         {
             request.requester = Requester::Unlinked;
+            // SHIP-4.1 (Q-063 end): a cancelled request leaves its harbour's
+            // need at once.
+            if let Some(h) = request.harbour.take() {
+                let good = request.profession;
+                self.detach_need(h, good);
+            }
         }
     }
 
     // ---- The global military update (ECO-REQ-0.2) ----
 
-    /// MIL-SOL-3 to 5, MIL-PROM-4: recruiting, enemy distances, allocation
-    /// and promotion, each on its own counter.
+    /// Recruiting, enemy distances, allocation and promotion, each on its own
+    /// counter (MIL-SOL-3 to 5, MIL-PROM-4).
     pub(crate) fn update_military(&mut self) {
         let mut timers = self.military_timers;
         if due(&mut timers.recruit, RECRUIT_TOP) {
@@ -853,8 +909,8 @@ impl World {
         self.burn_ruins();
     }
 
-    /// MIL-SOL-5.1: every warehouse makes privates from helper, sword,
-    /// shield and beer.
+    /// Every warehouse makes privates from helper, sword, shield and beer
+    /// (MIL-SOL-5.1).
     fn recruit(&mut self) {
         let Some(private) = self.military_rules.soldiers[0] else {
             return;
@@ -940,7 +996,7 @@ impl World {
         }
     }
 
-    /// MIL-SOL-3.2: soldiers a building wants.
+    /// Soldiers a building wants (MIL-SOL-3.2).
     pub fn wanted_soldiers(&self, at: Point) -> u32 {
         let (Some(building), Some(m)) = (self.building_at(at), self.military.get(&at)) else {
             return 0;
@@ -963,7 +1019,7 @@ impl World {
         wanted.max(1) as u32
     }
 
-    /// MIL-SOL-4: every building asks for one more soldier or lets one go.
+    /// Every building asks for one more soldier or lets one go (MIL-SOL-4).
     fn allocate_soldiers(&mut self) {
         let Some(placeholder) = self.military_rules.soldiers[0] else {
             return;
@@ -1006,8 +1062,8 @@ impl World {
             if d < 0 {
                 // Step 2: the soldiers not present (MIL-SOL-2.4), in list
                 // order: walking to it, going home after a short walk still
-                // linked (TRN-FREE-6.3a), and (Q-142, Q-1070; E-mil-018)
-                // those out on an attack or in a fight.
+                // linked (TRN-FREE-6.3a), and those out on an attack or in a
+                // fight.
                 let away: Vec<(usize, Away)> = {
                     let m = &self.military[&at];
                     m.soldiers
@@ -1102,7 +1158,7 @@ impl World {
         Some(index)
     }
 
-    /// MIL-PROM-4.2: the promotion run.
+    /// The promotion run (MIL-PROM-4.2).
     fn promote(&mut self) {
         let Some(coin) = self.roles.coin else { return };
         for at in self.military_order() {

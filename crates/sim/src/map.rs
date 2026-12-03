@@ -91,7 +91,7 @@ impl Terrain {
         sum / fields.len().max(1) as i64
     }
 
-    /// MAP-GRID-4.1: columns and rows of the sample lattice.
+    /// Columns and rows of the sample lattice (MAP-GRID-4.1).
     pub fn sample_size(&self) -> (u32, u32) {
         (
             grid::SAMPLES_PER_FIELD * self.width + 1,

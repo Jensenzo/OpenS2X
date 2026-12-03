@@ -37,6 +37,7 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
+#[expect(clippy::too_many_lines)]
 fn soak(args: &[String]) -> Result<ExitCode, String> {
     let mut out_dir = PathBuf::from("target/soak");
     let mut replay = None;

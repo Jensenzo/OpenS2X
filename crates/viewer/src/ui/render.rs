@@ -99,11 +99,10 @@ pub fn wrap(font: &bmfont::Font, text: &str, width: f32) -> Vec<String> {
     lines
 }
 
-/// UI-MENU-1.8 (b) (corrected 2026-11-14 b, E-ui-033, E-trace-026): a label
-/// (a single text line: titles, headings, captions, status lines, counts,
-/// text buttons) is drawn with flag 1 always added: its line box is centred
-/// vertically on its y, the line top half the font's line height above it
-/// (`small_no_alias_white` 12 -> 6 px, the others 16 -> 8 px).
+/// UI-MENU-1.8 (b): a label (a single text line: titles, headings, captions,
+/// status lines, counts, text buttons) is drawn with flag 1 always added: its
+/// line box is centred vertically on its y, the line top half the font's line
+/// height above it (`small_no_alias_white` 12 -> 6 px, the others 16 -> 8 px).
 pub fn label_top(at: [f32; 2], font: Font) -> [f32; 2] {
     let line = match font {
         Font::Heading => 12.0,
@@ -143,7 +142,7 @@ pub struct UiAssets {
     pub films: HashMap<u8, Handle<Image>>,
     /// UI-GAME-4.5: the ship view through its mask (`ship_view`).
     pub ship_view: Option<Handle<crate::render::ship_view::ShipViewMaterial>>,
-    /// UI-GAME-4.3a (T64): the building windows' portrait (`portrait`).
+    /// UI-GAME-4.3a: the building windows' portrait (`portrait`).
     pub building_view: Option<Handle<Image>>,
 }
 
@@ -204,7 +203,7 @@ impl UiAssets {
 #[derive(Resource, Default)]
 pub struct UiFrame {
     pub panels: Vec<Panel>,
-    /// UI-GAME-9.3: the tooltip of what the pointer is over on the map.
+    /// The tooltip of what the pointer is over on the map (UI-GAME-9.3).
     pub map_tooltip: Option<String>,
 }
 
@@ -254,19 +253,19 @@ pub struct UiEvents {
     pub hovered: Option<Action>,
     /// Where the pointer was when the last action fired.
     pub pointer: Option<[f32; 2]>,
-    /// UI-MENU-2.1 (Q-1042): the held arrow's repeat countdown, seconds.
+    /// The held arrow's repeat countdown, seconds (UI-MENU-2.1).
     repeat: f32,
 }
 
-/// UI-MENU-2.1 (Q-1042): a list's scroll arrow steps when pressed and
-/// again while held ([`crate::menus::menu::bar_repeat`]), not on release.
+/// A list's scroll arrow steps when pressed and again while held
+/// ([`crate::menus::menu::bar_repeat`]), not on release (UI-MENU-2.1).
 fn repeats(action: &Action) -> bool {
     use super::widgets::MenuAction as M;
     matches!(action, Action::Menu(M::MapScroll(_) | M::SaveScroll(_)))
 }
 
-/// UI-MENU-2.1 (Q-1042): a list's pressed bar, sent every update with the
-/// pointer `px` below the bar's top while it is held.
+/// A list's pressed bar, sent every update with the pointer `px` below the
+/// bar's top while it is held (UI-MENU-2.1).
 fn track_at(action: &Action, px: i32) -> Option<Action> {
     use super::widgets::MenuAction as M;
     match action {
@@ -416,7 +415,7 @@ pub struct UiButton {
     selected: bool,
     rect: AtlasRect,
     hover: Hover,
-    /// UI-MENU-1.4: the look while the mouse button is down on it.
+    /// The look while the mouse button is down on it (UI-MENU-1.4).
     pressed: Hover,
     /// A text button's normal and highlighted pictures.
     images: Option<(Handle<Image>, Handle<Image>)>,
@@ -429,12 +428,12 @@ pub struct UiButton {
 pub struct UiSlider {
     kind: super::widgets::SliderKind,
     value: f32,
-    /// UI-GAME-6.5: its kind's art.
+    /// Its kind's art (UI-GAME-6.5).
     art: super::widgets::SliderArt,
     enabled: bool,
     was_pressed: bool,
     knob: Entity,
-    /// UI-GAME-6.5 (a): the economy slider's fill.
+    /// The economy slider's fill (UI-GAME-6.5 a).
     fill: Option<Entity>,
 }
 
@@ -538,6 +537,7 @@ fn z_of(id: PanelId) -> i32 {
 }
 
 /// Spawn one panel's nodes.
+#[expect(clippy::too_many_lines)]
 fn spawn_panel(
     commands: &mut Commands,
     assets: &mut UiAssets,
@@ -806,10 +806,10 @@ fn spawn_panel(
                 kind,
                 enabled,
             } => {
-                // UI-GAME-6.5 (T61): the bar, the economy slider's fill cut to
-                // 200 v from its left edge (tinted while disabled), and the
-                // 20 x 20 knob at 2 + v (width - 23), all from the game's
-                // pictures; without them a flat bar and knob stand in.
+                // UI-GAME-6.5: the bar, the economy slider's fill cut to 200 v
+                // from its left edge (tinted while disabled), and the 20 x 20
+                // knob at 2 + v (width - 23), all from the game's pictures;
+                // without them a flat bar and knob stand in.
                 let art = super::widgets::SliderArt::of(*width);
                 let size = art.size();
                 let pictures = atlas(assets, art.bar.0).zip(atlas(assets, Atlas::Elements0));
@@ -1004,7 +1004,7 @@ pub fn sync_panels(
 /// UI-GAME-1.2, 1.4, 1.5: hover sprites, clicks on release, tooltips. The
 /// looks and tooltips are the nodes'; what a click does is [`widget_at`]'s, so
 /// a click in the first frames of a panel is not lost.
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn interact(
     mouse: Res<ButtonInput<MouseButton>>,
     mut events: ResMut<UiEvents>,
@@ -1050,7 +1050,7 @@ pub fn interact(
             Some(Hit::Picture { rect }) => Some(rect),
             _ => None,
         };
-        // UI-MENU-2.1 (Q-1042): a scroll arrow steps at once.
+        // UI-MENU-2.1: a scroll arrow steps at once.
         if let Some(action) = under.clone().filter(repeats) {
             events.sounds.push("uiClick1");
             events.actions.push(action);
@@ -1058,8 +1058,8 @@ pub fn interact(
         }
     }
     if mouse.pressed(MouseButton::Left) && !mouse.just_pressed(MouseButton::Left) {
-        // UI-MENU-2.1 (Q-1042): held on the arrow, it steps again each time
-        // the countdown runs out.
+        // UI-MENU-2.1: held on the arrow, it steps again each time the
+        // countdown runs out.
         if let Some(action) = events.pressed.clone().filter(repeats) {
             if under.as_ref() == Some(&action) {
                 let (due, left) = crate::menus::menu::bar_repeat(events.repeat, time.delta_secs());
@@ -1070,8 +1070,8 @@ pub fn interact(
             }
         }
     }
-    // UI-MENU-2.1 (Q-1042): the pressed bar follows the pointer every
-    // update, wherever the pointer goes while the button is held.
+    // UI-MENU-2.1: the pressed bar follows the pointer every update, wherever
+    // the pointer goes while the button is held.
     if mouse.pressed(MouseButton::Left) {
         let pressed = events.pressed.clone();
         if let (Some(action), Some(c)) = (pressed, window.cursor_position()) {
@@ -1364,11 +1364,10 @@ mod tests {
         );
     }
 
-    /// UI-MENU-1.8 (b) (E-trace-026): a label's line box is centred on its
-    /// y: the building window's captions at y 37 (`small_no_alias_white`,
-    /// line 12) have their line top at 31, a status line at y 160
-    /// (`light_system`, 16) at 152, a title at y 14 (`font_big_white`) at 6;
-    /// x is the anchor's.
+    /// UI-MENU-1.8 (b): a label's line box is centred on its y: the building
+    /// window's captions at y 37 (`small_no_alias_white`, line 12) have their
+    /// line top at 31, a status line at y 160 (`light_system`, 16) at 152, a
+    /// title at y 14 (`font_big_white`) at 6; x is the anchor's.
     // spec: UI-MENU-1.8, UI-GAME-4.1a
     #[test]
     fn labels_are_centred_on_their_y() {
@@ -1565,9 +1564,9 @@ mod tests {
         assert_eq!(events.pressed, None);
     }
 
-    /// UI-MENU-2.1 (Q-1042 b): a list's scroll arrow steps when pressed,
-    /// then again each time a 0.05 s countdown runs out while it is held
-    /// (every third frame at 60 frames a second), and not on release.
+    /// UI-MENU-2.1: a list's scroll arrow steps when pressed, then again each
+    /// time a 0.05 s countdown runs out while it is held (every third frame at
+    /// 60 frames a second), and not on release.
     // spec: UI-MENU-2.1
     #[test]
     fn a_held_scroll_arrow_steps_at_once_and_every_twentieth_second() {

@@ -79,12 +79,12 @@ differing pixels red. `s2-app image-diff` does the comparison.
 
 The scenes: the start camera on three maps at the five zoom steps, a
 woodcutter's hut site at 25, 50, 75 and 100 % of its work, a project's own
-building model (the repository's `tests/models/facets.glb`, hook W30) as the
+building model (the repository's `tests/models/facets.glb`) as the
 well beside a woodcutter's hut, a project's own trees (`tests/models/tree_*.glb`
-for the birches and firs at the default zoom, near and far versions, hook
-W30b), a project's own map objects (`tests/models/stones_*.glb` for the stone
-piles by their states, the bushes and small stones as other test models,
-hook W30c), the title, the
+for the birches and firs at the default zoom, near and far versions),
+a project's own map objects (`tests/models/stones_*.glb` for the stone
+piles by their states, the bushes and small stones as other test models),
+the title, the
 main menu, the free play page and the other menu pages (the six settings
 pages among them), every in-game dialog that can be opened from the command
 line (tools, military, distribution, transport, the six statistics pages,
@@ -397,6 +397,15 @@ the test's own. All of it needs `S2_GAME_DIR`.
   | 9 | two Strong, one Normal | 170609 | helped, attacking the weakest | alone: lost at 195352 and 231454 |
   | 10 | three Strong | not won | | lost at 76322 to 117155 |
 
+  That table was measured on 2026-11-05. The computer players and the military
+  clearance (ECO-PLACE-6) came closer to the original since, and on 2026-12-03 all
+  32 ways of `one_run` were played again for missions 2 and 9 (alone or beside a
+  computer player of strength 1, 2 or 3, four ways of attacking, with and without
+  flags on roads). Mission 2 is won by four of them, all beside a Hard one, in ticks
+  75713 to 86863 (`mission_2_is_won` plays the one in 82713); alone by none within
+  100,000. **Mission 9 is won by none within 200,000**, at best alive and 21 fields
+  off, so `mission_9_is_won` fails and the weekly job `data-tests` is red on it.
+
   The computer players are as the maps set them now, so 4 and 7, won against the
   weak stand-ins before, are not won by this player. It is the player's limit as far
   as is known: it has no food and mine economy of its own, and helped it shares one
@@ -570,7 +579,7 @@ a comment tag directly above `#[test]` (or in the step's description):
 ```rust
 // spec: ECO-DIST-2.1, ECO-DIST-2.3 (T1)
 #[test]
-fn t1_grain_picks() {
+fn grain_picks() {
 ```
 
 Lists written the short way count in full (`TRN-ROAD-6.1, 6.2`, or a spec

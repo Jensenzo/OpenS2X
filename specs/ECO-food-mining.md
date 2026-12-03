@@ -143,6 +143,11 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
   not reserved (ECO-OUT-6.5). After sowing the farmer walks back to the
   flag, walks in and rests (ECO-OUT-4.8). If the spot search finishes
   without a spot, he goes straight back to 3.1 without resting.
+  **One reservation per building** (2026-12-03, E-eco-078: code reading, recording, experiment
+  build; high): reserving a deposit for a building gives up the one it had. So the new field
+  of a sowing takes the place of the grain field reserved for harvest by the target search
+  (3.2), which is free again (its lifetime runs, 3.5) and is searched for anew after the
+  sowing (ECO-OUT-2.2). Test T71.
   Confidence: high.
 - **ECO-FOOD-3.4** A grain field that is ripe but not harvested within its
   lifetime withers (removed). A field reserved for harvest does not count
@@ -636,10 +641,12 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
   - it is a Coast field (MAP-GRID-7) on the same continent as the shipyard's
     field, and
   - at least one of its six neighbours is inside the map, is Water, is not
-    DoodadBlocked (FMT-S2M-4.4 bit 10), and is not the water field of an
-    existing ship (of any player) **still under construction**: a finished ship
-    (it has launched, ECO-FOOD-7.4b) no longer holds it, so the next ship can
-    be started on the same building field (added 2026-11-02 night, T61).
+    DoodadBlocked (FMT-S2M-4.4 bit 10), and **no ship of any player, finished or
+    not, lies on it** (corrected 2026-12-02, E-eco-077: code reading, the war
+    recording and an experiment build; high). A ship under construction lies on
+    its water field; a finished one on the field it is on now, so a launched ship
+    frees its water field only by sailing away (T61's had, T70's had not; the
+    text of 2026-11-02 took every finished ship as not holding it).
   The neighbours are tested in the order: direction 4, 5, 0, 1, 2, 3 of the
   original's indices (MAP-GRID directions 3, 4, 5, 0, 1, 2 by the same shift;
   medium, not measured: T57's site has one Water neighbour), and the
@@ -793,7 +800,9 @@ Level ground, room at the flags, switched on, unless stated.
 | T63 | 4.5: E-trace-013 (R3, the Hard game), player 1's three fishers' huts on (144, 38), (147, 41) and (146, 40) fishing the same water; in counter 43653 the fisher of (146, 40) takes the last unit of (146, 48), the field the hut on (147, 41) remembers from its spot search; that hut's catch ends in 43751 (its fisher standing on (145, 47); (146, 47) holds 7) | the fish layer; the fish | the catch takes nothing: (146, 47) holds 7 in the heap dumps of 44000 and 45500, 1 unit is left there at 51000 (the original's layer equals the rule's in all 1079 fish fields at 51000 and all 1082 at 30000); the hut still makes a fish (out at 43755). Taking from the first field around the fisherman instead empties (146, 47) at 50273, so the fisher of (146, 40) finds no fishing spot in 51417 and waits for its retry where the original picks a spot (its draw) and fishes there (a fish at 52001): the Hard 150 000 generator first differs at trace tick 51418; with the rule 52437 (experiment build on 0.12.3 with the rules of 2026-11-21; every other pair unchanged) |
 | T64 | ECO-FOOD-2.3 (a field emptied by another mine): E-trace-018 (R5, the Weak game), player 1's iron mines (130, 36) and (128, 35), both digging the field (129, 36) (no reservation, 2.5); the mine (130, 36) has its 101-tick try at counters 56 091, 56 192, ...; (128, 35) takes the field's last unit at 56 009 | the miner of (130, 36) at the start of his next cycle (56 095, after his rest) | his try of 56 091 finds (129, 36) empty, searches and takes (129, 37) (the first iron field of the flood, 7 units; the iron layer in the heap dump of 56 000 equals ours field by field); he begins work at 56 096 (recorded). Keeping the emptied field as current skips the try of 56 091: he waits at the start of his cycle until the try of 56 192 and works from 56 193: the Weak settlers (R5) apart at trace tick 56 440. With the rule (experiment build with every rule of 2026-11-21, 2026-11-22's T26 and AI-CON-9.3): the Weak settlers first differ at 56 717 (the next point, `MIL-building-upgrade.md` MIL-UPG-2.2a); every pair's first difference unchanged (matching generator ticks Weak 56 805 -> 56 822, Hard 54 404 -> 54 400) |
 | T65 | 5.14a: sp02_the_river's walking animals (record state 2, start value 0.0, e.g. the deer with step progress 0.945 at speed 0.045) at a new game | the wait it takes when its walk ends at tick e | the wait of 5.11 computed with the walk's start clock 0.0 and the end clock of tick e (as for a walk started at tick 0); a save made with an animal mid-walk restores the start clock it holds |
+| T70 | 7.3b (a finished ship still on its water field; E-eco-077): the war (E-trace-019), player 1's shipyard 19724 on (59, 48); ship 22868 (building field (62, 52), water field (63, 52)) finished at counter 36 875, lying idle on (63, 52) until after 37 300 | the next ship | ship 25086 is started at 37 254 on (62, 51), water field (63, 51) (recorded), not on (62, 52) again. Experiment build: war 37 340 / 38 340 / 37 278 -> 38 340 / 38 410 / 38 340 |
 | T66 | 4.6a (not admitted at the take's end): E-trace-019 (R6, the war), player 1's fisher 21856 on (61, 56), his hut's flag (58, 49) several steps away; his take ends in counter 28 410 (put down 28 402 .. 28 405, in hand 28 406 .. 28 409); in counter 28 410 his check raises the flag's bar, and in the same counter carrier 17898, bringing ware 22836 to (58, 49), is admitted at that bar (the ware's place is reserved there from 28 410, which resets the bar) | his rows | standing in 28 410 only; his walk to (60, 55) at progress 0 in 28 411. Standing on until a check admits him (the rule before) gives 28 410 and 28 411 standing and the walk from 28 412: the war's generator first differs at trace tick 28 412, settlers at 28 420; with the rule (experiment build) 29 248 and 29 300, every other pair unchanged |
+| T71 | 3.3 (one reservation; E-eco-078): E-trace-013 (Hard), farm 95399 on (127, 29); it has reserved the field 98354 (129, 28) since 59 198 | the field's lifetime and the farm's next target | the lifetime stands still for 59 198 .. 59 215 (17 counts) and runs again from the making of the new field; after the sowing (its end in 59 537) the search of 59 554 takes 98430 on (129, 30). Keeping the old reservation harvests (129, 28): the Hard game differs from 59 900 instead of 60 100 |
 
 ## Evidence
 
@@ -840,6 +849,8 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-065, E-trace-041, E-trace-040 | code reading, recordings, experiment build | (session 2026-11-28 rec): the animal's update and the reserve call (one counter for the wait and the ticket, the hunted state untouched); E-trace-041 `animals.csv` rabbit 466484 counters 2169 .. 2579; E-trace-040 `animals.csv` deer 90067 counters 14191 .. 14919 | 5.7, one counter (T67, T68) |
 | E-eco-067 | code reading | (session 2026-11-30 points): the animal's target search, its pass and accept tests and the visited box, read in full (Q-1101) | 5.10 |
 | E-eco-069, E-trace-013, E-trace-036 | code reading, memory pictures, recording, experiment build | (session 2026-11-30 points): the respawn check's two map reads; the Hard game's cell map at 58 000 and 58 500, its animals and deposits tables at 58 119 .. 58 299 | 5.15 steps 2 and 3 (T69); Q-1103 |
+| E-eco-077, E-trace-019 | code reading, recording, experiment build | (2026-12-02): the ship site's test of a neighbour field; ships 22868 and 25086 | 7.3b (T70) |
+| E-eco-078, E-trace-013 | code reading, recording, experiment build | (session 2026-12-04 points): the reserving of a deposit for a building; the deposits table, fields 98354 and 98430 at 59 190 .. 59 560 | 3.3 (T71), ECO-OUT-2.2, 2.6 |
 
 ## Open questions
 

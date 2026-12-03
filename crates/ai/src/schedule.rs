@@ -1,11 +1,11 @@
 //! When each part of a computer player runs (`AI-overview.md` AI-2.2 to
 //! AI-2.6).
 
-/// AI-2.2: the phase shift per player slot.
+/// The phase shift per player slot (AI-2.2).
 pub const SLOT_SHIFT: u64 = 5;
 
-/// AI-2.2: a part with period `period` runs for player slot `slot` in the
-/// AI system's tick `counter` when `(counter + 5 x slot) mod period = 0`.
+/// A part with period `period` runs for player slot `slot` in the AI system's
+/// tick `counter` when `(counter + 5 x slot) mod period = 0` (AI-2.2).
 pub fn due(counter: u64, slot: u8, period: u64) -> bool {
     (counter + SLOT_SHIFT * u64::from(slot)).is_multiple_of(period)
 }
@@ -36,8 +36,8 @@ pub enum Part {
     HunterConstruction,
     BudgetReset,
     BudgetStep,
-    /// AI-2.4a: the executing order's step, the run's last step while an
-    /// order is executing (AI-CON-5.3a).
+    /// The executing order's step, the run's last step while an order is
+    /// executing (AI-2.4a, AI-CON-5.3a).
     ExecutingStep,
     // AI-2.4b: the resource system's inner periods.
     FullMarkExpiry,
@@ -65,7 +65,7 @@ pub enum Part {
     CellClearing,
 }
 
-/// AI-2.3: the player-level parts in the order they run in a tick.
+/// The player-level parts in the order they run in a tick (AI-2.3).
 pub const THINK: [(Part, u64); 13] = [
     (Part::NeedsArrangement, 13),
     (Part::NeedsConstruction, 17),
@@ -83,9 +83,9 @@ pub const THINK: [(Part, u64); 13] = [
 ];
 
 /// AI-2.4: the construction system's inner parts in order (the ship
-/// construction between the forester and the hunter, Q-376). After them the
-/// run takes one of two last steps (AI-2.4a): [`BUDGET_STEP`] while no order
-/// is executing, else the executing order's step.
+/// construction between the forester and the hunter). After them the run takes
+/// one of two last steps (AI-2.4a): [`BUDGET_STEP`] while no order is
+/// executing, else the executing order's step.
 pub const CONSTRUCTION: [(Part, u64); 7] = [
     (Part::StreetConstruction, 7),
     (Part::StreetOptimizer, 67),
@@ -96,12 +96,11 @@ pub const CONSTRUCTION: [(Part, u64); 7] = [
     (Part::BudgetReset, 600),
 ];
 
-/// AI-2.4, 2.4a: the 50-tick step, run last and only while no order is
-/// executing.
+/// The 50-tick step, run last and only while no order is executing (AI-2.4,
+/// 2.4a).
 pub const BUDGET_STEP: (Part, u64) = (Part::BudgetStep, 50);
 
-/// AI-2.4b: the resource system's inner periods, in this order within a run
-/// (Q-160).
+/// The resource system's inner periods, in this order within a run (AI-2.4b).
 pub const RESOURCE: [(Part, u64); 6] = [
     (Part::FullMarkExpiry, 37),
     (Part::CrowdedCells, 19),
@@ -111,7 +110,7 @@ pub const RESOURCE: [(Part, u64); 6] = [
     (Part::HarbourOrders, 997),
 ];
 
-/// AI-2.5: the military system's parts in order.
+/// The military system's parts in order (AI-2.5).
 pub const MILITARY: [(Part, u64); 10] = [
     (Part::MilitaryBuilding, 311),
     (Part::MilitarySettings, 53),
@@ -125,11 +124,11 @@ pub const MILITARY: [(Part, u64); 10] = [
     (Part::MilitaryUpgrade, 37),
 ];
 
-/// AI-2.5: the expansion system's parts.
+/// The expansion system's parts (AI-2.5).
 pub const EXPANSION: [(Part, u64); 2] = [(Part::Expedition, 2111), (Part::ExpansionTargets, 29)];
 
-/// AI-2.6: destruction of a building every 41 ticks, cell clearing every 59,
-/// a useless flag in every other tick.
+/// Destruction of a building every 41 ticks, cell clearing every 59, a useless
+/// flag in every other tick (AI-2.6).
 pub const DESTRUCTION: [(Part, u64); 2] =
     [(Part::BuildingDestruction, 41), (Part::CellClearing, 59)];
 

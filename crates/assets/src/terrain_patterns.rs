@@ -46,9 +46,9 @@ pub struct ResolvedPattern {
     pub nrm_scale: [f32; 2],
     /// The pattern's own render `type` (GFX-PAT-2.3, GFX-WATER-2.1).
     pub kind: u32,
-    /// GFX-PAT-5.1: the entry's position in the list, its priority.
+    /// The entry's position in the list, its priority (GFX-PAT-5.1).
     pub priority: usize,
-    /// GFX-PAT-5.4: the entry's own `transition` value.
+    /// The entry's own `transition` value (GFX-PAT-5.4).
     pub transition: u32,
     /// GFX-VIEW-2.4a: the entry's own highlight, intensity and power: I =
     /// `specularIntensity` x the first value of `specular`, clamped to 0..1
@@ -58,14 +58,14 @@ pub struct ResolvedPattern {
 }
 
 impl ResolvedPattern {
-    /// GFX-PAT-3.1: the texture coordinate of the point `(u, v)` of the map
-    /// plane (MAP-GRID-5.2), repeating.
+    /// The texture coordinate of the point `(u, v)` of the map plane
+    /// (MAP-GRID-5.2), repeating (GFX-PAT-3.1).
     pub fn coordinate(&self, u: f32, v: f32) -> [f32; 2] {
         [u * self.tex_scale[0], v * self.tex_scale[1]]
     }
 
-    /// GFX-PAT-3.2: world units one copy of the texture spans along a row
-    /// and across the rows.
+    /// World units one copy of the texture spans along a row and across the
+    /// rows (GFX-PAT-3.2).
     pub fn repeat_units(&self) -> [f32; 2] {
         self.tex_scale.map(|s| 1.0 / s)
     }
@@ -261,8 +261,8 @@ mod tests {
         assert_eq!(list.resolve("z_plain").unwrap().normal, None);
     }
 
-    // GFX-PAT-1.1, 1.4, GFX-VIEW-2.4a (T34): the highlight's intensity is
-    // specularIntensity x the first value of `specular`, the power
+    // GFX-PAT-1.1, 1.4, GFX-VIEW-2.4a (GFX-VIEW T34): the highlight's intensity
+    // is specularIntensity x the first value of `specular`, the power
     // specularPower; without them 0 and 1. An alias keeps its own (none).
     // spec: GFX-PAT-1.4, GFX-VIEW-2.4a (GFX-VIEW T34)
     #[test]

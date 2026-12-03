@@ -35,12 +35,12 @@ every CI run (job `deny`): licences, RustSec advisories, sources.
 | `zune-jpeg` 0.4.21 | viewer | the converted films' frames | MIT OR Apache-2.0 OR Zlib |
 | `rfd` 0.17.2 | viewer (Windows) | the game-folder picker of the first run | MIT |
 | `windows-sys` 0.61.2 | viewer (Windows) | the documents folder (SET-1.1) | MIT OR Apache-2.0 |
-| `png` 0.18.1 | app | `image-diff` for the golden images | MIT OR Apache-2.0 |
+| `png` 0.18.1 | app, viewer | `image-diff` for the golden images; the images of a replaced model's `.glb` | MIT OR Apache-2.0 |
 | `flate2` 1.1.10 (Rust back end, `miniz_oxide`) | app | reading and writing gzip traces (`specs/traces/`, ours in `target/traces/`) | MIT OR Apache-2.0 |
 
 Bevy's features are chosen by hand (`crates/viewer/Cargo.toml`): the 3D
-profile without glTF, glTF animation and morph targets (our models are
-`.gr2`, read by `s2-assets`); on Windows audio with WAV and MP3 (the music;
+profile without glTF, glTF animation and morph targets (the game's models
+are `.gr2`, a replaced model is `.glb`, both read by `s2-assets`); on Windows audio with WAV and MP3 (the music;
 MP3 through `symphonia`, MPL-2.0).
 
 ### Known advisory

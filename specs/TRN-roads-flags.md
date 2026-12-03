@@ -198,14 +198,24 @@ general site and flag site as in `ECO-building-placement.md` ECO-PLACE-2.
   at all. (Corrected 2026-10-25, Q-359: was "the half containing his current
   field, else the one containing his target field"; measured T23: a new carrier
   walking on another road towards B gets the second half, and his walk ends on
-  the next flag, `TRN-free-walk.md` TRN-FREE-6.5 (g).) Wares lying at the end
+  the next flag, `TRN-free-walk.md` TRN-FREE-6.5 (g).) **A walk ordered earlier in
+  the split's tick counts as a step under way** (added 2026-11-30, E-trn-067, T37): the
+  order of a walk starts its first step in the same moment (progress 0, the step's
+  target set; `TRN-settler-movement.md` TRN-MOVE-2.1), so a carrier who claimed a ware
+  earlier in that tick and has not moved yet is attached by the field his first step
+  goes to, not by the field he stands on. Standing on the new flag itself (the first
+  half's last field) and walking towards the second flag, he gets the second half and
+  goes on to the ware. Confidence: high (code, and measured T37). Wares lying at the end
   flags stay there. **A carrier fetching a ware at an end of his half with the new
   flag ahead** (added 2026-11-27, E-trn-053, T36): his walk is cut at the new flag
-  and he stands there in his arrival tick, keeping his claim until then (T27, T31);
-  in the next tick the ware's next flag is computed again, over the roads and
-  carriers as they are then. Is it the flag he stands on (his half's other end), he
-  walks on and fetches the ware (T27); otherwise his claim ends and he walks to his
-  half's idle field (as T31), and the ware waits for the carrier its new next flag
+  and he stands there in his arrival tick A, **in which his claim on the ware ends** (corrected
+  2026-12-03, E-trn-081: code reading, recordings, experiment build; high: there is no
+  computing of the ware's next flag in A + 1). In A + 1 he looks for work as any carrier off
+  his idle field (`TRN-carriers-transport.md` TRN-CARRY-2.2), with the next flags the wares hold:
+  the wares' own step (every third counter, TRN-CARRY-5.4) renews them after the split. If
+  that has come by A and the ware's next flag is his half's other end, he claims it again
+  (or a better one, TRN-CARRY-2.4) and walks on (T27: A = 4824 is such a counter); otherwise he
+  walks to his half's idle field (T36, T38), and the ware waits for the carrier its new next flag
   names. (Corrected 2026-10-24, Q-267: this
   rule said "A..F and F..B".) Confidence: high for the split, the direction
   and the carrier rule (E-ui-006; E-sim-007;
@@ -500,6 +510,8 @@ headquarters at (45,38) and its flag at (45,37); player owns every field.
 | T34 | TRN-ROAD-4.2 (on the way to the idle field, the new flag beyond its goal): E-trace-019 (R6, MP_4P_Fight), player 2's road 14770 "52,23 53,23 54,24 54,25 55,26 55,27 56,28" (flags 14166 (52, 23), 14763 (56, 28)), its carrier 14607 walking to its idle field (54, 25), in the step (55, 26) -> (54, 25) at 0.85 when the computer player's flag 14866 on (54, 24) splits the road in counter 1664 (halves "52,23 53,23 54,24" and 14873 "56,28 55,27 55,26 54,25 54,24", his: his step goes to (54, 25)) | his ticks | the step goes on at its rate (trace 1665 .. 1667); standing on (54, 25) in counter 1667; his walk to (55, 26), 14873's idle field, at progress 0 in 1668, advancing from 1669 (recorded). Stopping him on (55, 26), the field he last reached, at once: the Fight game against R6 differs from settlers 1665. With the rule (experiment build, with `ECO-requests-dispatch.md` T39): settlers 1665 -> 1755; every pair of the fidelity set unchanged |
 | T35 | 4.2, the donkey of a split road (Q-1086): E-trace-036 (R3, the Hard game), player 1's road 96147 "132,33 133,34 132,35 131,35 131,36" (flags 92427 (132, 33) and 96143 (131, 36)) with carrier 96153 and donkey 98026, split between counters 57 899 and 58 002 by the computer player's flag 98359 on (132, 35) (halves 98363 "132,33 133,34 132,35" with carrier 96153, and 98366 "131,36 131,35 132,35") | the donkey, the halves, the numbers | the donkey walks home: going home at 58 002 at (132, 35), in the storehouse (130, 33) at counter 58 106; neither half has a donkey; the second half's carrier is 98369; the storehouse sends a new donkey 98394 out at counter 58 109, so at counter 58 114 its door is blocked and the take-out pass makes 7 draws, not 8 (recorded). Giving the donkey to the first half left him standing idle on (133, 34): no donkey came out at 58 109, 8 take-out draws at 58 114, the deer 89942's target draw one later (`ECO-food-mining.md` ECO-FOOD-5.10, Q-1086); numbering the removal as a road with a donkey made the carrier 98367 and the new donkey 98392. With the rule (experiment build): the Hard pair's settlers 58 200 -> 58 400, generator 58 115 -> 58 275; the Fight game against R6 settlers 27 600 -> 27 730; every other pair unchanged |
 | T36 | 4.2, a fetching carrier whose ware no longer goes over his half: E-trace-038 (MP_6P_the_others), player 4's road 25142 "62,24 62,25 63,26 63,27 64,28 64,29 65,30 65,31 65,32" with carrier 25160 walking from his idle field (64, 28) to fetch the plank 25782 at (62, 24) (next flag (65, 32), claimed by him from counter 16 169); the computer player's flag 25951 on (63, 26) splits the road at counter 16 193; he gets the half 25955 "62,24 62,25 63,26", the other half 25958 has no carrier yet | his walk and the plank | he walks on to (63, 26) (fetch state), stands there, and from about 16 206 walks to his idle field (62, 25) (state 28), standing there from 16 230; the plank is unclaimed with next flag (60, 23) at 16 209 (another road) and is fetched by 17565. In T27 the ware's next flag became the new flag, his half's other end, and he fetched it. Fetching on as in T27 here: the game's settlers differ from 16 230; with the rule (experiment build) from 16 690, buildings 17 350 -> 19 640; every other pair unchanged |
+| T37 | 4.2, a carrier who claimed a ware in the split's tick (added 2026-11-30, E-trn-067): E-trace-044 (four players), player 2's road "58,35 58,34 57,33 57,32 56,31" (first flag (58, 35), second flag (56, 31)), its carrier 16103 standing on its idle field (57, 33); another carrier puts a plank down at (56, 31) in counter 5 616 (for the site on (58, 36)); 16103 claims it in counter 5 617, and in the same tick the computer player's flag on (57, 33) splits the road | which half he gets, his rows | the half (56, 31) - (57, 33) (road "56,31 57,32 57,33"); he walks on to the plank: fine (229 819, 131 639) at trace tick 5 620, (228 919, 129 839) at 5 630; the half (58, 35) - (57, 33) has no carrier and asks for one. Attaching him by the field he stands on gives him the first half and a walk to its idle field (58, 34) |
+| T38 | 4.2, a fetching carrier arriving before the wares' step (E-trn-081): E-trace-041 (Paradise Island), player 3's road "194,89 195,90 195,91 195,92 194,93 193,93" is split at (195, 91) in counter 27 588; its carrier 479633 is on his way to fetch ware 480084 at (194, 89) (next flag (193, 93)) | his claim and his walk | he arrives on (195, 91) in 27 598, the claim ends; in 27 599 the ware still names (193, 93) and he starts to his idle field (195, 90) at progress 0; the ware's next flag is (195, 91) from 27 600; he claims it from the idle field and walks at progress 0 in 27 667. Computing the next flag in 27 599 fetches at once: settlers differ from 27 660 instead of 35 710 |
 
 ## Evidence
 
@@ -532,6 +544,8 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trace-036 | live read of the running game and a picture of its memory | the Hard game again to counter 58 120, `streets.csv`, `settlers.csv`, `generator.csv` and memory pictures over counters 58 111 .. 58 243 | TRN-ROAD-4.2 (T35) |
 | E-trn-050 | recording and memory pictures, with a code reading | the animal search's shared visited marks after counter 58 114 (E-trace-036) and the draw count of that counter | TRN-ROAD-4.2 (T35), Q-1086 |
 | E-trn-053, E-trace-038, E-trace-013 | recordings and experiment build | (session 2026-11-27 rec): E-trace-038 `streets` and `wares` (road 25142's split, plank 25782) at counters 16 159 .. 16 269; E-trace-013 `wares` (T27's ware 90652: next flag (137, 52) -> (138, 50) at 4 825) | TRN-ROAD-4.2, T36 |
+| E-trn-067, E-trace-044 | code reading, recording, experiment build | (session 2026-12-02 rec): the split's attach test (the step's target whenever the progress is not below 0, else the field), the walk order starting its first step; E-trace-044 settlers, streets and wares tables, counters 5 599 .. 5 629 | 4.2 a walk ordered in the split's tick (T37) |
+| E-trn-081, E-trace-041, E-trace-013 | code reading, recordings, experiment build | (session 2026-12-04 points): the carrier's fetch state when its walk ends off the ware's flag; carrier 479633 at 27 589 .. 27 700; carrier 90659's state at 4824 and 4825 (idle, then fetching) | 4.2 (T27, T36, T38) |
 
 ## Open questions
 

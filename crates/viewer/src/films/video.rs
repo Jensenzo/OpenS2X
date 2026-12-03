@@ -90,10 +90,10 @@ pub fn fit(film: [f32; 2], screen: [f32; 2]) -> [f32; 4] {
     [(screen[0] - w) / 2.0, (screen[1] - h) / 2.0, w, h]
 }
 
-/// UI-MENU-0.3: the subtitle line's box, 80 % of the film's width from 10
-/// % of it, and the height of its middle: in the bar under the film when
-/// that is taller than the text, 16 px above the screen's bottom when
-/// there is no bar, else on the film's bottom edge.
+/// The subtitle line's box, 80 % of the film's width from 10 % of it, and the
+/// height of its middle: in the bar under the film when that is taller than the
+/// text, 16 px above the screen's bottom when there is no bar, else on the
+/// film's bottom edge (UI-MENU-0.3).
 pub fn subtitle_box(film: [f32; 4], screen: [f32; 2], text_height: f32) -> ([f32; 2], f32) {
     let [x, y, w, h] = film;
     let bottom = y + h;
@@ -274,7 +274,7 @@ fn show(p: &mut Playing, frame: u32, images: &mut Assets<Image>) {
 /// UI-MENU-1.1a: the town film loops on the main menu's left sheet.
 /// UI-MENU-0.1, 0.3: the intro at start-up, full screen with its sound and
 /// subtitles, the pointer hidden; a key or a left click ends it.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn play_films(
     time: Res<Time>,
     viewer: Res<crate::game::Viewer>,
@@ -422,9 +422,9 @@ mod tests {
 
     // UI-MENU T14: the 1024 x 576 intro fills a 1920 x 1080 screen; the
     // line's bottom is 16 px above the screen's bottom.
-    // spec: UI-MENU-0.3 (T14)
+    // spec: UI-MENU-0.3 (UI-MENU T14)
     #[test]
-    fn t14_subtitle_without_bars() {
+    fn subtitle_without_bars() {
         let film = fit([1024.0, 576.0], [1920.0, 1080.0]);
         assert_eq!(film, [0.0, 0.0, 1920.0, 1080.0]);
         let ([x, w], middle) = subtitle_box(film, [1920.0, 1080.0], 30.0);
@@ -434,9 +434,9 @@ mod tests {
 
     // UI-MENU T15: on 1024 x 768 the intro is centred with 96 px bars;
     // the line is centred in the lower bar.
-    // spec: UI-MENU-0.3 (T15)
+    // spec: UI-MENU-0.3 (UI-MENU T15)
     #[test]
-    fn t15_subtitle_in_the_bar() {
+    fn subtitle_in_the_bar() {
         let film = fit([1024.0, 576.0], [1024.0, 768.0]);
         assert_eq!(film, [0.0, 96.0, 1024.0, 576.0]);
         let (_, middle) = subtitle_box(film, [1024.0, 768.0], 30.0);

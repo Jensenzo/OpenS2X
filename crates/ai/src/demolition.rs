@@ -1,6 +1,7 @@
 //! The destruction system (AI-CON-9): tearing down useless buildings and
 //! flags.
 
+use s2_sim::grid::direction::BUILDING_DIRECTION;
 use s2_sim::Command;
 
 use crate::player::{AiPlayer, Ctx};
@@ -14,9 +15,9 @@ impl AiPlayer {
         let world = ctx.world;
         let cfg = ctx.config;
         let n = &cfg.names;
-        // AI-2.6 (T41): "id order" is the order the buildings were created
-        // in; the cursor holds the last handled id + 1, and a run that finds
-        // no building from it on only resets it.
+        // AI-2.6: "id order" is the order the buildings were created in; the
+        // cursor holds the last handled id + 1, and a run that finds no
+        // building from it on only resets it.
         let mut records: Vec<_> = self.records.values().collect();
         records.sort_by_key(|r| r.serial);
         let Some(rec) = records
@@ -74,41 +75,6 @@ impl AiPlayer {
                 .count();
             if forester && wood == 1 {
                 return;
-            }
-        }
-        // Hook W25 (reborn.ai_setDeepen): an exhausted mine of a type with
-        // a deepening is deepened, or kept for one (W25b: or torn down as
-        // below), instead (none in the original's rules: torn down as below).
-        if let Some(deepening) = world.deepening(rec.building_type) {
-            let done = world.mine_deepening(rec.at);
-            let other_under_way = self
-                .records
-                .values()
-                .any(|r| r.at != rec.at && world.mine_deepening(r.at).is_some_and(|d| d.under_way));
-            let n = &cfg.names;
-            let food = [n.fish, n.flesh, n.bread]
-                .iter()
-                .map(|&g| self.econ.stock(g))
-                .sum();
-            let fate = crate::project::mine_fate(
-                cfg.project_rules.deepen_food,
-                done.map_or(0, |d| d.done) < deepening.most,
-                done.is_some_and(|d| d.under_way),
-                food,
-                other_under_way,
-                world.can_deepen(self.id, rec.at),
-                !cfg.project_rules.deepen_tears_down,
-            );
-            match fate {
-                crate::project::MineFate::TearDown => {}
-                crate::project::MineFate::Keep => return,
-                crate::project::MineFate::Deepen => {
-                    ctx.out.push(Command::DeepenMine {
-                        player: self.id,
-                        at: rec.at,
-                    });
-                    return;
-                }
             }
         }
         // AI-CON-9.3: torn down with remains (T41); first its needs lose
@@ -190,7 +156,7 @@ impl AiPlayer {
             return;
         };
         let has_building = terrain
-            .neighbour(flag, 4)
+            .neighbour(flag, BUILDING_DIRECTION)
             .and_then(|b| world.building_at(b))
             .is_some_and(|b| b.owner == self.id && flag_of(world, b.at) == Some(flag));
         if has_building || !world.wares_at(flag).is_empty() {
@@ -201,9 +167,9 @@ impl AiPlayer {
             .filter(|r| r.owner == self.id)
             .filter(|r| r.path.first() == Some(&flag) || r.path.last() == Some(&flag))
             .collect();
-        // AI-CON-9.5 (corrected, T47): one road keeps the flag only while its
-        // carrier or donkey carries a ware (holds one that is not lying); an
-        // assigned carrier walking empty does not.
+        // AI-CON-9.5: one road keeps the flag only while its carrier or donkey
+        // carries a ware (holds one that is not lying); an assigned carrier
+        // walking empty does not.
         let carrying = |carrier: Option<usize>| {
             carrier
                 .and_then(|c| world.carriers().get(c))

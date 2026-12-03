@@ -34,7 +34,7 @@ fn run(world: &mut World, ticks: u32) {
 
 // ECO-PROF T1, 3.1, 3.3: the first check is in the 101st update.
 #[test]
-fn t1_first_helper_after_101_ticks() {
+fn first_helper_after_101_ticks() {
     let mut world = game_with_spawn(&[(HELPER, 26)], 0);
     run(&mut world, 100);
     assert_eq!(helpers(&world, HQ), 26);
@@ -47,9 +47,9 @@ fn t1_first_helper_after_101_ticks() {
 }
 
 // ECO-PROF T2: 74 checks bring 26 to 100, and no more after that.
-// spec: ECO-PROF-3.1, ECO-PROF-3.2 (T2)
+// spec: ECO-PROF-3.1, ECO-PROF-3.2 (ECO-PROF T2)
 #[test]
-fn t2_helpers_stop_at_one_hundred() {
+fn helpers_stop_at_one_hundred() {
     let mut world = game_with_spawn(&[(HELPER, 26)], 0);
     run(&mut world, 74 * 101);
     assert_eq!(helpers(&world, HQ), 100);
@@ -59,7 +59,7 @@ fn t2_helpers_stop_at_one_hundred() {
 
 // ECO-PROF T3, 3.2: a stock above 100 is cut at the first check.
 #[test]
-fn t3_start_stock_above_one_hundred_is_cut() {
+fn start_stock_above_one_hundred_is_cut() {
     let mut world = game_with_spawn(&[(HELPER, 26)], 3);
     assert_eq!(helpers(&world, HQ), 208);
     run(&mut world, 100);
@@ -72,7 +72,7 @@ fn t3_start_stock_above_one_hundred_is_cut() {
 // and is served after the first check.
 // spec: ECO-PROF-3.1, ECO-REQ-3.8 (T6)
 #[test]
-fn t6_carrier_request_waits_for_a_helper() {
+fn carrier_request_waits_for_a_helper() {
     let mut world = game_with_spawn(&[(PLANK, 5)], 0);
     apply_all(&mut world, vec![place(HUT, (16, 12))]);
     run(&mut world, 1);
@@ -90,9 +90,9 @@ fn t6_carrier_request_waits_for_a_helper() {
 
 // ECO-PROF T7: each spawning warehouse fills its own stock; a depot gains
 // one, a full headquarters none.
-// spec: ECO-PROF-3.2, ECO-PROF-3.3 (T7)
+// spec: ECO-PROF-3.2, ECO-PROF-3.3 (ECO-PROF T7)
 #[test]
-fn t7_each_warehouse_has_its_own_check() {
+fn each_warehouse_has_its_own_check() {
     let mut world = game_with_spawn(&[(HELPER, 100)], 0);
     let depot = (14, 14);
     assert_eq!(building(&mut world, DEPOT, depot), Ok(()));
@@ -103,9 +103,9 @@ fn t7_each_warehouse_has_its_own_check() {
 }
 
 // ECO-PROF T8: a donkey has no cost list; no warehouse makes one.
-// spec: ECO-PROF-2.2 (T8)
+// spec: ECO-PROF-2.2 (ECO-PROF T8)
 #[test]
-fn t8_donkeys_are_not_made_in_a_warehouse() {
+fn donkeys_are_not_made_in_a_warehouse() {
     let mut rules = rules(&[(HELPER, 26)]);
     let donkey = 90;
     rules.roles.donkey = Some(donkey);

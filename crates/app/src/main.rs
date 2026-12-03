@@ -41,6 +41,7 @@ const USAGE: &str = "usage: s2-app [--ticks N] [--seed S]
        s2-app trace <map|fixture:name> <ticks> [--seed S] [--ai ...] [--closed 1] [--from T] [--kinds SBG] [--out FILE[.gz]]
        s2-app rng <map|fixture:name> <ticks> [--seed S] [--ai ...]
        s2-app trace --snapshot <file> <ticks> [--from T] [--kinds SBG] [--out FILE[.gz]]
+       s2-app trace --mission N | --lesson N <ticks> [--from T] [--kinds SBG] [--rows-every N] [--out FILE[.gz]]
        s2-app trace-diff <a.csv[.gz]> <b.csv[.gz]> [--by-place] [--common-ticks] [--view-lag] [--from T] [--kinds SBG] [--ignore cols] [--with cols]
        s2-app fidelity [--root DIR] [--traces DIR] [--record]
        s2-app soak <map|fixture:name> <ticks> [--seed S] [--ai ...] [--out DIR] | soak --replay FILE | soak --snapshot FILE [ticks] | soak --save FILE ticks
@@ -49,6 +50,7 @@ const USAGE: &str = "usage: s2-app [--ticks N] [--seed S]
 A map is a name (MP_2P_Storm_Coast), an .s2m path, or fixture:flat2 /
 fixture:flat4 (synthetic games that need no install).";
 
+#[expect(clippy::too_many_lines)]
 fn main() -> ExitCode {
     let mut ticks: u64 = 100;
     // SIM-RNG-2.1: the game's generator seed.
@@ -171,7 +173,7 @@ fn main() -> ExitCode {
         }
     }
 
-    match GameDir::from_env() {
+    match crate::game_dir() {
         Ok(dir) => println!("game data: {}", dir.root().display()),
         Err(e) => println!("game data: not loaded ({e})"),
     }
@@ -384,11 +386,23 @@ fn map_info(file: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// [`GameDir::from_env`], naming a project's content set (`S2_CONTENT_DIR`)
+/// it lies under on stderr: its scripts and maps are other ones than the
+/// install's, and so are the hashes of a game with them.
+fn game_dir() -> Result<GameDir, s2_assets::GameDirError> {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    let dir = GameDir::from_env()?;
+    if let Some(set) = dir.content() {
+        SAID.call_once(|| eprintln!("content set {} (S2_CONTENT_DIR)", set.display()));
+    }
+    Ok(dir)
+}
+
 /// Start a game on a map (`specs/ECO-warehouse-construction.md` ECO-HQ) and
 /// print each player's headquarters, territory and stock.
 fn game(file: &str, start_resources: u8) -> ExitCode {
     let result = (|| -> Result<_, String> {
-        let dir = GameDir::from_env().map_err(|e| e.to_string())?;
+        let dir = crate::game_dir().map_err(|e| e.to_string())?;
         let (rules, _) = s2_rules::load(&dir).map_err(|e| e.to_string())?;
         let data = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
         let map = s2m::load(file, &data).map_err(|e| format!("{file}: {e}"))?;
@@ -444,8 +458,9 @@ fn game(file: &str, start_resources: u8) -> ExitCode {
 
 /// Run the property scripts of the install (`specs/LUA-properties-api.md`)
 /// and print a summary, or every entry of one category.
+#[expect(clippy::too_many_lines)]
 fn rules(category: Option<&str>) -> ExitCode {
-    let dir = match GameDir::from_env() {
+    let dir = match crate::game_dir() {
         Ok(dir) => dir,
         Err(e) => {
             eprintln!("{e}");
@@ -560,6 +575,7 @@ fn rules(category: Option<&str>) -> ExitCode {
 /// Run computer players on a map and report what they do:
 /// `ai <map> <ticks> <slot>=<profile>... [--every N] [--seed S] [--resources R]`,
 /// the profile being 1 weak, 2 normal, 3 strong.
+#[expect(clippy::too_many_lines)]
 fn ai(args: &[String]) -> ExitCode {
     let bad = |what: &str| {
         eprintln!("{what}\n{USAGE}");
@@ -632,7 +648,7 @@ fn ai(args: &[String]) -> ExitCode {
         }
     }
     let result = (|| -> Result<_, String> {
-        let dir = GameDir::from_env().map_err(|e| e.to_string())?;
+        let dir = crate::game_dir().map_err(|e| e.to_string())?;
         let (rules, _) = s2_rules::load(&dir).map_err(|e| e.to_string())?;
         let file = s2_assets::find_map(&dir, map_name).ok_or(format!("no map {map_name}"))?;
         let name = file.display().to_string();
@@ -718,6 +734,7 @@ struct BuilderWatch {
 impl BuilderWatch {
     const STALL: u64 = 3000;
 
+    #[expect(clippy::too_many_lines)]
     fn check(&mut self, world: &World, names: &std::collections::HashMap<u32, String>) -> String {
         use std::fmt::Write as _;
         let now = world.tick();

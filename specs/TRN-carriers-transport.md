@@ -81,7 +81,11 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   carrier or donkey that comes out of a warehouse onto **one of its own road's two
   flags** (the warehouse's flag is an end of its road): after its standing tick on
   that flag (ECO-WORK-3.8d) it looks once and takes a ready ware there at once
-  (TRN-CARRY-2.5) before walking to its idle field (added 2026-10-27 b, T37). A walk
+  (TRN-CARRY-2.5) before walking to its idle field (added 2026-10-27 b, T37).
+  **It holds for every field of his road and every way he came to stand there** (2026-12-03,
+  E-trn-079: code reading, recording, experiment build; high): when a walk ends off the idle field
+  (a split put the idle field elsewhere, a walk cut short), the next update looks for work first,
+  if the field he stands on is one of his road's, and only then orders the walk (T72). A walk
   that only passes over its road's flag on the way to the idle field has no look
   there (T24, T37). **The tick the walk
   ends is no look tick**, even when it falls on the carrier's grid: in that tick
@@ -287,7 +291,9 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
     the ware starts at progress 0 in A + 8. No standing tick;
   - **end of the carrying walk at the other flag:** the carrier stands in A; the
     put-down's drop-time action runs A + 1 .. A + 4 (the ware lies at the flag from
-    A + 5), the pickup-time action A + 5 .. A + 8. Then: with an exchange ware
+    A + 5), the pickup-time action A + 5 .. A + 8 (**a carrier whose exchange ware was
+    lost by then starts them in the first tick from A + 1 in which the entry check says
+    yes**, 3.7). Then: with an exchange ware
     (TRN-CARRY-3.7) the walk back with it starts at progress 0 in A + 9; without one
     the carrier stands once more in A + 9 and in A + 10 either starts its walk to the
     idle field at progress 0 or, for a ware ready for the way back (3.5), starts that
@@ -437,7 +443,13 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   carrier put down at F in A) is claimed in A + 1 and taken in the same two
   actions, the walk back with it at progress 0 in A + 9. W was never reserved
   (the exchange let it in): it joins F's list when the drop-time action ends.
-  Without such a ware W is put down as after a cancelled exchange (3.3). Keeping
+  Without such a ware W is put down as after a cancelled exchange (3.3).
+  **The put-down begins with the whole entry check, in every tick** (2026-12-02, code
+  E-trn-075, measured T70): a carrier standing on F whose ware has neither a place kept
+  nor an exchange ware makes the check of 3.2 (exchange ware, room, bid) in A + 1 and
+  again in **every following tick** until it says yes, and the two actions start in
+  that tick. The 10-tick grid of 3.2 belongs only to a carrier refused while walking,
+  which has its stop mark set. Keeping
   the dropped claim as the exchange (no look in A + 1) adds a standing tick and a
   second 4 + 4 cycle. Confidence: medium (one case measured, T57; the A + 1 look
   is the one measured above). Not measured: a ready ware put down at F in A + 1
@@ -451,9 +463,12 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   would become the 6th, it is only accepted if at least one of the 5 wares
   already counted there has a next flag and it differs from the new ware's
   next flag. A flag can therefore not be filled to 6 with wares that all leave
-  in one direction. A ware without a destination or without a route is only
-  counted: it takes the 6th place freely, and it never satisfies the
-  "different next flag" test for another ware. A ware a **road carrier** is
+  in one direction. A ware without a destination takes the 6th place freely.
+  A ware there without a destination or without a next flag is only counted: it never satisfies the
+  "different next flag" test for another ware. **A ware with a destination it
+  has no route to from here** (corrected 2026-12-03, E-trn-080: code reading, recording,
+  experiment build; high) is not free to enter: its next flag counts as "none", so it takes
+  the 6th place only if a ware counted there has a next flag (T73). A ware a **road carrier** is
   cleared to bring (4.3) satisfies it, since while carried its next flag is
   the flag itself.
 - **TRN-CARRY-4.2a Wares brought out of a building (Q-364).** A ware a
@@ -565,6 +580,16 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   `1/f(A->B) + 1/f(B->A)`, cut to a whole number, where `f` is the slope speed
   factor of `TRN-settler-movement.md` TRN-MOVE-1.3. A level step adds 2, so a
   level road of `k` steps has `L = 2k`.
+  **The sum is kept in float32** (2026-12-02, code E-trn-076, measured T71): starting at
+  0, for each step in the road's order, `(1/f(B->A) + 1/f(A->B)) + sum`, every quotient
+  and sum rounded to float32, with f the float32 values of 0.8, 0.6 and 0.4; only the
+  end is cut. 1/0.6 is then not 5/3: three steps of height class 2 give 7.9999995 and
+  `L = 7`, where exact fractions give 8; so do `0, 0, 0, 2, 2, 2` (13, not 14), six steps
+  of class 2 (15, not 16) and `2, 2, 2, 3, 3` in some orders (14, not 15). Roads without
+  exactly three or six steps of class 2 come out the same both ways (checked up to eight
+  steps). L is set when the road is made (a split's halves too) and not renewed when the
+  ground under it is levelled later. The route optimizer's length of a possible road
+  (AI-CON-8.3) is the same sum. Confidence: high.
 - **TRN-CARRY-5.3** Cost of using a road towards flag Y:
   - `4L` if Y already holds the flag package limit of wares;
   - otherwise `3L` if neither the road's carrier nor its donkey is present and
@@ -615,11 +640,16 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   depot's flag to every smithy and brewery, sites included, every 409 ticks:
   this is what puts warehouse-first pairs into the ware store, measured
   `AI-military.md` T22); the warehouse
-  search of going home (`TRN-free-walk.md` TRN-FREE-6.4 step 2; the walker's
-  kind); the harbour choices of ships (kind 1). The ware routing of 5.4
+  search of going home (`TRN-free-walk.md` TRN-FREE-6.4 **step 1** and step 2; the walker's
+  kind; step 1 added 2026-12-02, E-trn-073, measured `TRN-free-walk.md` T71); the harbour choices of ships (kind 1). The ware routing of 5.4
   (next flag) and the road walks of TRN-FREE-6.1 are separate searches and
-  not stored. Confidence: high for the store and its emptying (code); measured for kind 1 in ECO-REQ-5.3 and
-  AI-CON-8.3 (`AI-construction.md` T36, T37); the other users medium (code).
+  not stored. **An emptying made by a computer player's own command counts
+  at once (2026-12-02, E-trn-072):** a flag it places in a think (`AI-overview.md` AI-2.1b) splits a
+  road and empties the store there, so a question asked later in the same think is searched afresh
+  and stays stored (T68).
+  Confidence: high for the store and its emptying (code); measured for kind 1 in ECO-REQ-5.3 and
+  AI-CON-8.3 (`AI-construction.md` T36, T37), for kind 2 in T71 of `TRN-free-walk.md`; the other
+  users medium (code).
 - **TRN-CARRY-5.4** The next flag is the first flag after the current one on the
   cheapest route. **When it is searched** (corrected 2026-10-27 b, E-trn-020; T39):
   - A ware's **own** next flag (the one it waits for while lying at a flag,
@@ -793,7 +823,11 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   TRN-FREE-6.4's end of a walk, T32; measured T55);
   otherwise it chooses its way home again in that same tick, now from the flag (try (1)
   finds it), and its road walk to the cheapest accepting warehouse starts at progress 0
-  in that tick. If every try fails in A + 2 it retries as in TRN-FREE-6.4 step 4.
+  in that tick. **When the flag it walked to was removed while it walked** (added 2026-12-03,
+  E-trn-070: a recording; high; `TRN-free-walk.md` T69), its field holds no flag, road or building at
+  the walk's end: try (1) finds nothing there and tries (2) and (3) follow in that same tick, as at
+  the end of any walk (TRN-FREE-6.4, all three): a new free walk to a network flag, at progress 0;
+  the wander step only when all three fail. If every try fails in A + 2 it retries as in TRN-FREE-6.4 step 4.
   Confidence: high for the order of the tries, the free walk to a network flag and the
   re-choice at its end (E-sim-008); medium for
   the ticks of the re-choice (from the code; both measured releases, T22 and T23, ended
@@ -937,6 +971,12 @@ one tick off (confidence medium), totals within 2 ticks.
 | T65 | 5.1 'which of its walks' (E-trn-056): warehouse W joined to flag F1 by land road R1; waterway V from F1 to F2 and waterway U from F2 to F3 (F2 and F3 have no land road); a boat carrier B assigned to U, then (b) U removed while B is on it, then (c) a land road only from F1's island | B's walks | (a) B's walk from W to U's idle field searches all roads: W -> R1 -> F1 -> V -> F2 -> U (as T63); (b) going home, B's search has no waterway as own road: land roads only from where B stands; F2 has none, so TRN-FREE-6.4's tries 2 and 3 follow (a free walk, or the wait); (c) not decided by the code read: Q-1100 |
 | T66 | 7.1a 'its way home' (E-trn-058): E-trace-019 (R6, the war), carrier 17112 released from its road at about counter 29 285 while walking (58, 29) -> (58, 28); (58, 28) is still a road field but no road walk from it reaches a warehouse | his rows; the draws of counter 29 308 | on (58, 28) in 29 306 (A), standing 29 306, 29 307; in 29 308 (A + 2) a free walk towards his warehouse's network flag, first step (58, 28) -> (58, 27) at progress 0, two draws in that counter. Wandering after the failed road try (one draw, the step to (59, 28)) makes the war's generator differ from trace tick 29 309; with the rule (experiment build, with T60 of `TRN-free-walk.md`) settlers 29 310 -> 29 350, generator 29 309 -> 29 341, every other pair unchanged |
 | T67 | 3.3a, out of a building with the ware it did not take, an exchange ware waiting (E-trn-065): E-trace-041 (MP_6P_Paradise_Island), player 4's carrier 467901 carrying plank 471401 into the site on (111, 50), torn down while he walks in (counter about 8 875); plank 471590 lies at the flag (111, 49), bound along his road and claimed by him | his rows | on the flag in trace tick 8 938 (A), standing; drop-time 8 939 .. 8 942, pickup-time 8 943 .. 8 946; walking with 471590 at progress 0 in 8 947 (A + 9): (446 432, 196 000) at 8 950, 3 ticks of 144 (the rows are every 10 ticks: the walk's start is measured, the action ticks follow 3.3a). T60's pattern (stand A and A + 1, walk in A + 10) puts him a tick late: the settlers differ from trace tick 8 950; with the rule (experiment build) 10 330, every other pair unchanged |
+| T68 | 5.3a (the store emptied inside a think; E-trn-072): the war (E-trace-052, the game of E-trace-019), player 3's ware store | the stored pairs | 20 pairs up to counter 29 724; 5 pairs at 29 739: (17, 34)-(26, 23) 46, (36, 17)-(26, 23) 36, (17, 40)-(24, 40) 22, (19, 41)-(17, 40) 6, (24, 42)-(24, 40) 4, the last three asked by the route optimizer's run of 29 733, after the flag placed earlier in the same think. The road (24, 40), (23, 40), (22, 40) is made at 29 806. Emptying only when the commands are applied, after the think, leaves those three out and the later question (30 against 4 x 7 = 28) makes no road. Experiment build: war 29 840 / 30 940 / 29 842 -> 30 320 / 31 370 / 30 310 |
+| T69 | 7.1 (a map doodad on the sample; E-gfx-082): E-trace-044 (four players), soldier 21936, beaten in a duel, dies on lattice (203, 72) from about counter 30 142; one of the map's own plants stands on that sample | the skeleton | none, and no object number is taken in 30 156. Knowing only skeletons lays one and leaves every later number one ahead. A build needs the map's doodads with their removals (`GFX-objects.md` GFX-OBJ-1.4a, E-gfx-083) |
+| T70 | 3.7, 3.3a (the check at the flag; E-trn-075): E-trace-041 (Paradise Island), player 4's carrier 468772, road (113, 50) - (114, 51), walking to (114, 51) to exchange for ware 475240, which the matching of 17 677 gives to the gold mine 473351 | his rows | on the flag in 17 678; 17 679 the check is made and the ware only bids: no; 17 680 another ware is bound, the put-down's first action starts; the walk back at progress 0 in 17 688. Asking on the 10-tick grid starts the put-down only in 17 688. Experiment build: Paradise 17 690 / 20 100 -> 17 750 / 20 750 |
+| T71 | 5.2 (the float32 sum; E-trn-076): E-trace-041 (Paradise Island), player 4's road (110, 51), (110, 50), (110, 49), (111, 49), three steps of height class 2 | its L; the matching of counter 17 721 (ECO-REQ-5.3 a) for the gold mine 473351 (flag (118, 52)): the free flesh 475598 at (110, 48), the castle's flag (116, 42) with stored cost 71 (asked at 17 332) | L = 7 (not 8); the road's carrier is busy, 3L = 21; the free ware costs 69, not more than 71: it gets the mine as its destination in 17 721. With L = 8 it costs 72 and stays with the castle. Experiment build: Paradise 17 750 / 20 750 / 20 473 -> 22 660 / 22 980 / 22 751 |
+| T72 | 2.2 (E-trn-079): E-trace-041 (Paradise Island), player 4's road 477805 "111,57 112,57 113,56 113,55 114,54 114,53 115,53" is split at (114, 54) while its carrier 477835 walks to its idle field; he arrives on (114, 54) in counter 22 656, ware 477786 lies at (115, 53) ready for his half | his next walk | in 22 657 the walk to fetch it, (114, 54) -> (114, 53), at progress 0 (recorded as fetching; no look on the new idle field (114, 53)) |
+| T73 | 4.2 (a destination without a route; E-trn-080): E-trace-038 (catapult game), carrier 21905 waits at (35, 37) with ware 34940 before the flag (36, 37), which counts 5 wares; the road to (44, 38) falls in counter 36 099: the five, and 34940, have no route and no next flag | his checks every 10 ticks | 36 105 refused (wait score 532 -> 539), 36 115 the bid (the five have the next flag (32, 39) again), 36 125 admitted, walking at progress 0. Taking the place freely bids in 36 105 and walks from 36 115 |
 
 ## Evidence
 
@@ -992,6 +1032,12 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trn-056 | code reading | (session 2026-11-27 b2): the road-walk search's network choice (all roads when the walk's own road is a waterway, land roads otherwise), made at every search | 5.1 'which of its walks' (T65), Q-1100 |
 | E-trn-058, E-trace-019 | recording, experiment build | (session 2026-11-27 b2): the war's settlers table (carrier 17112, counters 29 280 .. 29 310) and generator rows 29 305 .. 29 312 | 7.1a 'its way home is TRN-FREE-6.4's three tries' (T66) |
 | E-trn-065, E-trace-041 | recording, experiment build | (session 2026-11-30 points): E-trace-041 settlers and wares tables, carrier 467901 counters 8 869 .. 9 010 | 3.3a the put-down with an exchange ware after a hand-over that delivered nothing (T67) |
+| E-trn-072, E-trace-052 | memory reads of the running game, experiment build | (2026-12-02): player 3's stored ware costs, pictures 29 690 .. 29 760 | 5.3a (T68) |
+| E-gfx-082, E-trace-044 | recording | (2026-12-02): the doodads of the objects table, soldier 21936 | 7.1 (T69) |
+| E-trn-075, E-trace-041 | code reading, recording, experiment build | (session 2026-12-04 points): the carrier's put-down state and its check; the settlers and wares tables, carrier 468772 at 17 670 .. 17 690 | 3.3a, 3.7 (T70) |
+| E-trn-076, E-trace-041 | code reading, recording, experiment build | (session 2026-12-04 points): the road's length and the pathfinder's; the wares, streets and flags tables at 17 329 .. 17 729; road lengths in E-trace-050 .. 052's heap pictures (586 roads equal, none on the edge) | 5.2 (T71) |
+| E-trn-079, E-trace-041 | code reading, recording, experiment build | (session 2026-12-04 points): the carrier's idle step (the test of its field against the road's fields before the search); carrier 477835 at 22 649 .. 22 709 | 2.2 (T72) |
+| E-trn-080, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the flag's full test; the wares and settlers tables, ware 34940 and carrier 21905 at 36 089 .. 36 129 | 4.2 (T73) |
 
 ## Open questions
 

@@ -95,6 +95,9 @@ ECO-WORK-2; walking as in `TRN-settler-movement.md`; field state bits as in
 - **ECO-OUT-2.6** A target found is reserved for the building (a deposit can
   be reserved by one building only). The reservation ends when the worker has
   harvested it (ECO-OUT-3.6) or the building is removed.
+  A building holds **one** reservation: reserving another deposit, the new one of a planting
+  spot included (ECO-OUT-4.5), gives up the first (2026-12-03, E-eco-078; high;
+  `ECO-food-mining.md` ECO-FOOD-3.3, T71).
   **Which deposits the removal frees (2026-11-27, E-eco-063: the war recording and
   an experiment build; high for the measured case):** every deposit reserved for the
   building, the new deposit of a planting spot included: the sapling or grain field
@@ -192,6 +195,16 @@ repeat. Times are on level ground with room at the flag.
   3. a longer free walk is ordered at once without a check, and while he walks with
      the ware not yet admitted he checks in every tick from the next (refused: he
      does not step onto the flag).
+  4. **when F is the flag itself** (his walk out had no field, the standing tick of 3.8;
+     2026-12-01 leads, E-eco-073: code reading, the catapult game's recording and an
+     experiment build; high): the check of (1) gates his walk. Refused, he does not start
+     the walk back: he stands where he worked and checks again in every following tick,
+     and the walk onto the flag starts in the tick a check admits him (so after the one
+     standing tick of 3.8 only when the flag has room by then). Recorded: a farmer whose
+     grain field lies next to his farm's flag stands about 35 ticks beside a flag holding 6
+     wares and walks only when admitted. Not the fisherman (`ECO-food-mining.md`
+     ECO-FOOD-4.6a: one standing tick on the spot, then his walk back, admitted or not).
+     Test T31.
      **The view while he waits and when he is admitted (2026-11-22 day, Q-1078, E-eco-054:
      the Hard recording and an experiment build; high for the measured case):** held before
      the flag he stands (the stand clip). In the tick a check admits him his walk shows again
@@ -552,6 +565,7 @@ ticks for 1 .. 4 lattice steps (TRN-FREE-5.3).
 | T28 | 3.8a (3), the view on admission: E-trace-012 (the Hard game to 20 000), woodcutter 90664 back from (135, 57), standing from trace tick 18 308 on (136, 56) next to his flag (137, 56), which is full; a ware leaves the flag in 18 415 (counter 18 414) and his ware is admitted in trace tick 18 417 | his rows 18 416 .. 18 419 | 18 416 Stand; 18 417 the walk clip at time 0 on (136, 56) (544 000, 224 000); 18 418 walk clip 1 at 544 180; 18 419 at 544 360 (recorded). Showing the stand clip in 18 417 (as before) is the Hard 20 000 pair's only difference (trace tick 18 417, the animation column); with the rule (experiment build) the pair is equal to 20 000 and every other pair unchanged |
 | T29 | 4.4 'a forester switched off while he waits': E-trace-034 (the Weak game, `MP_2P_Storm_Coast`, player 1 Weak), the forester's hut at (146, 40) (worker 93511), switched off by its computer player at counter 54 009 and not switched on again before 62 000; the field (146, 34) free from about 60 100 and its neighbour (145, 33) a grain field harvested at 60 872 (removed 18 ticks later) | the forester from 54 009 | he stays inside in the switched-off state: no search, no planting, no draw up to 62 000 (recorded: state unchanged from 54 059; the farm sows grain on (146, 34) at about 61 600). Searching on while switched off (as before) finds (146, 34) at counter 60 927 and plants there (three draws). Experiment build: the Weak game's generator first difference 60 928 -> 60 999 (with SHIP T31 on); Hard 150 000 (58 115) and the war (24 343) unchanged |
 | T30 | 2.6, 6.5 (a freed new field withers): E-trace-019 (R6, the war), player 2's farm 20151 on (40, 19); in counter 23 684 its farmer 21749 chooses the spot (41, 17), where the grain field 21836 is made and reserved, and the farm is torn down in the same counter (the computer player's part, after the settlers') | the field's rows (deposits table, every 100) | from 23 685 unreserved, growth not begun (-1) in every row, lifetime 2985 at 23 699, 2885 at 23 799, ..., 85 at 26 599, 0 at 26 699 with its removal under way; the farmer walks home from 23 685. Keeping the field reserved for the removed farm (or not counting a field that does not grow) keeps it for ever: player 2's woodcutter then goes to (47, 22) instead of (42, 17) and the war's buildings first differ at 27 720; with both parts (experiment build) settlers 27 730 -> 28 420, buildings 27 720 -> 29 180, generator 27 721 -> 28 412, every other pair unchanged |
+| T31 | 3.8a (4) the walk back from beside the flag (E-eco-073): E-trace-038 (the catapult game), player 2's farmer 24572, farm flag (89, 88), his grain field next to the flag so that his walk out had no field; he takes the grain at counter 27 569 while the flag holds 6 wares | his standing and his walk back | he stands on his work point (354 000, 349 000) from the take's end and checks the flag every tick; he walks only from the tick a check admits him (recorded: standing at trace ticks 27 580 .. 27 600, walking at 27 610 (354 360, 349 360) and 27 620 (355 000, 350 260)). Walking after the one standing tick, admitted or not, puts the catapult game's settlers apart from 27 580. With the rule alone (experiment build): the catapult game's buildings 28 390 -> 31 360 (its settlers and generator part earlier, at MIL-ATK-5.1 T50's point); with T50 as well: 25 420 / 28 390 / 25 410 -> 31 340 / 31 430 / 31 361 (settlers / buildings / generator); every other pair and the war unchanged |
 
 ## Evidence
 
@@ -588,6 +602,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-022, E-trace-011 | code reading and recording | farmer 91017, trace ticks 11290 .. 11520 | ECO-OUT-9.1 (T21) |
 | E-eco-024, E-trace-011 | code reading and recording | farm 90751, field 91225, farmer 91200 (buildings, deposits, settlers tables) | ECO-OUT-2.1 (T22) |
 | E-eco-028, E-trace-011, E-trace-010 | code reading and recordings | wares tables (admissions of grains 91253, 91764, wood 91638, wood 91589) | ECO-OUT-3.8a (T23, T24) |
+| E-eco-073, E-trace-038 | code reading (E-eco-028), recording, experiment build | (session 2026-12-01 leads): E-trace-038 settler 24572, flag (89, 88) and its wares at counters 27 560 .. 27 620; the walk-home states' gate when F is the flag | 3.8a (4) (T31) |
 | E-eco-031, E-trace-013 | code reading and memory reads of the running game | the game's statistics entries in E-trace-013's heap dumps (each: building id, value, falls) | ECO-OUT-3.11 (T26), `ECO-food-mining.md` ECO-FOOD-1.2 |
 | E-eco-041, E-trace-013 | code reading and recording | the hunter's two walks (the free walk to the animal's walk goal, then the lattice walk to its position); R3 `animals` (90047, counters 42880 .. 43061) | 8.1, T27 |
 | E-eco-054, E-trace-012 | recording, experiment build | (session 2026-11-22 day): the woodcutter's rows and the wares of his flag, counters 18 405 .. 18 420 | ECO-OUT-3.8a (3) the view on admission (T28), Q-1078 |

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use s2_assets::{s2m, GameDir};
 use s2_rules::mission::{self, MissionScript, ScriptEvent};
 use s2_rules::RuleSet;
+use s2_sim::grid::direction::FLAG_DIRECTION;
 use s2_sim::grid::{self, Point};
 use s2_sim::{BuildingSize, Command, PlayerId, World};
 
@@ -37,8 +38,8 @@ pub struct MissionGame {
 }
 
 impl MissionGame {
-    /// CAM-4.3, UI-SETUP-2.4: the mission `name` (`campaign01`,
-    /// `tutorial03`) from the install, as the menu starts it.
+    /// The mission `name` (`campaign01`, `tutorial03`) from the install, as the
+    /// menu starts it (CAM-4.3, UI-SETUP-2.4).
     pub fn start(dir: &GameDir, rules: &RuleSet, name: &str) -> Result<Self, String> {
         let file = s2_assets::find_map(dir, name).ok_or(format!("no map {name}"))?;
         if mission::map_kind(&file) == 0 {
@@ -255,8 +256,6 @@ fn is_script_command(command: &Command) -> bool {
     )
 }
 
-/// MAP-GRID-1.6: the flag of a building is its neighbour in this direction.
-const FLAG_DIRECTION: u8 = 1;
 /// A new military building keeps this far from the others.
 const MIN_SPACING: u32 = 4;
 /// Flags tried, nearest first, for the road of a new building.

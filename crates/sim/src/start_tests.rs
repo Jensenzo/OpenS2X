@@ -25,7 +25,7 @@ fn castles(world: &World) -> Vec<(PlayerId, (u32, u32))> {
 }
 
 // T4: start positions in order, no draw.
-// spec: SIM-START-3.1 (T4), SIM-START-1.1
+// spec: SIM-START-3.1 (SIM-START T4), SIM-START-1.1
 #[test]
 fn start_t4_positions_in_slot_order() {
     let world = World::new_game(5, flat(50, 50), rules(), &setup(false));
@@ -35,12 +35,12 @@ fn start_t4_positions_in_slot_order() {
     assert_eq!(world.rng().draws(), 0);
 }
 
-// ECO-PLACE T17 (ECO-PLACE-5.3, Q-295): the start castles remove the map
-// decorations of their footprint and flag fields in the first update (gone
-// at counter 0 in E-trace-006), not before.
+// ECO-PLACE T17 (ECO-PLACE-5.3): the start castles remove the map decorations
+// of their footprint and flag fields in the first update (gone at counter 0 in
+// the recording of the start), not before.
 // spec: ECO-PLACE-5.3 (ECO-PLACE T17)
 #[test]
-fn t17_start_castles_clear_their_decorations_in_the_first_update() {
+fn start_castles_clear_their_decorations_in_the_first_update() {
     let mut world = World::new_game(5, flat(50, 50), rules(), &setup(false));
     assert!(world.decorations_cleared().is_empty());
     world.step();
@@ -84,7 +84,7 @@ fn start_t5_shuffled_positions_draw_in_slot_order() {
 
 // T2 (generator) and 1.3: nothing drawn through the first ticks of a game
 // without animals; the garrison soldier is made by the first update.
-// spec: SIM-START-1.3, SIM-START-2.2 (T2)
+// spec: SIM-START-1.3, SIM-START-2.2 (SIM-START T2)
 #[test]
 fn start_t2_first_update_makes_the_garrison() {
     let mut world = World::new_game(5, flat(50, 50), rules(), &setup(false));
@@ -241,13 +241,13 @@ fn work_3_8b_entering_by_the_door() {
     );
 }
 
-// T3 without a computer player: from the counter's start value each castle
-// takes one number and its flag four (its own and its three network
-// entries), in slot order; the garrison soldiers, made by the first
-// update, one each. (With a computer player in slot 1 its castle's cell
-// takes one more, so the soldiers are 90186 and 90187 as in the original:
+// SIM-START T3 without a computer player: from the counter's start value each
+// castle takes one number and its flag four (its own and its three network
+// entries), in slot order; the garrison soldiers, made by the first update, one
+// each. (With a computer player in slot 1 its castle's cell takes one more, so
+// the soldiers are 90186 and 90187 as in the original:
 // `crates/ai/tests/object_numbers.rs`.)
-// spec: SIM-START-4.1, SIM-START-4.2 (T3), SIM-START-1.3
+// spec: SIM-START-4.1, SIM-START-4.2 (SIM-START T3), SIM-START-1.3
 #[test]
 fn start_t3_the_start_objects_are_numbered_in_creation_order() {
     let setup = GameSetup {
@@ -321,11 +321,11 @@ fn start_4_4_requests_take_numbers_when_filed_material_none() {
     assert_eq!(world.next_object(), before);
 }
 
-// SIM-START-4.4 b (190c1e1, T13): a computer player's site takes its
-// number, then its records' numbers, then its flag's four: the
-// `PlanBuilding` command with 2 records takes 7 numbers, the building's
-// the first; a plain `PlaceBuilding` 5.
-// spec: SIM-START-4.4 (T13), SIM-START-4.2
+// SIM-START-4.4 b (SIM-START T13): a computer player's site takes its number,
+// then its records' numbers, then its flag's four: the `PlanBuilding` command
+// with 2 records takes 7 numbers, the building's the first; a plain
+// `PlaceBuilding` 5.
+// spec: SIM-START-4.4 (SIM-START T13), SIM-START-4.2
 #[test]
 fn start_4_4_a_computer_players_site_numbers_its_records_at_once() {
     let mut world = world(flat(40, 40));
@@ -375,12 +375,12 @@ fn start_4_3_a_removed_road_renumbers_one_end() {
     }
 }
 
-// SIM-START-4.4 j (Q-263 b), T11: a flag put on a road with its carrier and
-// no donkey, no other road between its ends: the road's removal (donkey ids
-// of both ends, boat and carrier of one end), the flag and its three ids,
-// the first half from the old first flag (its number and both joins), the
-// second from the old second flag (likewise), then the carrier's half joins
-// the donkey networks: 15 numbers, as 90324 .. 90338 in T11.
+// SIM-START-4.4 j, SIM-START T11: a flag put on a road with its carrier and no
+// donkey, no other road between its ends: the road's removal (donkey ids of
+// both ends, boat and carrier of one end), the flag and its three ids, the
+// first half from the old first flag (its number and both joins), the second
+// from the old second flag (likewise), then the carrier's half joins the donkey
+// networks: 15 numbers, as 90324 .. 90338 in T11.
 // spec: SIM-START-4.4 (T11), SIM-START-4.3, TRN-ROAD-4.2
 #[test]
 fn start_4_4_j_a_flag_on_a_road_numbers_its_split() {

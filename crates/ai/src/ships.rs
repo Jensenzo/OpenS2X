@@ -7,11 +7,11 @@ use crate::construction::{Order, Slot, Tag};
 use crate::player::{AiPlayer, Category, Ctx};
 use crate::sites::Area;
 
-/// AI-MISC-1.1: the shipyard needs this many planks in stock to work.
+/// The shipyard needs this many planks in stock to work (AI-MISC-1.1).
 const MIN_PLANKS: u32 = 12;
-/// AI-MISC-1.1: ships wanted per harbour.
+/// Ships wanted per harbour (AI-MISC-1.1).
 const SHIPS_PER_HARBOUR: u32 = 2;
-/// AI-MISC-1.1: the shipyard order's weight.
+/// The shipyard order's weight (AI-MISC-1.1).
 const SHIPYARD_WEIGHT: u32 = 10;
 /// What the expedition ship is told to do (AI-MISC-1.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,10 +24,10 @@ pub enum Sail {
 
 /// AI-MISC-1.3: the decision for an expedition ship that stands still with an
 /// active expedition. `can_found` is the founding test of the ship window's
-/// button (SHIP-7.1, T9, E-ai-076: the last port position's nearest harbour
-/// spot free and closer than 5; not the ship's target, which the arrival
-/// cleared); holding, the harbour is founded with no draw. `pick` draws a
-/// number below its argument.
+/// button (SHIP-7.1, the last port position's nearest harbour spot free and
+/// closer than 5; not the ship's target, which the arrival cleared); holding,
+/// the harbour is founded with no draw. `pick` draws a number below its
+/// argument.
 pub fn sail_decision(
     vessel: &s2_sim::Vessel,
     can_found: bool,
@@ -151,7 +151,7 @@ impl AiPlayer {
                 |n| ctx.rng.draw() % n.max(1),
             );
             match decision {
-                // SIM-START-4.4 b (T16): numbered as its sites are.
+                // SIM-START-4.4 b: numbered as its sites are.
                 Some(Sail::Build) => ctx.out.push(Command::PlanHarbour {
                     player: self.id,
                     ship: index as u32,

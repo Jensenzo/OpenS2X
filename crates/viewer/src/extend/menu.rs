@@ -59,7 +59,7 @@ pub enum PageWidget {
     },
     /// The dialogs' 152 x 22 button at the row's x.
     Button { label: String, on_click: OnClick },
-    /// Hook W22: the rows after it start the page's next part (reached by
+    /// The rows after it start the page's next part (reached by
     /// the page switch at the page's foot). Rows that do not fit above the
     /// switch go on to the next part by themselves.
     PageBreak,
@@ -199,7 +199,7 @@ mod tests {
 
     fn page() -> MenuEntry {
         MenuEntry {
-            label: "FRONTIER".into(),
+            label: "MY MOD".into(),
             page: Box::new(|world: &World| {
                 let on = world.resource::<Switch>().0;
                 vec![
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn a_page_shows_its_rows_and_runs_its_callbacks() {
         let (labels, pages) = split(vec![page()]);
-        assert_eq!(labels, ["FRONTIER"]);
+        assert_eq!(labels, ["MY MOD"]);
         let mut world = World::new();
         world.init_resource::<Switch>();
         world.insert_resource(pages);

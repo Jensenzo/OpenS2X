@@ -72,7 +72,6 @@ fn classes(world: &World, fields: &[Point]) -> Vec<u8> {
         .collect()
 }
 
-// ECO T1
 // spec: ECO-PLACE-3.9, ECO-HQ-1.1 (ECO T1)
 #[test]
 fn eco_t01_every_start_position_fits_large() {
@@ -104,7 +103,6 @@ fn eco_t01_every_start_position_fits_large() {
     assert_eq!(starts, 97);
 }
 
-// ECO T2, T3, T4
 // spec: ECO-PLACE-3.1, ECO-PLACE-3.4, ECO-PLACE-3.10, ECO-PLACE-4.1 (ECO T2, T3, T4)
 #[test]
 fn eco_t02_t04_tutorial_classes() {
@@ -140,7 +138,6 @@ fn eco_t05_t08_tutorial_headquarters() {
     );
 }
 
-// ECO T9, T10, T11
 // spec: ECO-PLACE-3.5, ECO-PLACE-3.8, ECO-PLACE-4.1 (ECO T9, T10, T11)
 #[test]
 fn eco_t09_t11_fight_classes() {
@@ -196,7 +193,6 @@ fn eco_t09_harbor_footprint() {
     }
 }
 
-// ECO T12
 // spec: ECO-PLACE-1.4, ECO-HQ-1.1 (ECO T12)
 #[test]
 fn eco_t12_fight_with_four_headquarters() {
@@ -232,7 +228,6 @@ fn eco_t12_fight_with_four_headquarters() {
     }
 }
 
-// ECO T13
 // spec: ECO-PLACE-4.1 (ECO T13)
 #[test]
 fn eco_t13_class_counts() {
@@ -256,7 +251,6 @@ fn tutorial_with_headquarters() -> Option<World> {
     Some(world)
 }
 
-// TRN T1, T2
 // spec: TRN-ROAD-2.1, TRN-ROAD-2.2 (TRN T1, T2)
 #[test]
 fn trn_t01_t02_routes_from_the_headquarters() {
@@ -285,7 +279,6 @@ fn trn_t03_cheapest_route() {
     assert_eq!(other, 13);
 }
 
-// TRN T4
 // spec: TRN-ROAD-1.1 (TRN T4)
 #[test]
 fn trn_t04_target_not_general_site() {
@@ -301,7 +294,6 @@ fn trn_t04_target_not_general_site() {
     }
 }
 
-// TRN T5
 // spec: TRN-ROAD-2.1, TRN-ROAD-1.2 (TRN T5)
 #[test]
 fn trn_t05_detour() {

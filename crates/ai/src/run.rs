@@ -187,6 +187,7 @@ impl Runner {
     }
 
     /// The report of the moment for the given computer players.
+    #[expect(clippy::too_many_lines)]
     pub fn describe(&self, players: &[PlayerId]) -> String {
         let mut out = String::new();
         let world = &self.world;

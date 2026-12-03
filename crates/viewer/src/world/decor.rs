@@ -5,14 +5,14 @@
 /// A model's bounding box in the game frame: lowest and highest corner.
 pub type Box3 = [[f32; 3]; 2];
 
-/// GFX-OBJ-8.1: the soldier flag's model, six meshes `0` to `5`.
+/// The soldier flag's model, six meshes `0` to `5` (GFX-OBJ-8.1).
 pub const SOLDIER_FLAG: &str = "data/buildings/MilitaryFlag1.GR2";
-/// GFX-OBJ-8.2: the border-distance flag's model.
+/// The border-distance flag's model (GFX-OBJ-8.2).
 pub const BORDER_FLAG: &str = "data/buildings/MilitaryFlag2.GR2";
 
-/// GFX-OBJ-8.1a: the flag model is turned by 90 degrees in the building's
-/// frame (its banners, along the pole model's +x, fly toward the
-/// building's front, -z) before the building's heading.
+/// The flag model is turned by 90 degrees in the building's frame (its banners,
+/// along the pole model's +x, fly toward the building's front, -z) before the
+/// building's heading (GFX-OBJ-8.1a).
 pub const FLAG_TURN: f32 = 90.0;
 
 fn centre_and_size(b: &Box3) -> ([f32; 3], [f32; 3]) {
@@ -21,14 +21,14 @@ fn centre_and_size(b: &Box3) -> ([f32; 3], [f32; 3]) {
     (centre, size)
 }
 
-/// GFX-OBJ-8.1a: where the soldier flag stands in the building's own
-/// frame: the front right corner of the house's box, at its base.
+/// Where the soldier flag stands in the building's own frame: the front right
+/// corner of the house's box, at its base (GFX-OBJ-8.1a).
 pub fn soldier_flag_local(house: &Box3) -> [f32; 3] {
     let (c, s) = centre_and_size(house);
     [c[0] + 0.33 * s[0], 0.0, c[2] - 0.55 * s[2]]
 }
 
-/// GFX-OBJ-8.2: the border flag at the front left corner.
+/// The border flag at the front left corner (GFX-OBJ-8.2).
 pub fn border_flag_local(house: &Box3) -> [f32; 3] {
     let (c, s) = centre_and_size(house);
     [c[0] - 0.33 * s[0], 0.0, c[2] - 0.55 * s[2]]
@@ -67,7 +67,7 @@ pub fn border_flag_row(enemy_distance: i32) -> u32 {
     }
 }
 
-/// GFX-OBJ-8.3: the status effects over a building.
+/// The status effects over a building (GFX-OBJ-8.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StatusIcon {
     Sleep,
@@ -104,13 +104,12 @@ impl StatusIcon {
     }
 }
 
-/// GFX-OBJ-8.3: seconds a production building idles at 25 % productivity
-/// or less before it shows `Sleep`.
+/// Seconds a production building idles at 25 % productivity or less before it
+/// shows `Sleep` (GFX-OBJ-8.3).
 pub const IDLE_SECONDS: f32 = 10.0;
 
-/// GFX-OBJ-8.3: the idle timer of one building: the game step while its
-/// productivity is at most 0.25 (-1 before its first product), reset
-/// otherwise.
+/// The idle timer of one building: the game step while its productivity is at
+/// most 0.25 (-1 before its first product), reset otherwise (GFX-OBJ-8.3).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct IdleTimer {
     pub seconds: f32,
@@ -140,8 +139,8 @@ pub enum StatusOf {
     Military { move_out: bool, coins: bool },
 }
 
-/// GFX-OBJ-8.3: the icon of a finished building of the local player that
-/// is not sinking, if it has a reason to idle.
+/// The icon of a finished building of the local player that is not sinking, if
+/// it has a reason to idle (GFX-OBJ-8.3).
 pub fn status_icon(state: StatusOf) -> Option<StatusIcon> {
     match state {
         StatusOf::Production { enabled: false, .. } => Some(StatusIcon::ProductionOff),
@@ -294,10 +293,10 @@ mod tests {
         }
     }
 
-    // GFX-OBJ-8.3a (Run D): particle i is born (i + 1) x spawn after the
-    // effect starts and reborn every ttl; it starts at the box centre at
-    // size 0 and is at start + vel x (1 - 0.4 t) x age, size 4 t - 3 t^2 +
-    // t^3, alpha 1 - t^3: over its 6 s it rises 9 units and drifts 1.8.
+    // GFX-OBJ-8.3a: particle i is born (i + 1) x spawn after the effect starts
+    // and reborn every ttl; it starts at the box centre at size 0 and is at
+    // start + vel x (1 - 0.4 t) x age, size 4 t - 3 t^2 + t^3, alpha 1 - t^3:
+    // over its 6 s it rises 9 units and drifts 1.8.
     #[test]
     fn sleep_icon_particles() {
         let e = sleep(false);
@@ -332,15 +331,16 @@ mod tests {
         }
     }
 
-    // GFX-OBJ-8.7 (3), T36: `DemolitionDust` as 8.7 gives it: 50 particles
-    // of one round, born within the first 0.1 s (spawn 0.001 +- 0.001 each),
-    // +-5 units around the start in x and z, none reborn; each lives 5 +- 3
-    // s; colour (0.6, 0.3, 0.0) x 1, alpha 0.3 +- 0.15 x (0.5 + 3 t - 8 t^2
+    // GFX-OBJ-8.7 (3), GFX-OBJ T36: `DemolitionDust` as 8.7 gives it: 50
+    // particles of one round, born within the first 0.1 s (spawn 0.001 +- 0.001
+    // each), +-5 units around the start in x and z, none reborn; each lives 5
+    // +- 3 s; colour (0.6, 0.3, 0.0) x 1, alpha 0.3 +- 0.15 x (0.5 + 3 t - 8
+    // t^2
     // + 4.5 t^3): half at birth, back to 0 at the end; size 7 +- 3 x (0.1 +
     // 0.5 t + 2.8 t^2 - 1.4 t^3): a tenth at birth.
     // spec: GFX-OBJ-8.7, GFX-OBJ-8.3a
     #[test]
-    fn t36_the_collapse_dust() {
+    fn the_collapse_dust() {
         use s2_assets::pfx::{Curve, Effect};
         let e = Effect {
             version: "0002".into(),
@@ -519,7 +519,7 @@ mod tests {
 
     // GFX-OBJ T22: a woodcutter's hut at 20 % productivity shows "Z" after
     // 10 s, not at 9.9 s; switched off it shows the stop gear.
-    // spec: GFX-OBJ-8.3 (T22, T28, T29)
+    // spec: GFX-OBJ-8.3 (GFX-OBJ T22, T28, T29)
     #[test]
     fn sleep_after_ten_seconds() {
         let mut timer = IdleTimer::default();

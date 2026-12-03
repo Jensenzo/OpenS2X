@@ -1,0 +1,4 @@
+# The defaults, with the line ending and the short field form fixed.
+edition = "2021"
+newline_style = "Unix"
+use_field_init_shorthand = true

@@ -6,7 +6,7 @@ use s2_sim::{Building, PlayerId, World};
 
 use crate::config::AiConfig;
 
-/// AI-MIL-1.1: military map cell size in fields.
+/// Military map cell size in fields (AI-MIL-1.1).
 pub const MCELL: u32 = 8;
 
 /// A cell of the 8 x 8 grids.
@@ -21,11 +21,11 @@ pub fn morigin(cell: MPos) -> Point {
     (cell.0 * MCELL, cell.1 * MCELL)
 }
 
-/// AI-MIL-1.1: what one player has in one cell.
+/// What one player has in one cell (AI-MIL-1.1).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MilCell {
     /// Sum of `bp_setAiThreat` of every building of the player in the cell,
-    /// sites and unoccupied ones included (Q-159).
+    /// sites and unoccupied ones included.
     pub threat: i64,
     /// The same for the buildings whose construction has progress: sites
     /// and buildings being upgraded.
@@ -34,7 +34,7 @@ pub struct MilCell {
     pub score: i64,
 }
 
-/// AI-MIL-1.1: one player's military map.
+/// One player's military map (AI-MIL-1.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MilitaryMap {
     pub cols: u32,
@@ -70,8 +70,8 @@ impl MilitaryMap {
         self.cells[(pos.1 * self.cols + pos.0) as usize]
     }
 
-    /// AI-MIL-1.1: refresh one cell (cycling over the grid) from the
-    /// player's buildings.
+    /// Refresh one cell (cycling over the grid) from the player's buildings
+    /// (AI-MIL-1.1).
     pub fn refresh_next(&mut self, world: &World, buildings: &[Building], config: &AiConfig) {
         let total = self.cols * self.rows;
         if total == 0 {
@@ -118,10 +118,10 @@ impl MilitaryMap {
     }
 }
 
-/// AI-MIL-1.2: the threat balance of a cell: over the 3 x 3 neighbourhood
-/// (weight 1 on (x + 1, y + 1), the centre and the seven others 0.5) and all
-/// alive players, plus the threat of enemies and minus the threat of `player`
-/// and its allies.
+/// The threat balance of a cell: over the 3 x 3 neighbourhood (weight 1 on (x +
+/// 1, y + 1), the centre and the seven others 0.5) and all alive players, plus
+/// the threat of enemies and minus the threat of `player` and its allies
+/// (AI-MIL-1.2).
 pub fn threat_balance(
     world: &World,
     maps: &[MilitaryMap],
@@ -136,8 +136,8 @@ pub fn threat_balance(
             if x < 0 || y < 0 {
                 continue;
             }
-            // AI-MIL-1.2 (T26): the cell at (x + 1, y + 1) weighs 1, the
-            // centre and the seven others 0.5.
+            // AI-MIL-1.2: the cell at (x + 1, y + 1) weighs 1, the centre and
+            // the seven others 0.5.
             let weight = if dx == 1 && dy == 1 { 1.0 } else { 0.5 };
             for (slot, map) in maps.iter().enumerate() {
                 if !alive.get(slot).copied().unwrap_or(false) {
@@ -156,7 +156,7 @@ pub fn threat_balance(
     total
 }
 
-/// AI-MIL-1.3: one cell of the player's territory map.
+/// One cell of the player's territory map (AI-MIL-1.3).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct TerritoryCell {
     /// Military-site penalty P.
@@ -169,7 +169,7 @@ pub struct TerritoryCell {
     pub attempts: f32,
 }
 
-/// AI-MIL-1.3: the AI player's own 8 x 8 territory map.
+/// The AI player's own 8 x 8 territory map (AI-MIL-1.3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TerritoryMap {
     pub cols: u32,

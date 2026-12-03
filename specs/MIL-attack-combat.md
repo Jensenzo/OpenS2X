@@ -216,6 +216,9 @@ health point off the other.
   if his record holds one, else towards the target (4.2); an interceptor to his meeting field
   (MIL-ATK-3.3). The free walk is planned from the flag, not from the building's field, so the
   first field after the flag can lie on the other side of the building. Test T24.
+  **From a castle (added 2026-12-02, E-mil-052: the war recording and an experiment build; high):** a
+  castle's soldier stands on the door field (MIL-SOL-6.5), so he takes two steps, each a walk of its
+  own from progress 0: the door field to the castle's field, then to the flag. Test T51.
   **The target's own defender too (2026-11-17 day, E-mil-024: code reading and the four-player
   recording; high):** a soldier of the target paired with an attacker (MIL-ATK-5.3) leaves by the
   same step to his building's flag and starts his walk to the attacker's waiting field from the flag,
@@ -264,6 +267,12 @@ health point off the other.
   him there and he makes his offset step on arriving (6.1a, as an attacker paired at the door).
   So an attacker whose interceptor was taken by another attacker (5.1, T40) does not stay on that
   interceptor's meeting field: it is still taken. Test T41.
+  **An interception pairs nobody (2026-12-02, E-mil-054: code reading, the four-player recording and an
+  experiment build; high).** Sending an interceptor (3.3) writes the meeting field into his record and
+  into the attacker's, and names no opponent in either; an opponent is named only when an attacker is
+  paired (4.2, 4.4). So when an attacker pairs himself with an interceptor who was sent for another
+  attacker, that other attacker's record is no part of his pair, and the field it holds counts as taken.
+  Test T54.
 - **MIL-ATK-4.4 Waiting.** A waiting attacker checks each tick, in this order:
   its target is gone or no longer an attack target: it walks home; the target
   can be taken (MIL-CON-1.1): it walks to the door; an opponent is available
@@ -278,7 +287,9 @@ health point off the other.
   E-mil-019: not a second link of the fight). When none of them exists any more, he is **sent home as a
   settler without a building** (`TRN-free-walk.md` TRN-FREE-6.4: the nearest accepting warehouse
   over the roads, and so on), in that tick. So an attacker whose target and home are both gone
-  ends in a warehouse. (How a home building that now wants fewer soldiers takes a returning one
+  ends in a warehouse. **The walk home to the flag is the same wherever it starts** (E-mil-053,
+  2026-12-02: also for an attacker whose target was just destroyed or taken: not a walk to the
+  building's own field; test T52). (How a home building that now wants fewer soldiers takes a returning one
   was not read.)
   **When he is home (2026-11-17 day, E-mil-025: code reading, the war recording and an experiment
   build; high):** the walk home (any soldier's: an attacker's, a target's defender's after his duel)
@@ -331,6 +342,17 @@ health point off the other.
   very update his fight job notices the pair gone (6.6), before he is back in defense wait, and
   an attacker who starts waiting or checks again in that tick or later takes him. How he moves on
   when paired then: 6.6. Test T43.
+  **The pair is gone in the dead one's own update (2026-12-01 leads, E-mil-051: the catapult game's
+  recording and an experiment build; high).** The record the search reads is the dead attacker's,
+  and it goes in his dying update (6.6: "its links are released, the pair is dissolved"), not when
+  the interceptor's fight job notices it. So an attacker who checks in that same tick **after** the
+  dead one in the settlers' order takes the interceptor then, one update before the interceptor's
+  fight job has seen the end; the interceptor's job is not read (a dying opponent does not hold
+  him). Taken so, the interceptor still runs through his fight job: its end in his next update,
+  defense wait in the update after (3.4), and the walk to the new attacker at progress 0 in the
+  update after that (6.6's chain for T43, one update longer). The attacker's draw and offset step
+  come in his wait job's next update, the tick after the pairing (6.1a, T26). An attacker updated
+  **before** the dead one in the tick takes him only in the next tick (T43). Test T50.
   **One search everywhere (2026-11-24 a, E-mil-045: code reading; high).** The arrival on the
   meeting field (3.2, T47), the waiting check (4.4), the pairing that follows it, and the take-over
   test (`MIL-conquest.md` MIL-CON-1.1 condition 2, at the door and while waiting) all run this one
@@ -490,8 +512,13 @@ health point off the other.
   build).** The "list order" of 6.3 is the order in which the pairs were **made** (an attacker given
   his defender or interceptor), the oldest pair first; not the order the attackers were sent in. It
   decides which pair gets which draws when several pairs fight a round in one tick. Test T38.
-  Confidence: medium-high (one measured tick with two rounds whose hit results the order swaps; the
-  original's own list is not read in the code).
+  **Corrected 2026-12-02 (E-mil-054: code reading, the four-player recording and an experiment build;
+  high): the order is the order in which the pairs became complete,** not the order in which they were
+  made. A record waits in the attackers' list until both soldiers have arrived (the attacker at the end
+  of his offset step, the other at his arrival); in the update in which the second of them arrives it
+  goes to the **end** of a list of duels, and the rounds walk that list. A survivor's record goes back to
+  the end of the attackers' list. T38 cannot tell the two readings apart; T53 does. When two pairs
+  become complete in one tick, the order of the later arrivers' updates decides (code, no case recorded).
 - **MIL-ATK-6.4 Round length.** A fight animation counts down by 1 per tick in
   the soldier's own update and ends when it reaches 0 or below; 16.7 takes 17
   updates. Since the settlers' updates run before the military update, a round
@@ -642,6 +669,11 @@ health point off the other.
 | T47 | 3.2, 5.1 the pairing gives no hold (E-mil-042): E-trace-019 (R6, the war), player 2's attack of counter 17937 on (58, 45) with the interceptions of T46 (sent in the order 16724, 16729, 16741, 16750 of (56, 50), 16558 of (47, 62), 17280, 18277 of (56, 57); interception partners 18056, 18123, 18136, 18147, 18156, 18186, 18202). 18056, 18123 and 18136 reach their meeting fields first (from about counter 18230), then 18156 (counter 18345) and 18147 (counter 18371) | the opponent each takes | 18056, 18123, 18136: their own partners (the first free ones in send order). 18156 on (56, 45) at 18345: **16750** (sent 4th; its partner 18147 still walking), not 16558 (sent 5th, still walking); (56, 45) is then taken by 16558's meeting field and 18156 waits on (57, 44), stepping off to the recorded (227 000, 176 000). 18147 on (58, 48) at 18371: **16558** (sent 5th, held by nobody, still walking to (56, 45)), not 17280 (sent 6th, waiting). The attack of T39 on (31, 21): 19304 on (32, 21) at about 16958 keeps 16608 (sent before 18285, still walking), and 18285 waits for 19481 until 18814 takes him (T40). All recorded. Keeping the interception partner as opponent: the war's settlers first differ at trace tick 18350, generator 18348; with the rule (experiment build on top of the forty-four rules and rules 45 .. 47) settlers 18430, generator 18424, buildings 18930 -> 19160; every Storm Coast pair unchanged |
 | T48 | 3.4 the arrival update (E-mil-042): E-trace-019 (R6, the war): interceptor 16558, paired since counter 18371 with 18147 (waiting on (58, 48)), reaches his own meeting field (56, 45) at counter 18423 | his states from 18423 | 18423: standing on (56, 45) (defense wait, recorded state 39); 18424: the walk towards (57, 46) at progress 0; 18425: progress 0.045 (recorded). Walking on in the arrival update puts him one tick ahead: the war's settlers first differ at trace tick 18430, generator 18424; with the rule (on top of T47's, the door's waiting-field search counting interceptors' meeting fields as 4.3 says) settlers 19230, generator 19225, buildings 19160 -> 20450; every Storm Coast pair unchanged |
 | T49 | 3.4 the turn into defense wait (E-mil-044): E-trace-019 (R6, the war): attacker 18186 dies in counter 19497 in his duel with interceptor 16750 (the lower number, updated first) on (61, 46); no attacker is left for the guard house (58, 45) that 16750 defends | 16750's states from 19497 | fighting in 19497 and 19498, defense wait in 19499 (only standing), the walk home towards (60, 46) at progress 0 in 19500 (recorded: states 17, 17, 39, 16). Walking home in the update he turns to defense wait (19499) puts the war's settlers apart from trace tick 19510, generator 19500; with the rule settlers 20030, generator 20483 (experiment build on top of the forty-four rules and rules 45 .. 50; every Storm Coast pair unchanged) |
+| T50 | 5.1 the pair gone in the dead one's update (E-mil-051): E-trace-038 (the catapult game, `MP_6P_the_others`), interceptor 26480 (meeting field (42, 39)) fights attacker 29271; 29271 reaches health 0 in counter 25 407 and dies in his own update of 25 408; attacker 29293 stands unpaired on his waiting field (43, 37); the settlers' order: 26480, then 29271, then 29293 | the pairing, 29293's draw and step, 26480's walk | 29293 takes 26480 in 25 408; his one draw and his offset step in 25 409 (recorded: the generator's extra draw in trace tick 25 410's row, his step at progress 0 in that row); 26480's fight job ends in 25 409, he stands in defense wait in 25 410 and walks from progress 0 in 25 411 (recorded: standing at 25 410, the same position as the rule's at 25 420). Pairing only when the interceptor's fight job has ended (25 409) draws a tick late (the catapult game's generator apart from 25 410); taking him at 25 408 but walking him in 25 410 puts the settlers apart from 25 420. With the rule alone (experiment build): the catapult game (settlers / buildings / generator) 25 420 / 28 390 / 25 410 -> 27 580 / 28 390 / 27 822; every other pair and the war unchanged |
+| T51 | 4.1a (out of a castle; E-mil-052): the war (E-trace-019), player 2's castle on (52, 24), door field (51, 25), flag (52, 23), soldier 14311 | his rows | (51, 25) -> (52, 24) at progress 0 in counter 30 309; (52, 24) -> (52, 23) at 0 in 30 332; on (52, 23) in 30 355, his walk to the meeting field (53, 23) at progress 0 in that update. Experiment build: war 30 320 / 31 370 / 30 310 -> 31 370 / 32 670 / 31 373 |
+| T52 | 4.4 (home to the flag after the castle fell; E-mil-053): the war, player 3's attacker 24074 on (52, 23), the castle (52, 24) taken in 38 339, his building on (51, 17), its flag (52, 16) | his walk | free walk at progress 0 in 38 339 over (53, 22), (53, 21), (53, 20), (52, 19), (52, 18), (52, 17) to (52, 16), on it in 38 510, where the step to (51, 17) starts at progress 0; in it at 38 533, idle from 38 534. Walking to (51, 17) itself he goes another way from (52, 18) and draws other numbers (the generator differs from 38 340) |
+| T53 | 6.3b (the pair complete first strikes first; E-mil-054): E-trace-044 (MP_4P_Fight, players 1 and 2 of profile 2, player 3 of profile 3): pair 16446 / 16512 is complete in counter 21 504 (16512 arrives last), pair 18224 / 20208, paired earlier, in 21 521 (18224 arrives last); both run a round in 21 538 | the draws of 21 538 | 16446 / 16512 draws first, then 18224 / 20208: 16446 misses 16512 and 18224 hits 20208 (recorded). By the order of pairing the hits are exchanged. Experiment build (with T120 of `AI-construction.md`): settlers / buildings / generator 21 630 / 22 260 / 21 624 -> 22 960 / 24 020 / 22 984; the war (E-trace-019) stays equal over its 40 000 ticks |
+| T54 | 4.3 (an interception pairs nobody; E-mil-054): E-trace-044, counter 22 955: attacker 20481, standing on (59, 50), is paired with interceptor 20478 (meeting field (59, 51)), who was sent for attacker 20444, still walking to (59, 51); (59, 50) is the meeting field of attacker 20494's interceptor | 20481's waiting field | (60, 50): he walks there from 22 956, and 20478 too (recorded). (59, 51) is taken by 20444's record. Leaving that record out gives (59, 51). Experiment build: 22 960 / 24 020 / 22 984 -> 23 420 / 25 660 / 25 369 |
 
 ## Evidence
 
@@ -687,6 +719,10 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-mil-041, E-trace-019 | code reading, recording, experiment build | (session 2026-11-23 b): the meeting search's per-field test and its stop; R6's interceptors and attackers at counters 17937 .. 18430 | 3.3 where the search stops (T46) |
 | E-mil-042, E-trace-019 | recording, code reading (E-mil-034, E-mil-037), experiment build | (session 2026-11-23 b): R6's attackers and interceptors at counters 18229 .. 18450 and 16958 .. 17100 | 3.2 no hold, 5.1 on arrival (T47); 3.4 the arrival update (T48) |
 | E-mil-044, E-trace-019 | recording, experiment build | (session 2026-11-23 b): R6's interceptor 16750 at counters 19497 .. 19500 | 3.4 the turn into defense wait (T49) |
+| E-mil-051, E-trace-038 | recording, experiment build | (session 2026-12-01 leads): E-trace-038 settlers 26480, 29271, 29293 at counters 25 395 .. 25 420 and the generator; the pairing with the dying opponent's record gone | 5.1 the pair gone in the dead one's update (T50), Q-1108 |
+| E-mil-052, E-trace-019 | recording, experiment build | (2026-12-02): soldier 14311, counters 30 309 .. 30 355 | 4.1a (T51) |
+| E-mil-053, E-trace-019 | recording, experiment build | (2026-12-02): soldier 24074, counters 38 337 .. 38 534 | 4.4 (T52) |
+| E-mil-054, E-trace-044 | code reading, recording, experiment build | (2026-12-02): the two lists of attack records and what moves a record between them; what an interception writes; counters 21 504 .. 21 538 and 22 955 | 6.3b (T53), 4.3 (T54) |
 | data | script | `military.lua`, `ai.lua` | fighting time, AI profile values |
 
 ## Open questions

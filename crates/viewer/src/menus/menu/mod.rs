@@ -2,9 +2,9 @@
 //! (`specs/UI-game-setup.md`): the main menu, the single-player page with
 //! the free play setup (map, start resources, players: kind, tribe, HQ,
 //! team, computer strength), the game menu, game and sound settings, and
-//! the save and load lists. Layouts are the specs' (Q-185, Q-211 and
-//! Q-1047 answered); what is ours (the Graphics page's one window size, a
-//! project's pages) is said where it is and in `docs/stand-ins.md`.
+//! the save and load lists. Layouts are the specs' (Q-185, Q-211 and Q-1047);
+//! what is ours (the Graphics page's one window size, a project's pages) is
+//! said where it is and in `docs/stand-ins.md`.
 
 mod dialogs;
 mod pages;
@@ -31,13 +31,13 @@ pub enum Screen {
     /// None: the game runs.
     #[default]
     None,
-    /// UI-MENU-0.1, 0.3: the intro film at start-up.
+    /// The intro film at start-up (UI-MENU-0.1, 0.3).
     Intro,
-    /// UI-MENU-0.2: the start screen with START.
+    /// The start screen with START (UI-MENU-0.2).
     Start,
     Main,
-    /// OBS-20: the single-player page: the free play setup on the left
-    /// sheet, CONTINUE, LOAD GAME, CAMPAIGN, TUTORIAL on the scroll.
+    /// The single-player page: the free play setup on the left sheet, CONTINUE,
+    /// LOAD GAME, CAMPAIGN, TUTORIAL on the scroll (OBS-20).
     SinglePlayer,
     /// CAM-4.2
     Campaign,
@@ -60,7 +60,7 @@ pub enum Screen {
         desktop: bool,
         over_main: bool,
     },
-    /// UI-MENU-2.1: the map list over the single-player page.
+    /// The map list over the single-player page (UI-MENU-2.1).
     SelectMap,
     /// A project's page: the main menu's extra entry n
     /// (`docs/extending.md`, `extend::menu`).
@@ -91,8 +91,8 @@ pub struct Slot {
 }
 
 impl Slot {
-    /// UI-SETUP-2.1: the start position the slot gets: its own, or its
-    /// number while unset.
+    /// The start position the slot gets: its own, or its number while unset
+    /// (UI-SETUP-2.1).
     pub fn start_of(&self, slot: usize) -> usize {
         usize::try_from(self.start).unwrap_or(slot)
     }
@@ -103,18 +103,18 @@ impl Slot {
         usize::try_from(self.team).unwrap_or(slot)
     }
 
-    /// UI-SETUP-1.8: the colour its square shows and the game gets: its
-    /// own, else (unset: the human's slot) its number, the set-up entry's
-    /// default colour (UI-SETUP-2.3).
+    /// The colour its square shows and the game gets: its own, else (unset: the
+    /// human's slot) its number, the set-up entry's default colour
+    /// (UI-SETUP-1.8, UI-SETUP-2.3).
     pub fn colour_of(&self, slot: usize) -> usize {
         usize::try_from(self.colour).unwrap_or(slot) % 8
     }
 }
 
-/// UI-SETUP-1.8 'What a click on them does' (T18): a click on a slot's
-/// emblem steps its strength, on its portrait its tribe, on its colour
-/// square its colour, each wrapping: (s + 1) mod 3, (T + 1) mod 3,
-/// (c + 1) mod 8 (Q-1045: a computer slot's first click gives its number
+/// UI-SETUP-1.8 'What a click on them does': a click on a slot's emblem steps
+/// its strength, on its portrait its tribe, on its colour square its colour,
+/// each wrapping: (s + 1) mod 3, (T + 1) mod 3, (c + 1) mod 8 (a computer
+/// slot's first click gives its number
 /// + 1). False for any other action.
 pub fn slot_click(slots: &mut [Slot], action: &MenuAction) -> bool {
     match *action {
@@ -138,10 +138,10 @@ pub fn slot_click(slots: &mut [Slot], action: &MenuAction) -> bool {
     true
 }
 
-/// UI-SETUP-1.6 (a) (corrected 2026-11-14, Q-1045, E-ui-028): a new
-/// single-player free game: slot 0 the human with tribe 0 (start position,
-/// team and colour unset), slots 1 to 5 computers with strength 0, tribe 0
-/// and start position, colour and team all the slot's number.
+/// A new single-player free game: slot 0 the human with tribe 0 (start
+/// position, team and colour unset), slots 1 to 5 computers with strength 0,
+/// tribe 0 and start position, colour and team all the slot's number
+/// (UI-SETUP-1.6 a).
 pub fn single_player_slots() -> [Slot; 6] {
     std::array::from_fn(|i| {
         let own = if i == 0 { -1 } else { i as i8 };
@@ -189,8 +189,8 @@ pub fn setup_players(slots: &[Slot], starts: usize) -> Vec<SetupPlayer> {
         .collect()
 }
 
-/// UI-SETUP (start checks, E-trn-005): the game starts only when no start
-/// position is taken twice.
+/// UI-SETUP (start checks): the game starts only when no start position is
+/// taken twice.
 pub fn starts_distinct(players: &[SetupPlayer]) -> bool {
     players
         .iter()
@@ -271,8 +271,8 @@ pub struct MenuState {
     /// the pointer and its map's header (`None` when it does not read);
     /// the `!INVALID_MAP` message box is shown.
     pub map_scroll: usize,
-    /// UI-MENU-2.1 "How the bar works" (Q-1042): the Select Map bar's value
-    /// v, 0..1; the list's first row follows it ([`bar_first`]).
+    /// UI-MENU-2.1 "How the bar works": the Select Map bar's value v, 0..1; the
+    /// list's first row follows it ([`bar_first`]).
     pub map_bar: f32,
     pub map_hover: Option<(usize, Option<MapSummary>)>,
     pub invalid_map: bool,
@@ -281,8 +281,8 @@ pub struct MenuState {
     /// The chosen map's header, read when chosen.
     pub summary: Option<MapSummary>,
     pub slots: Vec<Slot>,
-    /// The free play setup's drop-down choices: start resources (setting
-    /// 0..2, Q-211), victory condition, fog of war; and the open drop-down.
+    /// The free play setup's drop-down choices: start resources (setting 0..2),
+    /// victory condition, fog of war; and the open drop-down.
     pub resources: u8,
     pub victory: u8,
     pub fog: bool,
@@ -297,20 +297,20 @@ pub struct MenuState {
     /// The saves in the save folder (FMT-SAV-1.1).
     pub saves: Vec<SaveEntry>,
     pub save_choice: usize,
-    /// The first row the save list shows (Q-298 c), from its bar's value v
-    /// (UI-MENU-2.1, Q-1042: the same bar as Select Map's).
+    /// The first row the save list shows, from its bar's value v (UI-MENU-2.1,
+    /// the same bar as Select Map's).
     pub save_scroll: usize,
     pub save_bar: f32,
-    /// UI-MENU-5.1: the save dialog's name input.
+    /// The save dialog's name input (UI-MENU-5.1).
     pub save_name: String,
-    /// UI-MENU-5.1: `!Delete` asks `!Remove this file?`.
+    /// `!Delete` asks `!Remove this file?` (UI-MENU-5.1).
     pub delete_ask: bool,
-    /// UI-MENU-5.1: `!Save` was pressed: the dialog shows `!Saving...` and
-    /// the game is written in the next update.
+    /// `!Save` was pressed: the dialog shows `!Saving...` and the game is
+    /// written in the next update (UI-MENU-5.1).
     pub saving: bool,
-    /// UI-MENU-5.1: under 5 MB free on the save drive when the dialog
-    /// opened: `!Save` disabled with `!Disk Full!` as its caption, and
-    /// `!Delete` disabled.
+    /// Under 5 MB free on the save drive when the dialog opened: `!Save`
+    /// disabled with `!Disk Full!` as its caption, and `!Delete` disabled
+    /// (UI-MENU-5.1).
     pub disk_full: bool,
     /// The last game saved and the last save of ours loaded, with the
     /// state hashes (the play harness's save-quit-load check).
@@ -336,18 +336,18 @@ pub struct MenuState {
     pub captions: crate::extend::Captions,
     pub page: Vec<crate::extend::menu::Row>,
     pub page_input: Vec<(usize, crate::extend::menu::PageInput)>,
-    /// Hook W22: the part of a project's page on screen (0 when it opens).
+    /// The part of a project's page on screen (0 when it opens).
     pub page_part: usize,
 }
 
-/// UI-MENU-0.1: the screen after the intro.
+/// The screen after the intro (UI-MENU-0.1).
 pub fn after_intro() -> Screen {
     Screen::Start
 }
 
-/// UI-MENU-0.1: the first screen when the game starts plainly: the intro
-/// (the logo films are left out, project decision), or with a project's
-/// `skip_launch_films` (`docs/extending.md`) the screen after it.
+/// The first screen when the game starts plainly: the intro (the logo films are
+/// left out, project decision), or with a project's `skip_launch_films`
+/// (`docs/extending.md`) the screen after it (UI-MENU-0.1).
 pub fn opening_screen(skip_launch_films: bool) -> Screen {
     if skip_launch_films {
         after_intro()
@@ -408,15 +408,14 @@ pub fn start_screen(texts: &Texts, screen: [f32; 2], title: Option<&str>) -> Pan
     p
 }
 
-/// UI-MENU-0.2: the colour of the start screen's title line.
+/// The colour of the start screen's title line (UI-MENU-0.2).
 pub const SPLASH: [u8; 3] = [229, 209, 196];
 /// A project's line on the start screen (`docs/extending.md`): above
 /// `!SplashText0` at (210, 520), clear of the picture's logo.
 pub const START_TITLE: [f32; 2] = [210.0, 496.0];
 
-/// UI-MENU-0.3: the intro full screen, its shape kept and centred on
-/// black, and the subtitle line of the frame on screen in
-/// `font_big_white`.
+/// The intro full screen, its shape kept and centred on black, and the subtitle
+/// line of the frame on screen in `font_big_white` (UI-MENU-0.3).
 pub fn intro_screen(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
     let mut p = Panel::new(PanelId::Menu, [0.0, 0.0]);
     p.widgets.push(Widget::Fill {
@@ -582,7 +581,7 @@ impl MenuState {
     }
 }
 
-/// SET-4: a scene slider's value on its steps (n steps: 0, 1/(n-1), .., 1).
+/// A scene slider's value on its steps (n steps: 0, 1/(n-1), .., 1) (SET-4).
 pub fn scene_slider_step(field: usize, value: f32) -> f32 {
     use s2_assets::cfg::field::*;
     let steps = match field {
@@ -595,7 +594,7 @@ pub fn scene_slider_step(field: usize, value: f32) -> f32 {
     (value.clamp(0.0, 1.0) * last).round() / last
 }
 
-/// UI-MENU-5.1: the rows the save list shows.
+/// The rows the save list shows (UI-MENU-5.1).
 pub const SAVE_ROWS: usize = 11;
 /// UI-MENU-2.1: the map list's visible rows, and its rows' step (Q-256 a:
 /// the plain list box's 21 px).
@@ -681,11 +680,9 @@ fn choose_map(menu: &mut MenuState, i: usize) {
     menu.slots = single_player_slots().to_vec();
 }
 
-/// The single-player page opens: the maps' names are read once, the first
-/// map is chosen if none is.
-/// UI-MENU-1.5 (seen in the original's pictures, E-trace-028): SINGLE PLAYER
-/// opens its page on CAMPAIGN (the island map of 1.7); FREEPLAY GAME swaps
-/// in the free play setup with the free game maps.
+/// SINGLE PLAYER opens its page on CAMPAIGN, the island map (UI-MENU-1.7);
+/// FREEPLAY GAME swaps in the free play setup with the free game maps
+/// (UI-MENU-1.5).
 fn single_player_apply(menu: &mut MenuState, action: &MenuAction, maps: &[PathBuf]) {
     if *action == MenuAction::FreeGame {
         menu.maps = free_maps(maps);
@@ -696,6 +693,8 @@ fn single_player_apply(menu: &mut MenuState, action: &MenuAction, maps: &[PathBu
     }
 }
 
+/// The free play setup opens: the maps' names are read once, and the first map is
+/// chosen if none is.
 fn open_free_play(menu: &mut MenuState) {
     if menu.map_names.len() != menu.maps.len() {
         menu.map_names = menu
@@ -722,11 +721,11 @@ pub fn autosave_name(menu: &MenuState) -> String {
     }
 }
 
-/// UI-MENU-1.5 (Run D): CONTINUE's save: the profile's autosave name
-/// (SET-2 field 2, `Autosave` when empty), if it exists: ours in `own`,
-/// or the original's `.sav` in `original` (the same folder unless a project
-/// has its own, W11 a); with both, the newer (ours: the original has one
-/// autosave file only, FMT-SAV-5.1).
+/// UI-MENU-1.5: CONTINUE's save: the profile's autosave name (SET-2 field 2,
+/// `Autosave` when empty), if it exists: ours in `own`, or the original's
+/// `.sav` in `original` (the same folder unless a project has its own); with
+/// both, the newer (ours: the original has one autosave file only,
+/// FMT-SAV-5.1).
 pub fn autosave_file(own: &Path, original: &Path, name: &str) -> Option<PathBuf> {
     let name = if name.is_empty() { "Autosave" } else { name };
     let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
@@ -771,9 +770,9 @@ fn settings_apply(menu: &mut MenuState, action: &MenuAction) -> bool {
     true
 }
 
-/// UI-MENU-2.1 "How the bar works" (Q-1042, E-ui-029): the first row a
-/// list of `n` entries in 11 rows shows for its bar's value v: floor(v (n -
-/// 11) + 0.5); 0 while everything fits.
+/// UI-MENU-2.1 "How the bar works": the first row a list of `n` entries in 11
+/// rows shows for its bar's value v: floor(v (n - 11) + 0.5); 0 while
+/// everything fits.
 pub fn bar_first(v: f32, n: usize) -> usize {
     if n <= MAP_ROWS {
         return 0;
@@ -781,8 +780,8 @@ pub fn bar_first(v: f32, n: usize) -> usize {
     (v * (n - MAP_ROWS) as f32 + 0.5).floor() as usize
 }
 
-/// UI-MENU-2.1 (Q-1042): an arrow click moves v by 1 / floor(n / 2), down
-/// (`d` > 0) plus, up minus, kept in 0..1; while everything fits v is 0.5.
+/// UI-MENU-2.1: an arrow click moves v by 1 / floor(n / 2), down (`d` > 0)
+/// plus, up minus, kept in 0..1; while everything fits v is 0.5.
 pub fn bar_step(v: f32, n: usize, d: i32) -> f32 {
     if n <= MAP_ROWS {
         return 0.5;
@@ -791,10 +790,9 @@ pub fn bar_step(v: f32, n: usize, d: i32) -> f32 {
     (v + step * d.signum() as f32).clamp(0.0, 1.0)
 }
 
-/// UI-MENU-2.1 "How the bar works" (Q-1042): one update of a pressed bar
-/// (track or thumb) with the pointer `px` below its top: v moves three
-/// quarters of the way to p = px / 194, kept in 0..1; while everything fits
-/// v is 0.5.
+/// UI-MENU-2.1 "How the bar works": one update of a pressed bar (track or
+/// thumb) with the pointer `px` below its top: v moves three quarters of the
+/// way to p = px / 194, kept in 0..1; while everything fits v is 0.5.
 pub fn bar_chase(v: f32, n: usize, px: i32) -> f32 {
     if n <= MAP_ROWS {
         return 0.5;
@@ -803,9 +801,9 @@ pub fn bar_chase(v: f32, n: usize, px: i32) -> f32 {
     (v + 0.75 * (p - v)).clamp(0.0, 1.0)
 }
 
-/// UI-MENU-2.1 (Q-1042): an arrow held down steps at once, then again in
-/// the first update in which a 0.05 s countdown, lowered by each update's
-/// frame duration, is no longer above 0.
+/// An arrow held down steps at once, then again in the first update in which a
+/// 0.05 s countdown, lowered by each update's frame duration, is no longer
+/// above 0 (UI-MENU-2.1).
 pub const BAR_REPEAT: f32 = 0.05;
 
 /// [`BAR_REPEAT`]'s countdown after an update of `dt` seconds: whether the
@@ -893,6 +891,7 @@ pub fn shown_map(menu: &MenuState) -> Option<&MapSummary> {
     }
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn apply(
     action: &MenuAction,
     menu: &mut MenuState,
@@ -1195,10 +1194,6 @@ fn hold_or_run(
     }
 }
 
-/// UI-MENU-3.3, 3.3a: where the leave dialog's ways in and out lead: the game
-/// menu's two exits open it; the main menu's `!EXIT` opens it in its desktop mode
-/// over the main menu, and closes it while it is open (c); `!No` and the close
-/// button close only this dialog: the main menu stays, or the game goes on (d).
 /// UI-MENU-5.1: the save asked for in the last update: the game under the
 /// typed name, then back to it; the game menu does not come back. A save of
 /// the same name is written over without a question. The name's characters
@@ -1230,6 +1225,10 @@ pub fn finish_save(
     hold_or_run(menu, viewer, mission);
 }
 
+/// UI-MENU-3.3, 3.3a: where the leave dialog's ways in and out lead: the game
+/// menu's two exits open it; the main menu's `!EXIT` opens it in its desktop mode
+/// over the main menu, and closes it while it is open (c); `!No` and the close
+/// button close only this dialog: the main menu stays, or the game goes on (d).
 pub(crate) fn leave_screen(action: &MenuAction, screen: Screen) -> Option<Screen> {
     let over_main = matches!(
         screen,
@@ -1272,12 +1271,11 @@ fn leave_game(
     }
 }
 
-/// UI-MENU-4.0 (E-ui-034, corrected 2026-11-14 b): `!Reset` acts on its own
-/// page (ours: 0 game, 1 sound): the game page's autosave 10 minutes,
-/// Infowindow Off (field 17 = 1), mouse scrolling on, the autosave on
-/// leaving off and field 3 1.0 (DayNightCycle kept); the sound page's four
-/// volumes their defaults (SET-3; the device's, SND-5.1, medium). False for
-/// a page whose Reset does nothing.
+/// UI-MENU-4.0: `!Reset` acts on its own page (ours: 0 game, 1 sound): the game
+/// page's autosave 10 minutes, Infowindow Off (field 17 = 1), mouse scrolling
+/// on, the autosave on leaving off and field 3 1.0 (DayNightCycle kept); the
+/// sound page's four volumes their defaults (SET-3; the device's, SND-5.1,
+/// medium). False for a page whose Reset does nothing.
 pub(crate) fn reset_settings_page(s: &mut Settings, page: u8) -> bool {
     match page {
         0 => {

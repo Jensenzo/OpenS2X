@@ -2,8 +2,9 @@
 //! deploy-flag menu (UI-GAME-3).
 
 use super::*;
+use s2_sim::grid::direction::FLAG_DIRECTION;
 
-/// UI-GAME-3.5: an icon tab (40 x 27) of `uiElements0`.
+/// An icon tab (40 x 27) of `uiElements0` (UI-GAME-3.5).
 pub(crate) fn tab(
     p: &mut Panel,
     id: u32,
@@ -64,10 +65,10 @@ pub fn flag_menu(ctx: &Ctx, flag: Point) -> Panel {
 
 /// A portrait button: its picture's top-left corner, the highlighted
 /// picture's, its tooltip key, action and whether it is enabled. The
-/// pictures are `uiElements3`'s, but the pave button's (W34).
+/// pictures are `uiElements3`'s.
 pub(crate) type Portrait = ([u32; 2], [u32; 2], &'static str, Action, bool);
 
-/// UI-GAME-3.1: the flag menu's buttons, the smart cursor's first.
+/// The flag menu's buttons, the smart cursor's first (UI-GAME-3.1).
 pub(crate) fn flag_menu_rows(ctx: &Ctx, flag: Point) -> Vec<Portrait> {
     let is_hq_flag = ctx.world.warehouses().any(|(at, _)| {
         flag_of(ctx.world, at) == flag
@@ -126,26 +127,16 @@ pub(crate) fn flag_menu_rows(ctx: &Ctx, flag: Point) -> Vec<Portrait> {
     ]
 }
 
-/// UI-GAME-3.1: the first portrait's top-left corner and the step.
+/// The first portrait's top-left corner and the step (UI-GAME-3.1).
 pub(crate) const PORTRAIT_FIRST: [f32; 2] = [15.0, 29.0];
 pub(crate) const PORTRAIT_STEP: f32 = 52.0;
 
 pub(crate) fn portrait_row(p: &mut Panel, ctx: &Ctx, rows: Vec<Portrait>) {
     for (i, (picture, lit, key, action, enabled)) in rows.into_iter().enumerate() {
-        // W34: the pave button may show a project's picture.
-        let (atlas, picture, hover) = match action {
-            Action::Command(Command::PaveRoad { .. }) => {
-                let pave = crate::extend::button_pictures().and_then(|b| b.pave.as_ref());
-                let (atlas, at, hover) =
-                    crate::extend::pave_cell(pave, crate::extend::project_pictures());
-                (atlas, at, hover.map_or(Hover::None, Hover::Swap))
-            }
-            _ => (Atlas::Elements3, picture, Hover::Swap(lit)),
-        };
         p.button(
-            atlas,
+            Atlas::Elements3,
             [picture[0], picture[1], 48, 48],
-            hover,
+            Hover::Swap(lit),
             [
                 PORTRAIT_FIRST[0] + PORTRAIT_STEP * i as f32,
                 PORTRAIT_FIRST[1],
@@ -159,7 +150,10 @@ pub(crate) fn portrait_row(p: &mut Panel, ctx: &Ctx, rows: Vec<Portrait>) {
 
 /// The flag field of a building: its direction-1 neighbour (ECO-PLACE-3).
 pub fn flag_of(world: &World, building: Point) -> Point {
-    world.terrain().neighbour(building, 1).unwrap_or(building)
+    world
+        .terrain()
+        .neighbour(building, FLAG_DIRECTION)
+        .unwrap_or(building)
 }
 
 /// The headquarters: the player's first warehouse with a soldier reserve.
@@ -167,7 +161,7 @@ pub(crate) fn is_headquarters(world: &World, at: Point) -> bool {
     world.military_at(at).is_some() && world.warehouse(at).is_some()
 }
 
-/// UI-GAME-3.2: which size tabs a site shows.
+/// Which size tabs a site shows (UI-GAME-3.2).
 pub fn build_tabs(class: Placement) -> &'static [u8] {
     match class {
         Placement::Small => &[5],
@@ -177,11 +171,10 @@ pub fn build_tabs(class: Placement) -> &'static [u8] {
     }
 }
 
-/// UI-GAME-3.2: the flag button, the build menu's first cell: the slot
-/// `uiElements3` (0, 0, 80 x 80) with the flag icon `uiBuildings0` (0, 0,
-/// 80 x 80) on it, enabled while a flag fits on the field (tooltip
-/// `!Create flag at position.`), else greyed with `!Flag too close to
-/// another flag.`.
+/// The flag button, the build menu's first cell: the slot `uiElements3` (0, 0,
+/// 80 x 80) with the flag icon `uiBuildings0` (0, 0, 80 x 80) on it, enabled
+/// while a flag fits on the field (tooltip `!Create flag at position.`), else
+/// greyed with `!Flag too close to another flag.` (UI-GAME-3.2).
 pub(crate) fn flag_button(p: &mut Panel, ctx: &Ctx, field: Point, at: [f32; 2]) {
     let fits = ctx.world.check_flag(ctx.player, field).is_ok();
     p.widgets.push(Widget::Button {
@@ -212,16 +205,16 @@ pub(crate) const BUILD_SLOT: Rect = [0, 0, 80, 80];
 /// UI-GAME-3.2: the flag icon, `uiBuildings0` (0, 0, 80 x 80).
 pub(crate) const FLAG_ICON: Rect = [0, 0, 80, 80];
 
-/// UI-GAME-3.2: the free field menu: size tabs, the grid of building types
-/// of the chosen size (four 80 x 80 cells a row) in the order of their sort
-/// index, military types among the others and never the headquarters, the
-/// flag button first. A field that takes only a flag opens the road menu
-/// instead (3.3).
-/// UI-GAME-3.2 (seen, E-trace-030): a build menu cell's tooltip.
+/// A build menu cell's tooltip: the building's name and how many there are
+/// (UI-GAME-3.2).
 pub(crate) fn build_cell_tooltip(name: &str, count: usize) -> String {
     format!("{name} ({count})")
 }
 
+/// UI-GAME-3.2: the free field menu: size tabs, the grid of building types of
+/// the chosen size (four 80 x 80 cells a row) in the order of their sort index,
+/// military types among the others and never the headquarters, the flag button
+/// first. A field that takes only a flag opens the road menu instead (3.3).
 pub fn build_menu(ctx: &Ctx, field: Point, tab: u8) -> Panel {
     let class = ctx.world.placement_at(field);
     let tabs = build_tabs(class);
@@ -231,8 +224,8 @@ pub fn build_menu(ctx: &Ctx, field: Point, tab: u8) -> Panel {
         tabs.first().copied().unwrap_or(0)
     };
     let listed = build_page(ctx.catalog, class, tab);
-    // UI-GAME-1.8 addition (T65, E-ui-050): its own frame, `uiDepot` (8, 8,
-    // 376 x 464) drawn 1:1, placed by 1.9 with that size.
+    // UI-GAME-1.8 addition (T65): its own frame, `uiDepot` (8, 8, 376 x 464)
+    // drawn 1:1, placed by 1.9 with that size.
     let size = [BUILD_MENU_FRAME.1[2] as f32, BUILD_MENU_FRAME.1[3] as f32];
     let mut p = Panel::new(PanelId::Context, context_origin(ctx, size));
     frame_on(
@@ -272,10 +265,10 @@ pub fn build_menu(ctx: &Ctx, field: Point, tab: u8) -> Panel {
             pressed: Hover::None,
             at,
             size: None,
-            // UI-GAME-3.2 (seen, E-trace-030): the type's name and, in
-            // brackets, how many the player has of it ("Woodcutter's Hut
-            // (0)"; the count's meaning taken, medium: sites counted too);
-            // a greyed cell's reason in its place (E-trace-031).
+            // UI-GAME-3.2 (seen): the type's name and, in brackets, how many
+            // the player has of it ("Woodcutter's Hut (0)"; the count's meaning
+            // taken, medium: sites counted too); a greyed cell's reason in its
+            // place.
             tooltip: Some(match refused {
                 Some(key) => ctx.t(key),
                 None => build_cell_tooltip(
@@ -443,27 +436,6 @@ pub(crate) fn road_menu_rows(ctx: &Ctx, field: Point) -> Vec<Portrait> {
                 at: field,
             }),
             true,
-        ));
-    }
-    // Hook W19 (a project's, docs/extending.md "Paved roads"): with a paving
-    // rule, the road menu has a pave button (the flag-with-hammer picture,
-    // or a project's, W34: `portrait_row`), usable while the command would
-    // be accepted.
-    if ctx.world.paving_rule().is_some()
-        && ctx
-            .world
-            .road_at(field)
-            .is_some_and(|r| r.owner == ctx.player && !r.water)
-    {
-        rows.push((
-            [368, 160],
-            [416, 160],
-            "Pave the road.",
-            Action::Command(Command::PaveRoad {
-                player: ctx.player,
-                at: field,
-            }),
-            ctx.world.can_pave(ctx.player, field),
         ));
     }
     rows

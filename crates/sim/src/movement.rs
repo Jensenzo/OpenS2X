@@ -3,7 +3,7 @@
 //! Speeds come from the rules in millionths of a step per tick ([`ONE`] is a
 //! whole step, so the shipped speed of 0.045 is 45 000). A walker keeps its
 //! step progress and its rate as the 32-bit floats the original keeps
-//! (TRN-MOVE-2.1 to 2.3, Q-241), stored as their bits.
+//! (TRN-MOVE-2.1 to 2.3), stored as their bits.
 
 use crate::float::Bits;
 use std::collections::VecDeque;
@@ -14,7 +14,7 @@ use crate::map::{state, Terrain};
 /// A whole step of progress.
 pub const ONE: u32 = 1_000_000;
 
-/// TRN-MOVE-1.3: slope factor in percent for a step from `a` to `b`.
+/// Slope factor in percent for a step from `a` to `b` (TRN-MOVE-1.3).
 pub fn slope_factor_percent(terrain: &Terrain, a: Point, b: Point) -> u32 {
     slope_factor_heights(terrain, a, b, terrain.height_at(a), terrain.height_at(b))
 }
@@ -33,10 +33,10 @@ fn slope_factor_heights(terrain: &Terrain, a: Point, b: Point, ha: i32, hb: i32)
     }
 }
 
-/// TRN-MOVE-1.2, Q-241: the float32 progress per tick of a step from `a` to
-/// `b` at `base_speed` (millionths of a step per tick): `1 / (distance /
-/// speed)`, the speed the base speed times the slope factor (TRN-MOVE-1.3)
-/// when `slopes` (settlers; not animals, ECO-FOOD-5.12).
+/// TRN-MOVE-1.2: the float32 progress per tick of a step from `a` to `b` at
+/// `base_speed` (millionths of a step per tick): `1 / (distance / speed)`, the
+/// speed the base speed times the slope factor (TRN-MOVE-1.3) when `slopes`
+/// (settlers; not animals, ECO-FOOD-5.12).
 pub fn step_rate(terrain: &Terrain, base_speed: u32, a: Point, b: Point, slopes: bool) -> f32 {
     let distance = grid::distance(a, b).max(1) as f32;
     let mut speed = base_speed as f32 / ONE as f32;
@@ -57,8 +57,11 @@ fn step_rate_heights(
     hb: i32,
 ) -> f32 {
     let distance = grid::distance(a, b).max(1) as f32;
-    let speed =
-        base_speed as f32 / ONE as f32 * slope_factor_heights(terrain, a, b, ha, hb) as f32 / 100.0;
+    // TRN-MOVE-2.1: the speed is one float32 product of the base speed and the
+    // factor, a float32 constant (0.8, 0.6, 0.4, 1.0); never speed x percent /
+    // 100 with two roundings.
+    let factor = slope_factor_heights(terrain, a, b, ha, hb) as f32 / 100.0;
+    let speed = base_speed as f32 / ONE as f32 * factor;
     1.0 / (distance / speed)
 }
 
@@ -81,10 +84,10 @@ pub struct Walker {
     /// A step was refused (TRN-CARRY-3.2): the settler stopped and waits
     /// with the rest of its walk.
     pub held: bool,
-    /// ECO-WORK-3.8b, 3.8c: the fields, in walking order, where the walk so
-    /// far ends as a walk of its own (the door step, the way to the own
-    /// flag): arriving there, the excess is dropped and the next step starts
-    /// at progress 0, advancing from the next tick.
+    /// The fields, in walking order, where the walk so far ends as a walk of
+    /// its own (the door step, the way to the own flag): arriving there, the
+    /// excess is dropped and the next step starts at progress 0, advancing from
+    /// the next tick (ECO-WORK-3.8b, 3.8c).
     pub pauses: Vec<Point>,
     /// TRN-FREE-6.5: the destination of the road walk in this walk (a flag,
     /// or for a carrier a field of its road): at every flag of the player
@@ -95,8 +98,8 @@ pub struct Walker {
     /// field as they were when the walk was ordered, kept when a height
     /// changes before the first step starts (the step is rated from them).
     pub first_heights: Option<(i32, i32)>,
-    /// TRN-FREE-6.5 g (T62): the walk ends on the next flag it reaches,
-    /// tested at every flag on its way, also one set after the mark.
+    /// TRN-FREE-6.5 g: the walk ends on the next flag it reaches, tested at
+    /// every flag on its way, also one set after the mark.
     pub stop_at_flag: bool,
 }
 
@@ -116,8 +119,8 @@ impl Walker {
         }
     }
 
-    /// TRN-MOVE-2.1a: a walk ordered and not yet stepping (its first step
-    /// still to start) whose first step is between `at` and the field ahead.
+    /// A walk ordered and not yet stepping (its first step still to start)
+    /// whose first step is between `at` and the field ahead (TRN-MOVE-2.1a).
     pub fn first_step(&self) -> Option<(Point, Point)> {
         if self.next.is_some() || self.held {
             return None;
@@ -150,9 +153,9 @@ impl Walker {
         self.next.is_some() || !self.path.is_empty()
     }
 
-    /// GFX-ANIM-3.1a: the walk's step progress is 0 or more: a step is in
-    /// progress, or a walk was ordered (from the ordering tick on, before
-    /// the first step) and has not been stopped at a field.
+    /// The walk's step progress is 0 or more: a step is in progress, or a walk
+    /// was ordered (from the ordering tick on, before the first step) and has
+    /// not been stopped at a field (GFX-ANIM-3.1a).
     pub fn has_walk(&self) -> bool {
         self.next.is_some() || (!self.path.is_empty() && !self.held)
     }
@@ -170,6 +173,24 @@ impl Walker {
         self.first_heights = None;
         self.stop_at_flag = false;
         self.path = fields.into_iter().collect();
+    }
+
+    /// FMT-SAV-6.17: standing on `from` with a walk whose first field is `to`,
+    /// it is in that step, at `progress` and `rate` per tick. False, and
+    /// nothing changed, for another walk or numbers no step has.
+    pub(crate) fn resume_step(&mut self, from: Point, to: Point, progress: f32, rate: f32) -> bool {
+        let sound = (0.0..=1.0).contains(&progress) && rate.is_finite() && rate > 0.0;
+        let first = self.next.is_none() && self.at == from && self.path.front() == Some(&to);
+        if !(sound && first) {
+            return false;
+        }
+        self.path.pop_front();
+        self.next = Some(to);
+        self.held = false;
+        self.first_heights = None;
+        self.progress_bits = progress.bits();
+        self.rate_bits = rate.bits();
+        true
     }
 
     /// TRN-FREE-6.5 e: the road walk ended on a flag before its destination
@@ -348,7 +369,7 @@ pub const NOT_WALKABLE: u32 = state::BLOCKED
 /// A route of the free walk (TRN-FREE-2, 3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreeRoute {
-    /// TRN-FREE-3.3: the walker's label, the cost of the route.
+    /// The walker's label, the cost of the route (TRN-FREE-3.3).
     pub cost: u32,
     /// The fields after the walker's, ending with the target.
     pub fields: Vec<Point>,
@@ -544,13 +565,13 @@ pub fn animal_walk(
     })
 }
 
-/// SHIP-3.1 (T13): a ship's route from `from` to `to` (`from != to`): the
-/// free walk's search and drawing read-out (TRN-FREE-2.3 to 3.2a, no try
-/// with every field passable) with the ship's field test, Water and not
-/// DoodadBlocked (its own field always), and step cost: 1 when each of the
-/// six neighbours of the field stepped from lies inside the map, off its
-/// border rows and columns, and is Water, not DoodadBlocked and not
-/// LandingPosition; else 3. The draws are recorded as the caller's.
+/// SHIP-3.1: a ship's route from `from` to `to` (`from != to`): the free walk's
+/// search and drawing read-out (TRN-FREE-2.3 to 3.2a, no try with every field
+/// passable) with the ship's field test, Water and not DoodadBlocked (its own
+/// field always), and step cost: 1 when each of the six neighbours of the field
+/// stepped from lies inside the map, off its border rows and columns, and is
+/// Water, not DoodadBlocked and not LandingPosition; else 3. The draws are
+/// recorded as the caller's.
 #[track_caller]
 pub fn ship_walk(
     terrain: &Terrain,
@@ -612,7 +633,7 @@ pub fn free_walk_lowest_directions(terrain: &Terrain, from: Point, to: Point) ->
     })
 }
 
-/// TRN-FREE-3: the route down the labels.
+/// The route down the labels (TRN-FREE-3).
 fn route_from_labels(
     terrain: &Terrain,
     rng: &mut crate::Rng,
@@ -761,10 +782,10 @@ pub fn direction_toward(a: Point, b: Point) -> u8 {
     }
 }
 
-/// TRN-FREE-5.1, 5.2: the lattice steps of the fine approach from the
-/// sample `walker` to an object at the sample `object`: the straight line
-/// from the object towards the walker, walked in reverse, stopping short by
-/// `elevation` steps.
+/// The lattice steps of the fine approach from the sample `walker` to an object
+/// at the sample `object`: the straight line from the object towards the
+/// walker, walked in reverse, stopping short by `elevation` steps
+/// (TRN-FREE-5.1, 5.2).
 pub fn fine_approach(
     terrain: &Terrain,
     walker: Point,
@@ -837,13 +858,12 @@ fn lattice_walk(
     (ticks, at, None, 0.0)
 }
 
-/// TRN-MOVE-2.5 (T14), TRN-FREE-5.1: a walk on the sample lattice under
-/// way, along the straight line from `from` to `to`. Each step's rate is
-/// set from the heights when the step starts (the first when the walk is
-/// ordered, a later one in the tick the step before ends), so a height
-/// change on the way changes only the steps started after it; the progress
-/// passing 1.0 carries its excess into the next step, as in
-/// [`lattice_walk_ticks`].
+/// TRN-MOVE-2.5, TRN-FREE-5.1: a walk on the sample lattice under way, along
+/// the straight line from `from` to `to`. Each step's rate is set from the
+/// heights when the step starts (the first when the walk is ordered, a later
+/// one in the tick the step before ends), so a height change on the way changes
+/// only the steps started after it; the progress passing 1.0 carries its excess
+/// into the next step, as in [`lattice_walk_ticks`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LatticeWalk {
     pub from: Point,
@@ -907,10 +927,10 @@ impl LatticeWalk {
         self.ticks_left_along(terrain, base_speed, &self.steps(terrain))
     }
 
-    /// TRN-FREE-5.3 (T48): a walk from `from` along the given samples (an
-    /// outdoor worker's fine approach stopping short of its object, or his
-    /// fine walk back), ordered now: the first step's rate from the heights
-    /// now. Driven by the `_along` methods with the same samples.
+    /// TRN-FREE-5.3: a walk from `from` along the given samples (an outdoor
+    /// worker's fine approach stopping short of its object, or his fine walk
+    /// back), ordered now: the first step's rate from the heights now. Driven
+    /// by the `_along` methods with the same samples.
     pub fn along(terrain: &Terrain, base_speed: u32, from: Point, steps: &[Point]) -> Self {
         let mut walk = Self {
             from,
@@ -972,9 +992,9 @@ impl LatticeWalk {
     }
 }
 
-/// TRN-MOVE-2.5, TRN-FREE-5.3: ticks of a walk on the sample lattice from
-/// `from` along `samples`, the float32 progress carried over between the
-/// steps.
+/// Ticks of a walk on the sample lattice from `from` along `samples`, the
+/// float32 progress carried over between the steps (TRN-MOVE-2.5,
+/// TRN-FREE-5.3).
 pub fn lattice_walk_ticks(
     terrain: &Terrain,
     base_speed: u32,
@@ -1026,7 +1046,7 @@ mod tests {
     }
 
     // TRN-MOVE T1, T2, T3, and TRN-MOVE-2.4
-    // spec: TRN-MOVE-2.1, TRN-MOVE-2.2, TRN-MOVE-2.4 (T1 to T3)
+    // spec: TRN-MOVE-2.1, TRN-MOVE-2.2, TRN-MOVE-2.4 (TRN-MOVE T1 to T3)
     #[test]
     fn level_walks() {
         let terrain = flat(20, 4);
@@ -1034,13 +1054,40 @@ mod tests {
         assert_eq!(ticks_to_walk(&terrain, (0, 1), &straight((0, 1), 2)), 45);
         assert_eq!(ticks_to_walk(&terrain, (0, 1), &straight((0, 1), 3)), 67);
         assert_eq!(ticks_to_walk(&terrain, (0, 1), &straight((0, 1), 6)), 134);
-        // 9 steps: 200 x 0.045 is exactly 9, but the float32 0.045 is a
-        // hair above it, so the ninth step ends in tick 200 (Q-241, Q-243).
+        // 9 steps: 200 x 0.045 is exactly 9, but the float32 0.045 is a hair
+        // above it, so the ninth step ends in tick 200.
         assert_eq!(ticks_to_walk(&terrain, (0, 1), &straight((0, 1), 9)), 200);
     }
 
+    // TRN-MOVE T15 (TRN-MOVE-2.1, the float32 order): a step rising by class 2
+    // at 0.045: the rate is 1 / (1 / (0.045f x 0.6f)) = 0.0270000026, the
+    // factor the float32 constant 0.6, never formed as speed x 60 / 100
+    // (0.0270000007); eleven ticks of it give the original's 0.29700008, the
+    // first step of a walk (rated from the heights at its order) as any other.
+    // spec: TRN-MOVE-2.1 (TRN-MOVE T15), TRN-MOVE-2.1a
+    #[test]
+    fn the_float32_order_of_a_rate() {
+        let terrain = flat(8, 4);
+        let (a, b) = ((2, 1), (3, 1));
+        let rise = (1..2000)
+            .find(|&r| slope_factor_heights(&terrain, a, b, 0, r) == 60)
+            .expect("a class-2 rise");
+        let want = 1.0f32 / (1.0f32 / (0.045f32 * 0.6f32));
+        assert_eq!(want, 0.027_000_003f32);
+        let first = step_rate_heights(&terrain, SPEED, a, b, 0, rise);
+        assert_eq!(first.bits(), want.bits(), "{first:.10}");
+        let mut progress = 0.0f32;
+        for _ in 0..11 {
+            progress += first;
+        }
+        assert_eq!(progress, 0.297_000_08f32);
+        let mut sloped = flat(8, 4);
+        set_height(&mut sloped, b, rise);
+        assert_eq!(step_rate(&sloped, SPEED, a, b, true).bits(), want.bits());
+    }
+
     // TRN-MOVE T2: the first step ends in tick 23 with 0.035 carried over.
-    // spec: TRN-MOVE-2.1, TRN-MOVE-2.2, TRN-MOVE-2.3 (T2)
+    // spec: TRN-MOVE-2.1, TRN-MOVE-2.2, TRN-MOVE-2.3 (TRN-MOVE T2)
     #[test]
     fn carry_over() {
         let terrain = flat(10, 4);
@@ -1067,7 +1114,7 @@ mod tests {
     }
 
     // TRN-MOVE T4 to T6
-    // spec: TRN-MOVE-1.3 (T4 to T6)
+    // spec: TRN-MOVE-1.3 (TRN-MOVE T4 to T6)
     #[test]
     fn climbing_is_slower() {
         let (a, b) = ((1, 1), (2, 1));
@@ -1084,8 +1131,7 @@ mod tests {
         }
     }
 
-    // TRN-MOVE T7
-    // spec: TRN-MOVE-1.3 (T7)
+    // spec: TRN-MOVE-1.3 (TRN-MOVE T7)
     #[test]
     fn water_steps_are_never_slowed() {
         for water in [(1, 1), (2, 1)] {
@@ -1095,8 +1141,7 @@ mod tests {
         }
     }
 
-    // TRN-MOVE T9, T10
-    // spec: TRN-MOVE-1.3, TRN-MOVE-1.4 (T9, T10)
+    // spec: TRN-MOVE-1.3, TRN-MOVE-1.4 (TRN-MOVE T9, T10)
     #[test]
     fn two_step_slopes() {
         let mut climb = flat(8, 4);
@@ -1126,7 +1171,7 @@ mod tests {
     // 18, 6 steps, 134 ticks, whatever the draws.
     // spec: TRN-FREE-2.3, TRN-FREE-3.1, TRN-FREE-3.3 (TRN-FREE T9)
     #[test]
-    fn t9_straight_free_walk() {
+    fn straight_free_walk() {
         let terrain = flat(20, 8);
         for seed in 1..20 {
             let r = route(&terrain, seed, (2, 3), (8, 3));
@@ -1191,16 +1236,16 @@ mod tests {
         );
     }
 
-    // AI-CON-5.4b, T56 (b): the site search's read-out takes the lowest
+    // AI-CON-5.4b, AI-CON T56 (b): the site search's read-out takes the lowest
     // allowed direction at every field, with no kept direction. From s the
     // labels lead down to f (direction 5), whose lowest lower neighbours a
-    // (direction 0) and b (direction 5) tie at 7: b lies low, its one step
-    // up to p costs 7 (class -3); a lies high, its way goes over x, 3 + 4.
-    // Keeping direction 5 goes s, f, b, p (3 steps); the lowest direction
-    // goes s, f, a, x, p (4).
+    // (direction 0) and b (direction 5) tie at 7: b lies low, its one step up
+    // to p costs 7 (class -3); a lies high, its way goes over x, 3 + 4. Keeping
+    // direction 5 goes s, f, b, p (3 steps); the lowest direction goes s, f, a,
+    // x, p (4).
     // spec: AI-CON-5.4b, AI-CON-8.3, TRN-FREE-3.2
     #[test]
-    fn t56_the_site_route_takes_the_lowest_direction_at_every_field() {
+    fn the_site_route_takes_the_lowest_direction_at_every_field() {
         let mut terrain = flat(30, 30);
         let (s, f, a, b, x, p) = ((9, 9), (10, 10), (11, 10), (10, 11), (11, 11), (11, 12));
         for (field, h) in [(p, 1300), (x, 1000), (a, 900)] {
@@ -1223,7 +1268,7 @@ mod tests {
     // nothing already walked.
     // spec: TRN-MOVE-2.5 (TRN-MOVE T14), TRN-FREE-5.1
     #[test]
-    fn t14_a_lattice_step_takes_its_rate_when_it_starts() {
+    fn a_lattice_step_takes_its_rate_when_it_starts() {
         let mut terrain = flat(20, 20);
         let (from, to) = ((8, 8), (8, 20));
         let steps = fine_approach(&terrain, from, to, 0);
@@ -1262,7 +1307,7 @@ mod tests {
     // in direction 1 and then 3 in direction 2 from the walker, so on flat
     // ground both directions are allowed until one is used up.
     #[test]
-    fn t14_direction_is_kept_and_drawn_only_when_not_allowed() {
+    fn direction_is_kept_and_drawn_only_when_not_allowed() {
         let terrain = flat(30, 30);
         let from = (10, 10);
         let mut to = from;
@@ -1301,7 +1346,7 @@ mod tests {
     // of the same number of fields wins.
     // spec: TRN-FREE-2.5 (TRN-FREE T10)
     #[test]
-    fn t10_trees_cost_more() {
+    fn trees_cost_more() {
         let mut terrain = flat(20, 8);
         for x in 3..8 {
             set(
@@ -1324,7 +1369,7 @@ mod tests {
     // second crosses the water.
     // spec: TRN-FREE-2.6, TRN-FREE-2.8 (TRN-FREE T11)
     #[test]
-    fn t11_second_try_crosses_water() {
+    fn second_try_crosses_water() {
         let mut terrain = flat(20, 8);
         let target = (10, 4);
         for f in crate::grid::area(target, 2, 20, 8) {
@@ -1354,7 +1399,7 @@ mod tests {
     // TRN-FREE T12, TRN-FREE-4.3: halfway through a step from A to B a new
     // walk to C starts from A; the half step is lost.
     #[test]
-    fn t12_new_walk_restarts_from_the_last_field() {
+    fn new_walk_restarts_from_the_last_field() {
         let terrain = flat(20, 8);
         let mut walker = Walker::new((2, 3));
         walker.walk([(3, 3)]);
@@ -1379,7 +1424,7 @@ mod tests {
     // size 1, level: 2 lattice steps, 23 ticks; 4 steps to a field centre
     // give 3 steps, 34 ticks (ECO-OUT-5.1); TRN-FREE-5.3 timings.
     #[test]
-    fn t13_fine_approach() {
+    fn the_fine_approach_stops_one_lattice_step_before_the_object() {
         let terrain = flat(20, 8);
         let walker = crate::grid::field_sample((5, 4));
         let object = (walker.0 + 3, walker.1);
@@ -1414,7 +1459,7 @@ mod tests {
         );
     }
 
-    // MAP-GRID-2.2, T13 of the grid spec: the direction toward each
+    // MAP-GRID-2.2, MAP-GRID T13 of the grid spec: the direction toward each
     // neighbour is that neighbour's direction.
     #[test]
     fn directions_toward_neighbours() {
@@ -1427,9 +1472,9 @@ mod tests {
         assert_eq!(direction_toward((10, 10), (10, 0)), 2);
     }
 
-    // GFX-ANIM-3.1a, T19e: a walk counts from the tick it is ordered,
-    // before its first step; a stop at a refused field and the arrival end
-    // it; a new walk ordered on arrival counts at once.
+    // GFX-ANIM-3.1a, GFX-ANIM T19e: a walk counts from the tick it is ordered,
+    // before its first step; a stop at a refused field and the arrival end it;
+    // a new walk ordered on arrival counts at once.
     #[test]
     fn a_walk_counts_from_its_ordering_tick() {
         let terrain = flat(10, 4);
@@ -1473,9 +1518,9 @@ mod tests {
     // belongs to the field stepped from: (9, 10), a neighbour of the
     // building, is labelled 13, (8, 10) 3 and the walker's field 6, so the
     // only route is over (8, 10), whatever the starting draw.
-    // spec: ECO-FOOD-5.11a (T44)
+    // spec: ECO-FOOD-5.11a (ECO-FOOD T44)
     #[test]
-    fn t44_the_extra_belongs_to_the_field_stepped_from() {
+    fn the_extra_belongs_to_the_field_stepped_from() {
         let terrain = flat(20, 20);
         let building = (10, 10);
         let extra = |q: Point| {

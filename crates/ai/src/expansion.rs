@@ -4,7 +4,7 @@
 
 use s2_sim::grid::Point;
 
-/// AI-MIL-3.1: kind 1 "towards a position", 2 "crowded cell", 3 "anywhere".
+/// Kind 1 "towards a position", 2 "crowded cell", 3 "anywhere" (AI-MIL-3.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Position,
@@ -33,15 +33,15 @@ pub struct Target {
     pub since: u64,
 }
 
-/// AI-MIL-3: the pending target of each source and the current target.
+/// The pending target of each source and the current target (AI-MIL-3).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Expansion {
     pub pending: [Option<Target>; 4],
     /// The target the military building creation works on (AI-MIL-4.1) and
     /// the source slot it came from.
     pub current: Option<(Source, Target)>,
-    /// AI-MIL-3.1: the oldest pending target is picked one run before it
-    /// becomes current.
+    /// The oldest pending target is picked one run before it becomes current
+    /// (AI-MIL-3.1).
     pub taken: Option<(Source, Target)>,
     /// AI-MIL-3.2, 4.1: the current target is remembered by the military
     /// building run that made an order for it; the next run that is not

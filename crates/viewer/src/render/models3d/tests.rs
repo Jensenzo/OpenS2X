@@ -26,8 +26,8 @@ fn ground_layers_in_fixed_order() {
     }
 }
 
-/// F55 (the long play): slots given back are used again from the next frame, so
-/// the buffer stops growing however many poses come and go; slot 0 stays.
+/// Slots given back are used again from the next frame, so the buffer stops
+/// growing however many poses come and go; slot 0 stays.
 // spec: GFX-ANIM-8.2
 #[test]
 fn palette_slots_are_used_again() {
@@ -54,9 +54,9 @@ fn palette_slots_are_used_again() {
     assert_eq!(palettes.capacity(), start);
 }
 
-/// F55 (the long play): a house's look holds a site's progress only while it is
-/// built (its plane or its frame's pieces); the variation alone is a finished
-/// house's, and any other family's look is kept as ever.
+/// A house's look holds a site's progress only while it is built (its plane or
+/// its frame's pieces); the variation alone is a finished house's, and any
+/// other family's look is kept as ever.
 // spec: GFX-OBJ-2.2, GFX-OBJ-2.6a, GFX-OBJ-2.6b
 #[test]
 fn only_a_site_at_work_has_a_look_of_its_own() {
@@ -72,8 +72,8 @@ fn only_a_site_at_work_has_a_look_of_its_own() {
     assert!(!flag.of_a_site_at_work());
 }
 
-// GFX-OBJ-6.2 (F55): the street pass's parts keep their order from any camera,
-// and all of them stay under the decals.
+// GFX-OBJ-6.2: the street pass's parts keep their order from any camera, and
+// all of them stay under the decals.
 // spec: GFX-OBJ-6.2, GFX-VIEW-2.7
 #[test]
 fn street_parts_in_fixed_order() {
@@ -106,7 +106,7 @@ fn model_lookups() {
         deposit_model("stoneressource_06").as_deref(),
         Some("data/map/objects/RS_StoneRessource06.GR2")
     );
-    // GFX-OBJ-1.3 (Q-174): the shipped table's test deposits.
+    // GFX-OBJ-1.3: the shipped table's test deposits.
     assert_eq!(
         deposit_model("do_not_use_01").as_deref(),
         Some("data/map/objects/RS_TreeBirch01.GR2")
@@ -160,9 +160,9 @@ fn model_textures_keep_their_files_mips() {
     assert_eq!(&made.data.unwrap()[64..68], &[10, 20, 30, 255]);
 }
 
-// GFX-OBJ-2.8a, T48: a ship's player colour weight is its part's number:
-// the hull (part 0) untinted, the sails and banner (part 1) tinted; a ship
-// look of weight 0 (the construction frame) tints no part; other families
+// GFX-OBJ-2.8a, GFX-OBJ T48: a ship's player colour weight is its part's
+// number: the hull (part 0) untinted, the sails and banner (part 1) tinted; a
+// ship look of weight 0 (the construction frame) tints no part; other families
 // keep their extra.
 // spec: GFX-OBJ-2.8, GFX-OBJ-2.8a
 #[test]
@@ -180,10 +180,10 @@ fn a_ships_weight_is_its_parts_number() {
     assert_eq!(plain.part_extra(1), plain.extra);
 }
 
-// GFX-OBJ-2.8a (a), T48, with the install: each tribe's ship has the hull
-// with its `PV_<t>_Ship01` texture as part 0 and the sails with the
-// `PV_<t>_Ship01PC` texture as part 1; the construction frame is one part
-// (part 0, so it is never tinted). Skipped without `S2_GAME_DIR`.
+// GFX-OBJ-2.8a (a), GFX-OBJ T48, with the install: each tribe's ship has the
+// hull with its `PV_<t>_Ship01` texture as part 0 and the sails with the
+// `PV_<t>_Ship01PC` texture as part 1; the construction frame is one part (part
+// 0, so it is never tinted). Skipped without `S2_GAME_DIR`.
 // spec: GFX-OBJ-2.8a
 #[test]
 fn the_ship_models_parts_with_the_install() {
@@ -220,7 +220,7 @@ fn the_ship_models_parts_with_the_install() {
     assert!(frame.iter().all(|p| p.group == 0), "the frame's parts");
 }
 
-/// Hook W30b (item 6, project buildings at night): the original's houses
+/// A replaced tree (item 6, project buildings at night): the original's houses
 /// are darkened at night by their light map (GFX-OBJ-2.1: the result times
 /// the light map, by saturate(1.5 - d)); its value where a house's faces
 /// sample it (the area-weighted mean over each Roman house's meshes but
@@ -300,7 +300,7 @@ fn the_houses_light_maps_at_night() {
     );
 }
 
-/// Hook W30b: a project's building is darkened by none of the night at
+/// A project's building is darkened by none of the night at
 /// noon, all of it at night (the shipped day cycle's numbers, GFX-VIEW-2.3),
 /// half of it halfway; the shader holds the same numbers.
 // spec: GFX-VIEW-2.3

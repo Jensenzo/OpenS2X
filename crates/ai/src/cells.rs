@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use s2_sim::grid::{self, Point};
 use s2_sim::{BuildingSize, PlayerId, World};
 
-/// AI-CON-1.1: cell size in fields.
+/// Cell size in fields (AI-CON-1.1).
 pub const CELL: u32 = 16;
 
 /// A cell by cell coordinates (field coordinates / 16).
@@ -16,7 +16,7 @@ pub fn cell_of(at: Point) -> CellPos {
     (at.0 / CELL, at.1 / CELL)
 }
 
-/// AI-CON-1.1: the cell's position is its top-left field.
+/// The cell's position is its top-left field (AI-CON-1.1).
 pub fn origin(cell: CellPos) -> Point {
     (cell.0 * CELL, cell.1 * CELL)
 }
@@ -27,10 +27,10 @@ pub fn centre(cell: CellPos) -> Point {
     (cell.0 * CELL + CELL / 2, cell.1 * CELL + CELL / 2)
 }
 
-/// AI-CON-1.6, AI-MISC-1.1 (T53): a "full" mark on a good: no site was
-/// found for a producer of it. It keeps the game time it was set and how
-/// often it has expired; the first lasts until the next check, the second
-/// 600 s, then 1200 s, ...
+/// AI-CON-1.6, AI-MISC-1.1: a "full" mark on a good: no site was found for a
+/// producer of it. It keeps the game time it was set and how often it has
+/// expired; the first lasts until the next check, the second 600 s, then 1200
+/// s, ...
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FullMark {
     /// Game seconds at which it was set.
@@ -48,7 +48,7 @@ pub struct Cell {
     pub pos: CellPos,
     /// The player's buildings in the cell, in the order they were announced.
     pub buildings: Vec<Point>,
-    /// AI-CON-7.1, 7.2: the forester and the hunter of the cell.
+    /// The forester and the hunter of the cell (AI-CON-7.1, 7.2).
     pub forester: Option<Point>,
     pub hunter: Option<Point>,
     /// AI-CON-1.6 "full" marks by good.
@@ -124,20 +124,20 @@ impl Cell {
         }
     }
 
-    /// AI-CON-1.1a: the start of the site search's routes: the position, or
-    /// the centre while it is unset.
+    /// The start of the site search's routes: the position, or the centre while
+    /// it is unset (AI-CON-1.1a).
     pub fn route_start(&self) -> Point {
         self.position.unwrap_or_else(|| centre(self.pos))
     }
 
-    /// AI-CON-1.6: whether a "full" mark on `good` is in force.
+    /// Whether a "full" mark on `good` is in force (AI-CON-1.6).
     pub fn is_full(&self, good: u32) -> bool {
         self.full.get(&good).is_some_and(|m| m.active)
     }
 
-    /// AI-CON-1.6 (T53): mark `good` full at game time `seconds`; a mark
-    /// in force is left as it is (its time kept), one not in force is set
-    /// from now with its count kept.
+    /// AI-CON-1.6: mark `good` full at game time `seconds`; a mark in force is
+    /// left as it is (its time kept), one not in force is set from now with its
+    /// count kept.
     pub fn mark_full(&mut self, good: u32, seconds: f32) {
         let mark = self.full.entry(good).or_default();
         if !mark.active {
@@ -146,8 +146,8 @@ impl Cell {
         }
     }
 
-    /// AI-CON-1.6 (T53): the 37-tick check clears a mark in force once its
-    /// time + count x 600 s lies before now (strictly), and counts it.
+    /// The 37-tick check clears a mark in force once its time + count x 600 s
+    /// lies before now (strictly), and counts it (AI-CON-1.6).
     fn expire_full(&mut self, seconds: f32) {
         for mark in self.full.values_mut() {
             if mark.active && mark.time + 600.0 * (mark.count as f32) < seconds {
@@ -166,7 +166,7 @@ pub struct Cells {
     cells: BTreeMap<CellPos, Cell>,
     /// AI-CON-7.1, 7.2: the cells in creation order (the player's list).
     order: Vec<CellPos>,
-    /// AI-CON-1.1: the grid position the last scan looked at.
+    /// The grid position the last scan looked at (AI-CON-1.1).
     cursor: u32,
     /// SIM-START-4.4 b, h: the cells made so far, each an object that
     /// takes a number from the simulation's counter: for a building, or by
@@ -186,8 +186,8 @@ impl Cells {
         }
     }
 
-    /// FMT-SAV-3.10e: the cells of a save in their creation order, and the
-    /// grid position the scan looked at last.
+    /// The cells of a save in their creation order, and the grid position the
+    /// scan looked at last (FMT-SAV-3.10e).
     pub(crate) fn restored(mut self, cells: Vec<Cell>, cursor: u32) -> Self {
         self.made = cells.len() as u32;
         self.order = cells.iter().map(|c| c.pos).collect();
@@ -196,12 +196,12 @@ impl Cells {
         self
     }
 
-    /// SIM-START-4.2: how many cells were made so far.
+    /// How many cells were made so far (SIM-START-4.2).
     pub fn made(&self) -> u32 {
         self.made
     }
 
-    /// AI-CON-7.1, 7.2: the cells in creation order.
+    /// The cells in creation order (AI-CON-7.1, 7.2).
     pub fn in_order(&self) -> &[CellPos] {
         &self.order
     }
@@ -263,18 +263,18 @@ impl Cells {
         self.cursor = 0;
     }
 
-    /// AI-CON-1.6: every cell's check of its "full" marks.
+    /// Every cell's check of its "full" marks (AI-CON-1.6).
     pub fn expire_full(&mut self, seconds: f32) {
         for cell in self.cells.values_mut() {
             cell.expire_full(seconds);
         }
     }
 
-    /// AI-CON-1.1: one grid position per call, the cursor advanced before
-    /// the check (from (0, 0), so the first check is (1, 0)), cycling: the
-    /// cell exists as soon as one of the four corner fields of its square is
-    /// the player's, and goes when it has no buildings, depots or forester
-    /// and no corner is owned.
+    /// One grid position per call, the cursor advanced before the check (from
+    /// (0, 0), so the first check is (1, 0)), cycling: the cell exists as soon
+    /// as one of the four corner fields of its square is the player's, and goes
+    /// when it has no buildings, depots or forester and no corner is owned
+    /// (AI-CON-1.1).
     pub fn scan(&mut self, world: &World, player: PlayerId, now: u64) {
         let total = self.cols * self.rows;
         if total == 0 {
@@ -337,11 +337,10 @@ impl Cells {
     }
 }
 
-/// AI-CON-1.1 (T82): one of the cell's four corner fields is owned by
-/// `player`: its origin and the origins of the next cells to the right and
-/// below, (16 cx + 16, 16 cy), (16 cx, 16 cy + 16), (16 cx + 16, 16 cy + 16),
-/// not its square's own last row and column (corner fields outside the map
-/// are not).
+/// AI-CON-1.1: one of the cell's four corner fields is owned by `player`: its
+/// origin and the origins of the next cells to the right and below, (16 cx +
+/// 16, 16 cy), (16 cx, 16 cy + 16), (16 cx + 16, 16 cy + 16), not its square's
+/// own last row and column (corner fields outside the map are not).
 pub fn corner_owned(world: &World, player: PlayerId, pos: CellPos) -> bool {
     let (x, y) = origin(pos);
     [(x, y), (x + CELL, y), (x, y + CELL), (x + CELL, y + CELL)]

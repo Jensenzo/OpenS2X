@@ -73,10 +73,10 @@ pub(crate) fn sequence_path(path: &Path, k: u32, frames: u32) -> PathBuf {
 /// `--compare`: frames drawn after the scene is built before the shot.
 pub(crate) const COMPARE_FRAMES: u32 = 1;
 
-/// `--compare` (play test 48): the captures of one flat colour retaken
-/// before one is saved as it is. A view with nothing but one colour (the
-/// sky or the ground beyond a map's edge, no interface) is a picture too;
-/// without the limit its shot never came and the viewer never quit.
+/// `--compare`: the captures of one flat colour retaken before one is saved as
+/// it is. A view with nothing but one colour (the sky or the ground beyond a
+/// map's edge, no interface) is a picture too; without the limit its shot never
+/// came and the viewer never quit.
 pub(crate) const COMPARE_TRIES: u32 = 120;
 
 /// `--compare`: whether a capture is saved: one that has drawn, or the last
@@ -195,7 +195,7 @@ mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
 
-    // spec: none (play test 48: a --compare shot of a one-colour view, the map's edge, is saved after the tries)
+    // spec: none (a --compare shot of a one-colour view, the map's edge, is saved after the tries)
     #[test]
     fn a_flat_compare_shot_is_kept_after_the_tries() {
         assert!(keep_capture(true, 1));

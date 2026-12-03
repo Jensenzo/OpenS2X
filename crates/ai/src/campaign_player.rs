@@ -10,12 +10,11 @@
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use s2_rules::RuleSet;
+use s2_sim::grid::direction::FLAG_DIRECTION;
 use s2_sim::grid::{self, Point};
 use s2_sim::map::state;
 use s2_sim::{BuildingSize, Command, PlayerId, World};
 
-/// MAP-GRID-1.6: the flag of a building is its neighbour in this direction.
-const FLAG_DIRECTION: u8 = 1;
 /// A new military building keeps this far from the others.
 const MIN_SPACING: u32 = 4;
 /// Flags tried, nearest first, for the road of a new building.
@@ -29,7 +28,7 @@ const WORK_REACH: u32 = 6;
 const ATTACK_EVERY: u64 = 100;
 /// Ticks a site beside a computer player may take to claim its land.
 const STUCK_AFTER: u64 = 8_000;
-/// MIL-SOL-3.2: from here on a building counts as near no enemy.
+/// From here on a building counts as near no enemy (MIL-SOL-3.2).
 const HOME_FROM_ENEMY: i32 = 18;
 /// Military buildings under way at once.
 const SITES_AT_ONCE: usize = 2;
@@ -640,6 +639,9 @@ impl CampaignPlayer {
             .filter(|&f| world.field_owner(f) == Some(player))
             .filter(|f| !self.tried.contains(f))
             .filter(|&f| spaced(f))
+            // A player picks another field than one the build menu greys for
+            // a military building near it (ECO-PLACE-6.3).
+            .filter(|&f| !world.military_near(f))
             .collect();
         // A field from which a building's land reaches the gate.
         for &kind in &usable {

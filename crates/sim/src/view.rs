@@ -31,7 +31,7 @@ pub struct Step {
     /// step that is not walked at the settlers' speed.
     pub speed: u32,
     /// The bits of the float32 progress the game keeps for a field step
-    /// (TRN-MOVE-2.1, Q-241); `None` when `done` is the exact measure.
+    /// (TRN-MOVE-2.1); `None` when `done` is the exact measure.
     pub progress_bits: Option<u32>,
 }
 
@@ -179,8 +179,8 @@ impl From<&Work> for WorkPhase {
             Work::WaitBack { .. } => Self::Return,
             Work::AtFlag => Self::AtFlag,
             Work::WaitFlag => Self::WaitFlag,
-            // ECO-FOOD-7.4 (T55): the plank put down at the ship, then he
-            // stands before the work step.
+            // ECO-FOOD-7.4: the plank put down at the ship, then he stands
+            // before the work step.
             Work::PutDown { .. } | Work::AtShip { phase: 0 | 1, .. } => Self::PutDown,
             Work::AtShip { .. } => Self::AtSpot,
             Work::In => Self::In,
@@ -208,14 +208,14 @@ pub struct SettlerView {
     /// field here and walks on the samples ([`SettlerView::fine`]); a
     /// leveller stands on the neighbour he levels.
     pub walk: Step,
-    /// GFX-ANIM-3.1a: a walk is ordered or a step runs.
+    /// A walk is ordered or a step runs (GFX-ANIM-3.1a).
     pub has_walk: bool,
     /// A step runs or fields of its walk are left (held or not).
     pub walking: bool,
     /// Its walk on the height samples while it has one (TRN-FREE-5,
     /// ECO-HQ-4.6b).
     pub fine: Option<FineStep>,
-    /// GFX-ANIM-3.1: the action the logic asks for in this tick.
+    /// The action the logic asks for in this tick (GFX-ANIM-3.1).
     pub request: Option<Action>,
     /// Ticks since a builder's or leveller's work action began (0 in its
     /// first tick), while it runs.
@@ -280,6 +280,7 @@ impl World {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn view_of_settler(&self, n: usize) -> Option<SettlerView> {
         let s = self.settlers.get(n)?.as_ref()?;
         let mut view = SettlerView {
@@ -316,10 +317,10 @@ impl World {
             donkey: false,
             detail: None,
         };
-        // TRN-FREE-6.4a, T24: sent home off its field's point, it is on the
-        // field its sample truncates to, as a builder is (ECO-HQ-4.6b);
-        // TRN-FREE-5.1, MAP-GRID-4.3: a worker on the lattice too.
-        // MIL-ATK-6.6 (T31): a soldier dying on his offset sample too.
+        // TRN-FREE-6.4a, TRN-FREE T24: sent home off its field's point, it is
+        // on the field its sample truncates to, as a builder is (ECO-HQ-4.6b);
+        // TRN-FREE-5.1, MAP-GRID-4.3: a worker on the lattice too. MIL-ATK-6.6:
+        // a soldier dying on his offset sample too.
         let on_lattice = matches!(
             s.job,
             SettlerJob::Leaving { stand: Some(_), .. }
@@ -329,11 +330,10 @@ impl World {
         if let (true, Some(f)) = (on_lattice, &view.fine) {
             view.walk = Step::standing(grid::sample_field_truncating(f.step.at));
         }
-        // MIL-ATK-6.1a (T29, E-mil-025; T37, E-mil-030): during either
-        // step (off the waiting field's point, or back to it) an attacker's
-        // field is the field the sample the step started from truncates to
-        // (the waiting field for the step off); from the update the step
-        // ends, the field of the sample he stands on.
+        // MIL-ATK-6.1a: during either step (off the waiting field's point, or
+        // back to it) an attacker's field is the field the sample the step
+        // started from truncates to (the waiting field for the step off); from
+        // the update the step ends, the field of the sample he stands on.
         if let (SettlerJob::Attack { .. }, Some(f)) = (&s.job, &view.fine) {
             view.walk = Step::standing(grid::sample_field_truncating(f.step.at));
         }
@@ -352,8 +352,8 @@ impl World {
                     self.building_types[&b.building_type].cycle == WorkCycle::Farm
                 });
                 (view.request, view.inside) = worker_request(self, work, farmer);
-                // GFX-ANIM-3.1a (c1070f8): a walk to a target next to the
-                // flag, with no field to walk, counts as moving.
+                // GFX-ANIM-3.1a: a walk to a target next to the flag, with no
+                // field to walk, counts as moving.
                 if matches!(work, Work::ToSpot { .. }) {
                     view.has_walk = true;
                 }
@@ -379,8 +379,8 @@ impl World {
                 view.request = Some(Action::WorkLoop(0));
                 Activity::Home
             }
-            // TRN-FREE-6.4b (Q-366 a): a removed site's builder shows his
-            // work action in T while its time runs.
+            // TRN-FREE-6.4b: a removed site's builder shows his work action in
+            // T while its time runs.
             SettlerJob::Leaving {
                 step: crate::settlers::LeavingStep::Wait,
                 stand: Some(_),
@@ -427,7 +427,7 @@ impl World {
                 health, step, home, ..
             } => {
                 view.health = Some(*health);
-                // MIL-ATK-5.3 (T34): held inside, as a present soldier.
+                // MIL-ATK-5.3: held inside, as a present soldier.
                 if *step == DefendStep::Held {
                     view.hidden = standing_on(home.at);
                 }
@@ -490,8 +490,8 @@ impl World {
             fine: None,
             // GFX-ANIM-3.1 with TRN-CARRY-3.1, 3.3: a pick-up or put-down is a
             // drop-time action, which requests PutDown, then a pickup-time
-            // action, which requests Pickup (E-trace-005: carrier 90 204
-            // fetching at (140, 50), PutDown 325 .. 328, Pickup 329 .. 332;
+            // action, which requests Pickup (the dense recording: carrier 90
+            // 204 fetching at (140, 50), PutDown 325 .. 328, Pickup 329 .. 332;
             // the helper's put-down of ECO-REQ T16 likewise).
             request: match c.task {
                 CarrierTask::PickUp { second, .. } | CarrierTask::PutDown { second, .. } => {

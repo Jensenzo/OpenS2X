@@ -83,8 +83,9 @@ list box of files. The player-slot screen of a free game is in
   track or none) play every track they have at that volume. Confidence: high
   (E-gfx-026: the film player opens all four tracks and sets their volumes every
   frame, the voice track comes from the language lookup with default 2, filled by
-  `setVideoVoiceStream`; `menu.cfg`); medium that the second of the two places that
-  play such a film is the extro.
+  `setVideoVoiceStream`; `menu.cfg`); the second of the two places that play such a film is the victory book's outro,
+  which plays the film named by `addExtro`: `extro` in campaign mission 10 (`CAM-campaign-missions.md`
+  CAM-3.6b, E-cam-021; code, high).
 
 ### UI-MENU-1 Main menu
 
@@ -113,6 +114,15 @@ list box of files. The player-slot screen of a free game is in
   (blue while hovered) like the others (Run D, E-ui-007). An implementation without network play still draws it as a
   normal button; the orange bar of 1.4 is the pressed look. Confidence:
   high.
+- **UI-MENU-1.2a Two network-only dialogs (2026-12-01, E-ui-055, code reading).** Built by the
+  executable but met only in network play (out of scope for an implementation without it):
+  `!Game info`, centred, whose build holds only a `!Cancel` text button at (300, 185) (its text is filled
+  later); and `!MM_ACCOUNT` (shown Account), the online account login, centred: three text inputs in
+  `light_system` with captions 148 px to their left, `!MM_USERNAME` at (164, 36), `!MM_PASSWORT` at
+  (164, 68) and `!MM_PASSWORT` again at (164, 100) (the repeat, disabled until `!CREATE_ACCOUNT` is
+  checked), the check button `!CREATE_ACCOUNT` at (16, 132), off, then `!Okay` at (162, 185) and
+  `!Cancel` at (308, 185). Who opens them was not traced. Confidence: high for the layout; medium
+  for which window number each has.
 - **UI-MENU-1.5 Single player page (Run D, OBS-20, Q-211 a, g).** The scroll
   keeps the logo at (677, 17) and shows, in the same button column (x 700,
   50 px rows from y 250): `!CONTINUE` (250), `!LOAD GAME` (300), an empty row,
@@ -341,7 +351,9 @@ list box of files. The player-slot screen of a free game is in
     (seen: Black Hole, `120 x 120`, `4`); off the list both are blank and the preview frame is empty.
   - **The message box** of a map that cannot be read (titled `!INVALID_MAP`, text `!INVALID_FILE`) has one
     button, `!OK`, a text button of the style of the other dialogs' buttons at (16 + 292, 185) in the box;
-    the box's frame and its text's place were not read (no shipped map shows it; low priority).
+    the box is **centred**, its text in a 448 x 150 text box at (16, 36) in `light_system` (read 2026-12-01,
+    E-ui-055: the general message box, title `!Messagebox` until its user sets one; the same box serves the
+    load dialog and the other callers).
   One arrow click in the picture moved the list by two rows (the posted click lasts long enough for the
   held-arrow repeat of the previous paragraph, 0.05 s); that is the hold rule, not a different step.
   Confidence: high for the bars (pictures match the art pixel for pixel), the two colours seen and the

@@ -529,6 +529,12 @@ tear-down is the case AI-CON-9.3, T84 measured). If no
   counting corners and the largest amount among such squares wins; a
   surface entry (kind 2) takes the first square (sx then sy order) with one
   counting corner.
+  **Amounts are compared entry by entry (2026-12-02, E-ai-098, E-trace-049; measured
+  T118):** a square can hold several underground entries of one good, one per
+  landmass index (1.1c). Each entry's own amount is compared with the best so
+  far, and only a strictly larger one replaces it; the amounts of a square's
+  entries are never added up. Confidence: high (code, memory pictures,
+  experiment build).
   **Both kinds in one scan (stone; clarified 2026-10-31, E-ai-057; measured T89):** the squares of a cell are scanned once, and each
   square's entries of the good are looked at in turn. An underground entry
   (two counting corners) only updates the best underground square. A surface
@@ -580,7 +586,10 @@ tear-down is the case AI-CON-9.3, T84 measured). If no
   medium), the one whose top-left
   field is nearest (hex distance) to the top-left field of the square holding
   C's position (AI-CON-1.1a), the first on equal distance; `P = max(1, 6 x
-  threat balance at S + 30 x that distance)`; if the coordinate is one of the
+  threat balance at S + 30 x d)`, **d the hex distance from C's position itself
+  to S's top-left field** (corrected 2026-12-02, E-ai-102, code and measured
+  T119: "that distance", from the corner of the square holding C's position;
+  that corner serves only the choice of S); if the coordinate is one of the
   player's cells, `P = 2P + 720`; `V = 1200 - P` (V = -1000 when the player
   has no cell or no such square exists). So V falls with the distance from the
   player's nearest cell, and a far coordinate with more of the good loses to a
@@ -588,7 +597,11 @@ tear-down is the case AI-CON-9.3, T84 measured). If no
   measured, heap dump 5000 of E-trace-010, player 1's coal entries on landmass
   12: (7, 3) 252, (7, 5) 497, (1, 8) 182, (6, 4) 168, (7, 2) 98, (8, 3) 84,
   and the target of 4847 lies in (7, 3)'s block). The highest score wins
-  (strictly greater). Then, over the squares (sx, sy) with sx from 4 cx to
+  (strictly greater), **and the search starts from a best score of 0, so a
+  coordinate whose score is 0 or less is never taken** (added 2026-12-02,
+  E-ai-102, code and measured T119). When no coordinate scores above 0 there is
+  no target, the slot stays empty, and the need is off the waiting list all the
+  same. Then, over the squares (sx, sy) with sx from 4 cx to
   4 cx + 4 and sy from 4 cy to 4 cy + 4 (both bounds included, so one row and
   one column of the next cells too), **x outer, y inner**, the first square
   whose entries for the need's good (all kinds) sum above 0 gets an expansion
@@ -627,6 +640,13 @@ Skipped while a construction order from this part is pending.
   water wins, the well (136, 53) placed at 3443 before the farm; unsigned order
   ordered the farm first, buildings 3425 -> 3725 when corrected; code E-ai-018: the goods are walked in the key order of a map of the needs with a
   cell). Confidence: high.
+  **The arithmetic, to the last bit (added 2026-12-02, Q-1107; E-ai-104: code reading, memory
+  pictures of the running game and an experiment build; high).** Every step is rounded to single
+  precision (`ECO-time-units.md` ECO-TIME-5), in this order: P = (D(g) - A(g)) x aiPriority(g) as a
+  whole number, then made a single; f = (100 - max(1, stock(g) + stock2(g))) **times 0.01 as a
+  single** (0.0099999998), not divided by 100; f = 0.001 unless f is above it; s = f x P; s = s /
+  max(0.2, A(g)); score = max(0.1, avgProd(g)) x s. Equal scores happen often (0.99 x 200 for a first
+  producer, 0.99 x 800 / 3 x 0.75), so the last bit decides the building. Test T120.
   **Which producers avgProd counts (corrected 2026-10-29, T78):** the computer
   player's productions of g that have a building, **sites included**. A site has
   its productivity entry from the moment it is placed, at 0.5 (ECO-OUT-3.11), so
@@ -646,7 +666,14 @@ Skipped while a construction order from this part is pending.
 - **AI-CON-4.3 Order.** For the first need of the chosen good that has a cell
   and no production: the producer type is taken from the mine table if the
   need's square holds the good as kind 1, else from the normal table; a
-  fields-only good without a square is refused. A construction order {the
+  fields-only good without a square is refused. **"Holds" is read in the map as
+  it is when the order is made (2026-12-01 leads, E-ai-096: code reading; high):**
+  the order reads the resource map's record of the need's square at that moment
+  (1.1c), not the kind the arrangement chose: the mine table only when the record
+  has at least one entry of the good and every entry of the good is of kind 1
+  (underground); any surface entry of the good gives the normal table. So a need
+  arranged for a surface square whose last pile the map has dropped in between
+  gets a mine. Test T117. A construction order {the
   need's cell, type, weight 10} is issued and the need remembered. On "no
   site" the cell gets a full mark for the good and the need loses its cell
   (it is arranged again); on success nothing more. Confidence: high.
@@ -727,6 +754,9 @@ Skipped while a construction order from this part is pending.
   orders): the given field first, then a spiral outwards to radius R, with
   2R in place of 16 and the same step budget. Confidence: high (code),
   medium for the route being a free-walk path.
+  **Point mode at the map's edge** (2026-12-03, E-ai-105: code reading, recording, experiment
+  build; high): the spiral's fields outside the map stay in it: each is tested (fails the
+  in-map test) and uses one of the step's 10 tests. Test T121.
 - **AI-CON-5.4a The cheap tests in detail (2026-10-25, E-ai-013).**
   - *Size* is the class test of 5.3 (3), including, for a type with a
     territory range (a military type), the **military clause**: no building or
@@ -1751,6 +1781,11 @@ Multiplicative factors, starting at 1; v = 0 means unusable.
 | T114 | AI-MISC-2.2 (announced at the placement) with AI-2.6: E-trace-038, player 2; the construction part of the think of counter 12 822 places the site 23839 on (91, 92); the tear-down part of the same think runs (every 41 ticks, one building per run, creation order) with no building left past its cursor but that site | the cursor and the woodcutter's hut on (94, 81) (no trees left) | the run of 12 822 takes the new site (kept: under construction, value above 0), so the list does not start again; every later run is one building later than when the site is not yet in the list, and the hut on (94, 81) is torn down at the run of about 13 068 (recorded: last row 13 060, gone by 13 070), not at 13 027. Experiment build (the site in the list from its placement): settlers 13 040 -> 16 230, buildings 13 030 -> 17 350, generator 13 483 -> 16 701; the other pairs unchanged |
 | T115 | AI-CON-8.1b (the result of strategies 3 to 5): E-trace-038, player 2's street task on the flag (97, 83) with T (99, 85), best strategy 4 (L 4, L2 4) | the execution at counter 19 169 and the next runs | R removed, the road (97, 83) -> (99, 85) built, the road (97, 83) -> (100, 81) refused (`ai_plan`: no path); the attempt counter stays 6 (`ai_street` 19 169: attempt 6, best 0); the run of 19 176 finds no T (F is joined to T's network now) and takes the next flag, (86, 74) with T (86, 78) remembered only at 19 183, its road built at about 19 225. Counting the execution as a success moves the task on at 19 169, one run early (the road at 19 218, a donkey out of player 3's headquarters 4 .. 10 ticks early, one take-out draw less at 19 251). Experiment build (the verdict asked after R's removal and F -> T): settlers 19 250 -> 19 810, buildings 19 640 -> 22 890, generator 19 251 -> 22 807; asking it before R's removal breaks the game at 1 870. The other pairs unchanged |
 | T116 | AI-CON-1.1c (the square map's refresh, made exact): (a) a map of 20 x 20 squares (80 x 80 fields), every square refreshed once at the start; (b) a map of 43 x 43 squares; (c) a square holding a sapling being planted and a tree being felled | the refresh cursor and the records | (a) 1 square per tick (trunc(400 / 600) = 0, at least 1), in block order: at the counters 4 502, 5 002, 5 501 the cursor is on (6, 5), (10, 10), (13, 15) (E-trace-019's heap dumps); one coordinate refreshed every 16 counts; (b) 3 per tick; in the edge blocks (squares x = 40 .. 43 or y = 40 .. 43) the squares x = 43 or y = 43 lie off the map and are skipped; from (20, 16) to (19, 10) in 500 ticks = 1 500 squares (E-trace-011's dumps 9 500, 10 000); (c) both deposits give their wood entry (amount 1 each), until the felled tree's deposit is gone |
+| T117 | 4.3 the producer type from the map at the order (E-ai-096): a stone need arranged for square Q with a surface entry (a pile of 1, kind 2) beside an underground entry (kind 1) of stone; then the map's refresh of Q drops the surface entry; then the needs construction makes the need's order | the order's type | the stone mine (only kind-1 entries of stone in Q's record when the order is made); with the surface entry still in the record, the quarry, whatever kind the arrangement chose |
+| T119 | AI-CON-3.5 (the waiting need's target; E-ai-102): the war (E-trace-019, MP_4P_Fight, players 1 to 3 Hard), player 2, its wood need (32). Attempt counter of coordinate (2, 1): 0 at 23 450, 1 at 23 910. At 23 910 the map holds wood 6 in (2, 1), 20 in (1, 3), 7 in (1, 2), 2 in (2, 0) (all landmass 5) | the runs of 23 450, 23 910, 24 761, 25 704, 26 716, 27 682 and need 57's run of 26 693 | targets (36, 16), (36, 16), (16, 48), (36, 16), (36, 16), (16, 48) (the original's pictures: 2344.8, 2390.88, 2476.06, 2570.46, 2671.76, 2768.45 s); none at 26 693 (need 57's best score on landmass 5 is negative: -310). With d from the square's corner the run of 23 910 takes (16, 48) and that of 24 761 (16, 32); with a best score that may be 0 or less need 57 takes a target on (1, 2) at 26 693 and holds the slot. Experiment build: the war (settlers / buildings / generator) 29 770 / 29 700 / 29 765 -> 29 840 / 30 940 / 29 842; Paradise 10 330 / 10 140 / 10 148 -> 14 210 / 14 740 / 14 414 (with T118 and T41 built); no other pair's first difference moves |
+| T120 | AI-CON-4.2 (the arithmetic; E-ai-104): the four-player game (E-trace-044, MP_4P_Fight, players 1 and 2 of profile 2, player 3 of profile 3), player 2, the needs run of counter 16 955: wood D 5, A 3, priority 400, stock 0, avgProd 0.74999994; donkey D 1, A 0, priority 40, stock 0, avgProd 1; coal D 3, A 1, priority 100, stock 2, avgProd 0.95 | the scores and the good | wood 197.99995, donkey 197.99998, coal 186.2: **the donkey**, whose order of 17 039 fails for want of material (4 planks); then wood for cell (3, 0) taken at 17 139 (no site 17 169), wood for (3, 1) at 17 189 (no site 17 227), the donkey breeder for (3, 1) at 17 289 (no site 17 319), the coal mine taken at 17 339 and placed on (52, 33) (recorded: the full marks and order times of E-trace-051's pictures, the mine in the buildings table). Dividing by 100 gives 197.99998 for both and wood, first in id order, is taken at 17 039. Experiment build: four players 17 460 / 17 390 / 17 384 -> 21 630 / 22 260 / 21 624 (settlers / buildings / generator); no other pair moves |
+| T118 | AI-CON-3.4 (amounts entry by entry): E-trace-049 (the game of E-trace-041), player 1, its cell of the squares x 28 .. 31, y 48 .. 51; in the pictures of 9 480 .. 9 800 coal entries: (30, 50) one of 28 (landmass 1); (31, 51) two, 28 (landmass 1) and 7 (landmass -1); (30, 51) 77, held by a wood need in the picture of 9 480 | the coal need's square (the need is made by counter 6 676); then the stone need's, arranged again at 9 887 | coal (30, 50): 28 against 28, the first in scan order stays. So the stone need does not get (30, 50), although its record holds a surface stone entry (a pile in removal counts, 1.1c (3)), but (30, 49), underground 49. Adding the entries up (28 + 7 = 35) gives coal (31, 51) and stone (30, 50), and the stone mine comes 250 ticks late. Experiment build: Paradise settlers / buildings / generator 10 330 / 10 140 / 10 148 -> 12 930 / 14 390 / 14 337; the_others, the four-player game, the war, Hard 150 000 (to 63 000) and Weak (to 60 000) unchanged |
+| T121 | 5.4 point mode (E-ai-105): E-trace-038 (catapult game), player 4's military order around (48, 8), radius 12: 469 fields, 58 of them outside the map | the tick of its site | on (50, 12) in counter 31 238; leaving the 58 fields out of the list places it 6 counters early (31 232) |
 
 ## Evidence
 
@@ -1848,6 +1883,11 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-021 | code reading, memory reads of the running game and experiment | E-trace-010 heap dumps 3500, 4000, 4500 (the AI player's destruction cursor) |
 | E-ai-022 | code reading, memory reads of the running game and experiment | E-trace-010 heap dumps 4500, 5000, 5500 (the AI player's construction part: budget, state, hunter holder; cell (8, 2)'s hunter id) |
 | E-ai-092, E-trace-019 | code reading, heap dumps, experiment build | (session 2026-11-26 b, written 2026-11-27): the refresh count, the block order and the contents' (missing) state test; the war's dumps 4 500 .. 5 500 and the points of counters 5 454 and 25 664 | AI-CON-1.1c 'refresh rate, order and deposit states' (T116) |
+| E-ai-096, E-trace-041 | recording, code reading, experiment build | (session 2026-12-01 leads): E-trace-041 animals, deposits, buildings and generator at counters 9 495 .. 10 400; the order's type read from the map, the refresh's contents, the deposit's removal start; the measurement behind Q-1110 | 4.3 (T117), Q-1109, Q-1110 |
+| E-ai-102, E-trace-019, E-trace-052 | code reading, memory reads of the running game, experiment build | (2026-12-02): the waiting need's target, the score's start at 0 and the distance from C's position; player 2's targets and attempt counters at 23 500 .. 29 690 | 3.5 (T119), Q-1119 |
+| E-ai-104, E-trace-051, E-trace-044 | code reading, memory reads of the running game, recording, experiment build | (2026-12-02): the needs score's order of steps and its 0.01; player 2's nine order slots at 17 260, 17 300, 17 340 | 4.2 (T120), Q-1107 |
+| E-ai-098, E-trace-049 | code reading, memory reads of the running game, experiment build | (night 2026-12-02): pictures of Paradise at 9 480, 9 600, 9 800 and 9 900; the scan of a cell's squares | 3.4 (T118), Q-1110 |
+| E-ai-105, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the site search's step and the spiral over the fields; player 4's site of 31 238 | 5.4 point mode (T121) |
 
 ## Open questions
 

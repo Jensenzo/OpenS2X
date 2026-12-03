@@ -39,8 +39,8 @@ pub enum Command {
     },
     /// The computer player's construction site: as `PlaceBuilding`, and
     /// the `records` its building-added hook makes (the cell, production
-    /// and need records) take their object numbers right after the
-    /// building's own, before its flag's (SIM-START-4.4 b, T13).
+    /// and need records) take their object numbers right after the building's
+    /// own, before its flag's (SIM-START-4.4 b).
     PlanBuilding {
         player: PlayerId,
         building: u32,
@@ -89,14 +89,14 @@ pub enum Command {
     /// prepares an expedition.
     ExpeditionStart { player: PlayerId, at: Point },
     /// SHIP-6.5 (`cancel-expedition`): cancel the expedition of
-    /// the ship (its index in [`World::ships`]).
+    /// the ship (its index in [`World::ships`](crate::World::ships)).
     ExpeditionStop { player: PlayerId, ship: u32 },
     /// SHIP-7 (`found-harbour`): found a harbour.
     ExpeditionBuildHarbor { player: PlayerId, ship: u32 },
     /// The computer player's founding: as `ExpeditionBuildHarbor`, and the
     /// `records` its building-added hook makes for the harbour site take
     /// their object numbers right after the site's own, before its flag's
-    /// (SIM-START-4.4 b, T16), as for a site it places (`PlanBuilding`).
+    /// (SIM-START-4.4 b), as for a site it places (`PlanBuilding`).
     PlanHarbour {
         player: PlayerId,
         ship: u32,
@@ -267,7 +267,7 @@ pub enum Command {
     },
     /// CAM-1.4 `triggers.removeTrigger`.
     RemoveTrigger { name: String },
-    /// CAM-3.7: a cheat typed by the player.
+    /// A cheat typed by the player (CAM-3.7).
     Cheat { player: PlayerId, cheat: Cheat },
     /// ECO-SPC-1.1 `send-geologist`: a geologist to the flag on `at`.
     OrderGeologist { player: PlayerId, at: Point },
@@ -284,28 +284,8 @@ pub enum Command {
         wares: Vec<(u32, u32)>,
         workers: bool,
     },
-    /// Hook W20 (a project's, not the original's): the finished building on
-    /// `at` works recipe `index` of its type's set (`Rules::recipe_sets`,
-    /// `docs/extending.md` "Recipes a player chooses"); the open orders of
-    /// goods the new recipe does not take are withdrawn.
-    ChooseRecipe {
-        player: PlayerId,
-        at: Point,
-        index: u32,
-    },
-    /// Hook W15 (a project's, not the original's): deepen the player's
-    /// exhausted mine on `at` (`Rules::deepenings`, `docs/extending.md`
-    /// "Deepening a mine"): its material is ordered and a builder works it
-    /// as an upgrade's construction; at its end part of the ore comes back.
-    DeepenMine { player: PlayerId, at: Point },
-    /// Hook W19 (a project's, not the original's): pave the player's road
-    /// through the inner field `at` (`Rules::paving`, `docs/extending.md`
-    /// "Paved roads"): its material is sent from the warehouses to the
-    /// road's first flag; once it has all arrived the road is paved.
-    PaveRoad { player: PlayerId, at: Point },
 }
 
-/// Why a command was not carried out. Each names the rule it failed.
 impl Command {
     /// The player the command is for; `None` for a command of the mission
     /// itself (`RemoveTrigger`).
@@ -365,64 +345,66 @@ impl Command {
             | Self::Cheat { player, .. }
             | Self::OrderGeologist { player, .. }
             | Self::OrderScout { player, .. }
-            | Self::DebugSupplySite { player, .. }
-            | Self::ChooseRecipe { player, .. }
-            | Self::DeepenMine { player, .. }
-            | Self::PaveRoad { player, .. } => Some(*player),
+            | Self::DebugSupplySite { player, .. } => Some(*player),
             Self::RemoveTrigger { .. } => None,
         }
     }
 }
 
+/// Why a command was not carried out. Each names the rule it failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rejection {
+    /// The field is not on the map.
     OutsideMap,
-    /// ECO-PLACE-2.1, 3.1, 3.6: the field is not the player's.
+    /// The field is not the player's (ECO-PLACE-2.1, 3.1, 3.6).
     NotOwned,
-    /// ECO-PLACE-2.1: Border, Water, ElevationBlocked, DoodadBlocked, Blocked,
-    /// DepositBlocked or MovementBlocked.
+    /// Border, Water, ElevationBlocked, DoodadBlocked, Blocked, DepositBlocked
+    /// or MovementBlocked (ECO-PLACE-2.1).
     NotGeneralSite,
-    /// ECO-PLACE-2.2: a flag on the field or a neighbour.
+    /// A flag on the field or a neighbour (ECO-PLACE-2.2).
     FlagTooClose,
-    /// ECO-PLACE-3.2: the flag field (south-east) is unusable.
+    /// The flag field (south-east) is unusable (ECO-PLACE-3.2).
     FlagFieldUnusable,
     /// ECO-PLACE-3.3: the field or a neighbour is Blocked (another building).
     TooCloseToBuilding,
-    /// ECO-PLACE-3.4, 3.10: a height difference to the mean above 2400.
+    /// A height difference to the mean above 2400 (ECO-PLACE-3.4, 3.10).
     TooSteep,
-    /// ECO-PLACE-3.5: a mine needs a general ForMining field without a road.
+    /// A mine needs a general ForMining field without a road (ECO-PLACE-3.5).
     NotMiningGround,
-    /// ECO-PLACE-3.6: a footprint field is unusable.
+    /// A footprint field is unusable (ECO-PLACE-3.6).
     FootprintUnusable,
-    /// ECO-PLACE-3.8: fewer than 3 suitable water fields at distance 3.
+    /// Fewer than 3 suitable water fields at distance 3 (ECO-PLACE-3.8).
     NoWaterForHarbor,
-    /// ECO-PLACE-3.9: another building, or the map edge, within 2 fields.
+    /// Another building, or the map edge, within 2 fields (ECO-PLACE-3.9).
     NoRoomForLargeBuilding,
-    /// ECO-PLACE-3.10: a field within 2 is outside the map.
+    /// A field within 2 is outside the map (ECO-PLACE-3.10).
     TooCloseToEdge,
+    /// No building type has that script id.
     UnknownBuildingType,
     /// TRN-ROAD: a road starts and ends at one of the player's flags.
     NoFlagAtStart,
+    /// As [`Rejection::NoFlagAtStart`], at its other end.
     NoFlagAtTarget,
+    /// The road would end at the flag it starts at.
     SameFlag,
-    /// TRN-ROAD-1.1: the target is not a general site.
+    /// The target is not a general site (TRN-ROAD-1.1).
     TargetNotGeneralSite,
-    /// TRN-ROAD-2.3: no route.
+    /// No route (TRN-ROAD-2.3).
     NoRoute,
-    /// ECO-PLACE-5.1: no building of the player on that field.
+    /// No building of the player on that field (ECO-PLACE-5.1).
     NoBuilding,
     /// A ware needs one of the player's flags at both ends.
     NotAFlag,
     /// No road of the player has an inner field there.
     NoRoad,
-    /// TRN-ROAD-7.1: a waterway starts at a flag on a Coast field.
+    /// A waterway starts at a flag on a Coast field (TRN-ROAD-7.1).
     NotCoast,
-    /// TRN-ROAD-7.4: a waterway is at most 6 steps long.
+    /// A waterway is at most 6 steps long (TRN-ROAD-7.4).
     WaterwayTooLong,
-    /// AI-CON-8.1 b: the computer player's road builder takes a road of at
-    /// most 2 x the distance of its ends steps.
+    /// The computer player's road builder takes a road of at most 2 x the
+    /// distance of its ends steps (AI-CON-8.1 b).
     PlannedRoadTooLong,
-    /// TRN-ROAD-8.1: the player already builds a road.
+    /// The player already builds a road (TRN-ROAD-8.1).
     RouteExists,
     /// The field has no finished harbour of the player.
     NotAHarbour,
@@ -434,37 +416,31 @@ pub enum Rejection {
     NoSuchDirection,
     /// No harbour can be founded here (SHIP-7.1).
     NoHarbourSpot,
+    /// No good has that script id.
     UnknownGood,
-    /// TRN-CARRY-4: the flag cannot take another ware.
+    /// The flag cannot take another ware (TRN-CARRY-4).
     FlagFull,
     /// The building is finished, not a construction site.
     NotAConstructionSite,
     /// More of a good than the site's costs (ECO-HQ-4.1) still need.
     WareNotNeeded,
-    /// ECO-PROD-7: a tool slot is 0 to 11.
+    /// A tool slot is 0 to 11 (ECO-PROD-7).
     NoSuchToolSlot,
     /// ECO-DIST: no such mode, distribution table or entry.
     NoSuchSetting,
-    /// MIL-SOL-7: the building is not a military building of its kind.
+    /// The building is not a military building of its kind (MIL-SOL-7).
     NotMilitary,
-    /// MIL-ATK-1.3: only an enemy's building can be attacked.
+    /// Only an enemy's building can be attacked (MIL-ATK-1.3).
     NotAnEnemy,
     /// MIL-UPG-1.2: unfinished, already upgrading, or no next type in the
     /// chain ("Upgrade Running", "Upgrade not possible").
     NotUpgradable,
     /// MIL-UPG-1.2: the bigger footprint does not fit ("Upgrade no space").
     NoSpaceToUpgrade,
-    /// CAM-1.3: the mission script has locked the type for the player.
+    /// The mission script has locked the type for the player (CAM-1.3).
     BuildingLocked,
-    /// CAM-1.4: no trigger has that name.
+    /// No trigger has that name (CAM-1.4).
     NoSuchTrigger,
-    /// Hook W20: the building's type has no recipe of that index.
-    NotARecipe,
-    /// Hook W15: not a mine of a type with a deepening, not exhausted, at
-    /// its most deepenings, or one under way.
-    NotDeepenable,
-    /// Hook W19: no paving rule, a waterway, or paved or being paved.
-    NotPavable,
     /// ECO-PLACE-6.2: a military type within 4 fields of a military
     /// building or site ("Too close to other military buildings").
     TooCloseToMilitary,
@@ -501,9 +477,6 @@ impl std::fmt::Display for Rejection {
             Self::NotCoast => "a waterway starts at a flag on the coast",
             Self::WaterwayTooLong => "a waterway is at most 6 steps long",
             Self::PlannedRoadTooLong => "longer than 2 x the distance of its ends (AI-CON-8.1 b)",
-            Self::NotARecipe => "the building's type has no such recipe (a project's hook W20)",
-            Self::NotDeepenable => "the mine cannot be deepened now (a project's hook W15)",
-            Self::NotPavable => "the road cannot be paved (a project's hook W19)",
             Self::RouteExists => "a road is already being built",
             Self::NotAHarbour => "there is no finished harbour of yours there",
             Self::NoSuchShip => "you have no such ship",
@@ -532,6 +505,8 @@ impl std::fmt::Display for Rejection {
 /// The outcome of one command applied in a step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandResult {
+    /// The command as it was given.
     pub command: Command,
+    /// Carried out, or why not.
     pub outcome: Result<(), Rejection>,
 }

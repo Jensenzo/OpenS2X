@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use s2_assets::cfg;
 use s2_assets::replace::write_replacing;
@@ -15,6 +16,9 @@ use s2_assets::replace::write_replacing;
 /// `--play`: nothing the harness does writes the player's settings or profile
 /// file (shared with the original, the campaign's unlocks included).
 static FILES_HELD: AtomicBool = AtomicBool::new(false);
+
+/// The `<profile>.cfg.last` files this run has kept already (SET-1.2).
+static LAST_KEPT: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 /// From now on [`Settings::save`] writes nothing.
 pub(crate) fn hold_files() {
@@ -36,9 +40,9 @@ pub(crate) fn keep_files_in(dir: PathBuf) {
 pub struct Settings {
     /// The game install chosen on first run.
     pub(crate) game_dir: Option<PathBuf>,
-    /// SET-1.1: the profile whose file is used.
+    /// The profile whose file is used (SET-1.1).
     pub(crate) profile: String,
-    /// SET-2.1: seconds between autosaves, 0 off.
+    /// Seconds between autosaves, 0 off (SET-2.1).
     pub(crate) autosave: u32,
     /// SET-2 field 17.
     pub(crate) info_window: bool,
@@ -46,10 +50,10 @@ pub struct Settings {
     pub(crate) autosave_on_leave: bool,
     pub(crate) day_night: bool,
     /// SET-5.2 `MODE`: Fullscreen (true) or Windowed. Ours keeps it in the
-    /// program's own file: the profile's display-mode field (SET-4a field
-    /// 4) is shared with the original and its values are not read (Q-1097 d).
+    /// program's own file: the profile's display-mode field (SET-4a field 4) is
+    /// shared with the original and its values are not read.
     pub(crate) fullscreen: bool,
-    /// SND-5.1: master, music, UI, sound.
+    /// Master, music, UI, sound (SND-5.1).
     pub(crate) volumes: [f32; 4],
     /// The profile file as read, with the fields above copied in on save
     /// (SET-2, SET-4) and the map states (CAM-3.5).
@@ -116,13 +120,13 @@ pub fn documents() -> Option<PathBuf> {
     }
 }
 
-/// SET-1.1: the user's documents folder: `$HOME/Documents` here.
+/// The user's documents folder: `$HOME/Documents` here (SET-1.1).
 #[cfg(not(windows))]
 pub fn documents() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Documents"))
 }
 
-/// SET-1.1: the profiles' folder, `<Documents>\S2\users`.
+/// The profiles' folder, `<Documents>\S2\users` (SET-1.1).
 pub fn users_folder() -> Option<PathBuf> {
     if let Some(dir) = OWN_FOLDER.get() {
         return Some(dir.join("users"));
@@ -152,8 +156,8 @@ impl Settings {
             game_dir: None,
             profile: u.profile.clone(),
             autosave: u.autosave_interval,
-            // SET-2 field 17 (corrected 2026-11-14 b, a picture of the
-            // original's page): 0 = On, 1 = Off.
+            // SET-2 field 17 (a picture of the original's page): 0 = On, 1 =
+            // Off.
             info_window: u.info_window == 0,
             autosave_on_leave: u.autosave_on_leave != 0,
             // GFX-VIEW-2.3c: the DayNightCycle option is on by default.
@@ -233,8 +237,8 @@ impl Settings {
         self.cfg.user.map(map).is_some_and(|m| m.completed)
     }
 
-    /// GFX-WATER-2.5: the caustics pass is drawn at shader detail 2 (low)
-    /// or more (SET-4).
+    /// The caustics pass is drawn at shader detail 2 (low) or more
+    /// (GFX-WATER-2.5, SET-4).
     pub(crate) fn caustics(&self) -> bool {
         self.cfg.scene.shader_detail() >= 2
     }
@@ -256,7 +260,7 @@ impl Settings {
         self.volumes[1]
     }
 
-    /// SET-4: the screen resolution of the profile.
+    /// The screen resolution of the profile (SET-4).
     pub(crate) fn resolution(&self) -> (u32, u32) {
         self.cfg.scene.resolution()
     }
@@ -301,6 +305,16 @@ impl Settings {
                 unreadable = true;
                 cfg::Settings::default()
             }),
+            // There, but not to be read now (held by the original or a sync
+            // client, no rights, online only): the player's file all the same.
+            Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+                eprintln!(
+                    "{}: {e}; the game runs on the default settings and leaves this file as it is",
+                    file.as_ref().expect("read").display()
+                );
+                unreadable = true;
+                cfg::Settings::default()
+            }
             _ => {
                 let mut c = cfg::Settings::default();
                 c.user.profile = profile.clone();
@@ -318,9 +332,10 @@ impl Settings {
 
     /// SET-1.2: write both files, each whole or not at all (temporary file,
     /// flushed, renamed). The first time the profile file of the original
-    /// is overwritten, it is kept as `<profile>.cfg.bak`; each write keeps
-    /// the file it replaces, when that parses, as `<profile>.cfg.last`. A
-    /// profile file that did not parse is never written. A
+    /// is overwritten, it is kept as `<profile>.cfg.bak`; the first write of
+    /// a run keeps the file it replaces, when that parses, as
+    /// `<profile>.cfg.last`. A profile file that is there but could not be
+    /// read, or did not parse, is never written. A
     /// project may keep the profile file unwritten, keep a copy of it in a
     /// folder of its own and hears of every change (`docs/extending.md`).
     pub(crate) fn save(&self) {
@@ -373,13 +388,18 @@ impl Settings {
         if file.exists() && !backup.exists() {
             let _ = std::fs::copy(&file, &backup);
         }
-        // The file replaced, when it parses, is the last good copy.
-        if let Ok(data) = std::fs::read(&file) {
-            if cfg::parse(&data).is_ok() {
-                let last = users.join(format!("{}.cfg.last", self.profile));
-                let _ = write_replacing(&last, &data);
+        // The profile as this run found it, when it parses, is the last good
+        // copy: kept once, so later writes of the run cannot take its place.
+        let last = users.join(format!("{}.cfg.last", self.profile));
+        let mut kept = LAST_KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        if !kept.contains(&last) {
+            if let Ok(data) = std::fs::read(&file) {
+                if cfg::parse(&data).is_ok() && write_replacing(&last, &data).is_ok() {
+                    kept.push(last);
+                }
             }
         }
+        drop(kept);
         if let Err(e) = write_replacing(&file, &cfg::write(&self.to_cfg())) {
             eprintln!("{}: {e}", file.display());
         }
@@ -389,6 +409,11 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a new start of the program is to the kept copies of `users`.
+    fn new_run(users: &Path) {
+        LAST_KEPT.lock().unwrap().retain(|f| !f.starts_with(users));
+    }
 
     // spec: SET-1.1 (the profiles' folder below the documents folder)
     #[test]
@@ -431,7 +456,7 @@ mod tests {
     fn a_projects_copy_of_the_profile_lasts_from_start_to_start() {
         let root = std::env::temp_dir().join(format!("s2-profile-copy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let (users, copies) = (root.join("users"), root.join("frontier"));
+        let (users, copies) = (root.join("users"), root.join("my-mod"));
         let own = Some("profile=tester\n");
         let original = Settings {
             profile: "tester".into(),
@@ -514,9 +539,42 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// Each write keeps the profile file it replaces, when that one parsed,
-    /// as `<profile>.cfg.last` (the last good copy); `<profile>.cfg.bak`
-    /// stays the first original. No `.part` file is left.
+    /// A profile that is there but cannot be read (held by the original or a
+    /// sync client, no rights, an online-only file) is left alone like one
+    /// that does not parse: it is the player's, not a missing one.
+    // spec: SET-1.2 (the profile file is written only when it was read)
+    #[cfg(unix)]
+    #[test]
+    fn a_profile_that_cannot_be_read_is_never_written() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("s2-profile-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let users = root.join("users");
+        std::fs::create_dir_all(&users).unwrap();
+        let file = users.join("default01.cfg");
+        let good = cfg::write(&Settings::default().to_cfg());
+        std::fs::write(&file, &good).unwrap();
+        let mode = |m| std::fs::set_permissions(&file, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o000);
+        if std::fs::read(&file).is_ok() {
+            return; // run as root: nothing can be made unreadable
+        }
+        let mut s = Settings::load_from(None, Some(users.clone()), None);
+        // Readable again by the time a setting changes.
+        mode(0o644);
+        s.autosave = 900;
+        let own = root.join("app").join("settings.txt");
+        s.write_files(Some(own.clone()), Some(users.clone()), true, None);
+        assert_eq!(std::fs::read(&file).unwrap(), good);
+        assert!(!users.join("default01.cfg.last").exists());
+        assert!(own.is_file());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The first write of a run keeps the profile file it replaces, when that
+    /// one parsed, as `<profile>.cfg.last`: the player's profile as the run
+    /// found it, however often the run writes after that;
+    /// `<profile>.cfg.bak` stays the first original. No `.part` file is left.
     // spec: SET-1.2 (the profile file's copies)
     #[test]
     fn the_last_good_profile_is_kept_beside_it() {
@@ -532,27 +590,29 @@ mod tests {
         let first = std::fs::read(users.join("tester.cfg")).unwrap();
         s.autosave = 600;
         s.write_files(None, Some(users.clone()), true, None);
-        let second = std::fs::read(users.join("tester.cfg")).unwrap();
         s.autosave = 900;
         s.write_files(None, Some(users.clone()), true, None);
         assert_eq!(std::fs::read(users.join("tester.cfg.bak")).unwrap(), first);
-        assert_eq!(
-            std::fs::read(users.join("tester.cfg.last")).unwrap(),
-            second
-        );
+        assert_eq!(std::fs::read(users.join("tester.cfg.last")).unwrap(), first);
+        // The next run's first write keeps what that run found.
+        new_run(&users);
+        let third = std::fs::read(users.join("tester.cfg")).unwrap();
+        s.autosave = 1200;
+        s.write_files(None, Some(users.clone()), true, None);
+        s.autosave = 1500;
+        s.write_files(None, Some(users.clone()), true, None);
+        assert_eq!(std::fs::read(users.join("tester.cfg.last")).unwrap(), third);
         assert!(!users.join("tester.cfg.part").exists());
         // A damaged file is not kept as the last good one.
+        new_run(&users);
         std::fs::write(users.join("tester.cfg"), b"damaged").unwrap();
         s.write_files(None, Some(users.clone()), true, None);
-        assert_eq!(
-            std::fs::read(users.join("tester.cfg.last")).unwrap(),
-            second
-        );
+        assert_eq!(std::fs::read(users.join("tester.cfg.last")).unwrap(), third);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    // SET-3, SET-2 field 17 (corrected 2026-11-14 b): a new profile has the
-    // info window On (0); 1 is Off.
+    // SET-3, SET-2 field 17: a new profile has the info window On (0); 1 is
+    // Off.
     // spec: SET-3, SET-2
     #[test]
     fn defaults_and_the_profile_file() {
@@ -601,8 +661,8 @@ mod tests {
         assert_eq!(back.volumes, Settings::default().volumes);
     }
 
-    /// SET-5.2 `MODE`, kept in the program's own file (Q-1097 d): a file
-    /// without the line, an earlier version's, opens windowed.
+    /// SET-5.2 `MODE`, kept in the program's own file: a file without the line,
+    /// an earlier version's, opens windowed.
     // spec: SET-5.2
     #[test]
     fn the_display_mode_lasts_from_start_to_start() {
@@ -631,9 +691,9 @@ mod tests {
         }
     }
 
+    // spec: CAM-3.5 (SET T4)
     #[test]
-    fn t4_campaign_state() {
-        // SET T4, CAM-3.5
+    fn campaign_state() {
         let mut s = Settings::default();
         s.mark_completed("campaign02");
         assert!(s.completed("campaign02"));

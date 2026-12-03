@@ -1,4 +1,4 @@
-//! `--bench <frames>`: the frame-time benchmark (F51, docs/test-coverage.md).
+//! `--bench <frames>`: the frame-time benchmark (docs/test-coverage.md).
 //!
 //! Once the 3D scene of the map is built and has been drawn for a while, the
 //! next `frames` frames are timed: the whole frame (from one frame's start
@@ -9,10 +9,10 @@
 //! `--bench-report` (a text file of `key = value` lines), then the program
 //! quits.
 //!
-//! `--bench-pan` (F55): while the frames are timed the arrow keys are held, as
-//! a player's hand does, so the camera crosses the map back and forth at full
-//! speed. The report then also has the worst frame, the 99th percentile and
-//! the parts of the slowest frames.
+//! `--bench-pan`: while the frames are timed the arrow keys are held, as a
+//! player's hand does, so the camera crosses the map back and forth at full
+//! speed. The report then also has the worst frame, the 99th percentile and the
+//! parts of the slowest frames.
 //!
 //! `--bench-seconds`, `--bench-log`, `--bench-invariants` (the long play): as
 //! long as a sitting, with a line a second and one per slow frame written as
@@ -35,9 +35,9 @@ const SLOW_FRAME_MS: f64 = 33.3;
 const STEP_LOG_MS: f64 = 50.0;
 const STEP_LOG_AFTER: u32 = 3;
 
-/// The named spans inside a frame's parts, in ms (the road rebuild, the list
-/// of objects): what a slow frame was doing (F55). Filled by the systems that
-/// time themselves, emptied at the frame's end.
+/// The named spans inside a frame's parts, in ms (the road rebuild, the list of
+/// objects): what a slow frame was doing. Filled by the systems that time
+/// themselves, emptied at the frame's end.
 #[derive(Resource, Default)]
 pub(crate) struct FrameSpans {
     pub(crate) now: Vec<(&'static str, f64)>,
@@ -119,7 +119,7 @@ struct LongRun {
     rates: Vec<f64>,
     /// Frames over 100 ms: a line each.
     stalls: Vec<String>,
-    /// F55: when the palette slots were last counted by owner.
+    /// When the palette slots were last counted by owner.
     slots_at: f64,
     /// `ModelLibrary::loads` taken so far: a later entry during the timed
     /// frames is a first use during play (`models3d::preload`).
@@ -329,7 +329,7 @@ type RunState<'w> = (
     Res<'w, crate::render::models3d::ModelLibrary>,
 );
 
-/// F55: who holds the palette slots (the animator's poses, the buildings).
+/// Who holds the palette slots (the animator's poses, the buildings).
 type SlotOwners<'w> = (
     Res<'w, crate::animation::animate3d::Animator>,
     Res<'w, crate::render::view3d::BuildingAnims>,
@@ -337,7 +337,7 @@ type SlotOwners<'w> = (
 
 /// At each frame's start: the length of the frame before, and whether this
 /// one is timed.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn bench_frame(
     bench: Option<ResMut<Bench>>,
     viewer: Res<crate::game::Viewer>,
@@ -468,8 +468,8 @@ pub(crate) fn bench_pan(
     let Some(pan) = bench.pan.as_mut() else {
         return;
     };
-    // The pointer over the map, as a player's: what lies under it changes
-    // with the camera (F55).
+    // The pointer over the map, as a player's: what lies under it changes with
+    // the camera.
     let (entity, window) = &mut *window;
     let entity = *entity;
     if !pan.pointer_set {
@@ -653,7 +653,7 @@ fn render_parts_report(times: &RenderTimes) -> String {
     text
 }
 
-/// F56: the sounds started per second and the most playing at once.
+/// The sounds started per second and the most playing at once.
 fn sound_report(bench: &Bench, sounds: &crate::audio::SoundStats) -> String {
     let seconds = bench.frame_ms.iter().sum::<f64>() / 1000.0;
     let total: u32 = sounds.started.values().sum();
@@ -857,10 +857,9 @@ fn log_second(bench: &mut Bench, tick: u64, check: Option<&RunCheck>, palette_ma
     long.row_tick = tick;
 }
 
-/// F55 (the long play): a line a minute: the palette slots taken and free,
-/// and who holds them: the skinned parts' rest slots, the poses' parts
-/// (with the most one pose holds), the buildings' own parts, and what is
-/// left (nobody counted should hold any).
+/// A line a minute: the palette slots taken and free, and who holds them: the
+/// skinned parts' rest slots, the poses' parts (with the most one pose holds),
+/// the buildings' own parts, and what is left (nobody counted should hold any).
 fn log_slots(
     bench: &mut Bench,
     library: &crate::render::models3d::ModelLibrary,
@@ -947,7 +946,7 @@ fn long_report(bench: &Bench, check: Option<&RunCheck>) -> String {
 }
 
 /// The distance panned, the worst frame, the 99th percentile and the parts of
-/// the slowest frames (F55). The render world runs one frame behind, so a slow
+/// the slowest frames. The render world runs one frame behind, so a slow
 /// frame's render parts are those of its frame and the one before.
 fn pan_report(bench: &Bench, times: &RenderTimes) -> String {
     let t = times.0.lock().expect("bench lock");
@@ -1102,10 +1101,10 @@ mod tests {
         assert_eq!(first_uses_near(&uses, 30), ["clip data/animations/x.gr2"]);
     }
 
-    /// The long play names the palette buffer's growth beside a slow frame
-    /// (2026-11-23: the 157 ms frame came in the second the buffer went from
-    /// 3.1 to 6.2 MB; a new size is a new graphics buffer and every object
-    /// material's bind group built again in render prepare).
+    /// The long play names the palette buffer's growth beside a slow frame (the
+    /// 157 ms frame came in the second the buffer went from 3.1 to 6.2 MB; a
+    /// new size is a new graphics buffer and every object material's bind group
+    /// built again in render prepare).
     // spec: none (the long play's log: a slow frame's palette growth)
     #[test]
     fn a_slow_frame_names_the_palette_buffers_growth() {

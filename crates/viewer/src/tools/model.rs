@@ -555,7 +555,7 @@ fn texture_image(path: &Path) -> Result<Image, String> {
 }
 
 /// Load the current model when it changed.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines)]
 pub fn load_model(
     mut commands: Commands,
     mut view: ResMut<ModelView>,

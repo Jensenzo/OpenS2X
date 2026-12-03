@@ -1,8 +1,12 @@
+use super::deposits::REMOVAL_TICKS;
+use super::search::{PlantSpot, FORESTER_CANDIDATES};
 use super::*;
+use crate::grid;
+use crate::map::state;
 use crate::movement::Walker;
 use crate::requests::tests as req;
 use crate::test_support::*;
-use crate::{BuildingSize, BuildingType, GoodRules, PlayerId, Rules};
+use crate::{BuildingSize, BuildingType, GoodRules, PlayerId, Rules, Settler, SettlerJob};
 
 const WOOD: u32 = 6;
 const STONE: u32 = req::STONE;
@@ -29,6 +33,7 @@ const DEFAULT_TREE: u32 = 320;
 /// stone_01 .. stone_06
 const STONES: [u32; 6] = [401, 402, 403, 404, 405, 406];
 
+#[expect(clippy::too_many_lines)]
 fn rules() -> Rules {
     let mut rules = req::rules(&req::full_stock());
     let building = |id, size, worker, product, radius, ticks, cycle| {
@@ -236,7 +241,6 @@ fn sawmill_with_logs(world: &mut World, logs: u32) -> (usize, Point) {
     (worker(world, at, CARPENTER), at)
 }
 
-// ECO-WORK T1, T2, T3, T4, T6, T10
 // spec: ECO-WORK-3.2, ECO-WORK-3.3, ECO-WORK-3.9, ECO-WORK-4.2, ECO-WORK-4.3 (ECO-WORK T1, T2, T3, T4, T6, T10)
 #[test]
 fn workshop_cycle_ticks() {
@@ -246,9 +250,9 @@ fn workshop_cycle_ticks() {
     let starts = when(&changes, |w| *w == Work::Working);
     let ends = when(&changes, |w| *w == Work::Take { second: false });
     let t0 = ends[0];
-    // T1
+    // ECO-WORK T1
     assert_eq!(t0 - starts[0], 333);
-    // T4: ECO-WORK-4.1, from the end of the work action.
+    // ECO-WORK T4: ECO-WORK-4.1, from the end of the work action.
     let at = |pred: &dyn Fn(&Work) -> bool| {
         when(&changes, pred).into_iter().find(|&t| t >= t0).unwrap() - t0
     };
@@ -273,13 +277,13 @@ fn workshop_cycle_ticks() {
     assert_eq!(at(&|w| *w == Work::StepIn), 65, "back");
     assert_eq!(at(&|w| *w == Work::Rest), 66, "rest begins");
     assert_eq!(at(&|w| *w == Work::Begin), 122, "rest over");
-    // T2 (ECO-WORK-3.4 as corrected in 77ed505: two standing ticks, one
-    // more than the 122 of the table)
+    // ECO-WORK T2 (ECO-WORK-3.4: two standing ticks, one more than the 122 of
+    // the table)
     assert_eq!(starts[1] - t0, 123);
-    // T3: ware laid to ware laid.
+    // ECO-WORK T3: ware laid to ware laid.
     let laid = when(&changes, |w| *w == Work::PutDown { second: true });
     assert_eq!(laid[1] - laid[0], 456);
-    // T6
+    // ECO-WORK T6
     assert_eq!(starts[1] - laid[0], 85);
 }
 
@@ -308,7 +312,7 @@ fn workshop_waits_for_inputs() {
 // stock the work starts two ticks after the switch.
 // spec: ECO-WORK-3.1b (ECO-WORK T11), ECO-WORK-3.1
 #[test]
-fn t11_the_work_starts_two_ticks_after_production_is_on_again() {
+fn the_work_starts_two_ticks_after_production_is_on_again() {
     let mut world = open_world(30, 30);
     let (id, at) = sawmill_with_logs(&mut world, 1);
     world.receive_input(at, WOOD);
@@ -372,7 +376,7 @@ fn t_arrive_1_the_first_check_two_ticks_after_arriving() {
 // the matching of the arrival tick does not see them.
 // spec: ECO-REQ-4.2 (ECO-REQ T25), ECO-TIME-1.5
 #[test]
-fn t25_the_input_orders_come_a_tick_after_the_worker() {
+fn the_input_orders_come_a_tick_after_the_worker() {
     let mut world = open_world(30, 30);
     let at = (10, 10);
     let target = finished(&mut world, SAWMILL, at);
@@ -452,7 +456,6 @@ fn t_room_2_a_bar_set_by_another_bid_admits_in_the_second_tick() {
     );
 }
 
-// ECO-WORK T8, T9
 // spec: ECO-WORK-4.4, ECO-WORK-3.9 (ECO-WORK T8, T9)
 #[test]
 fn slope_and_rest_change_the_gap() {
@@ -470,8 +473,7 @@ fn slope_and_rest_change_the_gap() {
         let ends = when(&changes, |w| *w == Work::Take { second: false });
         starts[1] - ends[0]
     };
-    // ECO-WORK-3.4 as corrected (77ed505): one tick more than the table's
-    // 122, 127 and 289.
+    // ECO-WORK-3.4: one tick more than the table's 122, 127 and 289.
     assert_eq!(gap(0, SAWMILL, CARPENTER), 123);
     assert_eq!(gap(400, SAWMILL, CARPENTER), 128, "T8");
     assert_eq!(gap(0, PIGGERY, PIG_FARMER), 290, "T9");
@@ -497,7 +499,6 @@ fn workshop_orders_its_inputs() {
     assert_eq!(world.inputs(at), &[(WOOD, 4)]);
 }
 
-// ECO-OUT T1, T2, T4
 // spec: ECO-OUT-2.3, ECO-OUT-2.4, ECO-OUT-2.6 (ECO-OUT T1, T2, T4)
 #[test]
 fn target_search_in_flood_order() {
@@ -536,14 +537,14 @@ fn hut_with(trees: &[Point]) -> (World, usize) {
     (world, id)
 }
 
-// TRN-FREE T48 (TRN-FREE-5.3, E-trn-041): the fine approach's steps each
-// take their rate from the heights when they start: the ground ahead rising
-// while the woodcutter walks (a site levelled nearby) slows the steps not
-// yet begun, so he reaches the tree later than the heights at the order
-// gave; the step under way keeps its rate.
+// TRN-FREE T48 (TRN-FREE-5.3): the fine approach's steps each take their rate
+// from the heights when they start: the ground ahead rising while the
+// woodcutter walks (a site levelled nearby) slows the steps not yet begun, so
+// he reaches the tree later than the heights at the order gave; the step under
+// way keeps its rate.
 // spec: TRN-FREE-5.3 (TRN-FREE T48)
 #[test]
-fn t48_the_approachs_steps_take_their_rates_when_they_start() {
+fn the_approachs_steps_take_their_rates_when_they_start() {
     let trees = [(13, 8)];
     let (mut world, id) = hut_with(&trees);
     let mut ordered = None;
@@ -641,9 +642,8 @@ fn woodcutter_stands_at_the_tree() {
     assert!(!approach.is_empty());
     assert!(approach.iter().all(|f| f.next.is_some()));
     assert_eq!((worked, taken), (55, 8));
-    // ECO-OUT-3.5 (corrected Run D): the removal timer is 60 ticks
-    // after the work began, 5 after it ended; it is gone 18 after the
-    // harvest.
+    // ECO-OUT-3.5: the removal timer is 60 ticks after the work began, 5 after
+    // it ended; it is gone 18 after the harvest.
     let (mut world, id) = hut_with(&trees);
     let mut work_start = None;
     for _ in 0..1200 {
@@ -691,10 +691,10 @@ fn the_fellings_are_each_trees_felling_start() {
     }
 }
 
-// GFX-ANIM-3.8 (Run D): the woodcutter's work arms a removal timer of
-// work time + 5 (60) ticks on his tree: interrupted (his hut torn down
-// mid-chop), the tree still starts its removal in W + 60 and is gone 19
-// ticks later (the counter starts at 1 there, as ECO-OUT-6.5's).
+// GFX-ANIM-3.8: the woodcutter's work arms a removal timer of work time + 5
+// (60) ticks on his tree: interrupted (his hut torn down mid-chop), the tree
+// still starts its removal in W + 60 and is gone 19 ticks later (the counter
+// starts at 1 there, as ECO-OUT-6.5's).
 #[test]
 fn interrupted_felling_removes_the_tree() {
     let trees = [(13, 8)];
@@ -736,9 +736,9 @@ fn interrupted_felling_removes_the_tree() {
     );
 }
 
-// TRN-CARRY-7.2a (Q-230 a, b): a woodcutter carrying his log home when his
-// hut is removed is sent home and loses the log at once: it goes into no
-// warehouse and is not put down; a settler sent home never holds a ware.
+// TRN-CARRY-7.2a: a woodcutter carrying his log home when his hut is removed is
+// sent home and loses the log at once: it goes into no warehouse and is not put
+// down; a settler sent home never holds a ware.
 // spec: TRN-CARRY-7.2a, TRN-FREE-6.4
 #[test]
 fn a_released_worker_loses_the_ware_in_his_hands_at_once() {
@@ -774,8 +774,8 @@ fn a_released_worker_loses_the_ware_in_his_hands_at_once() {
 // door closing behind him (he steps in) to it opening again (he walks out):
 // step in 1 + rest 223 + target check 51 = 275 ticks = 27.5 s of game time
 // at 10 ticks a second (the wait begins in the tick the rest is over:
-// E-trace-010, woodcutter 90392 in at 2419, out at 2694); the player timed
-// about 27 s in the original. The same for every trip, whatever the tree.
+// woodcutter 90392 in at 2419, out at 2694); the player timed about 27 s in the
+// original. The same for every trip, whatever the tree.
 // spec: ECO-OUT-5.4, ECO-OUT-3.10
 #[test]
 fn woodcutter_door_to_door() {
@@ -848,7 +848,7 @@ fn t_door_4_a_worker_uses_the_door_field() {
 // and stays in.
 // spec: ECO-OUT-2.1, ECO-OUT-3.2 (ECO-OUT T3)
 #[test]
-fn t3_no_target_in_range() {
+fn no_target_in_range() {
     let far = grid::ring((10, 10), 7, 30, 30)[0];
     let (mut world, id) = hut_with(&[far]);
     let mut checks = Vec::new();
@@ -871,7 +871,7 @@ fn t3_no_target_in_range() {
 // planted after a search is reserved at the next one.
 // spec: ECO-OUT-2.1, ECO-OUT-2.2 (ECO-OUT T22)
 #[test]
-fn t22_the_target_search_runs_every_51_ticks() {
+fn the_target_search_runs_every_51_ticks() {
     let (mut world, _) = hut_with(&[]);
     let at = (10, 10);
     let t0 = world.tick();
@@ -898,7 +898,7 @@ fn t22_the_target_search_runs_every_51_ticks() {
 // cycle starts.
 // spec: ECO-OUT-3.2, ECO-OUT-3.3 (ECO-OUT T5)
 #[test]
-fn t5_leaves_after_51_ticks() {
+fn leaves_after_51_ticks() {
     let tree_at = (12, 8);
     let (mut world, id) = hut_with(&[tree_at]);
     let target = world.target_of((10, 10)).unwrap();
@@ -917,7 +917,7 @@ fn t5_leaves_after_51_ticks() {
 // ECO-OUT T6, T14 and the whole woodcutter cycle on level ground.
 // spec: ECO-OUT-3.4, ECO-OUT-3.5, ECO-OUT-3.6, ECO-OUT-3.7, ECO-OUT-3.8, ECO-OUT-3.9, ECO-OUT-3.10, ECO-OUT-6.4 (ECO-OUT T6, T14)
 #[test]
-fn t6_t14_felling_and_cycle() {
+fn felling_and_cycle() {
     let trees = [(13, 8), (14, 8)];
     let (mut world, id) = hut_with(&trees);
     let changes = trace(&mut world, id, 2400);
@@ -932,7 +932,7 @@ fn t6_t14_felling_and_cycle() {
     let flag = world.terrain.neighbour((10, 10), 1).unwrap();
     assert!(world.deposit(trees[0]).is_none() && world.deposit(trees[1]).is_none());
     // T14: ware laid to ware laid = 394 + W1 + W2 of the second log
-    // (ECO-WORK-3.6 put-down; ECO-OUT-5.1 says about 398, Q-115).
+    // (ECO-WORK-3.6 put-down; ECO-OUT-5.1 says about 398).
     let laid = when(&changes, |w| *w == Work::PutDown { second: true });
     assert_eq!(laid.len(), 2);
     let out = when(&changes, |w| matches!(w, Work::ToSpot { .. }));
@@ -964,7 +964,7 @@ fn t6_t14_felling_and_cycle() {
 // arriving he puts the log down at once.
 // spec: ECO-OUT-3.8a (ECO-OUT T23), TRN-CARRY-4.3, TRN-CARRY-4.4
 #[test]
-fn t23_the_woodcutter_asks_for_his_place_on_the_way() {
+fn the_woodcutter_asks_for_his_place_on_the_way() {
     let (mut world, id) = hut_with(&[(13, 8)]);
     let flag = world.terrain.neighbour((10, 10), 1).unwrap();
     while !matches!(work_of(&world, id), Work::Back { .. }) {
@@ -988,12 +988,11 @@ fn t23_the_woodcutter_asks_for_his_place_on_the_way() {
 
 // ECO-OUT T28 (ECO-OUT-3.8a (3), the view on admission): the woodcutter's
 // longer walk back to a full flag holds him before it (standing); in the
-// tick a place is free and his check admits him his walk shows again at
-// once, still on his field and at progress 0; the step moves from the next
-// tick (Q-1078 answered).
+// tick a place is free and his check admits him his walk shows again at once,
+// still on his field and at progress 0; the step moves from the next tick.
 // spec: ECO-OUT-3.8a (ECO-OUT T28)
 #[test]
-fn t28_admitted_before_the_full_flag_his_walk_shows_at_once() {
+fn admitted_before_the_full_flag_his_walk_shows_at_once() {
     let (mut world, id) = hut_with(&[(13, 8)]);
     let flag = world.terrain.neighbour((10, 10), 1).unwrap();
     let fillers: Vec<usize> = (0..6)
@@ -1033,6 +1032,61 @@ fn t28_admitted_before_the_full_flag_his_walk_shows_at_once() {
     );
 }
 
+// ECO-OUT T31 (ECO-OUT-3.8a (4)): a woodcutter whose tree stands next to his
+// hut's flag (his walk out had no field, he stands on the flag's field) does
+// not start his walk back onto a full flag: after the take he stands and checks
+// every tick; his walk starts in the tick a check admits him.
+// spec: ECO-OUT-3.8a (ECO-OUT T31), ECO-OUT-3.8, TRN-CARRY-4.4
+#[test]
+fn beside_the_flag_the_walk_back_waits_for_the_admission() {
+    let flag = open_world(30, 30).terrain.neighbour((10, 10), 1).unwrap();
+    // A tree beside the flag that the walk out reaches from the flag itself.
+    let found = (0..6u8).find_map(|d| {
+        let base = open_world(30, 30);
+        let tree_at = base.terrain.neighbour(flag, d)?;
+        if tree_at == (10, 10) {
+            return None;
+        }
+        let (mut world, id) = hut_with(&[tree_at]);
+        for _ in 0..2000 {
+            world.step();
+            if matches!(work_of(&world, id), Work::TakeWare { second: false, .. }) {
+                let on_flag = world.settlers[id].as_ref().unwrap().walker.at == flag;
+                return on_flag.then_some((world, id));
+            }
+        }
+        None
+    });
+    let (mut world, id) = found.expect("a tree whose walk out ends on the flag");
+    let fillers: Vec<usize> = (0..6)
+        .map(|_| world.new_ware_at(STONE, flag, Some((29, 29)), None))
+        .collect();
+    while !matches!(work_of(&world, id), Work::StandBack { .. }) {
+        world.step();
+        assert!(world.tick() < 3000, "the take ends");
+    }
+    let number = world.settlers[id].as_ref().unwrap().number;
+    for k in 0..40 {
+        world.step();
+        assert!(
+            matches!(work_of(&world, id), Work::StandBack { .. }),
+            "refused, he stands ({k})"
+        );
+        assert!(!world.settlers[id].as_ref().unwrap().walker.has_walk());
+        assert!(!world.held_joins.contains_key(&number));
+    }
+    world.remove_ware(fillers[0]);
+    while !world.held_joins.contains_key(&number) {
+        assert!(matches!(work_of(&world, id), Work::StandBack { .. }));
+        world.step();
+        assert!(world.tick() < 6000, "admitted");
+    }
+    assert!(
+        !matches!(work_of(&world, id), Work::StandBack { .. }),
+        "the walk back starts in the admitting tick"
+    );
+}
+
 // ECO-OUT T24 (ECO-OUT-3.8a (2)): a walk back of a single step to the flag
 // is ordered only once a check admits the ware. The check as the walk back
 // starts raises the flag's bar; another ware bidding next with the same
@@ -1041,7 +1095,7 @@ fn t28_admitted_before_the_full_flag_his_walk_shows_at_once() {
 // tick's check admits him and orders the step.
 // spec: ECO-OUT-3.8a (ECO-OUT T24), TRN-CARRY-4.4
 #[test]
-fn t24_a_single_step_back_waits_for_the_admission() {
+fn a_single_step_back_waits_for_the_admission() {
     let (mut world, id) = hut_with(&[(12, 9)]);
     let flag = world.terrain.neighbour((10, 10), 1).unwrap();
     while !matches!(work_of(&world, id), Work::Return { .. }) {
@@ -1067,13 +1121,12 @@ fn t24_a_single_step_back_waits_for_the_admission() {
     assert_eq!(world.settlers[id].as_ref().unwrap().walker.path.len(), 1);
 }
 
-// TRN-FREE-5.6, TRN-FREE T16, GFX-ANIM-3.8e (Run D): the walk home
-// after a fine approach is a fine walk back along the lattice line from
-// the stand to the point of the field F his walk out stopped on,
-// ordered in the tick taking the log ends (E, no movement), first
-// moving in E + 1 and arriving after the lattice walk's ticks; in that
-// tick the free walk to the flag is ordered from F, first moving one
-// tick later. He is never on a sample off that line.
+// TRN-FREE-5.6, TRN-FREE T16, GFX-ANIM-3.8e: the walk home after a fine
+// approach is a fine walk back along the lattice line from the stand to the
+// point of the field F his walk out stopped on, ordered in the tick taking the
+// log ends (E, no movement), first moving in E + 1 and arriving after the
+// lattice walk's ticks; in that tick the free walk to the flag is ordered from
+// F, first moving one tick later. He is never on a sample off that line.
 #[test]
 fn walk_home_goes_back_on_the_lattice() {
     for tree_at in [(13, 8), (12, 12), (8, 11), (12, 10)] {
@@ -1158,13 +1211,13 @@ fn walk_home_goes_back_on_the_lattice() {
     }
 }
 
-// GFX-ANIM T16, T17 (Run D), TRN-FREE-5.6: level ground, even row 10,
-// the hut's flag west along the row on (6, 10). x is his place relative
-// to field (9, 10)'s point in world units (1.5 a sample step), from his
-// fine position while on the lattice, else from the free walk.
+// GFX-ANIM T16, T17, TRN-FREE-5.6: level ground, even row 10, the hut's flag
+// west along the row on (6, 10). x is his place relative to field (9, 10)'s
+// point in world units (1.5 a sample step), from his fine position while on the
+// lattice, else from the free walk.
 #[test]
-fn t16_t17_walk_home_table() {
-    // T16: tree at (40, 40), he stands at (39, 40).
+fn walk_home_table() {
+    // TRN-FREE T16: tree at (40, 40), he stands at (39, 40).
     let x16 = walk_home_x((40, 40));
     let want16: [(u64, f32); 13] = [
         (25, 4.5),
@@ -1255,7 +1308,7 @@ fn walk_home_x(position: Point) -> std::collections::BTreeMap<u64, f32> {
     out
 }
 
-// ECO-OUT-6.4, T6: the felled tree is not ripe and disappears 18 ticks
+// ECO-OUT-6.4, ECO-OUT T6: the felled tree is not ripe and disappears 18 ticks
 // after the harvest, freeing its field.
 #[test]
 fn felled_tree_is_removed() {
@@ -1273,11 +1326,11 @@ fn felled_tree_is_removed() {
 }
 
 // ECO-OUT T7: stone_06 gives 6 stones, shrinking to gone. Each smaller
-// pile is a new deposit taking the next object number in the tick the
-// work ends, the stone's own number coming later at the pick-up (8d46644).
+// pile is a new deposit taking the next object number in the tick the work
+// ends, the stone's own number coming later at the pick-up.
 // spec: ECO-OUT-1.3, ECO-OUT-3.6, ECO-OUT-6.4 (ECO-OUT T7)
 #[test]
-fn t7_stone_pile() {
+fn stone_pile() {
     let mut world = open_world(30, 30);
     let pit = (10, 10);
     finished(&mut world, PIT, pit);
@@ -1341,7 +1394,7 @@ fn saplings(world: &World) -> Vec<(Point, u32)> {
 // after planting.
 // spec: ECO-OUT-4.5, ECO-OUT-6.1, ECO-OUT-6.2 (ECO-OUT T8, T9, T10)
 #[test]
-fn t8_t9_t10_planting_and_growth() {
+fn planting_and_growth() {
     for (tree_type, family) in [
         (Some(1), FAMILY[1]),
         (Some(3), FAMILY[3]),
@@ -1397,7 +1450,7 @@ fn planting_is_not_felling() {
 // 600 ticks like every producing building.
 // spec: ECO-OUT-4.7b, ECO-OUT-3.11 (ECO-OUT T16)
 #[test]
-fn t16_forester_productivity() {
+fn forester_productivity() {
     let (mut world, id) = nursery(Some(1));
     let productivity = |world: &World| world.building_at((10, 10)).unwrap().productivity;
     let mut last = productivity(&world);
@@ -1439,7 +1492,7 @@ fn t16_forester_productivity() {
 // ECO-OUT T17: a forester who never finds a spot keeps -1.
 // spec: ECO-OUT-4.7b (ECO-OUT T17)
 #[test]
-fn t17_forester_without_spots_keeps_no_productivity() {
+fn forester_without_spots_keeps_no_productivity() {
     let (mut world, _) = nursery(Some(1));
     world.ground.iter_mut().for_each(|g| g.plantable = false);
     for _ in 0..3000 {
@@ -1452,7 +1505,7 @@ fn t17_forester_without_spots_keeps_no_productivity() {
 // rest.
 // spec: ECO-OUT-4.2, ECO-OUT-4.3 (ECO-OUT T11)
 #[test]
-fn t11_nowhere_to_plant() {
+fn nowhere_to_plant() {
     let (mut world, id) = nursery(Some(1));
     world.ground.iter_mut().for_each(|g| g.plantable = false);
     let mut restarts = Vec::new();
@@ -1477,7 +1530,7 @@ fn t11_nowhere_to_plant() {
 // the countdown does not stop the search: he goes out and plants.
 // spec: ECO-OUT-4.4, ECO-OUT-4.1, ECO-OUT-4.2 (ECO-OUT T29)
 #[test]
-fn t29_a_switched_off_forester_stops_searching() {
+fn a_switched_off_forester_stops_searching() {
     let (mut world, id) = nursery(Some(1));
     world.ground.iter_mut().for_each(|g| g.plantable = false);
     // The first search ends a countdown; the next is under way.
@@ -1533,7 +1586,7 @@ fn t29_a_switched_off_forester_stops_searching() {
 // a building.
 // spec: ECO-OUT-4.3, ECO-OUT-4.4 (ECO-OUT T12, T13)
 #[test]
-fn t12_t13_spots() {
+fn forester_spots_are_never_next_to_a_building() {
     let (world, _) = nursery(Some(1));
     let candidates = world.forester_candidates((10, 10), 6, false).unwrap();
     assert_eq!(candidates.len(), FORESTER_CANDIDATES);
@@ -1600,10 +1653,10 @@ fn production_is_deterministic() {
     assert_eq!(run(), run());
 }
 
-// ECO-OUT-3.11 (T26), 3.2: a new woodcutter without trees has the 0.5 of
-// its placement, not below 0.5: no "No resources found." at its first
-// failed checks; after the 600-tick fall below 0.5 the message comes, kept
-// as one message.
+// ECO-OUT-3.11 (ECO-OUT T26), 3.2: a new woodcutter without trees has the 0.5
+// of its placement, not below 0.5: no "No resources found." at its first failed
+// checks; after the 600-tick fall below 0.5 the message comes, kept as one
+// message.
 // spec: ECO-OUT-3.11 (ECO-OUT T26), ECO-OUT-3.2
 #[test]
 fn no_resources_found() {
@@ -1627,9 +1680,9 @@ fn no_resources_found() {
     );
 }
 
-// ECO-OUT-3.11 (T26): a type with a product has 0.5 from its site's
-// placement on, which does not fall while it is under construction; +0.25
-// each product, up to 1.0; -0.05 every 600 ticks once finished.
+// ECO-OUT-3.11 (ECO-OUT T26): a type with a product has 0.5 from its site's
+// placement on, which does not fall while it is under construction; +0.25 each
+// product, up to 1.0; -0.05 every 600 ticks once finished.
 // spec: ECO-OUT-3.11 (ECO-OUT T26)
 #[test]
 fn productivity() {
@@ -1662,7 +1715,7 @@ fn productivity() {
 // 0.1, where the hundredths read 10.
 // spec: ECO-OUT-3.11 (AI-MIL T24)
 #[test]
-fn t24_the_statistics_value_falls_in_float32_steps() {
+fn the_statistics_value_falls_in_float32_steps() {
     let mut world = open_world(30, 30);
     let at = (10, 10);
     finished(&mut world, SAWMILL, at);
@@ -1686,7 +1739,7 @@ fn t24_the_statistics_value_falls_in_float32_steps() {
 // one step without a search; stop short 1 to a neighbour does not move.
 // spec: TRN-FREE-2.2, TRN-FREE-4.2 (TRN-FREE T7, T8)
 #[test]
-fn t7_t8_single_steps() {
+fn single_steps() {
     let mut world = open_world(30, 30);
     let at = (10, 10);
     finished(&mut world, HUT, at);
@@ -1731,17 +1784,17 @@ fn saplings_stand_one_lattice_step_off() {
         let planting = record
             .iter()
             // Windows writes the path with backslashes.
-            .filter(|p| p.replace('\\', "/").contains("production/mod.rs"))
+            .filter(|p| p.replace('\\', "/").contains("src/production/"))
             .count();
         assert!(planting >= 3, "{record:?}");
     }
 }
 
-// SIM-START-4.4 f' (Q-263 d), T12: a produced ware takes its number in the
-// first tick of the worker's pick-up action after the work (the plank as
-// the sawyer takes it in hand), not when the work ends: none in the four
-// ticks of the put-down before it.
-// spec: SIM-START-4.4 (T12)
+// SIM-START-4.4 f', SIM-START T12: a produced ware takes its number in the
+// first tick of the worker's pick-up action after the work (the plank as the
+// sawyer takes it in hand), not when the work ends: none in the four ticks of
+// the put-down before it.
+// spec: SIM-START-4.4 (SIM-START T12)
 #[test]
 fn a_product_takes_its_number_with_the_pick_up() {
     let mut world = open_world(30, 30);
@@ -1881,12 +1934,12 @@ fn a_world_of_format_65_counts_from_the_load() {
     assert!(current == world);
 }
 
-/// Hook H6 (`docs/extending.md`, "New building types"): a building type of
+/// A project's recipe (`docs/extending.md`, "New building types"): a building type of
 /// a project's, with a recipe of its own (`Rules::recipes`), orders and
 /// consumes that recipe, not its product's cost list, which the original's
 /// producer of the good keeps; the original's game has no recipes, and its
 /// state's `Debug` form (the state hash) has no trace of them.
-// spec: none (hook H6: a project's recipe per building type; the cycle is ECO-WORK-3's, the orders ECO-PROD-6.1's)
+// spec: none (a project's recipe: a project's recipe per building type; the cycle is ECO-WORK-3's, the orders ECO-PROD-6.1's)
 #[test]
 fn a_project_building_type_works_by_its_own_recipe() {
     const COAL: u32 = 7;
@@ -1930,91 +1983,84 @@ fn a_project_building_type_works_by_its_own_recipe() {
     assert!(world.wares().any(|(_, w)| w.good == COAL));
 }
 
-/// Hook W20 (`docs/extending.md`, "Recipes a player chooses"): a type with
-/// two recipes (`Rules::recipe_sets`) works its first until the player
-/// chooses another (`Command::ChooseRecipe`): it orders and consumes the
-/// chosen recipe's inputs and makes its product; the choice withdraws the
-/// open orders of goods the new recipe does not take, is refused for an
-/// index the set does not have, and is kept in the snapshot. The original's
-/// game has neither sets nor choices, and its state's `Debug` form (the
-/// state hash) has no trace of them.
-// spec: none (hook W20: a recipe chosen per building; the cycle is ECO-WORK-3's, the orders ECO-PROD-6.1's)
+/// A project's upgrade (`docs/extending.md`, "Upgrading a building"): a
+/// building whose type has a next one and is no military building's is
+/// upgraded by the original's command and construction, works on meanwhile,
+/// and then works as the next type: its orders are the next type's, its worker
+/// stays. A type without a next one is refused as every such building of the
+/// original is, as are a next type with another worker and a second order.
+// spec: MIL-UPG-1.2, MIL-UPG-2.4 (a project's next type; the recipes are ECO-PROD-2.1's and 6.1's)
 #[test]
-fn a_type_with_a_recipe_set_works_the_chosen_recipe() {
-    use crate::rules::Recipe;
-    use crate::{Command, Rejection};
+fn a_projects_workshop_is_upgraded_to_its_next_type() {
     const COAL: u32 = 7;
-    const POST: u32 = 207;
-    let plain = open_world(30, 30);
-    let plain_debug = format!("{plain:?}");
-    assert!(!plain_debug.contains("recipe_sets") && !plain_debug.contains("chosen_recipes"));
-    assert_eq!(plain.recipe_set(SAWMILL), None);
+    const KILN: u32 = 206;
+    const BIG_KILN: u32 = 207;
+    const MILL: u32 = 208;
     let mut rules = rules();
-    let mut post = BuildingType::new(POST, BuildingSize::Small);
-    post.worker = Some(CARPENTER);
-    post.product = Some(COAL);
-    post.production_ticks = 333;
-    post.cycle = WorkCycle::Workshop;
-    post.stock_limit = Some(6);
-    rules.building_types.push(post);
-    let set = vec![
-        Recipe {
-            product: COAL,
-            inputs: vec![(WOOD, 2)],
-        },
-        Recipe {
-            product: PLANK,
-            inputs: vec![(STONE, 1)],
-        },
-    ];
-    rules.recipe_sets.insert(POST, set.clone());
+    for (id, worker, next) in [
+        (KILN, CARPENTER, Some(BIG_KILN)),
+        (BIG_KILN, CARPENTER, None),
+        (MILL, CARPENTER + 1000, None),
+    ] {
+        let mut kind = BuildingType::new(id, BuildingSize::Small);
+        kind.worker = Some(worker);
+        kind.product = Some(COAL);
+        kind.production_ticks = 333;
+        kind.cycle = WorkCycle::Workshop;
+        kind.stock_limit = Some(6);
+        kind.upgrade_to = next;
+        kind.costs = vec![(STONE, 1)];
+        rules.building_types.push(kind);
+    }
+    rules.goods.insert(COAL, GoodRules::default());
+    rules.recipes.insert(KILN, vec![(WOOD, 2)]);
+    rules.recipes.insert(BIG_KILN, vec![(STONE, 1)]);
     let mut world = World::with_map(5, flat(30, 30), rules, P0);
-    assert_eq!(world.recipe_set(POST), Some(&set[..]));
     let at = (10, 10);
-    finished(&mut world, POST, at);
-    assert_eq!(world.chosen_recipe(at), Some(0));
+    finished(&mut world, KILN, at);
     let id = worker(&mut world, at, CARPENTER);
-    // The first recipe: wood ordered up to the stock limit, nothing else.
     assert_eq!(world.open_orders(at, WOOD), 6);
-    assert_eq!(world.open_orders(at, STONE), 0);
-    world.inputs.insert(at, vec![(WOOD, 2)]);
-    let changes = trace(&mut world, id, 400);
+
+    let upgrade = crate::Command::UpgradeBuilding { player: P0, at };
+    let sawmill = (20, 20);
+    finished(&mut world, SAWMILL, sawmill);
     assert_eq!(
-        when(&changes, |w| *w == Work::Take { second: false }).len(),
-        1
+        world.upgrade_target(P0, sawmill),
+        Err(crate::Rejection::NotMilitary)
     );
-    assert!(world.wares().any(|(_, w)| w.good == COAL));
-    // A recipe the set does not have is refused; another player's too.
-    let choose = |index| Command::ChooseRecipe {
+    world.building_types.get_mut(&KILN).unwrap().upgrade_to = Some(MILL);
+    assert_eq!(
+        world.upgrade_target(P0, at),
+        Err(crate::Rejection::NotUpgradable)
+    );
+    world.building_types.get_mut(&KILN).unwrap().upgrade_to = Some(BIG_KILN);
+    assert_eq!(apply(&mut world, upgrade.clone()), Ok(()));
+    assert_eq!(
+        apply(&mut world, upgrade.clone()),
+        Err(crate::Rejection::NotUpgradable)
+    );
+    assert_eq!(world.upgrading(at), Some(BIG_KILN));
+    assert!(!world.building_at(at).unwrap().under_construction);
+
+    let supply = crate::Command::DebugSupplySite {
         player: P0,
         at,
-        index,
+        wares: vec![(STONE, 1)],
+        workers: true,
     };
-    assert_eq!(apply(&mut world, choose(2)), Err(Rejection::NotARecipe));
-    let other = Command::ChooseRecipe {
-        player: PlayerId(1),
-        at,
-        index: 1,
-    };
-    assert!(apply(&mut world, other).is_err());
-    // The second: the wood orders are withdrawn, stone is ordered.
-    assert_eq!(apply(&mut world, choose(1)), Ok(()));
-    assert_eq!(world.chosen_recipe(at), Some(1));
+    assert_eq!(apply(&mut world, supply), Ok(()));
+    for _ in 0..3000 {
+        if world.upgrading(at).is_none() {
+            break;
+        }
+        world.step();
+    }
+    assert_eq!(world.building_at(at).unwrap().building_type, BIG_KILN);
     assert_eq!(world.open_orders(at, WOOD), 0);
     assert_eq!(world.open_orders(at, STONE), 6);
-    assert!(format!("{world:?}").contains("chosen_recipes"));
-    // The snapshot keeps the choice.
-    let copy = World::from_snapshot(&world.snapshot()).unwrap();
-    assert_eq!(copy.chosen_recipe(at), Some(1));
-    assert!(copy == world);
-    // It makes planks from stone now.
-    world.inputs.insert(at, vec![(WOOD, 0), (STONE, 1)]);
-    let changes = trace(&mut world, id, 800);
-    assert!(!when(&changes, |w| *w == Work::Take { second: false }).is_empty());
-    assert!(world.wares().any(|(_, w)| w.good == PLANK));
-    // Back to the first: its own wood orders again.
-    assert_eq!(apply(&mut world, choose(0)), Ok(()));
-    assert_eq!(world.chosen_recipe(at), Some(0));
-    assert_eq!(world.open_orders(at, STONE), 0);
-    assert_eq!(world.open_orders(at, WOOD), 6);
+    assert!(world.settlers[id].is_some(), "its worker stays");
+    assert_eq!(
+        apply(&mut world, upgrade),
+        Err(crate::Rejection::NotMilitary)
+    );
 }

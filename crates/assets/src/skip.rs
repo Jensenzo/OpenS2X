@@ -3,7 +3,7 @@
 //!
 //! A test that needs the game's files (`S2_GAME_DIR`), the player's saves,
 //! the films or a program to drive returns early without them. The test
-//! harness then counts it as passed. So such a test calls [`skip_test!`]
+//! harness then counts it as passed. So such a test calls [`skip_test!`](crate::skip_test)
 //! before it returns: the line `skipped: <reason>` goes to its output and,
 //! when `S2_SKIP_LOG` names a file, one line `<test binary>\t<test>\t<reason>`
 //! is appended to that file. CI sets it and reports the tests it lists as

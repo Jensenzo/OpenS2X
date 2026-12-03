@@ -1,4 +1,4 @@
-//! Hook H6 (`docs/extending.md`, "New building types") with the original
+//! A project's recipe (`docs/extending.md`, "New building types") with the original
 //! rules of the player's own install (`S2_GAME_DIR`; skipped when unset): a
 //! project's overlay adds a building type, a charcoal burner (2 wood
 //! make 1 coal, a helper works it, it looks like the
@@ -121,7 +121,7 @@ fn place(world: &World, map: &s2m::Map) -> Option<(Point, Vec<Command>)> {
     None
 }
 
-// spec: none (hook H6: a project's building type through its overlay; its work is ECO-WORK-3's, its orders ECO-PROD-6.1's)
+// spec: none (a project's recipe: a project's building type through its overlay; its work is ECO-WORK-3's, its orders ECO-PROD-6.1's)
 #[test]
 fn an_overlay_building_type_is_built_staffed_and_makes_coal() {
     let Some(dir) = game_dir() else { return };
@@ -216,11 +216,11 @@ fn an_overlay_building_type_is_built_staffed_and_makes_coal() {
     panic!("no map with room for the burner");
 }
 
-/// Hook W20's companion (docs/extending.md "Recipes a player chooses"):
+/// A consumer of a project's (docs/extending.md "New building types"):
 /// `reborn.dist_addConsumer` adds a building type to the distribution table
 /// of a good (ECO-DIST-2.1) after the original's consumers, once; the
 /// original's tables are unchanged without it.
-// spec: none (hook W20; the tables are ECO-DIST-2.1's)
+// spec: none (a project's consumer; the tables are ECO-DIST-2.1's)
 #[test]
 fn an_overlay_adds_a_consumer_to_a_distribution_table() {
     let Some(dir) = game_dir() else { return };
@@ -257,4 +257,42 @@ fn an_overlay_adds_a_consumer_to_a_distribution_table() {
             .collect::<Vec<_>>()
     };
     assert_eq!(others(&plain), others(&rules));
+}
+
+/// A mine's next type (`docs/extending.md`, "Upgrading a building"): an
+/// overlay names it with the original's own function. In the install's rules
+/// only military types have one, so no workshop or mine is upgradable there.
+// spec: MIL-UPG-1.1 (a project's next type)
+#[test]
+fn an_overlay_gives_a_mine_a_next_type() {
+    const DEEP: u32 = 0xC4A4_C0A2;
+    let Some(dir) = game_dir() else { return };
+    let overlay = s2_rules::Overlay {
+        name: "deep-mine".into(),
+        code: b"deepMine = properties.bp_create(\"C4A4C0A2\")
+                properties.bp_setName(deepMine, \"Deep Mine\")
+                properties.bp_setSize(deepMine, 3)
+                properties.bp_setWorker(deepMine, good_miner)
+                properties.bp_setGoods(deepMine, coal, 1)
+                properties.bp_setWorkingRadius(deepMine, 8)
+                properties.mi_addBuildingUpgrade(coalMine, deepMine)"
+            .to_vec(),
+    };
+    let (plain, _) = s2_rules::load(&dir).unwrap();
+    let (rules, _) = s2_rules::load_with_overlays(&dir, &[overlay]).unwrap();
+    let mine = rules.names["coalMine"];
+    let types = |r: &s2_rules::RuleSet| r.sim_rules().unwrap().building_types;
+    let upgradable: Vec<_> = types(&plain)
+        .into_iter()
+        .filter(|t| t.upgrade_to.is_some())
+        .collect();
+    assert!(!upgradable.is_empty());
+    assert!(upgradable.iter().all(|t| t.soldier_limit > 0));
+    let with = types(&rules);
+    let find = |id: u32| with.iter().find(|t| t.id == id).expect("the type");
+    assert_eq!(find(mine).upgrade_to, Some(DEEP));
+    let deep = find(DEEP);
+    assert_eq!(deep.worker, find(mine).worker);
+    assert_eq!(deep.cycle, find(mine).cycle);
+    assert_eq!((deep.working_radius, deep.upgrade_to), (8, None));
 }

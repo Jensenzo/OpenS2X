@@ -113,8 +113,9 @@ Meanwhile it stays what it was: it keeps its soldiers and its territory.
   is not done it levels; while the frame or main part is left it runs the
   construction (requests, builder); once both are worked off it waits until **no
   builder is linked** to the construction any more (MIL-UPG-1.2), and in that
-  update the building's type becomes the target type, and its open coin orders
-  are dropped (`MIL-coins-promotion.md` MIL-PROM-3.2, T15 there; 2026-11-28, E-mil-049). Since the builder is
+  update the building's type becomes the target type. Its open orders are gone
+  by then: **the builder's last step clears them, one tick earlier** (corrected
+  2026-12-02, E-mil-056; `MIL-coins-promotion.md` MIL-PROM-3.2, T16 there). Since the builder is
   released only at the end of his step's action (ECO-HQ-4.7) and drops his link
   in the settlers' part of that tick, the type changes in the **tick after the
   builder's release**, not with the completing decrement as for a new building
@@ -183,6 +184,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-019, E-trace-011 | code reading and recording | E-trace-011 heap dumps 5500, 6000, 6500 (the height samples) | the upgrade's site height (MIL-UPG-2.2, T6) |
 | E-eco-040, E-trace-013 | code reading and recording | `counter.csv.gz`, `settlers.csv.gz` (builder 93378 at 24712) | MIL-UPG-2.2a (T9) |
 | E-mil-033, E-trace-018 | recording, experiment build | (session 2026-11-22 day): R5's objects, wares and buildings tables, counters 56 640 .. 56 750 (the upgrade of barracks 96106) | MIL-UPG-2.2a the orders' tick (T10) |
+| E-mil-056, E-trace-044 | code reading, memory pictures, recording, experiment build | (2026-12-02): what the end of a builder's last step does to the building's orders | 2.4 |
 
 ## Open questions
 

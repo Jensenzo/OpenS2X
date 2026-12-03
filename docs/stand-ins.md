@@ -40,7 +40,7 @@ the original's; no settler's or building's number differs by it
 
 | What is open | What the program does | Where |
 |---|---|---|
-| When a builder leaving a ship at a landing is numbered (Q-345) | at the landing | `navy.rs` |
+| When a builder leaving a ship at a landing is numbered (Q-345) | at the landing | `navy/expeditions.rs` |
 
 Hidden numbers in another place within the tick (ours, not open):
 
@@ -49,12 +49,6 @@ Hidden numbers in another place within the tick (ours, not open):
 | a building's records (cell, production, need) between the building and its flag (4.4 b) | the computer player's records at the end of its part, before its commands take effect; those of a site it placed in its next part (it announces its buildings in its update, AI-MISC-2.2) |
 | a computer player's road stub just before its road (4.4 c) | at the end of its part, with its records |
 | the castle cell 90 181 before the castle's flag | after the flag, at the activation |
-
-## Missions (Q-187)
-
-| Q | What is open | What the program does | Where |
-|---|---|---|---|
-| Q-187 i | The strength of a lesson's computer players (UI-SETUP-2.4 sets only the kinds) | profile 1, every start position a player | `s2_rules::mission::players` |
 
 ## The chat line (Q-258 e)
 
@@ -75,8 +69,8 @@ other screen sizes were not seen.
 
 | Q | What is open | What the program does | Where |
 |---|---|---|---|
-| Q-257 b, e | FMT-SAV-3.5a: a leveller at work in an original's save (the spec leaves it open; no sample has one). A hunter at work is specified, but no sample save holds one, so that part is untried | Every worker state the spec gives goes on where it was: outdoor workers at their spot, on their walk out or back, waiting inside or producing inside, builders in their unit or on their approach (`sim/restore.rs`). A hunter goes on with his wait, his walk to his animal or his work at it, the animal held for his hut; one walking to his flag is seated inside as one who has arrived, as is any worker whose saved walk does not hold together. Levellers at work are not restored: the economy sends new ones. Carriers stand on their idle fields, except one holding a ware, which goes on from its saved field (Q-257 a) | `sim/restore.rs`, `sim/production` (`resume_outdoor`), `sim/construction.rs` (`resume_builder_walk`), `rules` (`restore_game`) |
-| FMT-SAV-2.2 | The saved numbers of roads, flags' network entries and networks | the rebuild draws new ones from the saved counter on; buildings, workers, soldiers and carriers keep theirs | `sim/restore.rs` (`numbered`) |
+| Q-257 b, e | FMT-SAV-3.5a: a leveller at work in an original's save (the spec leaves it open; no sample has one). A hunter at work is specified, but no sample save holds one, so that part is untried | Every worker state the spec gives goes on where it was: outdoor workers at their spot, on their walk out or back, waiting inside or producing inside, builders in their unit or on their approach (`sim/restore/`). A hunter goes on with his wait, his walk to his animal or his work at it, the animal held for his hut; one walking to his flag is seated inside as one who has arrived, as is any worker whose saved walk does not hold together. Levellers at work are not restored: the economy sends new ones. Carriers stand on their idle fields, except one holding a ware, which goes on from its saved field (Q-257 a) | `sim/restore/`, `sim/production` (`resume_outdoor`), `sim/construction.rs` (`resume_builder_walk`), `rules` (`restore_game`) |
+| FMT-SAV-2.2 | The saved numbers of roads, flags' network entries and networks | the rebuild draws new ones from the saved counter on; buildings, workers, soldiers and carriers keep theirs | `sim/restore/` (`numbered`) |
 
 ## Ours, where the specs say nothing
 
@@ -106,18 +100,20 @@ other screen sizes were not seen.
   (`menus::menu::Notice`). A save without a readable map part does not
   load; the notice says so over the main menu. What the original does
   with such a save is not specified.
-- **The Graphics settings page** (SET-5.2, `menus/display.rs`, Q-1097):
+- **The Graphics settings page** (SET-5.2, SET-5.2a, `menus/display.rs`):
   the original lists the display device's modes and switches the device
   between full screen and a window. Ours **never changes the display's
   mode**: Fullscreen Mode is a borderless window of the monitor's size (the
   monitor keeps its own resolution, so RESOLUTION lists that size alone),
-  Windowed a window of one of the device's sizes that fit the monitor
-  (each size once, in the device's order, at most 24, the largest 24 when
-  there are more, plus the window's own size). Both choices take effect at
-  once (when the original applies them is open). The windowed size is kept
+  Windowed a window of one of the device's sizes; as the original's list
+  (SET-5.2a, Q-1097 answered) it holds the sizes of at least 800 x 600, each
+  once in the device's order, the first 25, plus the window's own size;
+  ours leaves out the sizes larger than the monitor. Both choices take
+  effect at once, as in the original. The windowed size is kept
   in the profile's width and height (SET-4 fields 5, 6, which the original
   also reads); the mode is kept in our own `settings.txt` (`fullscreen=`),
-  not in the profile's display-mode field, whose values are not read. A
+  not in the profile's field 4 (the original's "windowed" switch, SET-5.2a),
+  which ours does not read or write. A
   kept size that no longer fits the monitor opens at the largest of its
   sizes that does, without writing the profile; an unset size opens at
   800 x 600. `--size` and the map viewer keep their window as given. The Network page (SET-5.7) shows

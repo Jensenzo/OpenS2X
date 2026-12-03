@@ -11,7 +11,11 @@ pub const HEADER: &str =
     "kind,tick,id,type,x,y,fine_x,fine_y,animation,clip_time,job,state,progress";
 
 /// `s2-app trace MAP TICKS [--seed S] [--ai ...] [--from T] [--kinds SBG]
-/// [--rows-every N] [--out FILE[.gz]]`, or `trace --snapshot FILE TICKS ...`.
+/// [--rows-every N] [--out FILE[.gz]]`, or `trace --snapshot FILE TICKS ...`,
+/// or `trace --original-save FILE.sav TICKS ...` (the original's save),
+/// or `trace --mission N TICKS ...` / `trace --lesson N TICKS ...` (campaign
+/// mission N or tutorial lesson N started as the menu starts it, its script
+/// running: [`s2_ai::mission::MissionGame`]).
 /// `--rows-every N`: settler and building rows only every Nth trace tick
 /// (the generator's every tick), as the original's long recordings hold
 /// them; `clip_time` then counts from the rows written.
@@ -26,14 +30,46 @@ pub fn run(args: &[String]) -> ExitCode {
 }
 
 /// Writes the trace `s2-app trace` writes for `args` (as `run`'s).
+#[expect(clippy::too_many_lines)]
 pub fn write(args: &[String]) -> Result<(), String> {
     // `trace --snapshot FILE TICKS`: from a game snapshot (or replay file)
     // to trace tick TICKS, from its tick on (docs/snapshot.md).
-    let snapshot = (args.first().map(String::as_str) == Some("--snapshot"))
-        .then(|| args.get(1).ok_or("--snapshot wants a file"))
+    // `trace --original-save FILE TICKS`: from the original's save, its
+    // computer players taken over (FMT-SAV-3.10).
+    // `trace --mission N TICKS` / `trace --lesson N TICKS`: the campaign
+    // mission or tutorial lesson as the menu starts it (CAM-4.3, UI-SETUP-2.4):
+    // the map's players and start setting, its script's start callbacks
+    // before tick 1 and its calls after every tick (CAM-1.2), as the
+    // viewer's game.
+    let mission = match args.first().map(String::as_str) {
+        Some(flag @ ("--mission" | "--lesson")) => {
+            let n: u8 = args
+                .get(1)
+                .ok_or(format!("{flag} wants a number"))?
+                .parse()
+                .map_err(|_| format!("{flag} wants a number"))?;
+            let prefix = if flag == "--mission" {
+                "campaign"
+            } else {
+                "tutorial"
+            };
+            Some(format!("{prefix}{n:02}"))
+        }
+        _ => None,
+    };
+    let original = args.first().map(String::as_str) == Some("--original-save");
+    let snapshot = (args.first().map(String::as_str) == Some("--snapshot") || original)
+        .then(|| {
+            args.get(1)
+                .ok_or("--snapshot and --original-save want a file")
+        })
         .transpose()?;
-    let args = if snapshot.is_some() { &args[2..] } else { args };
-    let (map, ticks) = match (snapshot, args) {
+    let args = if snapshot.is_some() || mission.is_some() {
+        &args[2..]
+    } else {
+        args
+    };
+    let (map, ticks) = match (snapshot.or(mission.as_ref()), args) {
         (Some(_), [ticks, ..]) => (None, ticks),
         (None, [map, ticks, ..]) => (Some(map), ticks),
         _ => return Err("trace wants a map and a tick count (or --snapshot FILE TICKS)".into()),
@@ -74,16 +110,28 @@ pub fn write(args: &[String]) -> Result<(), String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    let mut runner = match snapshot {
-        Some(file) => {
-            let (from_file, runner) = crate::game::load_game(file)?;
-            start = from_file;
-            runner
+    let mut runner = match (snapshot, &mission) {
+        (_, Some(name)) => {
+            let game = start_mission(name)?;
+            start = Start::new(name, s2_sim::rng::SIM_SEED as u64);
+            start.resources =
+                s2_rules::mission::start_resources(s2_rules::mission::map_kind(&game.map_file));
+            start.slots = Some(game.slots.clone());
+            Game::Mission(Box::new(game))
         }
-        None => start.begin()?,
+        (Some(file), None) => {
+            let (from_file, runner) = if original {
+                crate::game::load_original_save(file)?
+            } else {
+                crate::game::load_game(file)?
+            };
+            start = from_file;
+            Game::Plain(Box::new(runner))
+        }
+        (None, None) => Game::Plain(Box::new(start.begin()?)),
     };
     // Without --from: the ticks after the start (tick 0 or the snapshot's).
-    let from = from.unwrap_or(runner.world.tick() + 1);
+    let from = from.unwrap_or(runner.world().tick() + 1);
     // A file ending in `.gz` is written gzip compressed (no time stamp in
     // the header, so the same trace gives the same bytes).
     let out: Box<dyn Write> = match &out_file {
@@ -124,7 +172,7 @@ pub fn write(args: &[String]) -> Result<(), String> {
         start.map, start.seed, start.resources,
     )
     .map_err(io)?;
-    // TOOL-trace TRACE-4.5 (Q-314 a): the ticks are trace ticks.
+    // TOOL-trace TRACE-4.5: the ticks are trace ticks.
     writeln!(
         out,
         "# ticks: trace ticks (TOOL-trace TRACE-4.5): 0 the world as set up, n after the n-th update (the original's counter n - 1)"
@@ -136,22 +184,58 @@ pub fn write(args: &[String]) -> Result<(), String> {
         writeln!(
             out,
             "# from a snapshot at tick {}: clip_time counts from there",
-            runner.world.tick()
+            runner.world().tick()
         )
         .map_err(io)?;
     }
     writeln!(out, "{HEADER}").map_err(io)?;
     // TOOL-trace TRACE-4.5: tick 0 is the world as set up (or the
     // snapshot's tick, the world as loaded).
-    write_tick(&mut out, &runner.world, &mut clips, from, &kinds, every).map_err(io)?;
-    while runner.world.tick() < ticks {
+    write_tick(&mut out, runner.world(), &mut clips, from, &kinds, every).map_err(io)?;
+    while runner.world().tick() < ticks {
         runner.step();
-        write_tick(&mut out, &runner.world, &mut clips, from, &kinds, every).map_err(io)?;
+        write_tick(&mut out, runner.world(), &mut clips, from, &kinds, every).map_err(io)?;
     }
     out.flush().map_err(io)?;
     // The gzip trailer is written when the encoder is dropped.
     drop(out.into_inner().map_err(|e| e.to_string())?);
     Ok(())
+}
+
+/// The game a trace plays: a free game (or a loaded one) of computer
+/// players, or a mission with its script.
+enum Game {
+    Plain(Box<s2_ai::run::Runner>),
+    Mission(Box<s2_ai::mission::MissionGame>),
+}
+
+impl Game {
+    fn world(&self) -> &s2_sim::World {
+        match self {
+            Game::Plain(r) => &r.world,
+            Game::Mission(m) => &m.world,
+        }
+    }
+
+    /// One tick: the world and its computer players (AI-2.1a), then for a
+    /// mission its script's calls, their commands for the next tick
+    /// (CAM-1.2, 2.3).
+    fn step(&mut self) {
+        match self {
+            Game::Plain(r) => r.step(),
+            Game::Mission(m) => {
+                m.step();
+            }
+        }
+    }
+}
+
+/// The mission or lesson `name` (`campaign01`, `tutorial01`) from the
+/// install (`S2_GAME_DIR`).
+fn start_mission(name: &str) -> Result<s2_ai::mission::MissionGame, String> {
+    let dir = crate::game_dir().map_err(|e| e.to_string())?;
+    let (rules, _) = s2_rules::load(&dir).map_err(|e| e.to_string())?;
+    s2_ai::mission::MissionGame::start(&dir, &rules, name)
 }
 
 /// The rows of the world's current tick: settlers, buildings, then the
@@ -428,12 +512,12 @@ pub struct DiffOptions {
     /// `--kinds SBG`: the kinds of row compared; the others are left out
     /// (a recording of the generator alone against a full trace).
     pub kinds: String,
-    /// `--view-lag` (TOOL-trace TRACE-4.4, T16): the second trace is a
-    /// recording whose view switches a clip one tick late now and then. A
-    /// settler row differing only in its animation, the second's being the
-    /// first trace's of the same settler in the tick before, is counted as
-    /// that lag, not as a difference; a row whose view the recorder did not
-    /// read (an empty animation, TRACE-2.7) has no animation to compare.
+    /// `--view-lag` (TOOL-trace TRACE-4.4): the second trace is a recording
+    /// whose view switches a clip one tick late now and then. A settler row
+    /// differing only in its animation, the second's being the first trace's of
+    /// the same settler in the tick before, is counted as that lag, not as a
+    /// difference; a row whose view the recorder did not read (an empty
+    /// animation, TRACE-2.7) has no animation to compare.
     pub view_lag: bool,
     /// `--fine-slack N` (with `--by-place`): a settler row with no row on
     /// its exact place pairs with one of the same type and field whose fine
@@ -521,6 +605,7 @@ fn animations(rows: &[Row]) -> Animations {
         .collect()
 }
 
+#[expect(clippy::too_many_lines)]
 fn compare_tick(
     tick: u64,
     mut a: Vec<Row>,
@@ -544,8 +629,8 @@ fn compare_tick(
     // --common-ticks (TOOL-trace TRACE-4.6, the ticks both hold): a tick
     // for which one trace holds settler or building rows and the other only
     // its generator row (ours written with `--rows-every N`, the recording
-    // snapshot a tick off the tenth, E-trace-038's 4001) is compared on the
-    // generator alone.
+    // snapshot a tick off the tenth, such as the catapult game's 4001) is
+    // compared on the generator alone.
     let rows_held = |rows: &[Row]| rows.iter().any(|r| r.get("kind") != "G");
     if options.common_ticks && rows_held(&a) != rows_held(&b) {
         for rows in [&mut a, &mut b] {
@@ -645,7 +730,7 @@ fn compare_tick(
                     .filter(|&&c| !(slack && (c == "fine_x" || c == "fine_y")))
                     .map(|c| c.to_string())
                     .collect();
-                // TRACE-4.4 (T16), TRACE-2.7: the recorder's view.
+                // TRACE-4.4, TRACE-2.7: the recorder's view.
                 if options.view_lag && ra.get("kind") == "S" {
                     if rb.get("animation").is_empty() {
                         differing.retain(|c| c != "animation");
@@ -774,6 +859,7 @@ pub fn open(file: &str) -> Result<Box<dyn BufRead>, String> {
 }
 
 /// `s2-app trace-diff A B [--by-place] [--common-ticks] [--view-lag] [--fine-slack N] [--from T] [--ignore c,c] [--with c,c]`.
+#[expect(clippy::too_many_lines)]
 pub fn run_diff(args: &[String]) -> ExitCode {
     let (Some(a), Some(b)) = (args.first(), args.get(1)) else {
         eprintln!("trace-diff wants two trace files");
@@ -954,12 +1040,12 @@ mod tests {
             .is_some());
     }
 
-    // TOOL-trace TRACE-4.4 (T16): the recorder's view switches a clip one
-    // tick late now and then. With --view-lag a settler row that differs
-    // only in its animation, the second trace's being the first's of the
-    // tick before, is counted as the view lag and not as a difference; any
-    // other animation difference still is one.
-    // spec: TOOL-trace TRACE-4.4 (T16)
+    // TOOL-trace TRACE-4.4 (TRACE T16): the recorder's view switches a clip one
+    // tick late now and then. With --view-lag a settler row that differs only
+    // in its animation, the second trace's being the first's of the tick
+    // before, is counted as the view lag and not as a difference; any other
+    // animation difference still is one.
+    // spec: TOOL-trace TRACE-4.4 (TRACE T16)
     #[test]
     fn view_lag_counts_a_clip_one_tick_late() {
         let ours = trace(&[
@@ -1019,11 +1105,11 @@ mod tests {
         assert_eq!(run(&ours, &far, &slack).first_tick, Some(1));
     }
 
-    // TOOL-trace TRACE-4.4 (T16), TRACE-2.7: a row whose view the recorder
-    // did not read (an empty animation, the one-player recording's raced
-    // end) has no animation to compare; and with --common-ticks a tick one
-    // trace holds without its generator row leaves the generator out there.
-    // spec: TOOL-trace TRACE-4.4 (T16), TOOL-trace TRACE-2.7
+    // TOOL-trace TRACE-4.4 (TRACE T16), TRACE-2.7: a row whose view the
+    // recorder did not read (an empty animation, the one-player recording's
+    // raced end) has no animation to compare; and with --common-ticks a tick
+    // one trace holds without its generator row leaves the generator out there.
+    // spec: TOOL-trace TRACE-4.4 (TRACE T16), TOOL-trace TRACE-2.7
     #[test]
     fn an_unread_view_and_a_missing_generator_row_are_left_out() {
         let ours = trace(&[
@@ -1095,6 +1181,20 @@ mod tests {
         assert_eq!(r.tallies["generator"].differing, 1);
         assert_eq!(r.tallies["generator"].columns["progress"], 1);
         assert_eq!(run(&ours, &ours, &DiffOptions::default()).first, None);
+    }
+
+    // `trace --mission N` / `--lesson N` want a mission number and a tick
+    // count before the install is read.
+    // spec: CAM-4.3, UI-SETUP-2.4
+    #[test]
+    fn a_mission_trace_wants_its_number_and_ticks() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let e = write(&args(&["--mission", "one", "100"])).unwrap_err();
+        assert!(e.contains("--mission wants a number"), "{e}");
+        let e = write(&args(&["--lesson"])).unwrap_err();
+        assert!(e.contains("--lesson wants a number"), "{e}");
+        let e = write(&args(&["--lesson", "1"])).unwrap_err();
+        assert!(e.contains("tick count"), "{e}");
     }
 
     // spec: none (trace-diff, docs/trace-format.md)

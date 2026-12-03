@@ -9,10 +9,10 @@
 //!
 //!   W <unix ms> <the system's ms> <thread id> system <name>: <call> <n> calls <total ms> (longest <ms>), ...
 //!
-//! It names the call a stalled render step waited in (2026-11-24: the
-//! "bind groups" step, 109..130 ms, with almost no CPU of ours; a frame at
-//! the refresh is 16.7 ms, so the spans that hold a whole frame stay out).
-//! Not in the game's build: the spans cost a little in every frame.
+//! It names the call a stalled render step waited in (the "bind groups" step,
+//! 109..130 ms, with almost no CPU of ours; a frame at the refresh is 16.7 ms,
+//! so the spans that hold a whole frame stay out). Not in the game's build: the
+//! spans cost a little in every frame.
 
 use std::borrow::Cow;
 use std::io::Write;

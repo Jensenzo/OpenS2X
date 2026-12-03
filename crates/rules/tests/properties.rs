@@ -24,9 +24,9 @@ fn load() -> Option<(RuleSet, LoadReport)> {
     Some(s2_rules::load(&dir).unwrap_or_else(|e| panic!("{e}")))
 }
 
-// T1, LUA-PROP-1.2
+// LUA-PROP T1, LUA-PROP-1.2
 #[test]
-fn t01_all_scripts_run_in_load_order() {
+fn all_scripts_run_in_load_order() {
     let Some((rules, report)) = load() else {
         return;
     };
@@ -69,10 +69,9 @@ fn t01_all_scripts_run_in_load_order() {
     );
 }
 
-// T2
-// spec: LUA-PROP-2.1, LUA-PROP-2.6 (T2)
+// spec: LUA-PROP-2.1, LUA-PROP-2.6 (LUA-PROP T2)
 #[test]
-fn t02_create_counts() {
+fn create_counts() {
     let Some((rules, report)) = load() else {
         return;
     };
@@ -94,19 +93,18 @@ fn t02_create_counts() {
     }
 }
 
-// T3: ids are distinct within a family (a repeated id is an error) and fit in
-// 32 bits (they are u32); some pattern id has fewer than 8 hex digits.
-// spec: LUA-PROP-2.1, LUA-PROP-2.1a (T3)
+// LUA-PROP T3: ids are distinct within a family (a repeated id is an error) and
+// fit in 32 bits (they are u32); some pattern id has fewer than 8 hex digits.
+// spec: LUA-PROP-2.1, LUA-PROP-2.1a (LUA-PROP T3)
 #[test]
-fn t03_short_pattern_ids() {
+fn short_pattern_ids() {
     let Some((rules, _)) = load() else { return };
     assert!(rules.patterns.iter().any(|p| p.id < 0x1000_0000));
 }
 
-// T4
-// spec: LUA-PROP-1.5, LUA-PROP-9 (T4)
+// spec: LUA-PROP-1.5, LUA-PROP-9 (LUA-PROP T4)
 #[test]
-fn t04_doodads_come_first() {
+fn doodads_come_first() {
     let Some((rules, report)) = load() else {
         return;
     };
@@ -115,10 +113,9 @@ fn t04_doodads_come_first() {
     assert!(rules.doodads.contains(skeleton));
 }
 
-// T5
-// spec: LUA-PROP-1.3 (T5)
+// spec: LUA-PROP-1.3 (LUA-PROP T5)
 #[test]
-fn t05_file_names_ignore_case() {
+fn file_names_ignore_case() {
     let Some(dir) = game_dir() else { return };
     for (asked, on_disk) in [("goods.lua", "Goods.lua"), ("jobs.lua", "Jobs.lua")] {
         let path = format!(r"data\scripts\properties\{asked}");
@@ -128,10 +125,9 @@ fn t05_file_names_ignore_case() {
     assert!(s2_rules::resolve(dir.root(), r"data\scripts\properties\nope.lua").is_err());
 }
 
-// T6
-// spec: LUA-PROP-1.7, LUA-PROP-2.6 (T6)
+// spec: LUA-PROP-1.7, LUA-PROP-2.6 (LUA-PROP T6)
 #[test]
-fn t06_never_called_functions() {
+fn never_called_functions() {
     let Some((_, report)) = load() else { return };
     let never: Vec<String> = function_names()
         .into_iter()
@@ -158,10 +154,9 @@ fn t06_never_called_functions() {
     assert_eq!(report.calls.len(), 136);
 }
 
-// T7
 // spec: LUA-PROP-2.1, FMT-S2M-1.7 (T7)
 #[test]
-fn t07_map_ids_resolve() {
+fn map_ids_resolve() {
     let Some(dir) = game_dir() else { return };
     let (rules, _) = s2_rules::load(&dir).unwrap();
     let rel = "data/maps/campaignMaps/campaign01.s2m";
@@ -212,10 +207,9 @@ fn t07_map_ids_resolve() {
     );
 }
 
-// T8
-// spec: LUA-PROP-9 (T8)
+// spec: LUA-PROP-9 (LUA-PROP T8)
 #[test]
-fn t08_geologist_signs() {
+fn geologist_signs() {
     let Some((rules, report)) = load() else {
         return;
     };
@@ -247,9 +241,9 @@ fn specialist_rules_for_the_simulation() {
 
 // T9: every call passes three numbers (a nil colour is an error). Some
 // patterns get their colour more than once; the last call wins.
-// spec: LUA-PROP-7, LUA-PROP-2.5 (T9)
+// spec: LUA-PROP-7, LUA-PROP-2.5 (LUA-PROP T9)
 #[test]
-fn t09_minimap_colours() {
+fn minimap_colours() {
     let Some((rules, report)) = load() else {
         return;
     };

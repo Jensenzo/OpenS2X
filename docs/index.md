@@ -9,14 +9,15 @@ Every document of the repository, by what you want to do.
 | [`README.md`](../README.md) | what OpenS2X is; from clone to running game and tests |
 | [`PLAYING.md`](../PLAYING.md) | playing the game: setup, menus, the in-game bar, keys, saving and loading |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | reporting a bug or a difference from the original, the clean-room rule, patches, building and testing |
-| [`architecture.md`](architecture.md) | crates, dependency graph, the viewer's modules, determinism, the audit |
+| [`architecture.md`](architecture.md) | the crates and what depends on what, the viewer's directories, what keeps the game deterministic |
+| [`STYLE.md`](STYLE.md) | the house style: comments, citing a rule, names, sizes, lints |
 
 ## Building on OpenS2X
 
 | Document | What |
 |---|---|
 | [`api.md`](api.md) | the simulation's public API: commands in, state, views and events out; what is not API |
-| [`extending.md`](extending.md) | the extension points: rules overlays, asset folders, render options, plugins, menu entries and pages, captions, start-up films, music, camera, window title, settings files, the player's folders; what must never be patched |
+| [`extending.md`](extending.md) | the extension points: rules overlays, replaced models, asset folders, render options, drawing the map otherwise, plugins, menu entries and pages, captions, start-up films, music, camera, window title, settings files, the player's folders; what must never be patched |
 | [`releasing.md`](releasing.md) | semver tags, the changelog, what a release checks, the public copy, how a project built on it pins a version |
 | [`CHANGELOG.md`](../CHANGELOG.md) | what each release brought, for players and for developers |
 | [`dependencies.md`](dependencies.md) | dependencies, licences (`deny.toml`), the known advisory, build times |
@@ -29,7 +30,7 @@ Every document of the repository, by what you want to do.
 | [`trace-format.md`](trace-format.md) | the per-tick trace of settlers, buildings and the random generator, for comparison with the original |
 | [`fidelity.md`](fidelity.md) | how close our game is to the original's recording: the first differing tick and the matching generator ticks, the record the maintainer's CI checks; what runs where |
 | [`snapshot.md`](snapshot.md) | our own snapshot of the whole game state: save at any tick, load, continue; in soak and trace |
-| [`rng-diff.md`](rng-diff.md) | our random draws per tick against the original's (SIM-RNG-2.5), and which of our systems draw |
+| [`rng-diff.md`](rng-diff.md) | a record of October: our random draws per tick against the original's (SIM-RNG-2.5); today's numbers are in `fidelity.md` |
 | [`compare.md`](compare.md) | the look comparison: the same shot from both programs |
 | [`unbuilt.md`](unbuilt.md) | what the specs describe that the program does not build yet |
 | [`stand-ins.md`](stand-ins.md) | where a spec leaves a detail open: what the program does meanwhile, marked in the code by its question (Q-256) |

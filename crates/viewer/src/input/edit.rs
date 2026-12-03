@@ -8,7 +8,7 @@ use s2_sim::Command;
 
 /// Keys and clicks that change the world. Each action is one command,
 /// applied in its own simulation step; its outcome goes to the status line.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines)]
 pub(crate) fn edit_world(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,

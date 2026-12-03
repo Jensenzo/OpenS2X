@@ -28,7 +28,7 @@ fn run_to_seconds(world: &mut World, seconds: f32) {
     }
 }
 
-fn count(ai: &mut AiSystem, _world: &World, good: u32) -> usize {
+fn count(ai: &mut AiSystem, good: u32) -> usize {
     ai.player_mut(P0)
         .plan
         .needs
@@ -39,19 +39,18 @@ fn count(ai: &mut AiSystem, _world: &World, good: u32) -> usize {
 
 // T1: Strong profile (3 sawmills), t = 0: 1 stone need and 3 plank needs
 // attached to the headquarters. SIM-START T14: each is a record of its own,
-// four object numbers (E-trace-012: 90188 to 90191); the Weak profile's
-// two.
+// four object numbers (90188 to 90191); the Weak profile's two.
 // spec: AI-CON-2.1 (T1), SIM-START-4.4 (T14)
 #[test]
-fn t1_start_needs() {
+fn start_needs() {
     let world = world(&[0]);
     let mut config = config();
     config.profiles[2].start_sawmills = 3;
     let mut ai = start_with(&world, config, 3);
     let made = ai.player_mut(P0).plan.made();
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut ai, &world, STONE), 1);
-    assert_eq!(count(&mut ai, &world, PLANK), 3);
+    assert_eq!(count(&mut ai, STONE), 1);
+    assert_eq!(count(&mut ai, PLANK), 3);
     assert_eq!(ai.player_mut(P0).plan.made(), made + 4, "four records");
     let home = ai.player_mut(P0).home;
     assert!(ai
@@ -64,16 +63,16 @@ fn t1_start_needs() {
     let mut weak = start(&world, 1);
     let made = weak.player_mut(P0).plan.made();
     weak.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut weak, &world, PLANK), 1);
+    assert_eq!(count(&mut weak, PLANK), 1);
     assert_eq!(weak.player_mut(P0).plan.made(), made + 2, "two records");
 }
 
-// T2: Weak profile (max smithies 2, max mints 0): after t = 300 with
-// producers of stone, wood and plank, a sword and a beer need; at t >= 1200
-// no coin need.
-// spec: AI-CON-2.2, AI-CON-2.3 (T2)
+// AI-CON T2: Weak profile (max smithies 2, max mints 0): after t = 300 with
+// producers of stone, wood and plank, a sword and a beer need; at t >= 1200 no
+// coin need.
+// spec: AI-CON-2.2, AI-CON-2.3 (AI-CON T2)
 #[test]
-fn t2_weapon_needs_and_no_coins_for_weak() {
+fn weapon_needs_and_no_coins_for_weak() {
     let mut world = world(&[0]);
     let mut config = config();
     config.names.sword = 20;
@@ -92,21 +91,21 @@ fn t2_weapon_needs_and_no_coins_for_weak() {
     }
     run_to_seconds(&mut world, 300.0);
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut ai, &world, 20), 1);
-    assert_eq!(count(&mut ai, &world, 21), 1);
+    assert_eq!(count(&mut ai, 20), 1);
+    assert_eq!(count(&mut ai, 21), 1);
     run_to_seconds(&mut world, 800.0);
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut ai, &world, 23), 1);
+    assert_eq!(count(&mut ai, 23), 1);
     run_to_seconds(&mut world, 1200.0);
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut ai, &world, 22), 0);
+    assert_eq!(count(&mut ai, 22), 0);
     assert_eq!(ai.player_mut(P0).need_stage, 4);
 }
 
-// AI-CON-5.4 (Q-281): the route to a candidate is a free-walk path
-// (TRN-FREE-2, 3), counted in steps: a field behind a row of trees is
-// reached around it (a tree's field costs 2 more a step), one step more
-// than the straight way through.
+// AI-CON-5.4: the route to a candidate is a free-walk path (TRN-FREE-2, 3),
+// counted in steps: a field behind a row of trees is reached around it (a
+// tree's field costs 2 more a step), one step more than the straight way
+// through.
 // spec: AI-CON-5.4, TRN-FREE-2.5
 #[test]
 fn the_site_route_is_a_free_walk_path() {
@@ -146,11 +145,11 @@ fn the_site_score_divides_first() {
 // object number) although the castle has its plank need from the start.
 // spec: AI-CON-2.4, AI-CON-1.8 (T3), SIM-START-4.4
 #[test]
-fn t3_stock_check_doubles() {
+fn stock_check_doubles() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    let planks_at_start = count(&mut ai, &world, PLANK);
+    let planks_at_start = count(&mut ai, PLANK);
     let cell = cell_of(ai.player_mut(P0).home);
     ai.player_mut(P0).plan.add_production(PLANK, cell, None);
     ai.player_mut(P0).need_stage = 4;
@@ -163,25 +162,24 @@ fn t3_stock_check_doubles() {
     }
     let made = ai.player_mut(P0).plan.made();
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut ai, &world, PLANK), planks_at_start + 1);
+    assert_eq!(count(&mut ai, PLANK), planks_at_start + 1);
     assert_eq!(ai.player_mut(P0).plan.made(), made + 1, "a record");
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut ai, &world, PLANK), planks_at_start + 1);
+    assert_eq!(count(&mut ai, PLANK), planks_at_start + 1);
     assert_eq!(ai.player_mut(P0).stock_check, 2);
 }
 
-// AI-CON T86 (AI-CON-2.4, corrected 2026-10-30): the stock checks divide by
-// the needs of the good standing in cells, not by its producers: S = 883,
-// stone stock 39, three stone productions but one stone need in a cell:
-// trunc(883 x 0.0625) / 1 = 55 > 39, a stone need (by the producers,
-// 55 / 3 = 18, none).
+// AI-CON T86 (AI-CON-2.4): the stock checks divide by the needs of the good
+// standing in cells, not by its producers: S = 883, stone stock 39, three stone
+// productions but one stone need in a cell: trunc(883 x 0.0625) / 1 = 55 > 39,
+// a stone need (by the producers, 55 / 3 = 18, none).
 // spec: AI-CON-2.4 (AI-CON T86)
 #[test]
-fn t86_the_stock_check_divides_by_the_needs_in_cells() {
+fn the_stock_check_divides_by_the_needs_in_cells() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    let stones_at_start = count(&mut ai, &world, STONE);
+    let stones_at_start = count(&mut ai, STONE);
     let cell = cell_of(ai.player_mut(P0).home);
     {
         let p = ai.player_mut(P0);
@@ -193,7 +191,7 @@ fn t86_the_stock_check_divides_by_the_needs_in_cells() {
         p.plan.need_mut(need).unwrap().cell = Some(cell);
         p.need_stage = 4;
     }
-    let stones_before = count(&mut ai, &world, STONE);
+    let stones_before = count(&mut ai, STONE);
     assert!(stones_before <= stones_at_start);
     run_to_seconds(&mut world, 600.0);
     let tick = world.tick();
@@ -203,16 +201,16 @@ fn t86_the_stock_check_divides_by_the_needs_in_cells() {
         p.econ = Economy::from_counts(&[(PLANK, 1000), (STONE, 39)], &[]);
     }
     ai.with_ctx(&world, P0, |p, ctx| p.need_creation(ctx));
-    assert_eq!(count(&mut ai, &world, STONE), stones_before + 1);
+    assert_eq!(count(&mut ai, STONE), stones_before + 1);
 }
 
 // AI-CON T108: a needs order for the stone need `later` (given the cell
 // second) places its site; another stone need `first` was given the cell
 // before it: the site's production goes to `first`, `later` stays waiting.
 // With no other waiting need it goes to the order's own need (T4, T88).
-// spec: AI-CON-2.5b (T108), AI-CON-4.3, AI-CON-7.1
+// spec: AI-CON-2.5b (AI-CON T108), AI-CON-4.3, AI-CON-7.1
 #[test]
-fn t108_a_needs_order_site_goes_to_the_cells_first_need() {
+fn a_needs_order_site_goes_to_the_cells_first_need() {
     let world = world(&[0]);
     let mut config = config();
     config.producer.insert(STONE, STONE_PIT);
@@ -245,12 +243,76 @@ fn t108_a_needs_order_site_goes_to_the_cells_first_need() {
     assert_eq!(p.plan.need(later).unwrap().production, None);
 }
 
-// T4: needs: bread D = 2, A = 0, priority 70, stock 0; coal D = 1, A = 1,
-// priority 100, stock 3: bread scores 693, coal 0; bread is chosen. T88:
-// the order makes no production; the placed site does.
-// spec: AI-CON-4.1, AI-CON-4.2, AI-CON-4.3 (T4), AI-CON-7.1 (AI-CON T88)
+// AI-CON T117 (AI-CON-4.3 the producer type from the map at the order): a stone
+// need arranged for square Q (as a surface square, a pile of 1 beside an
+// underground entry). The order reads Q's record as it is when it is made: with
+// the surface entry still there, the quarry; once the map's refresh has dropped
+// it (only underground stone left), the stone mine; whatever kind the
+// arrangement chose.
+// spec: AI-CON-4.3 (AI-CON T117), AI-CON-1.1c
 #[test]
-fn t4_needs_score() {
+fn the_producer_type_is_read_from_the_map_at_the_order() {
+    const STONE_MINE: u32 = 130;
+    let world = world(&[0]);
+    let order_type = |arranged: u8, surface_left: bool| {
+        let mut config = config();
+        config.producer.insert(STONE, STONE_PIT);
+        config.mine_producer.insert(STONE, STONE_MINE);
+        let mut ai = start_with(&world, config, 2);
+        let p = ai.player_mut(P0);
+        let cell = cell_of(p.home);
+        let square = crate::resources::squares_of(cell).next().unwrap();
+        let landmass = p.home_landmass;
+        let entry = |kind, amount| crate::resources::Entry {
+            good: STONE,
+            kind,
+            landmass,
+            amount,
+        };
+        let mut entries = vec![entry(crate::resources::UNDERGROUND, 7)];
+        if surface_left {
+            entries.push(entry(crate::resources::SURFACE, 1));
+        }
+        p.resources.set_entries(square, entries);
+        let id = p.plan.add_need(STONE, Some((1, 1)), 0.0);
+        let need = p.plan.need_mut(id).unwrap();
+        need.cell = Some(cell);
+        need.square = Some((square, arranged));
+        p.econ = Economy::from_counts(&[(STONE, 0)], &[]);
+        p.statistic = (1, 300);
+        ai.with_ctx(&world, P0, |p, ctx| p.needs_construction(ctx));
+        ai.player_mut(P0)
+            .build
+            .slot(Slot::Needs)
+            .copied()
+            .expect("an order")
+            .building
+    };
+    use crate::resources::{SURFACE, UNDERGROUND};
+    assert_eq!(
+        order_type(SURFACE, true),
+        STONE_PIT,
+        "a surface entry: the quarry"
+    );
+    assert_eq!(
+        order_type(SURFACE, false),
+        STONE_MINE,
+        "the surface entry dropped: the mine"
+    );
+    assert_eq!(
+        order_type(UNDERGROUND, true),
+        STONE_PIT,
+        "arranged as a mine, a surface entry at the order: the quarry"
+    );
+    assert_eq!(order_type(UNDERGROUND, false), STONE_MINE);
+}
+
+// AI-CON T4: needs: bread D = 2, A = 0, priority 70, stock 0; coal D = 1, A =
+// 1, priority 100, stock 3: bread scores 693, coal 0; bread is chosen. T88: the
+// order makes no production; the placed site does.
+// spec: AI-CON-4.1, AI-CON-4.2, AI-CON-4.3 (AI-CON T4), AI-CON-7.1 (AI-CON T88)
+#[test]
+fn a_needs_score_counts_demand_priority_and_stock() {
     let bread = needs_score(2.0, 0.0, 70.0, 0, 1.0);
     assert!((bread - 693.0).abs() < 0.01, "{bread}");
     assert_eq!(needs_score(1.0, 1.0, 100.0, 3, 1.0), 0.0);
@@ -279,9 +341,9 @@ fn t4_needs_score() {
     assert_eq!(order.weight, 10);
     assert_eq!(order.area, Area::Cell(cell));
     assert!(matches!(order.tag, Tag::Need { .. }));
-    // While that order is pending nothing else is ordered, and the order
-    // makes no production (AI-CON-7.1, T88): the bread need stays without
-    // one until the site is placed.
+    // While that order is pending nothing else is ordered, and the order makes
+    // no production (AI-CON-7.1, AI-CON T88): the bread need stays without one
+    // until the site is placed.
     ai.with_ctx(&world, P0, |p, ctx| p.needs_construction(ctx));
     assert_eq!(ai.player_mut(P0).plan.producers(BREAD), 0);
     let Tag::Need { need } = order.tag else {
@@ -303,11 +365,11 @@ fn t4_needs_score() {
     );
 }
 
-// T5: a cell with 21 needs (AI-CON T71: needs, not productions) does not
+// AI-CON T5: a cell with 21 needs (AI-CON T71: needs, not productions) does not
 // accept a need for plank, but does for coal.
-// spec: AI-CON-3.3, AI-CON-1.1 (T5, AI-CON T71)
+// spec: AI-CON-3.3, AI-CON-1.1 (AI-CON T5, AI-CON T71)
 #[test]
-fn t5_cell_capacity() {
+fn cell_capacity() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let cell = cell_of(ai.player_mut(P0).home);
@@ -330,12 +392,12 @@ fn t5_cell_capacity() {
     assert!(coal);
 }
 
-// T6: idle construction system, L = 0, C = 0, orders pending: at the first
-// step an order is taken at once; after a placement L = 2; the count then
+// AI-CON T6: idle construction system, L = 0, C = 0, orders pending: at the
+// first step an order is taken at once; after a placement L = 2; the count then
 // rises step by step before the next order is taken.
-// spec: AI-CON-5.2 (T6)
+// spec: AI-CON-5.2 (AI-CON T6)
 #[test]
-fn t6_budget() {
+fn an_order_then_a_placement_use_up_the_budget() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let cell = cell_of(ai.player_mut(P0).home);
@@ -604,13 +666,13 @@ fn forest_world(trees: usize, rocks: usize) -> World {
     )
 }
 
-// T7: a cell with 60 trees, no forester, a sawmill, stock plank + wood 10:
-// no forester order (60 >= 40); with 30 trees a forester order of weight 50.
-// T66: a sawmill only ordered, its site not placed, is no plank producer
-// of the cell: no forester order.
-// spec: AI-CON-7.1 (T7, AI-CON T66)
+// AI-CON T7: a cell with 60 trees, no forester, a sawmill, stock plank + wood
+// 10: no forester order (60 >= 40); with 30 trees a forester order of weight
+// 50. T66: a sawmill only ordered, its site not placed, is no plank producer of
+// the cell: no forester order.
+// spec: AI-CON-7.1 (AI-CON T7, AI-CON T66)
 #[test]
-fn t7_forester_order() {
+fn forester_order() {
     let sawmill = Some((24, 24));
     for (trees, site, ordered) in [(60, sawmill, false), (30, sawmill, true), (30, None, false)] {
         let world = forest_world(trees, 0);
@@ -633,11 +695,11 @@ fn t7_forester_order() {
     }
 }
 
-// T8: a cell with 1 quarry and 12 stones: 5 x 1 < 12, a stone pit order.
+// AI-CON T8: a cell with 1 quarry and 12 stones: 5 x 1 < 12, a stone pit order.
 // The run's grid cursor is set just before the cell (it advances first).
-// spec: AI-CON-7.3 (T8)
+// spec: AI-CON-7.3 (AI-CON T8)
 #[test]
-fn t8_stone_pit_order() {
+fn stone_pit_order() {
     let before = |ai: &mut AiSystem, cell: (u32, u32)| {
         let p = ai.player_mut(P0);
         let total = p.cells.cols * p.cells.rows;
@@ -667,16 +729,16 @@ fn removed(commands: &[Command]) -> bool {
         .any(|c| matches!(c, Command::TearDown { .. }))
 }
 
-// AI-CON T114 (AI-MISC-2.2 with AI-2.6, E-ai-090): a site placed by one
-// part of a think is announced at its placement: the tear-down run of the
-// same think, its cursor past every other building, takes it (kept, being
-// under construction there) instead of starting the list again, so its next run
-// finds nothing past it (E-trace-038 player 2, the site (91, 92) at the
-// run of 12 822: the hut (94, 81) goes one run later, about 13 068). The
-// record gets the site's own serial at the next update.
+// AI-CON T114 (AI-MISC-2.2 with AI-2.6): a site placed by one part of a think
+// is announced at its placement: the tear-down run of the same think, its
+// cursor past every other building, takes it (kept, being under construction
+// there) instead of starting the list again, so its next run finds nothing past
+// it (the catapult recording, player 2, the site (91, 92) at the run of 12 822:
+// the hut (94, 81) goes one run later, about 13 068). The record gets the
+// site's own serial at the next update.
 // spec: AI-MISC-2.2 (AI-CON T114), AI-2.6, AI-2.1a
 #[test]
-fn t114_a_site_is_in_the_lists_from_its_placement() {
+fn a_site_is_in_the_lists_from_its_placement() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let snapshot = crate::snapshot::Snapshot::take(&world);
@@ -697,7 +759,10 @@ fn t114_a_site_is_in_the_lists_from_its_placement() {
         records: 0,
     };
     let mut view = crate::view::ThinkView::new(&world);
-    view.issue(std::slice::from_ref(&place));
+    view.issue(
+        std::slice::from_ref(&place),
+        &mut s2_sim::RouteStore::default(),
+    );
     let config = ai.config.clone();
     ai.player_mut(P0).announce_placed(
         view.world(),
@@ -736,12 +801,12 @@ fn t114_a_site_is_in_the_lists_from_its_placement() {
     assert_eq!(p.destruction_cursor, real + 1, "one past the site");
 }
 
-// T9: a fisher, finished, worker inside, productivity 0, fish in radius: the
-// destruction run tears it down with remains (site value above 0,
+// AI-CON T9: a fisher, finished, worker inside, productivity 0, fish in radius:
+// the destruction run tears it down with remains (site value above 0,
 // productivity 0).
-// spec: AI-CON-9.2, AI-CON-9.3 (T9)
+// spec: AI-CON-9.2, AI-CON-9.3 (AI-CON T9)
 #[test]
-fn t9_fisher_without_catch_is_torn_down() {
+fn fisher_without_catch_is_torn_down() {
     let fish: Vec<(u32, u32)> = (24..30).map(|x| (x, 24)).collect();
     let mut world = world_with(
         &[0],
@@ -772,11 +837,11 @@ fn t9_fisher_without_catch_is_torn_down() {
 // woodcutter that is torn down loses the production, its cell and its
 // square (the square free again) and is placed again as a new need; placed
 // in a cell with a standing woodcutter whose production has no need, it is
-// linked to that one. A plain new need is too (AI-CON-2.5b, 3.3 corrected:
-// a free production placed or not).
+// linked to that one. A plain new need is too (AI-CON-2.5b, 3.3: a free
+// production placed or not).
 // spec: AI-CON-9.3 (AI-CON T84), AI-CON-3.4, AI-CON-2.5b
 #[test]
-fn t84_a_torn_down_producers_need_is_placed_again() {
+fn a_torn_down_producers_need_is_placed_again() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let (a, b) = ((26, 22), (14, 20));
@@ -839,7 +904,7 @@ fn t84_a_torn_down_producers_need_is_placed_again() {
 // without a square keeps its cell.
 // spec: AI-CON-9.3 (AI-CON T111), AI-CON-9.2
 #[test]
-fn t111_only_the_tear_down_takes_a_needs_cell() {
+fn only_the_tear_down_takes_a_needs_cell() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let a = (26, 22);
@@ -924,7 +989,7 @@ fn t111_only_the_tear_down_takes_a_needs_cell() {
 // stays.
 // spec: AI-CON-9.3 (AI-CON T109), AI-CON-3.4
 #[test]
-fn t109_a_removed_buildings_own_needs_go_with_it() {
+fn a_removed_buildings_own_needs_go_with_it() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let sawmill = (26, 22);
@@ -969,9 +1034,9 @@ fn t109_a_removed_buildings_own_needs_go_with_it() {
 // sawmill's k = 2 partner at 6829 is that woodcutter, not the later one of
 // 1786). A need given a cell takes the first free production of its good
 // there, placed or not.
-// spec: AI-CON-2.5b (T102), AI-CON-3.3, AI-CON-8.3
+// spec: AI-CON-2.5b (AI-CON T102), AI-CON-3.3, AI-CON-8.3
 #[test]
-fn t102_a_cell_ties_needs_and_productions() {
+fn a_cell_ties_needs_and_productions() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let (sawmill, woodcutter, other) = ((30, 30), (26, 22), (14, 20));
@@ -1026,13 +1091,12 @@ fn t102_a_cell_ties_needs_and_productions() {
     assert_eq!(p.related_buildings(sawmill), [other, woodcutter]);
 }
 
-// T10 (as corrected by AI-CON-9.2 and T43, 2026-10-26 night): a woodcutter
-// whose trees are gone is kept if its cell has a forester and it is the
-// cell's only wood production; without the forester, or with a second one,
-// it is torn down.
-// spec: AI-CON-9.1, AI-CON-9.2 (T10, T43)
+// AI-CON T10 (AI-CON-9.2, AI-CON T43): a woodcutter whose trees are gone is
+// kept if its cell has a forester and it is the cell's only wood production;
+// without the forester, or with a second one, it is torn down.
+// spec: AI-CON-9.1, AI-CON-9.2 (AI-CON T10, T43)
 #[test]
-fn t10_last_woodcutter_stays() {
+fn last_woodcutter_stays() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     with_building(&mut world, WOODCUTTER, (26, 22));
@@ -1057,11 +1121,11 @@ fn t10_last_woodcutter_stays() {
     assert!(removed(&commands));
 }
 
-// T11: a flag with no building, no wares and one road without carrier is
+// AI-CON T11: a flag with no building, no wares and one road without carrier is
 // removed in the flag check.
-// spec: AI-CON-9.5 (T11)
+// spec: AI-CON-9.5 (AI-CON T11)
 #[test]
-fn t11_dead_end_flag_is_removed() {
+fn dead_end_flag_is_removed() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     for at in [(23, 24), (26, 24)] {
@@ -1103,7 +1167,7 @@ fn t11_dead_end_flag_is_removed() {
 // next run finds the cursor at the end and starts again at the first flag.
 // spec: AI-CON-9.5 (AI-CON T50)
 #[test]
-fn t50_the_flag_run_counts_this_thinks_flags() {
+fn the_flag_run_counts_this_thinks_flags() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     assert_eq!(world.flags_in_order(P0).len(), 1);
@@ -1123,10 +1187,10 @@ fn t50_the_flag_run_counts_this_thinks_flags() {
     assert_eq!(ai.player_mut(P0).flag_cursor, 1);
 }
 
-// AI-CON-9.5 (corrected 2026-10-27 night, AI-CON T47): a flag with one road
-// is kept only while that road's carrier or donkey carries a ware: the end
-// of a dead-end road from the headquarters' flag is removed while its
-// assigned carrier walks empty, and kept while he carries a ware from it.
+// AI-CON-9.5 (AI-CON T47): a flag with one road is kept only while that road's
+// carrier or donkey carries a ware: the end of a dead-end road from the
+// headquarters' flag is removed while its assigned carrier walks empty, and
+// kept while he carries a ware from it.
 // spec: AI-CON-9.5 (AI-CON T47)
 #[test]
 fn a_lone_flag_is_kept_only_while_its_carrier_carries() {
@@ -1196,10 +1260,10 @@ fn a_lone_flag_is_kept_only_while_its_carrier_carries() {
     }
 }
 
-// T12: S = 9216, stock(fish) 100, stock2 0: fishers are switched off.
-// spec: AI-CON-10.1 (T12)
+// AI-CON T12: S = 9216, stock(fish) 100, stock2 0: fishers are switched off.
+// spec: AI-CON-10.1 (AI-CON T12)
 #[test]
-fn t12_production_control() {
+fn full_stock_switches_the_fishers_off() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     with_building(&mut world, FISHER, (26, 22));
@@ -1233,11 +1297,11 @@ fn t12_production_control() {
     assert!(commands.is_empty(), "{commands:?}");
 }
 
-// T13: tools: saw missing: a tools need is created; with the locksmithery
-// finished the saw slider is 1.0 and the others 0.001.
-// spec: AI-CON-10.2 (T13)
+// AI-CON T13: tools: saw missing: a tools need is created; with the
+// locksmithery finished the saw slider is 1.0 and the others 0.001.
+// spec: AI-CON-10.2 (AI-CON T13)
 #[test]
-fn t13_locksmith() {
+fn a_missing_saw_takes_the_whole_tool_priority() {
     let (world, mut ai) = locksmith_ready(config(), &[(AXE, 3)]);
     assert_eq!(chosen_slot(&mut ai, &world), [(0, 1000), (1, 1)]);
 }
@@ -1250,7 +1314,7 @@ fn locksmith_ready(config: crate::AiConfig, stock: &[(u32, u32)]) -> (World, AiS
     ai.player_mut(P0).need_stage = 4;
     ai.player_mut(P0).econ = Economy::from_counts(stock, &[]);
     ai.with_ctx(&world, P0, |p, ctx| p.locksmith(ctx));
-    assert_eq!(count(&mut ai, &world, TOOLS), 1);
+    assert_eq!(count(&mut ai, TOOLS), 1);
     // Build the producer and link it to the need.
     with_building(&mut world, LOCKSMITH, (26, 22));
     world.submit(Command::DebugSupplySite {
@@ -1301,17 +1365,17 @@ fn chosen_slot(ai: &mut AiSystem, world: &World) -> Vec<(u8, u32)> {
         .collect()
 }
 
-// T110: the missing tools in good-id order, the id read as signed. Slots
-// rolling pin (in stock), pot, fishing rod, and a tool whose id is negative
-// as a signed number, all three missing. The run that made the tools need
-// stores no last tool; with none handled (or the last handled not missing)
-// the last of the list is chosen: the fishing rod, not the pot (the first
-// after the rolling pin by slot) nor the negative id (the last unsigned).
+// AI-CON T110: the missing tools in good-id order, the id read as signed. Slots
+// rolling pin (in stock), pot, fishing rod, and a tool whose id is negative as
+// a signed number, all three missing. The run that made the tools need stores
+// no last tool; with none handled (or the last handled not missing) the last of
+// the list is chosen: the fishing rod, not the pot (the first after the rolling
+// pin by slot) nor the negative id (the last unsigned).
 // The rod is then the last handled; while it is still missing the next run
 // goes on cyclically to the first of the list, the negative id.
-// spec: AI-CON-10.2 (T110)
+// spec: AI-CON-10.2 (AI-CON T110)
 #[test]
-fn t110_the_locksmith_takes_the_last_missing_tool() {
+fn the_locksmith_takes_the_last_missing_tool() {
     const PIN: u32 = 40;
     const POT: u32 = 41;
     const ROD: u32 = 42;
@@ -1339,9 +1403,9 @@ fn t110_the_locksmith_takes_the_last_missing_tool() {
 // consumer building and is not tied to the headquarters, so the
 // locksmithery's tools production adds no partner to its route task (with
 // the headquarters as consumer it would be the headquarters).
-// spec: AI-CON-10.2 (T54), AI-CON-8.3
+// spec: AI-CON-10.2 (AI-CON T54), AI-CON-8.3
 #[test]
-fn t54_the_tools_need_has_no_consumer() {
+fn the_tools_need_has_no_consumer() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     ai.player_mut(P0).need_stage = 4;
@@ -1451,14 +1515,14 @@ fn street_construction_joins_a_new_building_to_the_headquarters() {
     assert!(commands.is_empty(), "{commands:?}");
 }
 
-// AI-CON T113 (AI-CON-8.1, E-ai-089): a search finding a T that differs
-// from the remembered one replaces only the remembered T and the run ends;
-// the attempt counter, the best strategy and its lengths stay (E-trace-038
-// player 3 on (19, 35): T (24, 40) at attempt 3, then T (25, 36) at
-// attempt 4). Only a give-up resets them.
+// AI-CON T113 (AI-CON-8.1): a search finding a T that differs from the
+// remembered one replaces only the remembered T and the run ends; the attempt
+// counter, the best strategy and its lengths stay (the catapult recording,
+// player 3 on (19, 35): T (24, 40) at attempt 3, then T (25, 36) at attempt 4).
+// Only a give-up resets them.
 // spec: AI-CON-8.1 (AI-CON T113), AI-CON-8.1c
 #[test]
-fn t113_a_new_target_keeps_the_attempts() {
+fn a_new_target_keeps_the_attempts() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     with_building(&mut world, STONE_PIT, (24, 22));
@@ -1479,7 +1543,7 @@ fn t113_a_new_target_keeps_the_attempts() {
         }
     }
     let target = target.expect("a T remembered");
-    // The work as at E-trace-038's 1 459: another T remembered, attempt 3,
+    // The work as recorded at counter 1 459: another T remembered, attempt 3,
     // best 1 with length 2.
     {
         let w = ai.player_mut(P0).street.work.as_mut().unwrap();
@@ -1505,7 +1569,7 @@ fn t113_a_new_target_keeps_the_attempts() {
 // first flag, the work on the third dropped.
 // spec: AI-CON-8.1f (AI-CON T60), AI-CON-8.1d
 #[test]
-fn t60_the_street_cursor_is_a_list_index() {
+fn the_street_cursor_is_a_list_index() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let (first, second) = ((24, 22), (21, 26));
@@ -1530,14 +1594,14 @@ fn t60_the_street_cursor_is_a_list_index() {
     assert_eq!(ai.player_mut(P0).street.cursor, 0);
 }
 
-// AI-CON T97 (AI-CON-8.1f, Q-380): working on the third flag, the second is
-// removed: the list closes up and the cursor names the fourth flag. With
-// the work held the cursor moves on at once, the fourth flag gets this run
-// as a new F (its T remembered), and the next run finds the cursor past the
-// end and restarts with the first: no attempts on the fourth.
+// AI-CON T97 (AI-CON-8.1f): working on the third flag, the second is removed:
+// the list closes up and the cursor names the fourth flag. With the work held
+// the cursor moves on at once, the fourth flag gets this run as a new F (its T
+// remembered), and the next run finds the cursor past the end and restarts with
+// the first: no attempts on the fourth.
 // spec: AI-CON-8.1f (AI-CON T97, T60), AI-CON-8.1d
 #[test]
-fn t97_the_street_cursor_moves_on_when_the_list_closes_up() {
+fn the_street_cursor_moves_on_when_the_list_closes_up() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     for (kind, at) in [
@@ -1570,16 +1634,16 @@ fn t97_the_street_cursor_moves_on_when_the_list_closes_up() {
     assert_eq!(cursor(&mut ai), 0);
 }
 
-// AI-CON T106 (AI-CON-8.1f, E-ai-074): passing on to the next flag raises
-// the street cursor by one from its current value. After the T97 move the
-// cursor already stands one place past the flag handled as a new F; when
-// that F is passed on (here a flag without a building) the cursor ends two
-// places past the old place: the flag right after F is not looked at in
-// that round, and the next run restarts with the first (the old "handled
-// flag's place plus one" took the stone pit's flag next).
+// AI-CON T106 (AI-CON-8.1f): passing on to the next flag raises the street
+// cursor by one from its current value. After the T97 move the cursor already
+// stands one place past the flag handled as a new F; when that F is passed on
+// (here a flag without a building) the cursor ends two places past the old
+// place: the flag right after F is not looked at in that round, and the next
+// run restarts with the first (the old "handled flag's place plus one" took the
+// stone pit's flag next).
 // spec: AI-CON-8.1f (AI-CON T106, T97), AI-CON-8.1d
 #[test]
-fn t106_the_street_cursor_steps_on_from_where_it_is() {
+fn the_street_cursor_steps_on_from_where_it_is() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     with_building(&mut world, STONE_PIT, (24, 22));
@@ -1610,8 +1674,8 @@ fn t106_the_street_cursor_steps_on_from_where_it_is() {
         world.flags_in_order(P0),
         [flags[0], flags[2], flags[3], flags[4]]
     );
-    // T97: the cursor moves to 3 and the bare flag is handled as a new F;
-    // it is passed on: the cursor rises from 3 to 4.
+    // AI-CON T97: the cursor moves to 3 and the bare flag is handled as a new
+    // F; it is passed on: the cursor rises from 3 to 4.
     ai.with_ctx(&world, P0, |p, ctx| p.street_construction(ctx));
     assert_eq!(worked(&mut ai), None);
     assert_eq!(cursor(&mut ai), 4, "two places past the old place");
@@ -1627,9 +1691,9 @@ fn t106_the_street_cursor_steps_on_from_where_it_is() {
 // younger one (R6 player 2: wood need 15177, given its cell again after the
 // woodcutter (56, 22) went at 5810, stands behind 15245 in the heap of
 // 8500, and the woodcutter (59, 30) of 8824 is tied to 15245).
-// spec: AI-CON-2.5b (T102a), AI-CON-9.3
+// spec: AI-CON-2.5b (AI-CON T102a), AI-CON-9.3
 #[test]
-fn t102a_a_need_given_its_cell_again_goes_to_the_end() {
+fn a_need_given_its_cell_again_goes_to_the_end() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let (sawmill, first, second) = ((30, 30), (26, 22), (24, 26));
@@ -1647,9 +1711,9 @@ fn t102a_a_need_given_its_cell_again_goes_to_the_end() {
         assert_eq!(p.plan.need(young).unwrap().production, None);
         (old, young)
     };
-    // The woodcutter is torn down (AI-CON-9.3, T111: the old need holds a
-    // square): the old need loses its cell and is given it again, behind
-    // the young one.
+    // The woodcutter is torn down (AI-CON-9.3, AI-CON T111: the old need holds
+    // a square): the old need loses its cell and is given it again, behind the
+    // young one.
     {
         let p = ai.player_mut(P0);
         p.plan.need_mut(old).unwrap().square = Some(((33, 14), 1));
@@ -1687,9 +1751,9 @@ fn t102a_a_need_given_its_cell_again_goes_to_the_end() {
 // and X kept, the run of 6686 asks the road to the flag at X's last entry).
 // A new building on the removed one's field is a new record, taken up the
 // same way. A restart and a planting building's skip clear the state.
-// spec: AI-CON-8.3 (T101)
+// spec: AI-CON-8.3 (AI-CON T101)
 #[test]
-fn t101_the_route_state_goes_with_the_task() {
+fn the_route_state_goes_with_the_task() {
     use crate::roads::RouteWork;
     let (hut, next, older) = ((46, 20), (58, 24), (30, 30));
     let left = RouteWork {
@@ -1755,7 +1819,7 @@ fn t101_the_route_state_goes_with_the_task() {
 // too long: no road is asked, and X becomes just Fn.
 // spec: AI-CON-8.3 (AI-CON T99)
 #[test]
-fn t99_no_ware_route_between_g_and_fn_is_not_too_long() {
+fn no_ware_route_between_g_and_fn_is_not_too_long() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let hq_flag = crate::view::flag_of(&world, ai.player_mut(P0).home).unwrap();
@@ -1774,17 +1838,16 @@ fn t99_no_ware_route_between_g_and_fn_is_not_too_long() {
     assert_eq!(ai.player_mut(P0).street.route.x, [hq_flag]);
 }
 
-// AI-CON T104 (AI-CON-8.1e corrected): no settler blocks a walk path: the
-// street strategies' second legs may walk over the hit road's fields, and
-// the road's carrier waiting on its idle field does not close the way
-// across it (R6: player 2's strategy-4 leg F -> P over its idle carrier's
-// field (58, 26), L 3, L2 2, best 4; attempt 6 of 9908 removes R and builds
-// two roads). The settler test is withdrawn: T61 holds by T74's exclusion,
-// T64 by the tree, T79's worker was walking, T80's and T95's second legs
-// went over R's idle carrier.
+// AI-CON T104 (AI-CON-8.1e): no settler blocks a walk path: the street
+// strategies' second legs may walk over the hit road's fields, and the road's
+// carrier waiting on its idle field does not close the way across it (R6:
+// player 2's strategy-4 leg F -> P over its idle carrier's field (58, 26), L 3,
+// L2 2, best 4; attempt 6 of 9908 removes R and builds two roads). The settler
+// test is withdrawn: T61 holds by T74's exclusion, T64 by the tree, T79's
+// worker was walking, T80's and T95's second legs went over R's idle carrier.
 // spec: AI-CON-8.1e (AI-CON T104)
 #[test]
-fn t104_no_settler_blocks_the_walk_paths() {
+fn no_settler_blocks_the_walk_paths() {
     let rules = crate::fixture::town_rules();
     let mut world = crate::fixture::world_on(1, &[0], &Extras::default(), rules);
     let hq_flag = crate::view::flag_of(&world, (20, 20)).unwrap();
@@ -1870,7 +1933,7 @@ fn street_optimizer_splits_a_long_road() {
 // none made it starts again at the first.
 // spec: AI-CON-8.2 (AI-CON T58)
 #[test]
-fn t58_the_optimizer_cursor_goes_on_to_new_roads() {
+fn the_optimizer_cursor_goes_on_to_new_roads() {
     let mut world = world(&[0]);
     let mut config = config();
     config.profiles[1].street_optimizing = true;
@@ -1914,7 +1977,7 @@ fn t58_the_optimizer_cursor_goes_on_to_new_roads() {
 // road made after it.
 // spec: AI-CON-8.2 (AI-CON T62)
 #[test]
-fn t62_the_optimizer_goes_by_creation_order() {
+fn the_optimizer_goes_by_creation_order() {
     let mut world = world(&[0]);
     let mut config = config();
     config.profiles[1].street_optimizing = true;
@@ -2125,11 +2188,11 @@ fn a_crowded_cell_asks_for_expansion() {
     assert!(ai.player_mut(P0).expansion.pending[2].is_none());
 }
 
-// T14 and T15 (AI-CON-1.6): the crowded marker counts military buildings (the
-// headquarters is one) against ordinary ones; a harbour adds one and gives
+// AI-CON T14 and T15 (AI-CON-1.6): the crowded marker counts military buildings
+// (the headquarters is one) against ordinary ones; a harbour adds one and gives
 // the weight 100 when there is no military building.
 #[test]
-fn t14_t15_crowded_markers() {
+fn crowded_markers() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     let home = cell_of(ai.player_mut(P0).home);
@@ -2194,14 +2257,14 @@ fn t14_t15_crowded_markers() {
         .is_none());
 }
 
-// T96 (AI-CON-1.6, 7.6): the crowded marker is evaluated when a military,
-// harbour or ordinary building is added and when a military or ordinary
-// one is removed, not when a harbour goes or a forester comes; a set marker
-// keeps its time and weight. Of equal values 7.6 takes the first cell in
+// AI-CON T96 (AI-CON-1.6, 7.6): the crowded marker is evaluated when a
+// military, harbour or ordinary building is added and when a military or
+// ordinary one is removed, not when a harbour goes or a forester comes; a set
+// marker keeps its time and weight. Of equal values 7.6 takes the first cell in
 // the cell list (creation order), not the lowest.
 // spec: AI-CON-1.6 (AI-CON T96), AI-CON-7.6
 #[test]
-fn t96_crowded_is_evaluated_again_on_removal() {
+fn crowded_is_evaluated_again_on_removal() {
     type Marker = Option<(u64, u32)>;
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
@@ -2287,13 +2350,13 @@ fn t96_crowded_is_evaluated_again_on_removal() {
     assert_eq!(target.at, crate::cells::origin(first));
 }
 
-// AI-CON-1.1a (corrected 2026-10-27 night, AI-CON T49): only a building
-// added to one of the cell's four lists moves its position: a hunter's hut
-// or a forester at the cell's centre leaves the headquarters' field as the
-// home cell's position; a stone pit there takes it.
+// AI-CON-1.1a (AI-CON T49): only a building added to one of the cell's four
+// lists moves its position: a hunter's hut or a forester at the cell's centre
+// leaves the headquarters' field as the home cell's position; a stone pit there
+// takes it.
 // spec: AI-CON-1.1a (AI-CON T49), AI-CON-1.1
 #[test]
-fn t49_a_hunter_or_forester_does_not_move_the_cells_position() {
+fn a_hunter_or_forester_does_not_move_the_cells_position() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let home = ai.player_mut(P0).home;
@@ -2324,8 +2387,8 @@ fn t49_a_hunter_or_forester_does_not_move_the_cells_position() {
 }
 
 // AI-CON-1.6: a depot ends the wish for one; losing it brings the wish
-// back. The headquarters' cell has no wish from the start: the headquarters
-// is a depot (AI-CON-1.1, corrected 2026-10-24).
+// back. The headquarters' cell has no wish from the start: the headquarters is
+// a depot (AI-CON-1.1).
 // spec: AI-CON-1.6, AI-CON-1.1
 #[test]
 fn a_depot_clears_and_its_loss_restores_the_depot_marker() {
@@ -2355,15 +2418,15 @@ fn a_depot_clears_and_its_loss_restores_the_depot_marker() {
     assert!(wanted(&mut ai, cell));
 }
 
-// T20 (AI-CON-1.7, corrected 2026-10-27 night, AI-MIL T18): stock(g) counts
-// the stores of the player's warehouses, not the materials at a site;
-// stock2(g) the wares outside buildings. The cycle counter starts
-// at 0 and is advanced before the phase test (Q-332): every count reads 0
-// until the player's 22nd update, which sums stock; stock2 is counted in the
-// 24th; then both every 22 updates, lagging the game in between.
-// spec: AI-CON-1.7 (T20, AI-MIL T18)
+// AI-CON T20 (AI-CON-1.7, AI-MIL T18): stock(g) counts the stores of the
+// player's warehouses, not the materials at a site; stock2(g) the wares outside
+// buildings. The cycle counter starts at 0 and is advanced before the phase
+// test: every count reads 0 until the player's 22nd update, which sums stock;
+// stock2 is counted in the 24th; then both every 22 updates, lagging the game
+// in between.
+// spec: AI-CON-1.7 (AI-CON T20, AI-MIL T18)
 #[test]
-fn t20_stock_counts_lag_on_a_cycle() {
+fn stock_counts_lag_on_a_cycle() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     with_building(&mut world, STONE_PIT, (24, 22));
@@ -2405,7 +2468,7 @@ fn t20_stock_counts_lag_on_a_cycle() {
             // A third ware: counted at the next cycle tick 2 only.
             drop(&mut world);
         }
-        ai.player_mut(P0).refresh_counts(&world, &snapshot);
+        ai.player_mut(P0).refresh_counts(&world);
         // T92: the counts are taken at the end of the think before.
         ai.player_mut(P0).prepare_counts(&world, &snapshot);
         // 20 planks at the headquarters (start stock); the one at the site
@@ -2420,12 +2483,12 @@ fn t20_stock_counts_lag_on_a_cycle() {
     }
 }
 
-// T26 (AI-CON-2.5): the goods a new building needs: the inputs of its
-// product (not for a hunter), food for the granite mine, the planting good
-// of a planting building with no product; nothing for the headquarters.
-// spec: AI-CON-2.5 (T26)
+// AI-CON T26 (AI-CON-2.5): the goods a new building needs: the inputs of its
+// product (not for a hunter), food for the granite mine, the planting good of a
+// planting building with no product; nothing for the headquarters.
+// spec: AI-CON-2.5 (AI-CON T26)
 #[test]
-fn t26_the_goods_a_new_building_needs() {
+fn the_goods_a_new_building_needs() {
     const FOOD: u32 = 28;
     const STONE_MINE: u32 = 120;
     let mut config = config();
@@ -2449,11 +2512,11 @@ fn t26_the_goods_a_new_building_needs() {
     );
 }
 
-// Hook H6: a building type with a project's recipe (`Rules::recipes`) needs
+// A building type with a project's recipe (`Rules::recipes`) needs
 // the goods of its recipe, not its product's inputs, and a site of it is
 // rated by its recipe's suppliers; every other type of the same product
 // keeps its product's inputs.
-// spec: AI-CON-2.5 (hook H6: a project's recipe per building type)
+// spec: AI-CON-2.5 (a project's recipe per building type)
 #[test]
 fn a_type_with_a_projects_recipe_needs_its_recipes_goods() {
     const BURNER: u32 = 150;
@@ -2486,15 +2549,15 @@ fn a_type_with_a_projects_recipe_needs_its_recipes_goods() {
     );
 }
 
-// T26 (AI-CON-2.5): with no wood need, a sawmill site gets a new wood need
-// tied to it, without a cell and without a stock test (the castle holds
+// AI-CON T26 (AI-CON-2.5): with no wood need, a sawmill site gets a new wood
+// need tied to it, without a cell and without a stock test (the castle holds
 // more than 10 wood); a second sawmill site gets another (the first has a
-// consumer); a wood need without a consumer (AI-CON-3.2) is tied to the
-// next one instead of a new need. A woodcutter, a stone pit, a hunter and
-// the headquarters make none.
-// spec: AI-CON-2.5 (T26)
+// consumer); a wood need without a consumer (AI-CON-3.2) is tied to the next
+// one instead of a new need. A woodcutter, a stone pit, a hunter and the
+// headquarters make none.
+// spec: AI-CON-2.5 (AI-CON T26)
 #[test]
-fn t26_a_new_building_gets_the_needs_of_its_inputs() {
+fn a_new_building_gets_the_needs_of_its_inputs() {
     let mut world = world(&[0]);
     let mut ai = start(&world, 2);
     ai.player_mut(P0).econ = Economy::from_counts(&[(WOOD, 50)], &[]);
@@ -2536,13 +2599,13 @@ fn t26_a_new_building_gets_the_needs_of_its_inputs() {
     );
 }
 
-// AI-CON-6.1, T103: the first harbour-pavement field in the rings around p
-// needs an own harbour (any state: a site counts) within 3 fields (4 for a
-// large type), else v = 0; any other own building near the pavement does
-// not count (R6: player 3's guard house on (21, 30) beside the pavement
-// (18, 30) leaves (18, 30) and (19, 30) at 0, so its woodcutter of counter
-// 9772 goes on (28, 24) as recorded).
-// spec: AI-CON-6.1 (T103)
+// AI-CON-6.1, AI-CON T103: the first harbour-pavement field in the rings around
+// p needs an own harbour (any state: a site counts) within 3 fields (4 for a
+// large type), else v = 0; any other own building near the pavement does not
+// count (R6: player 3's guard house on (21, 30) beside the pavement (18, 30)
+// leaves (18, 30) and (19, 30) at 0, so its woodcutter of counter 9772 goes on
+// (28, 24) as recorded).
+// spec: AI-CON-6.1 (AI-CON T103)
 #[test]
 fn the_pavement_rule_needs_a_building_nearby() {
     use s2_sim::map::state;
@@ -2602,7 +2665,7 @@ fn the_pavement_rule_needs_a_building_nearby() {
 // storehouse goes on (54, 44), 11 away, as recorded).
 // spec: AI-CON-6.3 (AI-CON T105)
 #[test]
-fn t105_the_depot_test_counts_a_warehouse_site() {
+fn the_depot_test_counts_a_warehouse_site() {
     let world = world(&[0]);
     let config = config();
     let depot = world.building_type(DEPOT).unwrap().clone();
@@ -2634,14 +2697,14 @@ fn t105_the_depot_test_counts_a_warehouse_site() {
     assert!(value_with(&[far], at) > 0.0, "11 away");
 }
 
-// AI-CON-6.4, T28: a non-military type's value takes x 0.4 for a Border
+// AI-CON-6.4, AI-CON T28: a non-military type's value takes x 0.4 for a Border
 // field on the ring at distance exactly 2 around p; Border fields only at
 // distance 1, only at 3 to 6, or on p itself with none at distance 2 give no
-// factor. Far from the castle (outside the territory, no field class
-// factor) the forester's value is 1.
-// spec: AI-CON-6.4 (T28)
+// factor. Far from the castle (outside the territory, no field class factor)
+// the forester's value is 1.
+// spec: AI-CON-6.4 (AI-CON T28)
 #[test]
-fn t28_the_border_factor_looks_at_the_ring_at_distance_two() {
+fn the_border_factor_looks_at_the_ring_at_distance_two() {
     use s2_sim::map::state;
     let p = (60, 60);
     let value_with_border = |rings: &[u32]| -> f32 {
@@ -2669,8 +2732,8 @@ fn t28_the_border_factor_looks_at_the_ring_at_distance_two() {
         };
         env.value(&forester, p)
     };
-    // AI-CON-6.2 (94d1a13): a woodcutter type exists and none is built, so
-    // the forester's base value is 0.1 (no warehouse fallback).
+    // AI-CON-6.2: a woodcutter type exists and none is built, so the forester's
+    // base value is 0.1 (no warehouse fallback).
     let plain = value_with_border(&[]);
     assert_eq!(plain, 0.1);
     assert_eq!(value_with_border(&[2]), plain * 0.4);
@@ -2682,9 +2745,9 @@ fn t28_the_border_factor_looks_at_the_ring_at_distance_two() {
 
 // AI-CON-8.1 strategy 3: the road-stop search notes the first field of a road
 // attached to T that it evaluates, and P is that road's other end; a road
-// that does not end at T blocks. From (27, 21) T is labelled before any
-// field of R is evaluated: no hit, no read-out, no stop (Q-245).
-// spec: AI-CON-8.1, AI-2.7 (Q-239)
+// that does not end at T blocks. From (27, 21) T is labelled before any field
+// of R is evaluated: no hit, no read-out, no stop.
+// spec: AI-CON-8.1, AI-2.7
 #[test]
 fn the_road_stop_search_finds_a_road_attached_to_the_target() {
     let mut world = world(&[0]);
@@ -2735,16 +2798,14 @@ fn the_road_stop_search_finds_a_road_attached_to_the_target() {
     assert!(crate::roads::road_stop_search(&world, &mut rng, P0, f, other, &[]).is_none());
 }
 
-// AI-CON T115 (AI-CON-8.1b, E-ai-091): strategies 3 to 5 count as the
-// planner's verdict on their last road, asked as the roads stand after R's
-// removal and the road F -> T (asked before R's removal, the experiment
-// broke the game at 1 870). Strategy 3 here: T -> P, accepted on that
-// world. A refused last road makes the attempt fail, its counter staying at
-// 6 (E-trace-038 player 2 on (97, 83) at 19 169; that case is not built
-// here).
+// AI-CON T115 (AI-CON-8.1b): strategies 3 to 5 count as the planner's verdict
+// on their last road, asked as the roads stand after R's removal and the road F
+// -> T (asked before R's removal, the experiment broke the game at 1 870).
+// Strategy 3 here: T -> P, accepted on that world. The refused case is the next
+// test's.
 // spec: AI-CON-8.1b (AI-CON T115), AI-CON-8.1c
 #[test]
-fn t115_a_refused_last_road_is_a_failed_attempt() {
+fn an_accepted_last_road_is_a_good_attempt() {
     let mut world = world(&[0]);
     let (t, p, f) = ((24, 18), (24, 24), (26, 23));
     for at in [t, p, f] {
@@ -2794,6 +2855,76 @@ fn t115_a_refused_last_road_is_a_failed_attempt() {
     let (path, _) = after.find_route(P0, t, p).expect("a way");
     let d = crate::view::dist(t, p);
     assert!(path.len() as u32 - 1 <= 2 * d, "the planner's rule");
+}
+
+// AI-CON T115 (AI-CON-8.1b), the refused case (the catapult recording, player 2
+// on (97, 83) at 19 169: strategy 4, its last road F -> P refused): F (27, 19),
+// T (24, 18), R from T to P (26, 17). F -> P is within the planner's bound (two
+// steps for each of distance) as the roads stand and still after R's removal,
+// but no more once F -> T stands. So the attempt fails: the run keeps F and its
+// counter at 6, and the next run gives T up.
+// spec: AI-CON-8.1b (AI-CON T115), AI-CON-8.1c
+#[test]
+fn a_refused_last_road_is_a_failed_attempt() {
+    let mut world = world(&[0]);
+    let (t, p, f) = ((24, 18), (26, 17), (27, 19));
+    let site = world.terrain().neighbour(f, 4).unwrap();
+    with_building(&mut world, WOODCUTTER, site);
+    assert!(world.flag_at(f).is_some(), "the site's flag");
+    for at in [t, p] {
+        assert!(
+            world
+                .apply_at_once(&Command::PlaceFlag { player: P0, at })
+                .is_ok(),
+            "{at:?}"
+        );
+    }
+    let road = Command::BuildRoad {
+        player: P0,
+        from: t,
+        to: p,
+    };
+    assert!(world.apply_at_once(&road).is_ok());
+    let plannable = |w: &World| crate::roads::plannable(w, P0, f, p);
+    assert!(plannable(&world), "before R's removal");
+    let mut ai = start(&world, 2);
+    let cursor = world
+        .flags_in_order(P0)
+        .iter()
+        .position(|&x| x == f)
+        .unwrap();
+    let street = &mut ai.player_mut(P0).street;
+    street.cursor = cursor;
+    street.work = Some(crate::roads::FlagWork {
+        flag: f,
+        // P, nearer than T, was given up before.
+        excluded: vec![p],
+        give_ups: 1,
+        target: Some(t),
+        attempts: 5,
+        best: 4,
+        length: 4,
+        length2: 2,
+        waypoint: None,
+        cut: None,
+    });
+    let (_, out) = ai.with_ctx(&world, P0, |pl, ctx| pl.street_construction(ctx));
+    let Command::RemoveRoad { .. } = out[0] else {
+        panic!("{out:?}");
+    };
+    // R's removal alone leaves F -> P plannable: the verdict is not asked
+    // there.
+    let mut gone = world.clone();
+    let _ = gone.apply_at_once(&out[0]);
+    assert!(plannable(&gone), "after R's removal, without F -> T");
+    let street = &ai.player_mut(P0).street;
+    assert_eq!(street.cursor, cursor, "a failed attempt stays on F");
+    let work = street.work.as_ref().expect("F is kept");
+    assert_eq!((work.flag, work.target, work.attempts), (f, Some(t), 6));
+    // Nothing changed for the next run: T is given up there.
+    ai.with_ctx(&world, P0, |pl, ctx| pl.street_construction(ctx));
+    let work = ai.player_mut(P0).street.work.as_ref().expect("F is kept");
+    assert_eq!((&work.excluded, work.give_ups), (&vec![p, t], 2));
 }
 
 // AI-CON-8.1e: a walk path never enters a road field or a flag but its
@@ -2852,11 +2983,11 @@ fn a_walk_path_crosses_a_road_only_when_it_may_walk_over_it() {
     );
 }
 
-// SIM-START-4.4 b (Q-263 a), T12: a building whose type has a product makes
-// its production record when the computer player learns of it, except the
-// hunter's hut: the woodcutter's hut one record, the hunter's hut none
-// (neither has an input, so no need record follows).
-// spec: SIM-START-4.4 (T12)
+// SIM-START-4.4 b, SIM-START T12: a building whose type has a product makes its
+// production record when the computer player learns of it, except the hunter's
+// hut: the woodcutter's hut one record, the hunter's hut none (neither has an
+// input, so no need record follows).
+// spec: SIM-START-4.4 (SIM-START T12)
 #[test]
 fn a_producer_but_the_hunter_makes_a_production_record() {
     let mut world = world(&[0]);
@@ -2870,14 +3001,14 @@ fn a_producer_but_the_hunter_makes_a_production_record() {
     assert_eq!(ai.player_mut(P0).plan.made(), before + 1);
 }
 
-// AI-CON T29 (AI-CON-8.4, Q-269): the flag search tests each field's
-// neighbours in the ring order 5, 0, 1, 2, 3, 4 (MAP-GRID-3.2): of two flags
-// two steps from F, one through F's direction 0 neighbour and one through
-// its direction 5 neighbour, the second is found first (the castle's flag of
-// T29, reached through (139, 49)).
+// AI-CON T29 (AI-CON-8.4): the flag search tests each field's neighbours in the
+// ring order 5, 0, 1, 2, 3, 4 (MAP-GRID-3.2): of two flags two steps from F,
+// one through F's direction 0 neighbour and one through its direction 5
+// neighbour, the second is found first (the castle's flag of T29, reached
+// through (139, 49)).
 // spec: AI-CON-8.4 (T29), MAP-GRID-3.2
 #[test]
-fn t29_the_flag_search_goes_round_from_direction_5() {
+fn the_flag_search_goes_round_from_direction_5() {
     let mut world = world(&[0]);
     let f = (24, 22);
     let east = (26, 22);
@@ -3127,14 +3258,14 @@ fn a_cells_landmass_is_the_index_at_its_first_position() {
     assert_eq!((cell.position, cell.landmass), (Some((23, 24)), 1));
 }
 
-// AI-CON T112 (AI-CON-1.1d, E-ai-087): a need refers to its cell, not to
-// the cell's place. The validity scan removes cell (4, 1) (no corner owned,
-// no building): its need loses the cell at once, the headquarters cell's
-// need keeps its own; a cell made again later on (4, 1) is a new one at
-// the end of the cell list, with no needs, and the need does not come back.
+// AI-CON T112 (AI-CON-1.1d): a need refers to its cell, not to the cell's
+// place. The validity scan removes cell (4, 1) (no corner owned, no building):
+// its need loses the cell at once, the headquarters cell's need keeps its own;
+// a cell made again later on (4, 1) is a new one at the end of the cell list,
+// with no needs, and the need does not come back.
 // spec: AI-CON-1.1d (AI-CON T112), AI-CON-1.1
 #[test]
-fn t112_a_removed_cells_needs_lose_their_cell() {
+fn a_removed_cells_needs_lose_their_cell() {
     let world = world_with_continents(vec![1; 96 * 96]);
     let mut ai = start(&world, 2);
     let p = ai.player_mut(P0);
@@ -3299,10 +3430,10 @@ fn a_waiting_need_scores_each_entry_on_a_conquered_continent() {
     assert_eq!(target(vec![(1, 3)], vec![2]), None);
 }
 
-// AI-CON-3.5 (Q-365): the cell system runs only while its target slot is
-// empty; the target's square is the first of the 5 x 5 squares from the
-// winning cell's first (one row and column into the next cells), x outer,
-// y inner, whose entries of the good sum above 0.
+// AI-CON-3.5: the cell system runs only while its target slot is empty; the
+// target's square is the first of the 5 x 5 squares from the winning cell's
+// first (one row and column into the next cells), x outer, y inner, whose
+// entries of the good sum above 0.
 // spec: AI-CON-3.5
 #[test]
 fn the_waiting_need_target_waits_for_an_empty_slot_and_scans_x_outer() {
@@ -3338,10 +3469,10 @@ fn the_waiting_need_target_waits_for_an_empty_slot_and_scans_x_outer() {
     assert_eq!(ai.player_mut(P0).expansion.pending[0], Some(target));
 }
 
-// AI-CON-3.5 (Q-278): V reads a square of the scored coordinate itself,
-// nearest to the square of the nearest cell's position, so it falls with
-// the distance: a nearer coordinate with less wood (two squares of 3, one
-// entry of 6 in the cell-coordinate map) beats a farther one with more (8).
+// AI-CON-3.5: V reads a square of the scored coordinate itself, nearest to the
+// square of the nearest cell's position, so it falls with the distance: a
+// nearer coordinate with less wood (two squares of 3, one entry of 6 in the
+// cell-coordinate map) beats a farther one with more (8).
 // spec: AI-CON-3.5, AI-CON-1.1c
 #[test]
 fn the_waiting_need_target_prefers_the_nearer_coordinate() {
@@ -3370,9 +3501,9 @@ fn the_waiting_need_target_prefers_the_nearer_coordinate() {
     assert_eq!(target.at, (32, 16));
 }
 
-// AI-CON-3.4 (corrected 2026-10-26 night, AI-MIL T17): putting a need on
-// the waiting list is no change, so one pass can list several needs, in the
-// order they come; the cell system then takes the first list entry.
+// AI-CON-3.4 (AI-MIL T17): putting a need on the waiting list is no change, so
+// one pass can list several needs, in the order they come; the cell system then
+// takes the first list entry.
 // spec: AI-CON-3.4, AI-CON-3.5 (AI-MIL T17)
 #[test]
 fn needs_without_a_square_go_on_the_waiting_list_in_one_pass() {
@@ -3392,9 +3523,8 @@ fn needs_without_a_square_go_on_the_waiting_list_in_one_pass() {
     );
 }
 
-// AI-CON-7.6, 3.3 (corrected 2026-10-26 night): a source sets a target only
-// while its own slot is empty; another source's target, in progress or
-// pending, does not stop it.
+// AI-CON-7.6, 3.3: a source sets a target only while its own slot is empty;
+// another source's target, in progress or pending, does not stop it.
 // spec: AI-CON-7.6, AI-CON-3.3, AI-MIL-3.1
 #[test]
 fn the_crowded_source_looks_only_at_its_own_slot() {
@@ -3426,9 +3556,9 @@ fn the_crowded_source_looks_only_at_its_own_slot() {
     assert_eq!(again.map(|t| t.since), Some(since), "its own slot is full");
 }
 
-// AI-CON-1.1c (Q-365): the resource map counts every field of a square,
-// explored or not; a field with a deposit gives its surface entry and no
-// underground one; water is left out.
+// AI-CON-1.1c: the resource map counts every field of a square, explored or
+// not; a field with a deposit gives its surface entry and no underground one;
+// water is left out.
 // spec: AI-CON-1.1c, AI-CON-1.1
 #[test]
 fn the_resource_map_counts_unexplored_fields() {
@@ -3444,7 +3574,7 @@ fn the_resource_map_counts_unexplored_fields() {
     let square = crate::resources::square_of(far);
     let p = ai.player_mut(P0);
     let config = config();
-    p.resources.refresh_all(&world, P0, &config);
+    p.resources.refresh_all(&world, &config);
     assert_eq!(
         p.resources
             .amount(square, COAL, crate::resources::UNDERGROUND),
@@ -3452,7 +3582,7 @@ fn the_resource_map_counts_unexplored_fields() {
     );
     let mut config = config;
     config.names.water = COAL;
-    p.resources.refresh_all(&world, P0, &config);
+    p.resources.refresh_all(&world, &config);
     assert_eq!(
         p.resources
             .amount(square, COAL, crate::resources::UNDERGROUND),
@@ -3465,7 +3595,7 @@ fn the_resource_map_counts_unexplored_fields() {
 // then a third counts 3, a tree 1.
 // spec: AI-CON-1.1c (AI-CON T57)
 #[test]
-fn t57_a_pile_counts_its_next_deposit_links() {
+fn a_pile_counts_its_next_deposit_links() {
     use crate::fixture::{rules, world_on, Extras, ROCK};
     let mut rules = rules();
     let (second, third) = (ROCK + 100, ROCK + 101);
@@ -3489,7 +3619,7 @@ fn t57_a_pile_counts_its_next_deposit_links() {
     let world = world_on(1, &[0], &extras, rules);
     let mut ai = start(&world, 2);
     let p = ai.player_mut(P0);
-    p.resources.refresh_all(&world, P0, &config());
+    p.resources.refresh_all(&world, &config());
     let amount = |good| {
         let square = crate::resources::square_of(pile);
         p.resources.amount(square, good, crate::resources::SURFACE)
@@ -3501,10 +3631,9 @@ fn t57_a_pile_counts_its_next_deposit_links() {
     assert_eq!((amount(STONE), amount(WOOD)), (3, 1));
 }
 
-// AI-CON-2.5a, AI-CON-3.2 (Q-365): a hunter's hut makes no production; an
-// input is supplied by a production of a good of its group, but only one
-// with a placed building (a needs order's planned production does not
-// count).
+// AI-CON-2.5a, AI-CON-3.2: a hunter's hut makes no production; an input is
+// supplied by a production of a good of its group, but only one with a placed
+// building (a needs order's planned production does not count).
 // spec: AI-CON-2.5a, AI-CON-3.2, AI-CON-1.4
 #[test]
 fn an_input_counts_placed_productions_of_its_group() {
@@ -3542,13 +3671,13 @@ fn an_input_counts_placed_productions_of_its_group() {
     assert!(!p.plan.needs.iter().any(|n| n.good == TOOLS));
 }
 
-// AI-CON T59 (AI-CON-3.3, corrected): the arrangement's distances are
-// lattice distances between the cells' positions (AI-CON-1.1a), not their
-// centre fields; and the supplier part S and the consumer distance C make
-// S + C when both are below 100 000, S when only S is, else C.
+// AI-CON T59 (AI-CON-3.3): the arrangement's distances are lattice distances
+// between the cells' positions (AI-CON-1.1a), not their centre fields; and the
+// supplier part S and the consumer distance C make S + C when both are below
+// 100 000, S when only S is, else C.
 // spec: AI-CON-3.3 (AI-CON T59), AI-CON-1.1a
 #[test]
-fn t59_the_arrangement_measures_between_cell_positions() {
+fn the_arrangement_measures_between_cell_positions() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let (a, b) = ((3, 3), (4, 3));
@@ -3569,13 +3698,13 @@ fn t59_the_arrangement_measures_between_cell_positions() {
     assert_eq!(combined(100_000, 40), 40);
 }
 
-// AI-CON-8.4 (corrected, Q-360, T35): the flag search has no limit on its
-// steps, only the distance 10 from the start: a flag 8 away behind a wall
-// that forces a way of more than 10 steps (all within distance 10) is
-// found; DepositBlocked fields are not crossed.
-// spec: AI-CON-8.4 (T35)
+// AI-CON-8.4 (AI-CON T35): the flag search has no limit on its steps, only the
+// distance 10 from the start: a flag 8 away behind a wall that forces a way of
+// more than 10 steps (all within distance 10) is found; DepositBlocked fields
+// are not crossed.
+// spec: AI-CON-8.4 (AI-CON T35)
 #[test]
-fn t35_the_flag_search_has_no_step_limit() {
+fn the_flag_search_has_no_step_limit() {
     use s2_sim::map::state;
     let (f, t) = ((14, 24), (22, 24));
     let found = |gap_bits: u32| {
@@ -3609,9 +3738,9 @@ fn t35_the_flag_search_has_no_step_limit() {
     assert_eq!(found(state::DEPOSIT_BLOCKED), None);
 }
 
-// AI-CON-3.1 (Q-178): pass 1 runs over the needs of the food group good
-// only: a coal need gets no food sub-need; a food need without a link gets
-// one drawn concrete need (fish, bread or flesh) without a consumer, once.
+// AI-CON-3.1: pass 1 runs over the needs of the food group good only: a coal
+// need gets no food sub-need; a food need without a link gets one drawn
+// concrete need (fish, bread or flesh) without a consumer, once.
 // spec: AI-CON-3.1
 #[test]
 fn only_food_needs_get_a_drawn_sub_need() {
@@ -3657,10 +3786,10 @@ fn only_food_needs_get_a_drawn_sub_need() {
     );
 }
 
-// AI-CON-3.2 (Q-178): a need with missing inputs (no producer of that good
-// id, stock at most 10) gets no cell: the first missing input without a need
-// that has no consumer gets one and the pass stops; when every missing input
-// has one, the need is passed over.
+// AI-CON-3.2: a need with missing inputs (no producer of that good id, stock at
+// most 10) gets no cell: the first missing input without a need that has no
+// consumer gets one and the pass stops; when every missing input has one, the
+// need is passed over.
 // spec: AI-CON-3.2
 #[test]
 fn a_need_with_missing_inputs_gets_no_cell() {
@@ -3696,14 +3825,14 @@ fn a_need_with_missing_inputs_gets_no_cell() {
     assert_eq!(p.plan.needs.iter().filter(|n| n.good == IRON).count(), 1);
 }
 
-// AI-CON T42 (7.2, Q-363): the hunter run counts the cell's animals by
-// their home field, the respawn record's count (ECO-FOOD-5.15), with no
-// exploration test: an animal homed on a field of the player's first cell
-// that the player has not explored gives that cell a hunter order (weight
-// 10); without it the cell gets none.
+// AI-CON T42 (7.2): the hunter run counts the cell's animals by their home
+// field, the respawn record's count (ECO-FOOD-5.15), with no exploration test:
+// an animal homed on a field of the player's first cell that the player has not
+// explored gives that cell a hunter order (weight 10); without it the cell gets
+// none.
 // spec: AI-CON-7.2 (T42), ECO-FOOD-5.15
 #[test]
-fn t42_the_hunter_run_counts_animals_by_home() {
+fn the_hunter_run_counts_animals_by_home() {
     let order_for = |with_animal: bool| {
         let mut world = world(&[0]);
         let mut ai = start(&world, 2);
@@ -3730,9 +3859,9 @@ fn t42_the_hunter_run_counts_animals_by_home() {
 // (a product, grain, and a planting good) is not, so the route task does
 // not skip it and AI-CON-9.1 does not protect it by that flag; a harbour
 // has the depot flag (T45).
-// spec: AI-CON-1.2 (T46), AI-CON-8.3, AI-CON-9.1
+// spec: AI-CON-1.2 (AI-CON T46), AI-CON-8.3, AI-CON-9.1
 #[test]
-fn t46_a_farm_is_not_a_planting_building() {
+fn a_farm_is_not_a_planting_building() {
     use crate::player::Protect;
     let rules = crate::fixture::rules();
     let of = |id: u32| Protect::of(rules.building_types.iter().find(|t| t.id == id).unwrap());
@@ -3749,9 +3878,9 @@ fn t46_a_farm_is_not_a_planting_building() {
 // they were tied to it: the bakery's water need, made new, comes before the
 // older flour need without a consumer that is tied after it (bread's cost
 // list is water, flour), whatever their ids.
-// spec: AI-CON-8.3 (T51), AI-CON-2.5
+// spec: AI-CON-8.3 (AI-CON T51), AI-CON-2.5
 #[test]
-fn t51_a_buildings_needs_in_the_order_they_were_tied() {
+fn a_buildings_needs_in_the_order_they_were_tied() {
     const WATER: u32 = 901;
     const FLOUR: u32 = 902;
     let bakery = (30, 30);
@@ -3777,7 +3906,7 @@ fn t51_a_buildings_needs_in_the_order_they_were_tied() {
 // and with none left it waits.
 // spec: AI-CON-3.4 (AI-CON T65)
 #[test]
-fn t65_each_need_takes_the_next_free_square_in_order() {
+fn each_need_takes_the_next_free_square_in_order() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let p = ai.player_mut(P0);
@@ -3826,7 +3955,7 @@ fn t65_each_need_takes_the_next_free_square_in_order() {
 // counter 45647: stone 42 / 2 / 0, the third stays open).
 // spec: AI-CON-10.4 (AI-CON T94)
 #[test]
-fn t94_the_first_emptiest_and_fullest() {
+fn the_first_emptiest_and_fullest() {
     use crate::control::first_extremes;
     let counts = [(42, (1, 1)), (2, (2, 2)), (0, (3, 3))];
     assert_eq!(first_extremes(&counts), Some(((0, (3, 3)), (42, (1, 1)))));
@@ -3844,7 +3973,7 @@ fn t94_the_first_emptiest_and_fullest() {
 // the later field: it is the emptiest.
 // spec: AI-CON-10.4 (AI-CON T100, T94)
 #[test]
-fn t100_step_0_in_cell_list_order_leaves_the_emptiest_open() {
+fn step_0_in_cell_list_order_leaves_the_emptiest_open() {
     use crate::snapshot::Snapshot;
     let mut rules = crate::fixture::rules();
     rules.start_stock.retain(|&(g, _)| g != PLANK);
@@ -3887,7 +4016,7 @@ fn t100_step_0_in_cell_list_order_leaves_the_emptiest_open() {
 // to the road-stop search too, and no path runs along the Border ring.
 // spec: AI-CON-8.1e, AI-2.7 (AI-CON T93)
 #[test]
-fn t93_searches_enter_only_usable_fields() {
+fn searches_enter_only_usable_fields() {
     let tree = (23, 23);
     let world = world_with(
         &[0],
@@ -3935,7 +4064,7 @@ fn t93_searches_enter_only_usable_fields() {
 // tree's field is closed and the path goes round.
 // spec: AI-CON-8.1e (AI-CON T68)
 #[test]
-fn t68_a_tree_blocks_the_walk_paths() {
+fn a_tree_blocks_the_walk_paths() {
     let tree = (23, 23);
     let world = world_with(
         &[0],
@@ -3960,12 +4089,12 @@ fn t68_a_tree_blocks_the_walk_paths() {
     );
 }
 
-// AI-CON T71 (AI-CON-3.3, Q-370): a cell accepts a plain good while it holds
-// fewer than 20 needs, the needs that have it as their cell; its
-// productions do not count. Coal is not limited.
+// AI-CON T71 (AI-CON-3.3): a cell accepts a plain good while it holds fewer
+// than 20 needs, the needs that have it as their cell; its productions do not
+// count. Coal is not limited.
 // spec: AI-CON-3.3 (AI-CON T71)
 #[test]
-fn t71_the_accept_limit_counts_the_cells_needs() {
+fn the_accept_limit_counts_the_cells_needs() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let cell = cell_of(ai.player_mut(P0).home);
@@ -3986,13 +4115,13 @@ fn t71_the_accept_limit_counts_the_cells_needs() {
     assert!(accepts(&mut ai, COAL), "coal is not limited");
 }
 
-// AI-CON T70 (AI-CON-3.3, Q-370): the supplier distance is halved (rounded
-// down) when the producing cell holds a free production of the good, one
-// without a need or whose need has no consumer building; a production whose
-// need has a consumer counts the full distance, placed or not.
+// AI-CON T70 (AI-CON-3.3): the supplier distance is halved (rounded down) when
+// the producing cell holds a free production of the good, one without a need or
+// whose need has no consumer building; a production whose need has a consumer
+// counts the full distance, placed or not.
 // spec: AI-CON-3.3 (AI-CON T70)
 #[test]
-fn t70_a_free_production_halves_the_supplier_distance() {
+fn a_free_production_halves_the_supplier_distance() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let p = ai.player_mut(P0);
@@ -4025,13 +4154,13 @@ fn t70_a_free_production_halves_the_supplier_distance() {
     assert_eq!(distance(&mut ai), full / 2);
 }
 
-// AI-CON T77 (AI-CON-3.3, Q-371): the consumer distance skips only the
-// settler goods; a ware group made from the good counts: a free tools
-// production (tools from planks and iron) two cells away is a plank consumer,
-// its distance halved and times the plank needs of its cell plus 1.
+// AI-CON T77 (AI-CON-3.3): the consumer distance skips only the settler goods;
+// a ware group made from the good counts: a free tools production (tools from
+// planks and iron) two cells away is a plank consumer, its distance halved and
+// times the plank needs of its cell plus 1.
 // spec: AI-CON-3.3 (AI-CON T77)
 #[test]
-fn t77_a_ware_group_is_a_consumer() {
+fn a_ware_group_is_a_consumer() {
     let world = world(&[0]);
     let mut ai = start(&world, 2);
     let p = ai.player_mut(P0);
@@ -4059,15 +4188,14 @@ fn t77_a_ware_group_is_a_consumer() {
     assert_eq!(distance(&mut ai), one * 3);
 }
 
-// AI-CON T85 (AI-CON-3.3, corrected 2026-10-30): the consumer factor counts
-// the consumer cell's needs whose good is the looked-up good (food for a
-// member of the food group) or whose good's group is it: for a fish need the
-// cell's food, fish, bread and meat needs. A free coal production (coal from
-// food here) two cells away; a bread need in its cell doubles its term, a
-// plank need does not.
+// AI-CON T85 (AI-CON-3.3): the consumer factor counts the consumer cell's needs
+// whose good is the looked-up good (food for a member of the food group) or
+// whose good's group is it: for a fish need the cell's food, fish, bread and
+// meat needs. A free coal production (coal from food here) two cells away; a
+// bread need in its cell doubles its term, a plank need does not.
 // spec: AI-CON-3.3 (AI-CON T85)
 #[test]
-fn t85_the_consumer_factor_counts_the_food_group() {
+fn the_consumer_factor_counts_the_food_group() {
     const FOOD: u32 = 77;
     let world = world(&[0]);
     let mut config = config();
@@ -4103,7 +4231,7 @@ fn t85_the_consumer_factor_counts_the_food_group() {
 // and a woodcutter site make 0.75.
 // spec: AI-CON-4.2 (AI-CON T78), ECO-OUT-3.11
 #[test]
-fn t78_the_mean_productivity_counts_sites() {
+fn the_mean_productivity_counts_sites() {
     let mut world = world(&[0]);
     let (done, site) = ((26, 22), (24, 24));
     with_building(&mut world, WOODCUTTER, done);
@@ -4134,14 +4262,14 @@ fn t78_the_mean_productivity_counts_sites() {
     assert_eq!(mean, 0.75);
 }
 
-// AI-CON T107 (AI-CON-4.2, E-ai-075): avgProd runs over exactly the
-// production records A(g) counts, each with its own building's value; a
-// building of the good without a record (the hunter's hut, AI-CON-2.5a) does
-// not count. With only a hunter's hut (a site, 0.5) meat's mean is 1.0; a
-// woodcutter site with its record makes wood's 0.5.
+// AI-CON T107 (AI-CON-4.2): avgProd runs over exactly the production records
+// A(g) counts, each with its own building's value; a building of the good
+// without a record (the hunter's hut, AI-CON-2.5a) does not count. With only a
+// hunter's hut (a site, 0.5) meat's mean is 1.0; a woodcutter site with its
+// record makes wood's 0.5.
 // spec: AI-CON-4.2 (AI-CON T107), AI-CON-2.5a
 #[test]
-fn t107_the_mean_productivity_counts_production_records_only() {
+fn the_mean_productivity_counts_production_records_only() {
     let mut world = world(&[0]);
     let (hut, cutter) = ((26, 22), (24, 24));
     with_building(&mut world, HUNTER, hut);
@@ -4174,12 +4302,12 @@ fn t107_the_mean_productivity_counts_production_records_only() {
     assert_eq!(means, (1.0, 0.5));
 }
 
-// AI-CON T72 (AI-CON-6.2, Q-370): a fields good's site value is the sum of
-// the resource amounts of the good on all fields within the working radius,
+// AI-CON T72 (AI-CON-6.2): a fields good's site value is the sum of the
+// resource amounts of the good on all fields within the working radius,
 // explored by the player or not.
 // spec: AI-CON-6.2 (AI-CON T72)
 #[test]
-fn t72_a_fields_goods_value_sums_the_amounts() {
+fn a_fields_goods_value_sums_the_amounts() {
     let far = (70, 70);
     let fish: Vec<(u32, u32)> = vec![(70, 70), (71, 70), (70, 71)];
     let world = world_with(
@@ -4203,13 +4331,13 @@ fn t72_a_fields_goods_value_sums_the_amounts() {
     assert_eq!(env.resource_fields(far, 2, FISH), 15);
 }
 
-// AI-CON T81 (AI-CON-6.2, Q-375): a deposits good's site value counts the
-// deposits over a flood from the field: it steps to a neighbour within the
-// working radius that holds a deposit or is walkable. A tree within the
-// radius but beyond a line of water is not reached and does not count.
+// AI-CON T81 (AI-CON-6.2): a deposits good's site value counts the deposits
+// over a flood from the field: it steps to a neighbour within the working
+// radius that holds a deposit or is walkable. A tree within the radius but
+// beyond a line of water is not reached and does not count.
 // spec: AI-CON-6.2 (AI-CON T81)
 #[test]
-fn t81_deposits_are_counted_over_a_flood() {
+fn deposits_are_counted_over_a_flood() {
     let at = (70, 70);
     let (near, beyond) = ((72, 70), (74, 70));
     let mut terrain = crate::fixture::flat(96, 96);
@@ -4246,7 +4374,7 @@ fn t81_deposits_are_counted_over_a_flood() {
 // deposit being removed does not count.
 // spec: AI-CON-6.2 (AI-CON T90)
 #[test]
-fn t90_a_sapling_counts_for_the_site_value() {
+fn a_sapling_counts_for_the_site_value() {
     use s2_sim::DepositState;
     assert!(crate::sites::counts_for_site(&DepositState::Sapling));
     assert!(crate::sites::counts_for_site(&DepositState::Growing {
@@ -4262,7 +4390,7 @@ fn t90_a_sapling_counts_for_the_site_value() {
 // read as signed 32-bit numbers: ids with the top bit set come first.
 // spec: AI-CON-10.1 (AI-CON T73)
 #[test]
-fn t73_production_control_walks_the_goods_in_signed_order() {
+fn production_control_walks_the_goods_in_signed_order() {
     let order =
         crate::player::AiPlayer::control_order(&[0x1762_6a03, 0x8198_bf23, 0x5432, 0xa948_3903]);
     assert_eq!(order, [0x8198_bf23, 0xa948_3903, 0x5432, 0x1762_6a03]);
@@ -4272,7 +4400,7 @@ fn t73_production_control_walks_the_goods_in_signed_order() {
 // without a continent (index -1) as well as water.
 // spec: AI-CON-1.8 (AI-CON T76)
 #[test]
-fn t76_the_statistic_leaves_out_fields_without_a_continent() {
+fn the_statistic_leaves_out_fields_without_a_continent() {
     let mut world = world(&[0]);
     let all = crate::player::owned_land(&world, P0);
     assert!(all > 10);
@@ -4304,7 +4432,7 @@ fn t76_the_statistic_leaves_out_fields_without_a_continent() {
 // whatever the kind; measured on R3 in docs/fidelity.md.)
 // spec: AI-CON-3.4 (AI-CON T89)
 #[test]
-fn t89_a_cell_offers_one_square_of_either_kind() {
+fn a_cell_offers_one_square_of_either_kind() {
     use crate::resources::{Entry, SURFACE, UNDERGROUND};
     let world = world(&[0]);
     let mut ai = start(&world, 2);
@@ -4331,7 +4459,112 @@ fn t89_a_cell_offers_one_square_of_either_kind() {
     assert_eq!(offer, Some(((6, 4), SURFACE)));
 }
 
-// ---- Hook W12: a project's building type in the computer players' choice ----
+// AI-CON T118 (AI-CON-3.4, amounts entry by entry): the coal entries of a
+// recorded cell: one square with 28, a later one with 28 and 7 on two
+// landmasses. Each entry is compared on its own, so the first stays; the sum of
+// 35 would take the second.
+// spec: AI-CON-3.4 (AI-CON T118)
+#[test]
+fn a_squares_entries_are_not_added_up() {
+    use crate::resources::{Entry, UNDERGROUND};
+    let world = world(&[0]);
+    let mut ai = start(&world, 2);
+    let p = ai.player_mut(P0);
+    let cell = cell_of(p.home);
+    let coal = |landmass, amount| Entry {
+        good: COAL,
+        kind: UNDERGROUND,
+        landmass,
+        amount,
+    };
+    p.resources.set_entries((5, 5), vec![coal(1, 28)]);
+    p.resources
+        .set_entries((6, 5), vec![coal(1, 28), coal(-1, 7)]);
+    let kinds = [UNDERGROUND];
+    let (offer, _) = ai.with_ctx(&world, P0, |p, ctx| p.best_square(ctx, cell, COAL, &kinds));
+    assert_eq!(offer, Some(((5, 5), UNDERGROUND)));
+}
+
+// AI-CON T119 (AI-CON-3.5): the search for a waiting need's target starts
+// from a best score of 0: a coordinate with a score of 0 or less (here in
+// the player's own cell, 12 fields off: 3 + 1200 - (2 x 360 + 720)) gives no
+// target, and the need is off the waiting list all the same.
+// spec: AI-CON-3.5 (AI-CON T119)
+#[test]
+fn a_score_of_0_or_less_sets_no_target() {
+    let world = world(&[0]);
+    let mut ai = start(&world, 2);
+    let landmass = ai.player_mut(P0).home_landmass;
+    let p = ai.player_mut(P0);
+    p.resources.set_entries(
+        (7, 7),
+        vec![crate::resources::Entry {
+            good: WOOD,
+            kind: crate::resources::SURFACE,
+            landmass,
+            amount: 3,
+        }],
+    );
+    p.plan.add_need(WOOD, None, 0.0);
+    let id = p.plan.needs[0].id;
+    p.plan.put_waiting(id);
+    p.conquered = vec![landmass];
+    ai.with_ctx(&world, P0, |p, ctx| p.expansion_for_waiting(ctx));
+    let p = ai.player_mut(P0);
+    assert_eq!(p.expansion.pending[0], None);
+    assert!(!p.plan.needs[0].waiting);
+}
+
+// AI-CON T119 (AI-CON-3.5): d is measured from C's position itself to S, not
+// from the corner of the square holding it. With C on (23, 20), the square
+// (8, 5) is 9 fields off and (3, 5) is 11; from the corner (20, 20) they are
+// 12 and 8.
+// spec: AI-CON-3.5 (AI-CON T119)
+#[test]
+fn the_distance_counts_from_the_cells_position() {
+    let world = world(&[0]);
+    let mut ai = start(&world, 2);
+    let landmass = ai.player_mut(P0).home_landmass;
+    let wood = || {
+        vec![crate::resources::Entry {
+            good: WOOD,
+            kind: crate::resources::SURFACE,
+            landmass,
+            amount: 5,
+        }]
+    };
+    let p = ai.player_mut(P0);
+    for other in p.cells.positions() {
+        if other != (1, 1) {
+            p.cells.remove(other);
+        }
+    }
+    p.cells.get_mut((1, 1)).unwrap().position = Some((23, 20));
+    p.resources.set_entries((3, 5), wood());
+    p.resources.set_entries((8, 5), wood());
+    p.plan.add_need(WOOD, None, 0.0);
+    let id = p.plan.needs[0].id;
+    p.plan.put_waiting(id);
+    p.conquered = vec![landmass];
+    ai.with_ctx(&world, P0, |p, ctx| p.expansion_for_waiting(ctx));
+    let target = ai.player_mut(P0).expansion.pending[0].expect("a target");
+    assert_eq!(target.at, (32, 20));
+}
+
+// AI-CON T120 (AI-CON-4.2, the arithmetic): the needs run of 16 955 in the
+// four-player game: wood 197.99995, donkey 197.99998, so the donkey is
+// taken. Dividing by 100 gives both the same number.
+// spec: AI-CON-4.2 (AI-CON T120)
+#[test]
+fn the_score_is_rounded_step_by_step() {
+    let wood = needs_score(5.0, 3.0, 400.0, 0, 0.749_999_94);
+    let donkey = needs_score(1.0, 0.0, 40.0, 0, 1.0);
+    let coal = needs_score(3.0, 1.0, 100.0, 2, 0.95);
+    assert_eq!((wood, donkey), (197.999_95, 197.999_98));
+    assert!(donkey > wood && (coal - 186.2).abs() < 0.01, "{coal}");
+}
+
+// ---- A project's building type in the computer players' choice ----
 
 /// A project's coal-from-wood type (the Charcoal burner's shape): a helper
 /// works it, two wood make one coal.
@@ -4375,13 +4608,13 @@ fn burner_config(alternative: Option<u32>) -> crate::AiConfig {
     config
 }
 
-// W12 step 1: a type a project's overlay made is in neither producer table.
+// A type a project's overlay made is in neither producer table.
 // Without that the burner would be coal's normal-table producer, and
 // AI-CON-4.1 would check its helper for every coal need instead of the
 // miner.
-// spec: AI-CON-1.4, AI-CON-4.1 (hook W12)
+// spec: AI-CON-1.4, AI-CON-4.1
 #[test]
-fn w12_a_projects_type_stays_out_of_the_producer_tables() {
+fn a_projects_type_stays_out_of_the_producer_tables() {
     let unmarked = config_for(&burner_rules());
     assert_eq!(unmarked.producer.get(&COAL), Some(&BURNER));
     let plain = config_for(&town_rules());
@@ -4414,11 +4647,11 @@ fn coal_game(
     (world, ai, hashes)
 }
 
-// W12 step 1, by play: with the project's type and no alternative the
+// By play: with the project's type and no alternative the
 // computer players play exactly the game they play without the type.
-// spec: AI-CON-1.4, AI-CON-3.4 (hook W12)
+// spec: AI-CON-1.4, AI-CON-3.4
 #[test]
-fn w12_without_an_alternative_the_players_leave_the_type_alone() {
+fn without_an_alternative_the_players_leave_the_type_alone() {
     // The world's hash covers its rules, which have one more type: the
     // computer players' hashes and the buildings are compared.
     let (plain_world, _, plain) = coal_game(town_rules(), config_for(&town_rules()), 3000);
@@ -4432,14 +4665,14 @@ fn w12_without_an_alternative_the_players_leave_the_type_alone() {
     assert!(!world.buildings().any(|b| b.building_type == BURNER));
 }
 
-// W12 steps 2 to 4: a coal need no cell has a square for is arranged for
+// A coal need no cell has a square for is arranged for
 // the alternative while coal is short and wood is there (a cell, no
 // square), and needs construction orders the alternative's type; with too
 // little wood, coal enough, the most reached or a coal square in a cell it
 // is AI-CON-3.4's as before.
-// spec: AI-CON-3.2, AI-CON-3.4, AI-CON-4.1, AI-CON-4.3 (hook W12)
+// spec: AI-CON-3.2, AI-CON-3.4, AI-CON-4.1, AI-CON-4.3
 #[test]
-fn w12_a_coal_need_without_a_square_takes_the_alternative_when_its_limits_allow() {
+fn a_coal_need_without_a_square_takes_the_alternative_when_its_limits_allow() {
     let arranged = |config: crate::AiConfig, stock: &[(u32, u32)], before: usize| {
         let world = world(&[0]);
         let mut ai = start_with(&world, config, 2);
@@ -4505,12 +4738,12 @@ fn w12_a_coal_need_without_a_square_takes_the_alternative_when_its_limits_allow(
     assert_eq!(need.square, Some((sq, crate::resources::UNDERGROUND)));
 }
 
-// W12, by play: player 0 has no coal square and wood to spare; with the
+// By play: player 0 has no coal square and wood to spare; with the
 // alternative it places the project's type (one, its most), the type gets
 // its helper and makes coal from the wood.
-// spec: AI-CON-3.4, AI-CON-4.3 (hook W12)
+// spec: AI-CON-3.4, AI-CON-4.3
 #[test]
-fn w12_with_the_alternative_a_player_short_of_coal_builds_the_type_and_it_makes_coal() {
+fn with_the_alternative_a_player_short_of_coal_builds_the_type_and_it_makes_coal() {
     let (world, mut ai, _) = coal_game(burner_rules(), burner_config(Some(1)), 12_000);
     let burners: Vec<_> = world
         .buildings()

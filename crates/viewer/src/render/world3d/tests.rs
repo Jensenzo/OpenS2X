@@ -351,8 +351,7 @@ fn camera_on_flat_ground() {
         .sum::<f32>()
         .sqrt();
     assert!(close(distance, 42.0));
-    // The pitches of zoom 0 (17.46 degrees, Q-205 a answered) and 1
-    // (36.87 degrees).
+    // The pitches of zoom 0 (17.46 degrees, Q-205 a) and 1 (36.87 degrees).
     for (zoom, degrees) in [(0, 17.4576), (1, 36.8699)] {
         rig.zoom = zoom;
         let d = rig.direction();
@@ -387,10 +386,10 @@ fn screen_height(eye: &Eye, point: [f32; 3], aspect: f32) -> f32 {
     dot(p, up) / dot(p, d) / (vertical_fov(aspect) / 2.0).tan()
 }
 
-/// F30 (UI-GAME-12.1, GFX-VIEW-3.6): H and HOME (`View3d::jump_home`: the
-/// start zoom, then the jump to the headquarters' field) put a camera that
-/// was moved, zoomed and turned back where the game started it: the start
-/// target, zoom 3, no turn.
+/// UI-GAME-12.1, GFX-VIEW-3.6: H and HOME (`View3d::jump_home`: the start zoom,
+/// then the jump to the headquarters' field) put a camera that was moved,
+/// zoomed and turned back where the game started it: the start target, zoom 3,
+/// no turn.
 // spec: UI-GAME-12.1, GFX-VIEW-3.6
 #[test]
 fn home_puts_the_camera_back_on_its_start() {
@@ -459,7 +458,7 @@ fn start_camera_on_the_headquarters() {
         let y = screen_height(&eye, hq, aspect);
         assert!((y - want).abs() < 0.002, "{aspect}: {y}");
     }
-    // T13a: zoom 2 and 4 after the start, at 16:9.
+    // GFX-VIEW T13a: zoom 2 and 4 after the start, at 16:9.
     for (zoom, want) in [(2, 0.342), (4, -0.050)] {
         rig.zoom = zoom;
         for _ in 0..30 {
@@ -470,8 +469,8 @@ fn start_camera_on_the_headquarters() {
     }
 }
 
-// GFX-VIEW T13b (3.6 a): without a headquarters the target stays at
-// (0, 10, -10), floor-corrected, zoom 3.
+// GFX-VIEW T13b (3.6 a): without a headquarters the target stays at (0, 10,
+// -10), with the floor correction, zoom 3.
 // spec: GFX-VIEW-3.6 (GFX-VIEW T13b)
 #[test]
 fn start_camera_without_headquarters() {
@@ -486,9 +485,8 @@ fn start_camera_without_headquarters() {
     assert!(close(rig.target[1], 10.0));
 }
 
-// GFX-VIEW-3.3 (corrected, play test 10): after a jump the camera's x
-// and y take their new values at once, its z closes 70 % of the gap a
-// frame.
+// GFX-VIEW-3.3: after a jump the camera's x and y take their new values at
+// once, its z closes 70 % of the gap a frame.
 #[test]
 fn camera_z_eases_after_a_jump() {
     let flat = Grid {
@@ -778,13 +776,13 @@ fn the_day_table_at_an_hour() {
     assert!(!noon.moon_shown());
 }
 
-// GFX-VIEW-2.3c (T28): the environment clock advances by the frame's game
-// time x 0.033 hours (float32, from 12; with 0.025 s frames 15.3005 at trace
-// tick 1001), the table is read at the clock mod 24, the skydome is the
+// GFX-VIEW-2.3c (GFX-VIEW T28): the environment clock advances by the frame's
+// game time x 0.033 hours (float32, from 12; with 0.025 s frames 15.3005 at
+// trace tick 1001), the table is read at the clock mod 24, the skydome is the
 // earlier entry's; with the DayNightCycle option off the clock stays at 12.
-// spec: GFX-VIEW-2.3c (T28)
+// spec: GFX-VIEW-2.3c (GFX-VIEW T28)
 #[test]
-fn t28_the_day_clock_runs_with_the_game_time() {
+fn the_day_clock_runs_with_the_game_time() {
     let mut table = Vec::new();
     for (hour, elevation, heading) in [
         (0, -28, 3),
@@ -826,14 +824,14 @@ fn t28_the_day_clock_runs_with_the_game_time() {
     assert!(!noon.differs(&at(START_HOUR)) && evening.differs(&noon));
 }
 
-/// GFX-VIEW-6.3 (T44): the cap's colour is lerp(T0, T1, b): T0 the
+/// GFX-VIEW-6.3 (GFX-VIEW T44): the cap's colour is lerp(T0, T1, b): T0 the
 /// skydome of the entry the clock is in, T1 the next entry's, mixed by the
 /// day-time blend; the next entry's share is 0 while both name the same
-/// skydome. The default table: clouds alone at 12, half and half at 22.5,
-/// 0.725 stars + 0.275 clouds at 0.275, stars alone at 23.5.
-// spec: GFX-VIEW-6.3 (T44)
+/// skydome. The default table: clouds alone at 12, half and half at 22.5, 0.725
+/// stars + 0.275 clouds at 0.275, stars alone at 23.5.
+// spec: GFX-VIEW-6.3 (GFX-VIEW T44)
 #[test]
-fn t44_the_sky_mixes_two_skydomes() {
+fn the_sky_mixes_two_skydomes() {
     let table: Vec<_> = [(0, 1), (1, 0), (3, 0), (12, 0), (20, 0), (22, 0), (23, 1)]
         .into_iter()
         .map(|(hour, sky)| entry(hour, 50, 50, sky))
@@ -874,7 +872,7 @@ fn without_a_table_the_xml_light() {
 // factor 1 below |e| 20 and 0.8 at |e| 28 with intensity 0.5.
 // spec: GFX-VIEW-2.3d (GFX-VIEW T30, T31)
 #[test]
-fn t30_t31_the_night_light_comes_from_above() {
+fn the_night_light_comes_from_above() {
     let Ok(root) = std::env::var("S2_GAME_DIR") else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
@@ -922,7 +920,7 @@ fn t30_t31_the_night_light_comes_from_above() {
 // whole D times 0.25 would give (13, 24, 9) lit.
 // spec: GFX-OBJ-2.4, GFX-VIEW-2.3d (GFX-VIEW T32)
 #[test]
-fn t32_a_tree_vertex_colour_scales_the_direct_light_only() {
+fn a_tree_vertex_colour_scales_the_direct_light_only() {
     let light = DayLight::XML;
     let n_dot_l = 0.766;
     let s = shadow_factor(light.elevation, light.shadow_intensity);
@@ -947,7 +945,7 @@ fn t32_a_tree_vertex_colour_scales_the_direct_light_only() {
 // a type-3 pattern of intensity 0 adds nothing.
 // spec: GFX-VIEW-2.4a (GFX-VIEW T33, T34)
 #[test]
-fn t33_t34_the_type_3_highlight() {
+fn the_type_3_highlight() {
     let d = DayLight::XML.light_d(1.0, 1.0);
     let up = [0.0, 0.0, 1.0];
     let pavement = [0.6, 5.0];
@@ -1032,9 +1030,9 @@ fn a_scripted_move_eases_to_the_jump_at_zoom_3() {
     assert!(gap(after) < 0.2, "{}", gap(after));
 }
 
-// GFX-VIEW-3.7 (T37): the follow camera: behind 4 back, 1 to the side, 2 up,
-// looking at his head height; ahead 5 on, looking at his face; the eye and
-// the view direction each go 5 % of the way a frame; the eye stays at least
+// GFX-VIEW-3.7 (GFX-VIEW T37): the follow camera: behind 4 back, 1 to the side,
+// 2 up, looking at his head height; ahead 5 on, looking at his face; the eye
+// and the view direction each go 5 % of the way a frame; the eye stays at least
 // max(ground + 1, 3) outside the building pose; the zoom plays no part.
 // spec: GFX-VIEW-3.7
 #[test]
@@ -1082,10 +1080,10 @@ fn the_follow_camera_trails_him() {
     assert!(follow_frame(low, eye, look, true, &flat).position[1] < 3.0);
 }
 
-/// GFX-WATER-2.6, T16: the mirror texture is 128 x 2^trunc(4 q) wide,
+/// GFX-WATER-2.6, GFX-WATER T16: the mirror texture is 128 x 2^trunc(4 q) wide,
 /// halved until it fits the back buffer, half as high: 2048 x 1024 on a
-/// 2560-wide back buffer at quality 1.0, 1024 x 512 on a 1024-wide one;
-/// none at quality below 0.25.
+/// 2560-wide back buffer at quality 1.0, 1024 x 512 on a 1024-wide one; none at
+/// quality below 0.25.
 #[test]
 fn mirror_texture_size_from_quality_and_back_buffer() {
     assert_eq!(mirror_texture_size(1.0, 2560), Some((2048, 1024)));
@@ -1115,7 +1113,7 @@ fn mirror_field_of_view_is_wider_by_three_percent() {
         horizontal.to_degrees()
     );
     assert!(v > vertical_fov(aspect));
-    // 2.6a 1: reflected in the surface's plane at -0.1 (3.3, 2026-11-09).
+    // 2.6a 1: reflected in the surface's plane at -0.1 (3.3).
     assert_eq!(
         reflect_in_water([1.0, 5.0, -2.0]),
         [1.0, 2.0 * WATER_SURFACE - 5.0, -2.0]
@@ -1123,10 +1121,10 @@ fn mirror_field_of_view_is_wider_by_three_percent() {
     assert!((reflect_in_water([0.0, 5.0, 0.0])[1] + 5.2).abs() < 1e-6);
 }
 
-/// GFX-WATER-2.6b, T16a: the sky alone from a camera looking down more
-/// than 30 degrees (the default 45), whatever the details; flatter views
-/// by n = round(4 x details): 0 sky, 1 and 2 sky and land, 3 also the
-/// settlers, 4 everything.
+/// GFX-WATER-2.6b, GFX-WATER T16a: the sky alone from a camera looking down
+/// more than 30 degrees (the default 45), whatever the details; flatter views
+/// by n = round(4 x details): 0 sky, 1 and 2 sky and land, 3 also the settlers,
+/// 4 everything.
 // spec: GFX-WATER-2.6b
 #[test]
 fn mirror_content_by_pitch_and_details() {
@@ -1157,20 +1155,20 @@ fn mirror_content_by_pitch_and_details() {
     assert_eq!(mirror_content(-0.3, 0.1), sky);
     assert_eq!(mirror_content(-0.3, 0.125), land);
     assert_eq!(mirror_content(-0.3, 0.624), land);
-    // n = 3: the settlers too (Q-1028).
+    // n = 3: the settlers too.
     assert_eq!(mirror_content(-0.3, 0.625), settlers);
     assert_eq!(mirror_content(-0.3, 0.874), settlers);
     assert_eq!(mirror_content(-0.3, 0.875), all);
 }
 
-/// GFX-OBJ-3.3 (T41): a settler pixel on flat ground at noon seen from
+/// GFX-OBJ-3.3 (GFX-OBJ T41): a settler pixel on flat ground at noon seen from
 /// straight above: D 1.2280, R = normalize(2 D N + L) = (0.2723, 0.9347,
-/// 0.2285), S 0.339 (a mirror reflection of the light would give 0.014); in
-/// a shadow D 0.6100, R (0.6257, 0.5769, 0.5251), S 0.0002. The shader
-/// takes the same terms.
-// spec: GFX-OBJ-3.3 (T41)
+/// 0.2285), S 0.339 (a mirror reflection of the light would give 0.014); in a
+/// shadow D 0.6100, R (0.6257, 0.5769, 0.5251), S 0.0002. The shader takes the
+/// same terms.
+// spec: GFX-OBJ-3.3 (GFX-OBJ T41)
 #[test]
-fn t41_the_settler_highlight() {
+fn the_settler_highlight() {
     let (n, l, v) = ([0.0, 1.0, 0.0], [0.4924, -0.7660, 0.4132], [0.0, 1.0, 0.0]);
     let near = |a: f32, b: f32, e: f32| (a - b).abs() < e;
     let d = 0.7660 * 0.8965 + 0.5413;
@@ -1202,9 +1200,9 @@ fn above_sector(g: &Grid, sx: u32, sy: u32) -> [f32; 3] {
     [x, 10.0, z]
 }
 
-// GFX-VIEW-1.5 (Q-1067) test (a): a 50 x 38 map has 13 x 10 sectors;
-// sector (0, 0) covers fields x 0..4, y 0..4; (11, 0) x 44..48; (12, 9)
-// x 48..49, y 36..37 (neighbours share a column and a row).
+// GFX-VIEW-1.5 test (a): a 50 x 38 map has 13 x 10 sectors; sector (0, 0)
+// covers fields x 0..4, y 0..4; (11, 0) x 44..48; (12, 9) x 48..49, y 36..37
+// (neighbours share a column and a row).
 // spec: GFX-VIEW-1.5
 #[test]
 fn sectors_and_their_field_ranges() {
@@ -1216,10 +1214,10 @@ fn sectors_and_their_field_ranges() {
     assert_eq!(sector_fields(1, 0, 50, 38).0, [4, 8]);
 }
 
-// GFX-VIEW-1.5 (Q-1067) test (b): a 2 x 2-sector map (8 x 8 fields), flat,
-// the root across a plane, the four sectors in view, P above sector (1, 0):
-// the list (1, 0), (0, 0), (1, 1), (0, 1). A sector outside a plane, or too
-// far, is left out.
+// GFX-VIEW-1.5 test (b): a 2 x 2-sector map (8 x 8 fields), flat, the root
+// across a plane, the four sectors in view, P above sector (1, 0): the list (1,
+// 0), (0, 0), (1, 1), (0, 1). A sector outside a plane, or too far, is left
+// out.
 // spec: GFX-VIEW-1.5
 #[test]
 fn the_list_starts_at_the_nearest_child() {
@@ -1267,11 +1265,11 @@ fn the_list_starts_at_the_nearest_child() {
     assert_eq!(tree.walk(high, 0.0, &whole), []);
 }
 
-// GFX-VIEW-1.5 (Q-1067) test (c): a 3 x 1-sector map, flat, a new tree, all
-// wholly in view, P above sector 2: the root appends child 1 (sector 2,
-// nearest) first, then child 0's subtree with its kept choice child 0: 2,
-// 0, 1. After a frame in which the root was across a plane (child 0 then
-// chose sector 1), the same view gives 2, 1, 0.
+// GFX-VIEW-1.5 test (c): a 3 x 1-sector map, flat, a new tree, all wholly in
+// view, P above sector 2: the root appends child 1 (sector 2, nearest) first,
+// then child 0's subtree with its kept choice child 0: 2, 0, 1. After a frame
+// in which the root was across a plane (child 0 then chose sector 1), the same
+// view gives 2, 1, 0.
 // spec: GFX-VIEW-1.5
 #[test]
 fn a_wholly_seen_subtree_keeps_its_last_choice() {
@@ -1364,11 +1362,11 @@ fn the_pick_takes_the_first_hit_in_the_list() {
     assert_eq!(tree.pick(&ridge, &[(0, 1)], origin, dir), None);
 }
 
-// GFX-VIEW-1.5 (Q-1069): a sector tests every cell whose top-left point lies
-// in its inclusive range, so the cell starting on the column it shares with
-// the next sector is found in its own turn; a cell on the map's last column
-// reads its far corners past the map (an even row's x = width is sample
-// column 4w), and a hit nearest such a corner picks nothing.
+// GFX-VIEW-1.5: a sector tests every cell whose top-left point lies in its
+// inclusive range, so the cell starting on the column it shares with the next
+// sector is found in its own turn; a cell on the map's last column reads its
+// far corners past the map (an even row's x = width is sample column 4w), and a
+// hit nearest such a corner picks nothing.
 // spec: GFX-VIEW-1.5
 #[test]
 fn a_sector_tests_the_cells_of_its_shared_column() {

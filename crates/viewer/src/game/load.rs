@@ -11,6 +11,7 @@ use s2_assets::s2m::{self, Map};
 use s2_assets::terrain_patterns::TerrainPatterns;
 use s2_assets::{rc00, GameDir};
 use s2_rules::RuleSet;
+use s2_sim::grid::direction::FLAG_DIRECTION;
 use s2_sim::{PlayerId, World};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -35,10 +36,9 @@ pub(crate) fn find_maps(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// UI-MENU-2.1 "The order of the maps" (Q-211 f, E-ui-030, T20): by the file
-/// name cut at the first `.`, `a`..`z` turned into `A`..`Z`, compared byte by
-/// byte, shorter first when one starts the other (so `_` sorts after every
-/// letter).
+/// UI-MENU-2.1 "The order of the maps": by the file name cut at the first `.`,
+/// `a`..`z` turned into `A`..`Z`, compared byte by byte, shorter first when one
+/// starts the other (so `_` sorts after every letter).
 pub(crate) fn sort_maps(maps: &mut [PathBuf]) {
     maps.sort_by_key(|path| {
         let name = path
@@ -246,7 +246,7 @@ pub(crate) struct MapAssets<'w> {
 }
 
 /// Replace the scene with the current map and fit the camera to it.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(crate) fn load_map(
     mut commands: Commands,
     mut viewer: ResMut<Viewer>,
@@ -620,8 +620,8 @@ pub(crate) fn load_map(
     // tutorial map with its first two callbacks (CAM-1.2).
     let kind = s2_rules::mission::map_kind(&path);
     *mission = crate::menus::campaign::MissionUi::new(&map_name(&path), kind, 0);
-    // CAM-1.3c (Q-1055): the book's title is the text keyed by the map's
-    // name (`book_title`).
+    // CAM-1.3c: the book's title is the text keyed by the map's name
+    // (`book_title`).
     mission.title = map.info.name.clone();
     if let (Some(t), Some(step)) = (mission.tutorial.as_mut(), viewer.tutorial_step) {
         t.step = step;
@@ -645,7 +645,7 @@ pub(crate) fn load_map(
     // A save of ours: the mission is the world's; the interface's part
     // comes from the save, and the map's script is loaded again without
     // its start callbacks, then its saved variables are set (CAM-1.1,
-    // FMT-SAV-3.12; which variables, Q-100 b: its whole numbers).
+    // FMT-SAV-3.12; FMT-SAV-3.12a: only its `sd_setValue` values).
     if let Some(saved) = own_header.as_ref().map(|h| &h.mission) {
         mission.target = saved.target;
         mission.debriefing = saved.debriefing.clone();
@@ -755,7 +755,7 @@ pub(crate) fn load_map(
                 site
             }
             // pair:<type>:<type>: two finished buildings side by side
-            // (hook W30: a project's model beside an original house).
+            // (a project's model beside an original house).
             other if other.starts_with("pair:") => {
                 let parts: Vec<&str> = other.split(':').collect();
                 let first = parts.get(1).and_then(|t| by_name(t));
@@ -778,9 +778,9 @@ pub(crate) fn load_map(
                 viewer.open = at;
                 at
             }
-            // building:<type>: a site of that type by the headquarters,
-            // built by `--until-built 100` (F52: a farm before and after its
-            // farmer comes, `--until-door Farm`).
+            // building:<type>: a site of that type by the headquarters, built
+            // by `--until-built 100` (a farm before and after its farmer comes,
+            // `--until-door Farm`).
             other if other.starts_with("building:") => {
                 site = by_name(&other["building:".len()..])
                     .and_then(|id| crate::tools::scenes::building(&mut world, PLAYER, id));
@@ -980,7 +980,7 @@ fn read_own_save(
         .as_ref()
         .ok_or("the game's rules did not load")?;
     let sim = rules.sim_rules().map_err(|e| e.to_string())?;
-    // W11 b: a save of another program or other rules overlays is refused;
+    // A save of another program or other rules overlays is refused;
     // so is a damaged one, also one that stops the game in its first ticks
     // (played on a copy first, docs/snapshot.md "The checks").
     let loaded = crate::game::save::read_tried(
@@ -1028,7 +1028,7 @@ pub(crate) fn door_held(viewer: &Viewer, world: &World) -> bool {
     }) else {
         return false;
     };
-    let Some(flag) = world.terrain().neighbour(building.at, 1) else {
+    let Some(flag) = world.terrain().neighbour(building.at, FLAG_DIRECTION) else {
         return false;
     };
     let doors = std::collections::HashMap::from([(building.at, flag)]);
@@ -1184,12 +1184,12 @@ mod tests {
         assert!(e.contains("64 x 64") && e.contains("64 x 48"), "{e}");
     }
 
-    /// UI-MENU-2.1 (T20): the shipped free-game maps come out in the order
-    /// read live; `_` sorts after the letters (`AB` before `A_B`) and a name
-    /// that starts another comes first.
-    // spec: UI-MENU-2.1 (T20)
+    /// UI-MENU-2.1 (UI-MENU T20): the shipped free-game maps come out in the
+    /// order read live; `_` sorts after the letters (`AB` before `A_B`) and a
+    /// name that starts another comes first.
+    // spec: UI-MENU-2.1 (UI-MENU T20)
     #[test]
-    fn t20_the_order_of_the_maps() {
+    fn the_order_of_the_maps() {
         let want = [
             "MP_2P_Storm_Coast",
             "MP_2P_Summer_Breeze",

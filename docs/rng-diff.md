@@ -1,5 +1,8 @@
 # The simulation's random draws: ours against the original's
 
+This page is a record of October 2026 and is not kept up to date. Its numbers are
+those of that time; how close the game is today is in [`fidelity.md`](fidelity.md).
+
 SIM-RNG-2.5 measured, in the original, how many times the simulation's
 generator draws in each tick of a game on MP_2P_Storm_Coast with the
 default set-up (OBS-30: player 0 a human who gives no command, player 1 the
@@ -98,14 +101,14 @@ the item of SIM-RNG-2.4's list (and its own spec) it stands for:
 | `hunting.rs` animal walk (`free_walk`) | an animal's starting direction and choices on its free path | **not listed (Q-232)** | ECO-FOOD-5.11 ("free path"), TRN-FREE-3.2 |
 | `hunting.rs` `animal_target` | the N of the animal's target search | an animal's target | ECO-FOOD-5.10 |
 | `specialists.rs` `next_spot` | a specialist's next spot | specialists' spot search | ECO-SPC-2.2 |
-| `production/mod.rs` `sapling_kind` | the forester's tree kind | the forester's tree kind | ECO-OUT-4.5 |
-| `production/mod.rs` `plant_spot` | the forester's (and farmer's) planting spot | the forester's spot search, outdoor work | ECO-OUT-4.2 to 4.5, ECO-FOOD-3.3 |
-| `production/mod.rs` `start_fishing` | the fisher's spot | the fisher's spot | ECO-OUT-4.9, ECO-FOOD-4 |
+| `production/deposits.rs` `sapling_kind` | the forester's tree kind | the forester's tree kind | ECO-OUT-4.5 |
+| `production/search.rs` `plant_spot` | the forester's (and farmer's) planting spot | the forester's spot search, outdoor work | ECO-OUT-4.2 to 4.5, ECO-FOOD-3.3 |
+| `production/fishing.rs` `start_fishing` | the fisher's spot | the fisher's spot | ECO-OUT-4.9, ECO-FOOD-4 |
 | `distribution.rs` `take_out` | the first flag record a warehouse sends goods marked "out" to | wares (transport, one place), presumably | ECO-DIST-1.7 |
-| `combat.rs` `send_attackers` | an attacker record's round counter, draw mod 2 | a fighter's start values, presumably | MIL-ATK-2.3 |
-| `combat.rs` duel round | r1 and r2, each draw mod 7 | each duel round | MIL-ATK-6.3 |
+| `combat/orders.rs` `send_attackers` | an attacker record's round counter, draw mod 2 | a fighter's start values, presumably | MIL-ATK-2.3 |
+| `combat/duel.rs` duel round | r1 and r2, each draw mod 7 | each duel round | MIL-ATK-6.3 |
 | `conquest.rs` catapult | the miss test (mod 19) and a miss's direction (mod 6) | the catapult's aim | MIL-CON-5.4 |
-| `navy.rs` making room | the direction a ship moves off a harbour spot | ships: making room at a harbour | SHIP-3.3 |
+| `navy/ships.rs` making room | the direction a ship moves off a harbour spot | ships: making room at a harbour | SHIP-3.3 |
 
 Built since (2026-10-19, SIM-RNG-2.4a): the shuffled start positions
 (SIM-START-3.2), every new

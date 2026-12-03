@@ -44,7 +44,8 @@ be connected. Distances are field distances (MAP-GRID-2.1).
 - **ECO-REQ-0.2** Full order of one logic tick (E-mil-001): raise
   the tick counter `t` (a new map stores -1, so the first tick is `t = 0`);
   the players' queued commands; two global updates (not traced); all
-  buildings of all players (each building's update, in the list order of 0.1)
+  buildings of all players (each building's update, in the list order of 0.1),
+  then the burning ruins' countdown (`MIL-conquest.md` MIL-CON-4.1a, added 2026-12-03)
   and then the request queue (one for all players, 2.1); roads
   (ECO-REQ-1.1); one further global update (not traced); settlers (**six lists
   updated one after the other: workers, constructors, carriers and helpers
@@ -91,6 +92,14 @@ be connected. Distances are field distances (MAP-GRID-2.1).
   - waterway with no boat carrier and no open request: request a **boat
     helper** (`good_shipHelper`).
   A road has at most one open request at a time.
+  **The roads' order (2026-12-01, E-eco-075: code reading; high for the order by player, medium
+  for the order within a player):** the pass goes **player by player** (player 0 first), and
+  within a player through that player's own road list; so the requests filed in one tick enter
+  the queue (ECO-REQ-2.1) grouped by player. Going by a road number over all players gives the
+  same queue except when a player's road was made after a road of a higher-numbered player and
+  both file in the same tick (seen twice in the recorded games, neither moved a measured tick).
+  Within a player the list is in the order the roads were made, by their object numbers (measured
+  2026-12-03, T50; high). A road kept in a place an older road left is not asked earlier.
 - **ECO-REQ-1.2 Leveller.** Each tick, a construction site of size medium,
   large or harbour whose levelling is not complete, that has no leveller and
   whose six neighbours do not all have the site field's height, requests a
@@ -554,10 +563,21 @@ and handed into the building.
   it; only a ware no order takes gets its warehouse here. Measured as: freed (destination, order and
   next flag cleared, put on the free-ware list, claim kept) at the transport step that follows the
   removal, before that step's matching and storage runs: the war moves and every Storm Coast pair is
-  unchanged. Freeing it inside every removal and dropping the claim as well was measured wrong (the
+  unchanged.
+  **The destination and next flag go in the removal itself** (2026-12-03, E-eco-079: the recording
+  E-trace-041 and an experiment build; high): a carrier whose put-down ends later in that tick does
+  not find the ware ready (T51); only the free-list order and the matching wait for the next step.
+  Freeing it inside every removal and dropping the claim as well was measured wrong (the
   long Storm Coast pairs part from about trace tick 17 300 and 29 800). Confidence: high for the
   case measured (a building torn down by the computer player at the end of a tick); medium for a
   building removed in the middle of a tick (burnt, captured, land lost). Test T42.
+  **A ware in a carrier's hand (added 2026-11-30, E-eco-070: E-trace-044 and an experiment build;
+  medium, one case; T49):** the removal takes its destination too (the recording's row after the
+  removal shows it carried, without destination). The carrier carries it on to the flag his walk
+  goes to and puts it down there; it then lies without destination and without next flag, so no
+  carrier claims it at the put-down, and it joins the free-ware list then (5.4a 1), after the wares
+  the removal freed (the order below). The next
+  matching can give it to another order, and that order's next flag decides who takes it up.
   **The order on the free-ware list (2026-11-30; E-eco-068, the Paradise Island recording and an
   experiment build, high for this case).** The wares lying for the removed building join the
   free-ware list at the removal (5.4a case 2). A ware bound for it that was **in a carrier's hands**
@@ -680,6 +700,9 @@ and handed into the building.
 | T46 | 5.7 (a), the order open again as it was: E-trace-038 (MP_6P_the_others), player 1's plank orders; the plank 19559 lying at (60, 95) for the site 19222 (54, 104) loses its way at counter 4 829 (the network splits) and is given at once to the site 19526 (66, 95) | the choices of the headquarters' planks at the matchings of 4 873 and 4 950 | the order of (54, 104) comes back with its old stamp; in the cut-off part the choice of 4 829 marks an old order of (54, 100) instead; 4 873 serves the other order of (54, 100) (recorded: plank 19675 out at 4 879), and 4 950 serves (66, 95), the oldest stamp (recorded: plank 19735 to 19526 at 4 959). A new order with stamp 0 for (54, 104) sends the plank of 4 950 to (54, 100). Experiment build: the game's settlers 5 500 -> 9 140, buildings 5 850 -> 11 970, generator 5 916 -> 9 484; every other pair unchanged |
 | T47 | 2.5 (a soldier request's key): one player, military buildings M1 and M2 whose flags are in the same road network, M3 in another network; one tick's queue holds soldier requests of M1, M2, M3 in that order and no warehouse can send a soldier to M1 | the tick's tries | M1's request fails; M2's is **skipped** (same profession, same network: it stays in the queue untried); M3's is tried. A geologist request for a flag F is keyed by F's network. In the war (E-trace-019) the two soldier requests of counter 26 134 follow this: keying them by their own buildings sent a soldier one tick early (experiment build: war settlers 26 130 -> 26 560, buildings 26 590 -> 26 780, generator 26 132 -> 26 548) |
 | T48 | 5.5 with 5.4a, the order of joining (E-eco-068): E-trace-041 (MP_6P_Paradise_Island), player 3's site on (192, 95) torn down by the computer player in counter 6 544; its plank 470446 lies at the flag (185, 85), its plank 469885 is in carrier 467016's hands and is put down on the flag (184, 88) in counter 6 545, a matching tick; the site on (191, 93) has an open plank order, and both planks are at field distance 10 from it | the matching of 6 545 | the order goes to 470446 (wares table, counter 6 549: 470446 bound for (191, 93), 469885 for the warehouse (185, 86) by the storage run), and carrier 467232 of the road (185, 89) .. (184, 88) stays idle. Putting 469885 first (both freed in one pass in ware-number order) gives it the order: the settlers differ from trace tick 6 550 and the generator from 6 560; with the rule (experiment build) 8 950 and 10 148, every other pair unchanged |
+| T49 | 5.5, a carried ware for a removed building (added 2026-11-30, E-eco-070): E-trace-044 (four players), player 2's plank 17591 carried by 14501 (road (47, 21) - (49, 21)) towards (47, 21) for the site on (44, 20); the computer player tears that site down between counters 12 079 and 12 089 (its flag (45, 21) stays); the road (45, 21) - (47, 21) has its carrier 15740 idle on (46, 21) | the plank and both carriers | at 12 089 the plank is carried without destination; 14501 puts it down at (47, 21) about 12 100; 15740 does not move; the next matching gives it to the site on (50, 27) with next flag (49, 21), and 14501 takes it up again (Pickup at trace tick 12 110) and carries it back east ((191 080, 84 000) at 12 120, (192 880, 84 000) at 12 130). Keeping the old destination to the put-down gives it the next flag (45, 21) and sends 15740 out for it |
+| T50 | 1.1 the roads' order within a player (E-trace-041, Paradise Island): player 4's roads 480257 "113,63 .. 111,57" and 480268 "111,57 110,57 110,56", both made in counter 27 181 | their carrier requests | 480273 for 480257, then 480274 for 480268; the first is served in 27 203 (carrier 480283), joining two ware networks (number 480284). The other order gives 480283 to 480268 and no number 480284 |
+| T51 | 5.5 (E-eco-079): E-trace-041 (Paradise Island), counter 22 652: the computer player tears down the site 477644 (117, 25); plank 477863, bound for it, lies at (115, 38) with next flag (115, 40), put down there by carrier 467633, whose second put-down action ends in that tick | the carrier | he does not claim it: his walk to the idle field is at progress 0 in 22 653; the plank is given to the castle by 22 659 and claimed about 22 686. Keeping the destination until the next step lets him take it at once: the game differs from 22 660 |
 
 ## Evidence
 
@@ -731,6 +754,9 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ship-021, E-trace-013 | code reading, recording, experiment build | (session 2026-11-23): R3's settlers, stocks, wares, streets and good flags at counters 56099 .. 56300; the warehouse choice's harbour count | 5.3 a harbour as H (T45) |
 | E-eco-062, E-trace-019 | code reading, recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the links of every request kind and the skip key's three cases; the war's queue at counter 26 134 | 2.5 'which requests, exactly' (T47) |
 | E-eco-068, E-trace-041 | recording, experiment build | (session 2026-11-30 points): E-trace-041 wares, buildings and settlers tables, counters 6 500 .. 6 620 | 5.5 the order on the free-ware list (T48) |
+| E-eco-070, E-trace-044 | recording, experiment build | (session 2026-12-02 rec): E-trace-044 wares, streets and settlers tables, plank 17591 and carriers 14501, 15740 counters 12 079 .. 12 139 | 5.5 a carried ware for a removed building (T49) |
+| E-eco-075, E-trace-038 | code reading, experiment build | (session inv-2026-12-02-points): the roads pass (player by player, each player's road list); the catapult game's carrier request of counter 31 330 | ECO-REQ-1.1 the roads' order; Q-1112 (catapult case) |
+| E-eco-079, E-trace-041 | recording, experiment build | (session 2026-12-04 points): the wares, settlers and streets tables at 22 649 .. 22 700 and 27 179 .. 27 204 | 5.5 (T51), 1.1 the roads' order (T50) |
 
 ## Open questions
 

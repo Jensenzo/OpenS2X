@@ -41,10 +41,10 @@ pub fn free_maps_of(maps: &[PathBuf], projects: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
-/// UI-MENU-2.1 (Q-211 f, T20): a map's place in Select Map's list: its
-/// file name cut at the first `.`, `a`..`z` turned into `A`..`Z`, compared
-/// byte by byte, shorter first when one is the start of the other (so `_`
-/// sorts after every letter: `AB` before `A_B`).
+/// UI-MENU-2.1: a map's place in Select Map's list: its file name cut at the
+/// first `.`, `a`..`z` turned into `A`..`Z`, compared byte by byte, shorter
+/// first when one is the start of the other (so `_` sorts after every letter:
+/// `AB` before `A_B`).
 pub fn map_sort_key(p: &Path) -> Vec<u8> {
     let name = p
         .file_name()
@@ -54,10 +54,10 @@ pub fn map_sort_key(p: &Path) -> Vec<u8> {
     cut.bytes().map(|b| b.to_ascii_uppercase()).collect()
 }
 
-/// UI-MENU-2.1 "How the rows look" (T22): a row's text colour by the
-/// map's kind. Ours lists the free game folder only: a file name starting
-/// with `MP_` (case as written) is tan, `sp` and a digit pale pink-grey,
-/// any other (253, 139, 107); a file that is gone red.
+/// UI-MENU-2.1 "How the rows look": a row's text colour by the map's kind. Ours
+/// lists the free game folder only: a file name starting with `MP_` (case as
+/// written) is tan, `sp` and a digit pale pink-grey, any other (253, 139, 107);
+/// a file that is gone red.
 pub fn map_row_colour(p: &Path) -> [u8; 3] {
     if !p.as_os_str().is_empty() && p.is_absolute() && !p.exists() {
         return MAP_ROW_MISSING;
@@ -76,19 +76,19 @@ pub fn map_row_colour(p: &Path) -> [u8; 3] {
     }
 }
 
-/// UI-MENU-2.1: the rows' text colours by kind.
+/// The rows' text colours by kind (UI-MENU-2.1).
 pub const MAP_ROW_MP: [u8; 3] = [238, 189, 115];
 pub const MAP_ROW_SP: [u8; 3] = [219, 199, 186];
 pub const MAP_ROW_OTHER: [u8; 3] = [253, 139, 107];
 pub const MAP_ROW_MISSING: [u8; 3] = [255, 0, 0];
-/// UI-MENU-2.1: a row's bar, `uiElements0` (8, 8, 248 x 20), and under the
-/// pointer (8, 32).
+/// A row's bar, `uiElements0` (8, 8, 248 x 20), and under the pointer
+/// (UI-MENU-2.1, 8, 32).
 pub const MAP_ROW_BAR: [u32; 4] = [8, 8, 248, 20];
 pub const MAP_ROW_BAR_HOVER: [u32; 2] = [8, 32];
 /// UI-MENU-2.1: the text's left edge in the bar ("about 9 px").
 pub const MAP_ROW_TEXT_X: f32 = 9.0;
-/// UI-MENU-2.1, 1.8 b: the text's line top in the bar: the bar's middle
-/// (10) less half of `light_system`'s 16 px line.
+/// The text's line top in the bar: the bar's middle (10) less half of
+/// `light_system`'s 16 px line (UI-MENU-2.1, 1.8 b).
 pub const MAP_ROW_TEXT_DROP: f32 = 2.0;
 
 pub(crate) fn stem(p: &Path) -> String {
@@ -110,8 +110,8 @@ pub(crate) fn desktop_origin(screen: [f32; 2]) -> [f32; 2] {
 pub(crate) const LOGO_PATCH: [u32; 4] = [690, 595, 230, 100];
 
 /// The main menu's parchment and logo, without its buttons: the
-/// parchment `uiTitle` with its publisher logos covered (OBS-19;
-/// the town picture on the left sheet is not drawn, Q-211).
+/// parchment `uiTitle` with its publisher logos covered (OBS-19; the town
+/// picture on the left sheet is not drawn).
 pub fn main_menu_background(screen: [f32; 2]) -> Panel {
     let mut p = Panel::new(PanelId::Menu, [0.0, 0.0]);
     background(&mut p, screen);
@@ -142,8 +142,7 @@ pub fn main_menu_background(screen: [f32; 2]) -> Panel {
     p
 }
 
-/// UI-MENU-1.1's background, `ui_back`, stretched over the whole screen
-/// (Q-189 c).
+/// UI-MENU-1.1's background, `ui_back`, stretched over the whole screen.
 pub fn background(p: &mut Panel, screen: [f32; 2]) {
     p.sized(Atlas::Back, [0, 0, 512, 512], [0.0, 0.0], screen);
 }
@@ -161,8 +160,8 @@ pub(crate) fn desktop(screen: [f32; 2]) -> Panel {
     p
 }
 
-/// UI-MENU-1.4: a menu text button: the 208 x 32 bar with its label
-/// centred, raised by 0.003 of the 768 px menu height.
+/// A menu text button: the 208 x 32 bar with its label centred, raised by 0.003
+/// of the 768 px menu height (UI-MENU-1.4).
 pub(crate) fn text_button(
     p: &mut Panel,
     text: String,
@@ -181,8 +180,8 @@ pub(crate) fn text_button(
     });
 }
 
-/// UI-MENU-1.4: a smaller text button inside a dialog: the 152 x 22 bar,
-/// teal when highlighted, its label in `light_system`.
+/// A smaller text button inside a dialog: the 152 x 22 bar, teal when
+/// highlighted, its label in `light_system` (UI-MENU-1.4).
 pub(crate) fn dialog_button(
     p: &mut Panel,
     text: String,
@@ -201,13 +200,13 @@ pub(crate) fn dialog_button(
     });
 }
 
-/// UI-MENU-1: the main menu: the parchment, the logo at (677, 17), the
-/// buttons from (700, 250) stepping 50. UI-MENU-1.2 (Run D): all five are
-/// enabled; MULTIPLAYER has the normal bar but does nothing here (no
-/// network game). Single player opens the single-player page (OBS-20).
-/// A project's `entries` (`docs/extending.md`) take the two empty rows
-/// between CREDITS and EXIT; the original buttons keep their places. Its
-/// `footer` line is in `dark_system`, right-aligned at [`MENU_FOOTER`].
+/// UI-MENU-1: the main menu: the parchment, the logo at (677, 17), the buttons
+/// from (700, 250) stepping 50. UI-MENU-1.2: all five are enabled; MULTIPLAYER
+/// has the normal bar but does nothing here (no network game). Single player
+/// opens the single-player page (OBS-20).
+/// A project's `entries` (`docs/extending.md`) take the two empty rows between
+/// CREDITS and EXIT; the original buttons keep their places. Its `footer` line
+/// is in `dark_system`, right-aligned at [`MENU_FOOTER`].
 pub fn main_menu(
     texts: &Texts,
     screen: [f32; 2],
@@ -264,9 +263,9 @@ pub fn main_menu(
 /// EXIT (550) and the scroll's roll (about 695).
 pub const MENU_FOOTER: [f32; 2] = [908.0, 672.0];
 
-/// UI-MENU-1.9 (Q-185 c, E-ui-031): the frame of Select Map, Save Game and
-/// Load Game: their own picture, `uiBigDialog` (8, 8, 376 x 464), drawn 1:1
-/// and centred on the screen, the dialog taking the picture's size.
+/// The frame of Select Map, Save Game and Load Game: their own picture,
+/// `uiBigDialog` (8, 8, 376 x 464), drawn 1:1 and centred on the screen, the
+/// dialog taking the picture's size (UI-MENU-1.9).
 pub const MENU_DIALOG: [f32; 2] = [376.0, 464.0];
 
 /// UI-MENU-1.9: a menu dialog over the parchment, the standard dialog of
@@ -277,9 +276,9 @@ pub(crate) fn menu_dialog(screen: [f32; 2], title: &str) -> (Panel, [f32; 2]) {
     menu_dialog_on(screen, title, Atlas::BigDialog, [8, 8, 376, 464])
 }
 
-/// UI-MENU-1.9, 4.0: a menu dialog on the frame picture `rect` of `atlas`
-/// (376 x 464: `uiBigDialog` or the settings' `uiDepot`), drawn 1:1 and
-/// centred, with the standard title.
+/// A menu dialog on the frame picture `rect` of `atlas` (376 x 464:
+/// `uiBigDialog` or the settings' `uiDepot`), drawn 1:1 and centred, with the
+/// standard title (UI-MENU-1.9, 4.0).
 pub(crate) fn menu_dialog_on(
     screen: [f32; 2],
     title: &str,
@@ -302,9 +301,9 @@ pub(crate) fn menu_dialog_on(
     (p, o)
 }
 
-/// UI-GAME-1.8, UI-MENU-1.9: a menu dialog's close button `uiElements3`
-/// (415, 32, 24 x 24) at (w - 40, 5) from its corner `o`, `!Close this
-/// dialog.`: it goes back.
+/// A menu dialog's close button `uiElements3` (415, 32, 24 x 24) at (w - 40, 5)
+/// from its corner `o`, `!Close this dialog.`: it goes back (UI-GAME-1.8,
+/// UI-MENU-1.9).
 pub(crate) fn menu_close(p: &mut Panel, texts: &Texts, o: [f32; 2]) {
     p.button(
         Atlas::Elements3,
@@ -336,12 +335,11 @@ pub(crate) fn settings_dialog(screen: [f32; 2], title: &str) -> (Panel, [f32; 2]
     (p, o)
 }
 
-/// UI-SETUP-1.8 (Run D, from the code; OBS-20): the free play setup on
-/// the left sheet, panel pixels.
+/// UI-SETUP-1.8 (from the code; OBS-20): the free play setup on the left sheet,
+/// panel pixels.
 pub(crate) mod layout {
-    /// The map button; its caption above it (the offset is Q-301 b: the
-    /// map button is not an option row, UI-SETUP-1.8's caption rule names
-    /// those).
+    /// The map button; its caption above it (the map button is not an option
+    /// row, UI-SETUP-1.8's caption rule names those).
     pub const MAP_BAR: [f32; 2] = [119.0, 124.0];
     pub const CAPTION_ABOVE: f32 = 16.0;
     /// The preview's frame and the picture inside it.
@@ -355,18 +353,17 @@ pub(crate) mod layout {
         [232.0, 230.0],
     ];
     /// The column rule between map and settings, the rule over the players
-    /// (read from the photo, OBS-20; not in 1.8, Q-211 a).
+    /// (read from the photo, OBS-20; not in 1.8).
     pub const COLUMN_RULE: [f32; 4] = [342.0, 146.0, 1.0, 150.0];
     pub const PLAYERS_RULE: [f32; 4] = [120.0, 307.0, 533.0, 1.0];
     /// The options' drop-downs, each with its caption above.
     pub const OPTIONS: [f32; 2] = [433.0, 124.0];
     pub const OPTIONS_STEP: f32 = 45.0;
-    /// UI-SETUP-1.8 (Q-331 answered 2026-11-09 c, T15): an option row's
-    /// caption is the drop-down's own text line, left-aligned on the bar's
-    /// left edge at (0, -10 px) from its top-left, the line centred
-    /// vertically there as every label's (UI-MENU-1.8 b): with
-    /// `dark_system`'s line height 16 its line box runs from 18 to 2 px
-    /// above the bar's top.
+    /// An option row's caption is the drop-down's own text line, left-aligned
+    /// on the bar's left edge at (0, -10 px) from its top-left, the line
+    /// centred vertically there as every label's (UI-MENU-1.8 b): with
+    /// `dark_system`'s line height 16 its line box runs from 18 to 2 px above
+    /// the bar's top (UI-SETUP-1.8).
     pub const OPTION_CAPTION_ABOVE: f32 = 10.0;
     /// Slot i at P = SLOT + SLOT_STEP x (i mod 2, i / 2).
     pub const SLOT: [f32; 2] = [180.0, 405.0];
@@ -377,12 +374,12 @@ pub(crate) mod layout {
     pub const PORTRAIT: [f32; 2] = [-47.0, -25.0];
     pub const BARS: [f32; 2] = [45.0, -22.0];
     pub const BAR_STEP: f32 = 22.0;
-    /// START: its position is Q-301 b; read from the photo.
+    /// START: its position is read from the photo.
     pub const START: [f32; 2] = [446.0, 649.0];
 }
 
-/// UI-SETUP-1.8a (d): the start markers' colours by colour index, and the
-/// brown of a start position no slot has chosen.
+/// The start markers' colours by colour index, and the brown of a start
+/// position no slot has chosen (UI-SETUP-1.8a d).
 pub(crate) const MARKER_COLOURS: [[u8; 3]; 8] = [
     [90, 90, 255],
     [255, 90, 90],
@@ -394,13 +391,13 @@ pub(crate) const MARKER_COLOURS: [[u8; 3]; 8] = [
     [192, 192, 192],
 ];
 pub(crate) const MARKER_UNCHOSEN: [u8; 3] = [128, 64, 0];
-/// UI-SETUP-1.8a (c): the black copies' offsets.
+/// The black copies' offsets (UI-SETUP-1.8a c).
 pub(crate) const MARKER_OUTLINE: [[f32; 2]; 4] = [[-2.0, 0.0], [2.0, 0.0], [0.0, 2.0], [0.0, -2.0]];
 
-/// UI-SETUP-1.8a: one marker per start position of the map: the number
-/// k + 1, at p = (122 + x 98 / W, 159 + (H - y) 98 / H) in panel pixels,
-/// coloured by the first of the six slots whose start position is k (its
-/// colour index, UI-SETUP-1.8), brown when no slot has it.
+/// One marker per start position of the map: the number k + 1, at p = (122 + x
+/// 98 / W, 159 + (H - y) 98 / H) in panel pixels, coloured by the first of the
+/// six slots whose start position is k (its colour index, UI-SETUP-1.8), brown
+/// when no slot has it (UI-SETUP-1.8a).
 pub fn start_markers(summary: &MapSummary, slots: &[Slot]) -> Vec<(String, [f32; 2], [u8; 3])> {
     let (w, h) = (summary.size.0.max(1) as f32, summary.size.1.max(1) as f32);
     summary
@@ -428,9 +425,8 @@ pub fn start_markers(summary: &MapSummary, slots: &[Slot]) -> Vec<(String, [f32;
 /// The labels on the parchment: `dark_system` in its own colour.
 pub(crate) const INK: [u8; 3] = [255, 255, 255];
 
-/// UI-SETUP-1.8 (Q-211 b, T16): a slot's level: 2 for a human, the
-/// computer's strength, 0 for an open or closed slot (ours has closed
-/// ones).
+/// UI-SETUP-1.8: a slot's level: 2 for a human, the computer's strength, 0 for
+/// an open or closed slot (ours has closed ones).
 pub(crate) fn slot_level(slot: &Slot) -> usize {
     match slot.kind {
         SlotKind::Human => 2,
@@ -439,9 +435,9 @@ pub(crate) fn slot_level(slot: &Slot) -> usize {
     }
 }
 
-/// UI-SETUP-1.8 (Q-211 b, T16): the portrait of tribe T at level L, 46 x 80
-/// from `uiElements0` (16 + 168 T + 56 L, 512); hovered and pressed 88 rows
-/// lower, (16 + 168 T + 56 L, 600).
+/// UI-SETUP-1.8: the portrait of tribe T at level L, 46 x 80 from `uiElements0`
+/// (16 + 168 T + 56 L, 512); hovered and pressed 88 rows lower, (16 + 168 T +
+/// 56 L, 600).
 pub(crate) fn portrait(tribe: usize, level: usize) -> [u32; 4] {
     [
         16 + 168 * tribe.min(2) as u32 + 56 * level.min(2) as u32,
@@ -451,16 +447,14 @@ pub(crate) fn portrait(tribe: usize, level: usize) -> [u32; 4] {
     ]
 }
 
-/// UI-SETUP-1.8 (Q-211 b, T16): the emblem (the severity button) of level
-/// L, 48 x 48 from `uiElements0` (520 + 48 L, 8); hovered and pressed 48
-/// rows lower.
+/// UI-SETUP-1.8: the emblem (the severity button) of level L, 48 x 48 from
+/// `uiElements0` (520 + 48 L, 8); hovered and pressed 48 rows lower.
 pub(crate) fn emblem(level: usize) -> [u32; 4] {
     [520 + 48 * level.min(2) as u32, 8, 48, 48]
 }
 
-/// UI-SETUP-1.8 (Q-211 b, T16): the colour square of colour c, 24 x 24 from
-/// `uiElements0` (520 + 24 (c mod 2), 216 + 24 floor(c / 2)), the same in
-/// every state.
+/// UI-SETUP-1.8: the colour square of colour c, 24 x 24 from `uiElements0`
+/// (520 + 24 (c mod 2), 216 + 24 floor(c / 2)), the same in every state.
 pub(crate) fn colour_square(colour: usize) -> [u32; 4] {
     [
         520 + 24 * (colour % 2) as u32,
@@ -480,8 +474,8 @@ pub fn drop_entries(menu: &MenuState, texts: &Texts, drop: Drop) -> Vec<String> 
             .iter()
             .map(|n| texts.name(n).to_owned())
             .collect(),
-        // ECO-HQ-5.2: the names of the start resources settings are open
-        // (Q-211); these are the language file's.
+        // ECO-HQ-5.2: the names of the start resources settings are open; these
+        // are the language file's.
         Drop::Resources => keys(&["!Low", "!Medium", "!High"]),
         // UI-SETUP-1.8: in the code's order.
         Drop::Victory => keys(&[
@@ -601,8 +595,7 @@ pub(crate) fn drop_down(
     });
 }
 
-/// The open drop-down's list under its bar: one 152 x 22 row per entry
-/// (the list's art is Q-211).
+/// The open drop-down's list under its bar: one 152 x 22 row per entry.
 pub(crate) fn drop_list(
     p: &mut Panel,
     menu: &MenuState,
@@ -624,10 +617,10 @@ pub(crate) fn drop_list(
     }
 }
 
-/// UI-MENU-1.5 (Run D): the single-player scroll: the logo at (677, 17)
-/// and in UI-MENU-1.2's column CONTINUE (enabled while the autosave
-/// exists), LOAD GAME, a gap, CAMPAIGN, TUTORIAL, FREEPLAY GAME, a gap,
-/// BACK; the button of the open page (`open`) is drawn pressed.
+/// UI-MENU-1.5: the single-player scroll: the logo at (677, 17) and in
+/// UI-MENU-1.2's column CONTINUE (enabled while the autosave exists), LOAD
+/// GAME, a gap, CAMPAIGN, TUTORIAL, FREEPLAY GAME, a gap, BACK; the button of
+/// the open page (`open`) is drawn pressed.
 pub fn single_player_scroll(
     p: &mut Panel,
     texts: &Texts,
@@ -666,6 +659,7 @@ pub fn single_player_scroll(
 /// map button with its preview, size and players, the start resources,
 /// victory condition and fog of war, a row per player (emblem, colour,
 /// portrait, HQ, kind, team) and START.
+#[expect(clippy::too_many_lines)]
 pub fn free_play(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
     let mut p = Panel::new(PanelId::Menu, [0.0, 0.0]);
     background(&mut p, screen);
@@ -803,8 +797,8 @@ pub fn free_play(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
             selected: false,
         });
         if slot.kind != SlotKind::Closed {
-            // UI-SETUP-1.8 (Q-211 b): the portrait and emblem of the slot's
-            // level (the human the third, a computer that of its strength).
+            // UI-SETUP-1.8: the portrait and emblem of the slot's level (the
+            // human the third, a computer that of its strength).
             let level = slot_level(&slot);
             let face = portrait(usize::try_from(slot.tribe).unwrap_or(0), level);
             p.widgets.push(Widget::Button {
@@ -871,10 +865,9 @@ pub fn free_play(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
         MenuAction::StartGame,
         !players.is_empty() && distinct,
     );
-    // UI-SETUP-1.8 (E-ui-035): START is made with `!START_BUTTON_TOOLTIP`,
-    // which the human slot's row replaces when it is filled: "Ready to
-    // start" while the start positions are distinct, else "Double
-    // allocation of HQ".
+    // UI-SETUP-1.8: START is made with `!START_BUTTON_TOOLTIP`, which the human
+    // slot's row replaces when it is filled: "Ready to start" while the start
+    // positions are distinct, else "Double allocation of HQ".
     p.tooltips.push((
         Action::Menu(MenuAction::StartGame),
         texts
@@ -998,13 +991,13 @@ pub fn select_map(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
 /// 197) 24 x 194 with the 24 x 24 thumb (8, 104) on it; the up arrow (8,
 /// 128) at (0, -19) from the bar, the down arrow (104, 128) at its foot
 /// (0, 194), each with its looks 32 and 64 px to the right (highlighted,
-/// pressed: which is which is medium). Q-1042 (answered, E-ui-029): the bar
-/// keeps its value v, the list follows it ([`bar_first`]), an arrow steps v
-/// by 1 / floor(N / 2) ([`bar_step`]), the thumb's top 170 v px down, in the
-/// middle while everything fits, the arrows off at the ends and both while
-/// it fits; an arrow held steps again every 0.05 s ([`super::bar_repeat`],
-/// the UI's press handling), and the pressed bar (track or thumb) pulls v
-/// toward the pointer ([`super::bar_chase`]).
+/// pressed: which is which is medium). The bar keeps its value v, the list
+/// follows it ([`bar_first`]), an arrow steps v by 1 / floor(N / 2)
+/// ([`bar_step`]), the thumb's top 170 v px down, in the middle while
+/// everything fits, the arrows off at the ends and both while it fits; an arrow
+/// held steps again every 0.05 s ([`super::bar_repeat`], the UI's press
+/// handling), and the pressed bar (track or thumb) pulls v toward the pointer
+/// ([`super::bar_chase`]).
 fn map_scroll_bar(p: &mut Panel, menu: &MenuState, list: [f32; 2]) {
     list_scroll_bar(
         p,
@@ -1017,8 +1010,8 @@ fn map_scroll_bar(p: &mut Panel, menu: &MenuState, list: [f32; 2]) {
 }
 
 /// UI-MENU-2.1 "The scroll bar" of a list box of 11 rows whose corner is
-/// `list`, `count` entries, its bar's value `v`; the arrows send `scroll`,
-/// the pressed track `track` (Save Game's list has the same bar, Q-1042).
+/// `list`, `count` entries, its bar's value `v`; the arrows send `scroll`, the
+/// pressed track `track` (Save Game's list has the same bar).
 pub(crate) fn list_scroll_bar(
     p: &mut Panel,
     count: usize,
@@ -1030,8 +1023,8 @@ pub(crate) fn list_scroll_bar(
     const TRACK: f32 = 194.0;
     const THUMB: f32 = 24.0;
     let bar = [list[0] + 252.0, list[1] + 18.0];
-    // Q-1042 (c): the whole bar takes the press (the thumb drawn over it
-    // lets it through); the UI sends `track` with the pointer's offset.
+    // UI-MENU-2.1: the whole bar takes the press (the thumb drawn over it lets
+    // it through); the UI sends `track` with the pointer's offset.
     p.widgets.push(Widget::Button {
         atlas: Atlas::Elements0,
         rect: [456, 197, 24, 194],
@@ -1044,9 +1037,9 @@ pub(crate) fn list_scroll_bar(
         enabled: true,
         selected: false,
     });
-    // Q-1042 (a), (b): the thumb's top 170 v px down the bar, not rounded
-    // (v 0.5 while everything fits); the up arrow off at v = 0, the down
-    // arrow at v = 1, both while it fits.
+    // UI-MENU-2.1: the thumb's top 170 v px down the bar, not rounded (v 0.5
+    // while everything fits); the up arrow off at v = 0, the down arrow at v =
+    // 1, both while it fits.
     let fits = count <= MAP_ROWS;
     let v = if fits { 0.5 } else { v.clamp(0.0, 1.0) };
     let along = (TRACK - THUMB) * v;

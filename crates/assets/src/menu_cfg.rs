@@ -3,7 +3,7 @@
 //! (`specs/UI-menus.md` UI-MENU-0.3a). Only the two calls the films need
 //! are read, line by line; the rest of the script is ignored.
 
-/// UI-MENU-0.3a: the voice track of a language not in the map.
+/// The voice track of a language not in the map (UI-MENU-0.3a).
 pub const DEFAULT_VOICE_TRACK: u32 = 2;
 
 /// What `menu.cfg` says about the films' sound.
@@ -80,7 +80,7 @@ mod tests {
     /// language not in the map ("it") track 2.
     // spec: FMT-3.10 (UI-MENU T16a)
     #[test]
-    fn t16a_voice_track_by_language() {
+    fn voice_track_by_language() {
         let cfg = parse(SHIPPED);
         assert_eq!(cfg.language.as_deref(), Some("gb"));
         assert_eq!(cfg.voice_streams.len(), 3);

@@ -125,11 +125,10 @@ mod tests {
         }
     }
 
-    /// GFX-WATER-2.3 (Q-1018): the sea-ground
-    /// textures under the water decode to the means the investigation took
-    /// from the original's files (z_seaground_00 158 / 155 / 112, _01
-    /// 79 / 81 / 56, _03 35 / 40 / 24), also after our resample to the
-    /// layer size. Skipped without `S2_GAME_DIR`.
+    /// GFX-WATER-2.3: the sea-ground textures under the water decode to the
+    /// means the investigation took from the original's files (z_seaground_00
+    /// 158 / 155 / 112, _01 79 / 81 / 56, _03 35 / 40 / 24), also after our
+    /// resample to the layer size. Skipped without `S2_GAME_DIR`.
     // spec: GFX-WATER-2.3, GFX-PAT-3.1
     #[test]
     fn the_sea_ground_textures_decode_to_the_originals_means() {

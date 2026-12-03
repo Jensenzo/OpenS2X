@@ -4,7 +4,7 @@
 
 use super::{member, Field, Gr2Error, Object, RawFile, Ref};
 
-/// GFX-GR2-4.1: the exporting art tool's axes and units.
+/// The exporting art tool's axes and units (GFX-GR2-4.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArtToolInfo {
     pub tool: String,
@@ -15,7 +15,7 @@ pub struct ArtToolInfo {
     pub back: [f32; 3],
 }
 
-/// GFX-GR2-5.1: a texture, referenced by its file name.
+/// A texture, referenced by its file name (GFX-GR2-5.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextureRef {
     /// The artist path as stored (`Z:\...\PB_R_Sawmill01.dds`).
@@ -78,7 +78,7 @@ impl Transform {
     }
 }
 
-/// GFX-GR2-4.3: a bone.
+/// A bone (GFX-GR2-4.3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bone {
     pub name: String,
@@ -94,7 +94,7 @@ pub struct Skeleton {
     pub bones: Vec<Bone>,
 }
 
-/// GFX-GR2-4.2: one component of a vertex layout.
+/// One component of a vertex layout (GFX-GR2-4.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VertexComponent {
     pub name: String,
@@ -105,7 +105,7 @@ pub struct VertexComponent {
     pub offset: u32,
 }
 
-/// GFX-GR2-4.2: the vertices of a mesh, by component.
+/// The vertices of a mesh, by component (GFX-GR2-4.2).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Vertices {
     pub count: usize,
@@ -154,7 +154,7 @@ impl Vertices {
     }
 }
 
-/// GFX-GR2-4.2: triangles of one material.
+/// Triangles of one material (GFX-GR2-4.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TriangleGroup {
     pub material: u32,
@@ -162,7 +162,7 @@ pub struct TriangleGroup {
     pub triangle_count: u32,
 }
 
-/// GFX-GR2-4.2: a bone a mesh is bound to.
+/// A bone a mesh is bound to (GFX-GR2-4.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoneBinding {
     pub bone: String,
@@ -245,7 +245,7 @@ impl Animation {
     }
 }
 
-/// GFX-GR2-4: what a file holds.
+/// What a file holds (GFX-GR2-4).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gr2 {
     pub art_tool: Option<ArtToolInfo>,
@@ -296,7 +296,7 @@ fn integers(o: &Object, name: &str) -> Vec<u32> {
 }
 
 impl Gr2 {
-    /// GFX-GR2-4: read the content of an expanded file.
+    /// Read the content of an expanded file (GFX-GR2-4).
     pub fn from_raw(file: &RawFile) -> Result<Self, Gr2Error> {
         let root = file.root()?;
         let mut gr2 = Gr2 {
@@ -425,7 +425,7 @@ fn read_skeleton(s: &Object) -> Result<Skeleton, Gr2Error> {
     })
 }
 
-/// GFX-GR2-4.2: the vertex layout (the variant's type) and the vertices.
+/// The vertex layout (the variant's type) and the vertices (GFX-GR2-4.2).
 fn read_vertices(file: &RawFile, ty: Ref, count: u32, data: Ref) -> Result<Vertices, Gr2Error> {
     let mut layout = Vec::new();
     let mut offset = 0;

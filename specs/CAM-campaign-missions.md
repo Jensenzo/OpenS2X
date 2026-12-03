@@ -34,7 +34,9 @@ is engine driven, keyed by one global step index.
   - `addPicture(name)`: sets the picture of the current page to `data\gfx\<name>.dds`, drawn at
     (201, 30) with size 512 x 512 in the 1024 x 768 reference space.
   - `addDebriefing(key)`: appends a page to the debriefing shown after the mission.
-  - `addExtro(key)`: stores a text key for the outro (unused by the shipped scripts).
+  - `addExtro(key)`: stores the name of the outro film (3.6b); a later call replaces it. **Corrected
+    2026-12-01 (E-cam-021):** one shipped script uses it: `campaign10.lua` calls `addExtro("extro")` in
+    `onLoaded`, so the last campaign mission's victory plays `data/video/extro.bik`.
   - `createLetter(key)`: puts a message titled "You have Mail!" with that text into the local
     player's message list.
   - `addResource(player, good, amount)`: adds `amount` of the good to the player's headquarters
@@ -253,6 +255,14 @@ is engine driven, keyed by one global step index.
   (the mission panel's second line then reads `(VICTORY)`, UI-GAME-2.4); EXIT MAP leaves the
   mission. So the debriefing shows in this book, not in the end screen of 3.6a. Confidence: high
   (pictures; the book's builder read, E-cam-012).
+  **The outro film (2026-12-01, E-cam-021, code reading).** When the victory book is closed with
+  CONTINUE or EXIT MAP and the mission has stored an outro name (`addExtro`, 1.3), the game first
+  plays the film `data/video/<name>.bik` full screen with the language's voice track (`UI-menus.md`
+  UI-MENU-0.3a; its subtitles `extro.xml` as UI-MENU-0.3 assumes, medium), and holds the game clock
+  while it plays; the button's own action follows when the film ends or is closed. A mission with
+  no stored name goes straight on. Only campaign mission 10 stores one (`extro`). Confidence: high
+  for the condition and the film's name (code); medium for the order "film, then the button's
+  action" (code; not recorded, recording-night list).
 - **CAM-3.6a The end screen's layout (2026-11-14, Q-187 f; E-cam-010, code reading).** The end
   screen is the standard dialog (CAM-1.3c's base) with its close button hidden; its title is the
   same text the book dialog's title shows (the map's name looked up as an interface text key, 1.3c; medium), moved by (+10, +60)
@@ -624,6 +634,7 @@ Pointer fields: 0x01 (104,56), 0x04 (103,60), 0x08 (101,63), 0x0a (127,35), 0x0f
 | T20b | 3.6a (Q-1057): a free game on a four-player map, the human in slot 1 with profile name `Anna`, computer players in slots 2 and 4, slot 3 closed; the human wins | the end screen's rows | three rows: `Player #1` `Anna` `Team 1` VICTORY; `Player #2` `AI` ...; `Player #4` `AI` ...; no row for slot 3, so the three rows stand at y 190, 215 and 240; in a German game the computer players' name is the German text of `!AI` |
 | T20c | 3.6, 3.6a (2026-11-17 night): a free game on Summer Breeze, the human against one Hard computer player; the computer player takes the human's headquarters | the end screen, the world behind it, the buttons | end screen: `SUMMER BREEZE`, `DEFEAT` at (374, 110), "Your headquarters has been destroyed!" 25 px lower; rows `Player #1:` (blue) `Look` `Team 1` `DEFEAT` (190, 190, 90) and `Player #2:` (red) `AI` `Team 2` `VICTORY` (255, 255, 155); the world keeps stepping while the end screen is open (the winner's soldiers and builders go on); CONTINUE drawn with a darker face, its label unchanged, no hover highlight, a click does nothing; Statistics opens the statistics window over the end screen and its close returns to it; Exit map opens the main menu |
 | T21 | 3.3 target 3 (Q-1063): a free game with "Collect 100 gold coins", the human alone on his team | (a) `GiveMeSomeMore` until the headquarters holds 106 coins, no mint; (b) then a mint of his finishes its 100th coin cycle (coins spent on promotions meanwhile); (c) the same with two allied players whose mints made 60 and 40 | (a) no victory, the briefing panel reads `(0/100)`; (b) victory at the next tick's test with the target 3 text, whatever the stock; (c) victory for both once 60 + 40 is reached, each panel showing its own figure (60/100 and 40/100) |
+| T22 | 1.3, 3.6b (2026-12-01, E-cam-021): campaign mission 10 as shipped (its `onLoaded` calls `addExtro("extro")`), target met; and campaign mission 1 likewise | CONTINUE in the victory book | mission 10: `extro.bik` plays (subtitles `Extro_01` .. `Extro_03`, track 0 + the language's voice track), the game clock held while it plays, then the mission goes on; mission 1: no film, the mission goes on at once |
 
 ## Evidence
 

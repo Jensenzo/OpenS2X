@@ -15,22 +15,12 @@ simulation only through its public API (`docs/api.md`).
 |---|---|---|
 | Rules: costs, production, jobs, goods, military values, anything the property scripts set | Lua run after the original property scripts, in their environment: it sees their globals (`woodCutter`, `stone`) and calls the same `properties` functions (LUA-PROP) | `s2_rules::Overlay`, `s2_rules::load_with_overlays`, `Extensions::rules_overlays`, `--rules-overlay <file>` |
 | New building types | an overlay creates them with the original's `properties.bp_create` and sets them up as the scripts do theirs; what one product consumes is the type's own recipe | `reborn.bp_addInput` (in an overlay), `s2_sim::Rules::recipes`, `World::recipe` |
-| The computer players and a project's rules | they deepen, pave and choose recipes when the overlay says when (hook W25) | `reborn.ai_setDeepen`, `reborn.ai_setPaving`, `reborn.ai_setRecipeRule` (in an overlay), `s2_rules::model::AiProjectRules`, `s2_ai::AiConfig::project_rules` |
 | The computer players and a new type | they leave a project's types alone unless the overlay says when one is worth building in place of a mine | `reborn.bp_setAiAlternative` (in an overlay), `s2_ai::AiConfig::alternatives` |
-| Recipes a player chooses | a type (a project's or an original one) with several recipes, each a product and its inputs; the building's window chooses which one it works | `reborn.bp_addRecipe`, `reborn.bp_addRecipeInput` (in an overlay), `Command::ChooseRecipe`, `World::recipe_set`, `World::chosen_recipe` |
-| A group good in a recipe, a kept stock | a recipe takes "any 2 tools"; a warehouse hands out a member above the stock the player keeps back | a group good in `reborn.bp_addRecipeInput` or `reborn.bp_addInput`, `reborn.cfg_setRecipeKeep` (in an overlay), `s2_sim::Rules::recipe_groups`, `recipe_keep` |
-| Paved roads | a road paved with a good per field, carried there over the roads; its carriers and donkeys walk it faster | `reborn.cfg_setPaving` (in an overlay), `Command::PaveRoad`, `World::can_pave`, `World::is_paved`, `World::paving_work` |
-| The look of a paved road | a project's street textures for paved roads (hook W21) | `RenderOptions::paved_road` (`StreetLook`) |
-| A building's own model | a building type drawn with a project's binary glTF model (`.glb`): its objects, door and work clips, owner's colour, ground patch and smoke, in the game's light (hook W30) | `Extensions::building_looks` (`BuildingLook`), `--building-model` |
-| A tree's own model | a tree kind drawn with a project's `.glb` and its far version, as the game draws its trees: turn and sizes, growing, felling and sinking, the wind, shadows, the day's light (hook W30b) | `Extensions::tree_looks` (`TreeLook`, `TreeGrowth`), `--tree-model` |
-| A map object's own model | the stonemason's stone piles (each state its own model), the grain fields, the map's decorations and blocking rocks and the geologists' signs drawn with a project's `.glb`, each where and as the game draws its kind: turn and sizes, a field's growing, a pile's states and sinking, shadows, the day's light (hook W30c) | `Extensions::object_looks` (`ObjectLook`), `--object-model` |
-| A figure's own model | a settler kind (the carriers first) drawn as a project's `.glb` figure of rigid parts with clips of its own and a far version: the clip chosen by the motion the game asks for, the walk played by the ground covered, the ware at the hand, the owner's colour; heading, turn, stepping aside and the pick box stay the engine's (hook W30d, a trial) | `Extensions::figure_looks` (`FigureLook`), `--figure-model` |
-| Deepening a mine | an exhausted mine of a type the overlay names is deepened for material a builder works; part of the ore comes back and the mine eats more food per product | `reborn.bp_setDeepening`, `reborn.bp_addDeepeningCost`, `reborn.bp_addDeepeningFood` (in an overlay), `Command::DeepenMine`, `World::can_deepen`, `World::mine_deepening` |
-| The pictures of the hooks' buttons | the Deepen and Next recipe buttons of a building's window and the road menu's Pave button drawn with a 48 x 48 cell of the project's picture | `Extensions::button_pictures` (`ButtonPictures`, `ButtonPicture`) |
-| A message when a project's rule finishes | the player's message when a mine's deepening is done or a road is paved, in the project's words (hook W24) | `Extensions::messages` (`ProjectEvent`) |
+| Upgrading a building | a workshop's or a mine's type gets a next type, and its player upgrades the building to it as a military building, for the next type's material | the original's `properties.mi_addBuildingUpgrade` (in an overlay), `Command::UpgradeBuilding`, `World::upgrade_target`, `World::upgrading` |
+| Models of the game | a building type, a tree kind, a map object kind, a settler kind or one model file of the install drawn from a project's binary glTF file (`.glb`), where and as the game draws it | `Extensions::models` (`ModelReplacement`, `ModelTarget`, `ModelOptions`), `--replace-model` |
 | A whole property script | a file of the same path in an asset folder (below) | `GameDir::with_overlay` |
 | Models, textures, sounds, interface pictures, fonts, settings files | asset folders laid out like the install (`data/...`, any case); a file there takes the place of the install's file of the same path; the last folder wins | `GameDir::with_overlay`, `Extensions::asset_folders`, `--assets <dir>` |
-| A set of the project's own | a content set laid out like the install that the game starts from, with or without an install of the original: no folder picker, its maps in Select Map from any folder of its own, a plain stand-in and one log line for every file it lacks, never a stop | `Extensions::content`, `--content <dir>`, a `content` folder beside the program, `S2_CONTENT_DIR` (headless), `GameDir::of` |
+| A set of the project's own | a content set laid out like the install that the game starts from, with or without an install of the original: no folder picker, its maps in Select Map from any folder of its own, a plain stand-in and one log line for every file it lacks, never a stop | `Extensions::content`, `--content <dir>`, a `content` folder beside a project's program, `S2_CONTENT_DIR` (headless), `GameDir::of` |
 | Textures by name | a `.dds` anywhere in an asset folder replaces the install's texture of that file name (models name their textures without a path) | as above |
 | Drawing quality | shadow map size, shadow cascades, anisotropic filtering, background colour | `Extensions::render` (`RenderOptions`) |
 | More on screen, more input | Bevy systems, resources and plugins added to the app before it runs | `Extensions::plugins`, `s2_viewer::bevy` (the exact Bevy the viewer uses) |
@@ -39,7 +29,7 @@ simulation only through its public API (`docs/api.md`).
 | The films at start-up | start at the start screen, without the intro | `Extensions::skip_launch_films` |
 | Music | what the viewer's player switches to, as Bevy messages; its own player silent while a project plays | `MusicSlot`, `Extensions::music_external`, `CurrentSettings` (`Settings::music_volume`) |
 | The camera | a point the 3D camera follows until the player moves it | `CameraFollow` (a resource) |
-| The air | fog by distance and height, mist in low ground and over water, the sun's shafts, a project's own hours and weather, cloud shadows, lights at night with bloom; drawing only (hook W35) | `RenderOptions::air` (`Air`, `AirWeather`), `--air` (four made-up settings) |
+| The map drawn otherwise | a project's own fragment shaders for the objects, the ground and the water with values of its own, a word in the day's light, no mirror on the water, and what the map view draws, read only, for passes and camera components of its own | `Extensions::surface_pipeline`, `Extensions::day_light`, `SceneValues`, `MapFrame`, `MapFrameSet`, `MapCamera`, `MapSun`, `RenderOptions::water_mirror` |
 | Particle effects at settlers at work | a `.pfx` effect played at every settler of a profession while his work loop runs (dust where a builder hammers, chips where a woodcutter chops) | `Extensions::effects` (`EffectRule`) |
 | What is on the map | the settlers, wares and animals under the pointer, nearest first, and where each is drawn, read only | `Extensions::map_things`, `MapThings` (a resource) |
 | The window's title | the game window, its message boxes and the folder picker | `Extensions::window_title` |
@@ -114,8 +104,7 @@ and its game snapshotted and loaded as the same game.
 
 What it does not cover:
 
-- **A model of its own** without the hook W30 (below, "A building's own
-  model"): the look is a `bp_setGfxName` entry of the install's
+- **A model of its own** without "Replacing a model" (below): the model is a `bp_setGfxName` entry of the install's
   `buildings.xml` (an original type's look), and an asset folder can only
   replace that whole file. A building whose entry is missing is not drawn.
 - **An icon of its own.** `bp_setIconXY` picks a cell of the tribe's
@@ -125,8 +114,19 @@ What it does not cover:
   is when no language file has it.
 - **A new consumer of a good with a distribution table** (coal, iron,
   planks, water, grain, the foods: ECO-DIST-2.1, `s2_rules::DISTRIBUTION`
-  by script name): such a type is never served those goods. Wood has no
-  table.
+  by script name) by itself: such a type is never served those goods until
+  an overlay puts it into the table.
+  `reborn.dist_addConsumer(good, building, weight)` adds `building` to the
+  table of `good` (any of the table's goods names it: `fish` the food table)
+  after the original's consumers, with its default weight in thousandths
+  (`s2_rules::RuleSet::dist_consumers`); the player's weights work on it as
+  on any entry (ECO-DIST-2.2). The economy dialog's distribution page shows
+  a table's first four consumers only (UI-GAME-6.3), so a fifth is served
+  but not shown. Wood has no table.
+- **A second recipe.** A type has one; a project that wants a choice makes a
+  type for each, or upgrades one into the other ("Upgrading a building").
+- **A group good as an input** (the tools group): no warehouse serves an
+  order of a group.
 - **A product that grows on the map** (wood, stone, grain) makes the type
   an outdoor gatherer (ECO-CAT-3), which consumes nothing, recipe or not.
 - **The computer players' use of it** without the next hook: since 0.10.0
@@ -172,7 +172,7 @@ cell that takes it, it waits as before), its missing inputs are the
 recipe's (AI-CON-3.2), and the needs construction orders the type,
 checking the type's worker (AI-CON-4.1, 4.3). A need that went on the
 waiting list is looked at again when the cell system takes it off
-(AI-CON-3.5). `crates/ai/src/tests_construction.rs` (`w12_*`) has a
+(AI-CON-3.5). `crates/ai/src/tests_construction.rs` (the tests around `burner_alternative`) has a
 coal-from-wood type on the fixture: left alone without the alternative
 (the computer players' state as without the type), built, staffed and
 making coal with it, and the limits.
@@ -188,301 +188,112 @@ What it does not cover:
 - **Tearing it down** when the good's mine comes: they keep what they
   built (AI-CON-9 as for any producer).
 
-### The computer players and a project's rules
+### Upgrading a building
 
-The computer players never deepen a mine, pave a road or choose a recipe of
-their own accord (the original has none of these). An overlay tells them
-when (hook W25); each call is optional and none is the default:
-
-```lua
--- deepen an exhausted mine while 6 or more food is in stock (a second
--- value false: tear down a mine not deepened now, W25b)
-reborn.ai_setDeepen(6)
--- pave the busiest road once its traffic average is 3 or more and more
--- than 10 stones beyond the road's cost are in stock
-reborn.ai_setPaving(3, 10)
--- the smelter works its second recipe (index 1) while more than 40 tools
--- (a group good: its members above their kept stock) are in stock, else
--- its first
-reborn.ai_setRecipeRule(building_smelter, 1, good_tools, 40)
-```
-
-| Call | What a computer player does |
-|---|---|
-| `reborn.ai_setDeepen(food_at_least[, keep_waiting])` | when its destruction run (AI-CON-9.2, every 41 ticks, one building at a time) comes to an exhausted mine it would tear down, and the mine's type has a deepening (W15) with deepenings left: it sends `Command::DeepenMine` if its stock of fish, meat and bread together is at least `food_at_least`, no other mine of its own is being deepened and the command would be accepted; otherwise it **keeps** the mine for a later run, or with `keep_waiting` `false` (W25b, since 0.11.4) tears it down as the original does (AI-CON-9.3). A mine being deepened is kept; a mine at its most deepenings is torn down as in the original |
-| `reborn.ai_setPaving(traffic_at_least, reserve)` | every 97 counts (shifted per player as its parts are): while none of its roads is being paved, it paves its land road of the highest traffic average (TRN-CARRY-6.1; the lowest object number of equal ones) that can be paved, when that average is at least `traffic_at_least` and its stock of the paving good (`reborn.cfg_setPaving`'s) is more than `reserve` plus the road's cost (the good per field times the path's fields): `Command::PaveRoad` through the road's first inner field |
-| `reborn.ai_setRecipeRule(building, index, good, above)` | every 97 counts: each of its finished buildings of the type works recipe `index` (0 the first) while its stock of `good` is more than `above` (a group good of W16: its members together, each counting only its stock above its kept stock, `reborn.cfg_setRecipeKeep`, which is what its warehouses would hand out; W25b, since 0.11.4: until 0.11.3 the plain sum), else the first; it sends `Command::ChooseRecipe` when the building's choice differs. The last call for a type wins; an index the type's set has not got does nothing |
-
-The stock is the computer player's own count of its warehouses (AI-CON-1.7),
-as for its other decisions. `s2_rules::RuleSet::ai_project`
-(`AiProjectRules { deepen_food, deepen_tears_down, paving, recipes }`) holds the calls, and
-`AiConfig::project_rules` takes it from the rules; it is not saved (it
-comes from the rules, as the rest of the configuration). Without any call
-nothing of it runs: the golden hashes and the fidelity pairs are the
-original's game. `crates/ai/src/project.rs` has the decisions' tests and
-a computer player paving its road on the AI fixture.
-
-What it does not cover: a computer player building a project's new type
-(that is W12's `bp_setAiAlternative`), paving a waterway, deepening more
-than one mine at a time, choosing by anything but one good's stock, and any
-rule changing what it builds or where.
-
-### Recipes a player chooses
-
-A type can have several recipes, each one product and what one product
-consumes; every building of the type works one of them, the first until
-its player chooses another in the building's window (hook W20). The type
-may be a project's own (a trading post) or an original one (a smelting
-works that melts tools as well as ore):
+The original upgrades military buildings only (MIL-UPG). An overlay can give
+any workshop or mine a next type with the same call the scripts use for
+theirs:
 
 ```lua
-tradingPost = properties.bp_create("C4A4C0A2")
--- ... size, costs, worker, stock limit as for any new type (above);
--- bp_setGoods gives the type its product class (a workshop), the
--- recipes say what each cycle makes
-properties.bp_setGoods(tradingPost, coal, 1)
-reborn.bp_addRecipe(tradingPost, coal)          -- recipe 1: coal from
-reborn.bp_addRecipeInput(tradingPost, fish, 2)  -- 2 fish and 1 bread
-reborn.bp_addRecipeInput(tradingPost, bread, 1)
-reborn.bp_addRecipe(tradingPost, ironOre)       -- recipe 2: iron ore
-reborn.bp_addRecipeInput(tradingPost, wood, 4)  -- from 4 wood
+deepMine = properties.bp_create("C4A4C0A2")
+-- ... name, look, icon, size, costs, production time as for any new type;
+-- the same worker and product as the coal mine, a wider search
+properties.bp_setWorker(deepMine, good_miner)
+properties.bp_setGoods(deepMine, coal, 1)
+properties.bp_setWorkingRadius(deepMine, 8)
+properties.mi_addBuildingUpgrade(coalMine, deepMine)
 ```
 
 | Item | What |
 |---|---|
-| `reborn.bp_addRecipe(building, product)` | starts the type's next recipe: one cycle makes one `product` |
-| `reborn.bp_addRecipeInput(building, good, count)` | appends (good, count) to the type's last recipe (an error before the first `bp_addRecipe`) |
-| `s2_rules::model::Building::recipes` (`RecipeChoice { product, inputs }`) | the set as the scripts left it; empty for every original type |
-| `s2_sim::Rules::recipe_sets`, `s2_sim::Recipe { product, inputs }`, `World::recipe_set(type)` | the sets by type id, in the game state and its saves (world format 76). Empty in the original's game, which then has the hashes it had without the hook |
-| `Command::ChooseRecipe { player, at, index }` | the building on `at` works recipe `index` (0 the first) from now on; refused (`Rejection::NotARecipe`) for an index the set does not have, and as any building command for another player's or an unfinished building |
-| `World::chosen_recipe(at)` | the index the building works; `None` for a type without a set |
+| `properties.mi_addBuildingUpgrade(from, to)` | the original's own function (LUA-PROP), into `s2_sim::BuildingType::upgrade_to`. None of the original's workshops and mines has one |
+| `Command::UpgradeBuilding { player, at }` | as for a military building (MIL-UPG-1.3): nothing is paid at once, the next type's material is ordered and a builder works it, the building works on meanwhile |
+| `World::upgrade_target(player, at)`, `World::upgrading(at)` | the type it could be upgraded to now, or why not; the type it is being upgraded to |
 
-What it does: the building orders the chosen recipe's inputs up to its
-stock limit (ECO-PROD-6.1), begins a cycle when they are in stock and
-makes the recipe's product (ECO-WORK-3, ECO-PROD-5; a recipe whose product
-is the tools group makes a tool by the tool priorities, ECO-PROD-7). A
-choice withdraws the open orders of goods the new recipe does not take
-(wares already on their way are delivered, as when production is switched
-off, ECO-PROD-1.2) and orders the new inputs; what the building holds of
-the old recipe's goods stays in its stock. A recipe set comes before an H6
-recipe (`bp_addInput`) and before the product switch of a switchable type.
-The production window shows the chosen recipe's product and its inputs as
-the needed goods, and a button in the third place of its column (the
-fourth on a switchable type) chooses the next recipe, after the last the
-first again. A type with three recipes or more (hook W23) has a Recipes
-button there instead, which turns the window to its list: the big panel
-titled with the building's name, a row every 40 px from y 56, each the
-tools window's check box at x 20 (marked on the recipe the building works),
-the product's icon, `<` and each input's icon with its count; a click on a
-box chooses that recipe, the close button goes back to the production
-window; ten rows fit. The computer players choose only by a rule of the overlay
-(hook W25, `reborn.ai_setRecipeRule`, below); else their buildings work the
-first recipe, and they read its inputs as the type's
-(`AiConfig::type_inputs`). `crates/sim/src/production/tests.rs`
-(`a_type_with_a_recipe_set_works_the_chosen_recipe`) is a two-recipe type
-on the test fixture.
+The two types need the same worker, and neither may be a warehouse or a
+military building (else `Rejection::NotUpgradable`). When the builder is done
+the building is of the next type: its worker stays, open orders of goods the
+next type does not take are withdrawn, and the next type's inputs are ordered
+(ECO-PROD-6.1). The production window of a type with a next one has the
+military window's upgrade button in the third place of its column. A building
+of a type without one is refused with `Rejection::NotMilitary`, as in the
+original. `crates/sim/src/production/tests.rs`
+(`a_projects_workshop_is_upgraded_to_its_next_type`) is a kiln on the test
+fixture; `crates/rules/tests/new_building_type.rs` has the install's rules.
 
-What it does not cover:
+What it does not cover: the computer players, who never order one; a
+switchable type, whose own button has the same place; a next type with
+another worker.
 
-- **More than one ware per cycle.** A recipe makes one product per cycle
-  (the worker carries one ware out, ECO-PROD-5); "1 coal for 2 fish" is a
-  recipe, "3 boards for 1 tree" is not.
-- **A list of the recipes in the window.** The window shows the chosen one
-  and steps to the next; a project that wants a list draws its own window
-  (`Extensions::plugins`) and sends the command.
-- **A good with a distribution table** (coal, iron, planks, water, grain,
-  the foods: ECO-DIST-2.1, `s2_rules::DISTRIBUTION`) as an input of a
-  project's new type needs the type in that table, or it is never served
-  those goods (as for H6). An overlay adds it:
-  `reborn.dist_addConsumer(good, building, weight)` puts `building` into the
-  table of `good` (any of the table's goods names it: `fish` the food
-  table) after the original's consumers, with its default weight in
-  thousandths (`s2_rules::RuleSet::dist_consumers`); the player's weights
-  work on it as on any entry (ECO-DIST-2.2). The economy dialog's
-  distribution page shows a table's first four consumers only (UI-GAME-6.3),
-  so a fifth is served but not shown.
-- **A group good as an input and a kept stock**: the next section.
-- **The computer players choosing a recipe**, and the original's saves
-  (which name the original's types and no choice).
+### Replacing a model
 
-### A group good in a recipe
-
-A recipe (a recipe set's, above, or an H6 recipe's) may take a **group
-good**, a good that is the group of other goods (`gp_setGroupGoodId` in
-the original's scripts: the tools group of the twelve tools). The building
-then orders the group, and a warehouse serves the order with any member it
-holds; the delivered ware counts as the group in the building's stock and
-is taken per product as the group (hook W16). An overlay sets how many of
-each member a player keeps back from such orders, so a tool melter does not
-take the tools new workers are made from:
-
-```lua
--- the smelting works: iron from ore and coal (the original's recipe,
--- first, so the computer players' buildings work it), or from 2 tools of
--- any kind and 1 coal; 2 of every tool are kept back
-reborn.bp_addRecipe(building_smeltery, good_iron)
-reborn.bp_addRecipeInput(building_smeltery, good_ironore, 1)
-reborn.bp_addRecipeInput(building_smeltery, good_coal, 1)
-reborn.bp_addRecipe(building_smeltery, good_iron)
-reborn.bp_addRecipeInput(building_smeltery, good_tools, 2)
-reborn.bp_addRecipeInput(building_smeltery, good_coal, 1)
-reborn.cfg_setRecipeKeep(good_tools, 2)
-```
-
-| Item | What |
-|---|---|
-| a group good in `reborn.bp_addRecipeInput` or `reborn.bp_addInput` | makes the group a recipe group: `s2_sim::Rules::recipe_groups` (group to members, in good order), in the game state and its saves (world format 78); empty in the original's game |
-| `reborn.cfg_setRecipeKeep(good, count)` | on a group: each member keeps `count`; on a good: that good (a good's own keep wins over its group's). `s2_rules::RuleSet::recipe_keep`, `s2_sim::Rules::recipe_keep` (by member) |
-
-Where it acts (ECO-REQ-5.3's serving, unchanged for every other good): a
-warehouse can serve a recipe group's order when it holds a member of which
-the player has more than the kept number across all its warehouses; it
-hands out the first such member in good order. A free ware lying at a flag
-never serves a group's order. Wares and helpers on their way for such an
-order count as the group when the building tops up its orders
-(ECO-PROD-6.1). Workers' tools (ECO-REQ-3.3, the professions' cost lists)
-are taken as before: the kept stock is only for the groups' orders.
-`crates/sim/src/requests/tests.rs`
-(`a_recipe_group_is_served_by_a_member_above_the_kept_stock`): 3 axes and 1
-hammer in store, a keep of 2: one axe goes, the rest stays.
-
-What it does not cover:
-
-- **Free wares** of a member lying at a flag serve no group order (they go
-  to a warehouse as usual, ECO-REQ-5.5).
-- **The production switch** as the recipe's switch: Frontier asked for the
-  smithy's `ProductionSwitch` to toggle the recipes; the recipe choice is
-  `Command::ChooseRecipe` and the window's next-recipe button (above).
-- **A kept stock for exact goods' orders**: the keep holds back only from
-  the orders of a group.
-- **The computer players** choosing a recipe on their own: only by the
-  overlay's rule (hook W25, "The computer players and a project's rules").
-
-### Paved roads
-
-A project can let the player pave a road (hook W19): its material is taken
-from the warehouses and carried over the roads to the road, and once it has
-all arrived the road's own carriers and donkeys walk it faster:
-
-```lua
--- one stone per field of the road; 130: 30 % faster on a paved road
-reborn.cfg_setPaving(good_stone, 1, 130)
-```
-
-| Item | What |
-|---|---|
-| `reborn.cfg_setPaving(good, per_field, speed_percent)` | the rule, into `s2_rules::RuleSet::paving` and `s2_sim::Rules::paving` (`s2_sim::PavingRule { good, per_field, speed_percent }`), in the game state and its saves (world format 79); none in the original's game, which then has the hashes it had without the hook |
-| `Command::PaveRoad { player, at }` | `at` an inner field of the player's road (as `RemoveRoad` takes it); refused (`Rejection::NotPavable`) without the rule, for a waterway, and for a road paved or being paved (`Rejection::NoRoad` for no road of the player's there) |
-| `World::can_pave(player, at)`, `World::is_paved(number)`, `World::paving_work(number)` (`PavingWork { needed, sent, laid }`), `World::paving_rule()` | by the road's object number (`Road::number`) |
-
-What it does: an accepted pavement needs `per_field` times the road's
-fields (both flags included) of the good. Each tick, while some is still to
-be sent, one ware of it leaves the warehouse nearest to the road's first
-flag that holds the good (ECO-REQ-5.3's choice of the warehouse), put at
-that warehouse's flag with the road's first flag as its destination, and
-the carriers take it there as any ware (TRN-CARRY); where the road starts
-at the warehouse's own flag it is laid at once. Each ware that reaches the
-road's first flag is laid there and leaves the world; the last one makes
-the road paved. A ware lost on its way (destroyed with a road it was on) is
-sent again: each tick a pavement counts the wares of the good still bound
-for its first flag. A carrier or donkey of a paved road walks a step whose two
-fields both lie on its road at its base speed times the factor (on top of
-the slope factor: TRN-MOVE-1.2's rate with base x factor); every other
-step, and every other walker on it, as before. A road split by a new flag
-keeps the pavement on both halves; a pavement under way is dropped by a
-split, and what was laid is lost. The road menu (UI-GAME-3.3) has a pave
-button (the flag-with-hammer picture, "Pave the road."), usable while the
-command would be accepted. `crates/sim/src/requests/tests.rs`
-(`a_paved_road_costs_its_stone_and_is_walked_faster`).
-
-What it does not cover:
-
-- **Laying it field by field**: the road's carrier does not stop to lay
-  the stone, and no part of the road is paved before all of it has
-  arrived; the stone leaves the warehouse at its flag without a helper
-  carrying it out (ECO-REQ-5.3c's walk).
-- **Its look** without W21 (below): a paved road is drawn as a dirt road.
-- **The computer players** paving on their own: only by the overlay's
-  rule (hook W25, "The computer players and a project's rules").
-
-### The look of a paved road
-
-A project gives paved roads (hook W19) street textures of its own (hook
-W21); without them a paved road is drawn as the original's dirt road:
+A project draws models of the game from files of its own, binary glTF
+(`.glb`): `Extensions::models` is a list of `ModelReplacement`s, each saying
+what it replaces (`target`) and with which file (`model`). The game decides
+as before where the thing stands, how it is turned and sized and when it
+grows, sinks or goes; a replacement changes no rule and no state, so neither
+the rules nor a save's mark change. With an empty list, the default, nothing
+of this is read or computed and every model is the install's.
 
 ```rust
-use s2_viewer::{Extensions, RenderOptions, StreetLook};
+use s2_viewer::{Extensions, ModelReplacement, TreeGrowth};
 
+let mut burner = ModelReplacement::building("Charcoal burner", "data/buildings/my-mod/burner.glb");
+burner.options.site_of = Some("Lumberjack".into()); // the woodcutter's site model while it is built
+burner.options.smoke = Some("Smoke".into()); // data/scripts/effects/Smoke.pfx at anchor_smoke
+let mut birch = ModelReplacement::tree("BirchA", "data/trees/my-mod/birch_a.glb");
+birch.far = Some("data/trees/my-mod/birch_a_far.glb".into());
+birch.options.growth = TreeGrowth::RootWidth;
+let mut carrier = ModelReplacement::figure("Carrier", "data/settlers/my-mod/carrier.glb");
+carrier.far = Some("data/settlers/my-mod/carrier_far.glb".into());
 let extensions = Extensions {
-    asset_folders: vec!["assets".into()], // assets/data/textures/paved_street.dds, ..._n.dds
-    render: RenderOptions {
-        paved_road: Some(StreetLook {
-            texture: "paved_street.dds".into(),
-            normal: "paved_street_n.dds".into(),
-        }),
-        ..Default::default()
-    },
-    ..Default::default()
-};
-```
-
-| Item | What |
-|---|---|
-| `RenderOptions::paved_road: Option<StreetLook { texture, normal }>` | the colour texture (its alpha the blend, as `street.dds`) and the tangent-space normal map (as `street_n.dds`), by file name, found as the install's textures are (an asset folder first); default `None` |
-
-What it does: the street pass (GFX-OBJ-6.2) gets a fifth part. Every land
-road with `World::is_paved(road.number)` leaves its own part (0 with a
-donkey, 1 without) and is drawn in the fifth with the project's textures,
-the same strip (its width, its texture stretch, stopping short at shared
-flags), lit as a road strip. The crossings at its flags stay the
-original's (parts 2 and 3). The part's number includes the pavement, so the
-square's mesh is made again in the frame a road becomes paved, and a split
-keeps both halves in the fifth part. Without the option nothing changes:
-the four parts and their numbers are the original's (`crates/viewer/src/
-world/scene3d/tests.rs`, `a_paved_look_draws_paved_roads_in_a_part_of_
-their_own`; the golden images unchanged).
-
-What it does not cover: a crossing of its own at a paved road's flags; a
-texture per player or per road; a road paved field by field (W19 paves a
-road whole). It was not looked at on screen in OpenS2X.
-
-### A building's own model
-
-A project draws a building type with a model of its own, a binary glTF file
-(`.glb`), in place of the type's entry of the install's `buildings.xml`
-(hook W30). The type keeps its rules, its graphics name (`bp_setGfxName`)
-included, so neither the rules nor a save's mark change; only its look does.
-The model is found through the asset folders like any file of the install:
-
-```rust
-use s2_viewer::{BuildingLook, Extensions};
-
-let extensions = Extensions {
-    asset_folders: vec!["assets".into()], // assets/data/buildings/frontier/charcoal_burner.glb
-    building_looks: vec![BuildingLook {
-        building: "Charcoal burner".into(), // the type's bp_setName
-        model: "data/buildings/frontier/charcoal_burner.glb".into(),
-        site_of: Some("Lumberjack".into()), // the woodcutter's site model while it is built
-        smoke: Some("Smoke".into()),        // data/scripts/effects/Smoke.pfx at anchor_smoke
-    }],
+    asset_folders: vec!["my-mod/assets".into()], // my-mod/assets/data/buildings/my-mod/burner.glb, ...
+    models: vec![
+        burner,
+        birch,
+        carrier,
+        ModelReplacement::object("Coal (few)", "data/objects/my-mod/sign_coal_s.glb"),
+        ModelReplacement::file("data/map/objects/flag.GR2", "data/objects/my-mod/flag.glb"),
+    ],
     ..Default::default()
 };
 ```
 
 | Field | Meaning |
 |---|---|
-| `building` | the type drawn with it, by its name in the rules (`bp_setName`'s: `Spring` the well, a project type's own name), for all three tribes; the other types of its graphics name keep theirs |
-| `model` | the `.glb` file's path below the install (`data/...`, any case), an asset folder's first |
+| `target` | `ModelTarget::Building`, `Tree`, `Object` or `Figure` with the rules name of a building type, a tree kind, a map object kind or a settler kind (below), or `File` with the path of one of the install's model files; of two replacements of the same target the later wins |
+| `model` | the `.glb` file's path below the install (`data/...`, any case), an asset folder's first, as every file of the install |
+| `far` | a tree's or a figure's lighter file, drawn while the thing is small on the screen; `None`: the model at every size |
+| `far_below` | the share of the view's height below which the far file is drawn; `None`: `TREE_FAR_BELOW` (0.25), `FIGURE_FAR_BELOW` (0.04) |
+| `keep_image_size` | `false`: the file's images are rounded up to powers of two, with mips. `true`: they (the far file's too) keep their size, have no mips and are read to the nearest texel, for a palette whose cells a shader of the project's counts in texels |
+| `options` | what only one kind of target has (`ModelOptions`, below). One set for another target, or `far` for a building, an object or a file, is an error at the start |
+
+From the command line: `--replace-model <target>:<name>=<file>[,<option>...]`
+(repeatable), with `--assets` for the folder; the targets are `building`,
+`tree`, `object`, `figure` and `file`, the options `keep-image-size`,
+`far=<file>`, `far-below=<share>`, `site=<graphics name>`, `smoke=<effect>`,
+`growth=root`, `clip=<the engine's>:<the file's>`, `hand=<node>`,
+`load=<item>:<file>`, `own-load` and `out-of-step`; quote a name with spaces.
+`crates/viewer/examples/extended.rs` draws the repository's test models
+(`tests/models`) when `EXTENDED_ASSETS` names their folder.
+
+#### A building
+
+A building type drawn with a project's model takes the place of the type's
+entry of the install's `buildings.xml`. The type keeps its rules, its
+graphics name (`bp_setGfxName`) included.
+
+
+| Option | Meaning |
+|---|---|
+| the name | the type's `bp_setName` (`Spring` the well, a project type's own name), for all three tribes; the other types of its graphics name keep theirs |
 | `site_of` | the graphics name of the type whose site model (the scaffolding of `buildings.xml`'s `frame`, GFX-OBJ-2.6a) stands while this one is built, of the builder's tribe; `None`: no scaffolding, only the rising house |
 | `smoke` | the effect (`data/scripts/effects/<name>.pfx`, the install's or a project's) that rises from the model's point `anchor_smoke` while the building works; `None`: no smoke |
 
-From the command line: `--building-model <type>=<file>[,site=<gfx>][,smoke=<effect>]`
-(repeatable), with `--assets` for the folder. `s2-viewer --map-name
-MP_2P_Storm_Coast --3d --scene pair:WoodcutterHut:Spring --assets tests/models
---building-model Spring=facets.glb,site=Lumberjack,smoke=Smoke` shows the
-repository's test model as the well beside a woodcutter's hut;
-`crates/viewer/examples/extended.rs` draws the well with it when
-`S2_NEXT_ASSETS` holds `facets.glb`.
+`s2-viewer --map-name MP_2P_Storm_Coast --3d --scene pair:WoodcutterHut:Spring
+--assets tests/models --replace-model
+building:Spring=facets.glb,site=Lumberjack,smoke=Smoke` shows the
+repository's test model as the well beside a woodcutter's hut.
 
 **What the file must hold.** Anything else in it is not read (skins, morph
 targets, cameras, lights, more images); a file the reader refuses is not
@@ -515,8 +326,6 @@ drawn, with a line on the console.
   the model sinks by its height with the dust, a running door or work clip
   goes on), then the ruin of the type's remains class; the ruin lies on the
   model's ground patch. Upgrades (GFX-OBJ-8.4) cut it as a house.
-- **Without any look**: nothing of it is read or computed; every original
-  building is drawn as before (the golden images unchanged).
 
 **At night** a project's building is darkened as the original's houses are
 by their light map (GFX-OBJ-2.1: theirs multiplies a face by its light map,
@@ -527,9 +336,7 @@ luminances add up to noon's 1.4377, all of it at the night's 0.5993, in
 between linearly). By day nothing changes. Windows that light up at night
 are not drawn (a light map of its own is not read).
 
-What it does not cover: settlers (see "A figure's own model": rigid parts,
-no skin), map objects (see "A tree's own
-model" and "A map object's own model"), a switch between whole graphics sets; a site model of
+What it does not cover: a switch between whole graphics sets; a site model of
 a project's own (`site_of` borrows an original's); the original's
 per-building colour variation (GFX-OBJ-2.2: a project model is never tinted
 by the colour map) and its own light map (the night factor above is one
@@ -538,45 +345,22 @@ model at every distance); the T31 quirk of the original's house light (a
 project model is lit by its world normal, the original's houses by their
 unturned one); clips' sound and particle events other than the smoke.
 
-### A tree's own model
+#### A tree
 
-A project draws a tree kind with a model of its own, a binary glTF file
-(`.glb`), and optionally a lighter far version, in place of the kind's
-landscape element (hook W30b). The kind keeps its rules and its graphics name
-(`dp_setGfxName`); only its look changes. The files are found through the
-asset folders like any file of the install:
+A tree kind drawn with a project's model, and optionally a lighter far
+version, takes the place of the kind's landscape element. The kind keeps its
+rules and its graphics name (`dp_setGfxName`).
 
-```rust
-use s2_viewer::{Extensions, TreeGrowth, TreeLook, TREE_FAR_BELOW};
-
-let extensions = Extensions {
-    asset_folders: vec!["assets".into()], // assets/data/trees/frontier/birch_a.glb, ...
-    tree_looks: vec![TreeLook {
-        tree: "BirchA".into(), // the kind's dp_setName
-        model: "data/trees/frontier/birch_a.glb".into(),
-        far: Some("data/trees/frontier/birch_a_far.glb".into()),
-        far_below: TREE_FAR_BELOW,      // 0.25 of the view's height
-        growth: TreeGrowth::RootWidth,  // or TreeGrowth::Original
-    }],
-    ..Default::default()
-};
-```
-
-| Field | Meaning |
+| Option | Meaning |
 |---|---|
-| `tree` | the kind drawn with it, by its name in the rules (`dp_setName`'s: `BirchA`, `BirchB`, `BirchC`, `BroadLeafA`, `BroadLeafB`, `BroadLeafC`, `FirA`, `FirB`, `PalmA`, `PalmB`, `CypressA`, `OliveA`, `AfricanA`, `AsianA`, `LavaTreeA` .. `C`, a project kind's own); a later look of the same name wins |
-| `model` | the `.glb` file's path below the install (`data/...`, any case), an asset folder's first |
-| `far` | the far version's file; `None`: the model at every size |
+| the name | the kind's `dp_setName` (`BirchA`, `BirchB`, `BirchC`, `BroadLeafA`, `BroadLeafB`, `BroadLeafC`, `FirA`, `FirB`, `PalmA`, `PalmB`, `CypressA`, `OliveA`, `AfricanA`, `AsianA`, `LavaTreeA` .. `C`, a project kind's own) |
 | `far_below` | the far version is drawn while the tree's size on the screen, the longest side of its box as it stands, grows or lies, is below this share of the view's height. The size is the box's longest side over the view's height at the tree's depth, not its foreshortened picture (the camera looks down at 53 degrees). `TREE_FAR_BELOW` (0.25): in a 16:9 view a grown 10 m tree is 0.16 to 0.25 of the view's height at the farthest zoom (top to bottom of the screen) and 0.22 to 0.33 at the default zoom; so the farthest zoom draws the far versions, the default zoom the full models but along the screen's far edge, closer zooms the full models; a young tree turns far sooner. A narrower window (4:3) shows the trees larger. 0: never the far version |
 | `growth` | how a young tree grows: `Original` (GFX-ANIM-3.8b: height s, width min(3 s, 1), so a third-grown tree has the full crown on a third of the height) or `RootWidth` (height s, width the square root of s: 0.58 of the width at a third, 0.71 at a half; both full at s = 1). The original's trees always grow by `Original` |
 
-From the command line: `--tree-model <kind>=<file>[,far=<file>][,far-below=<share>][,growth=root]`
-(repeatable), with `--assets` for the folder. `s2-viewer --compare
-MP_2P_Storm_Coast --zoom 4 --assets tests/models --tree-model
-BirchA=tree_round.glb,far=tree_round_far.glb --tree-model
-FirA=tree_cone.glb,far=tree_cone_far.glb` shows the repository's test trees
-(`scripts/make-test-trees.py`) for two kinds; `crates/viewer/examples/extended.rs`
-draws the birches with them when `S2_NEXT_ASSETS` holds `tree_round.glb`.
+`s2-viewer --compare MP_2P_Storm_Coast --zoom 4 --assets tests/models
+--replace-model tree:BirchA=tree_round.glb,far=tree_round_far.glb
+--replace-model tree:FirA=tree_cone.glb,far=tree_cone_far.glb` shows the
+repository's test trees (`scripts/make-test-trees.py`) for two kinds.
 
 **What a tree's file must hold.** As a building's (above), anything else is
 not read.
@@ -584,7 +368,7 @@ not read.
 | Item | Rule |
 |---|---|
 | Frame | glTF's own: +Y up, metres (one unit a metre), **the origin at the foot**, where the trunk meets the ground (the engine puts it on the ground at the tree's place, upright on any slope); the trunk may reach a little below (the original's trees reach 0.2 to 1.0 under). No turn of its own: the engine turns each tree by its own random yaw (0 to 360 degrees) |
-| Size | as the tree stands full grown; the engine scales each tree by its kind's three random sizes (x, y, z each 0.8 to 1.0 for most kinds; GFX-OBJ-1.4) and while it grows. The original's kinds are 6.7 to 14.3 high and 2.8 to 12.2 across (the slot sheet's section 1); a crown may reach over the neighbouring fields (6 m apart) |
+| Size | as the tree stands full grown; the engine scales each tree by its kind's three random sizes (x, y, z each 0.8 to 1.0 for most kinds; GFX-OBJ-1.4) and while it grows. The original's kinds are 6.7 to 14.3 high and 2.8 to 12.2 across; a crown may reach over the neighbouring fields (6 m apart) |
 | Objects | one mesh (several nodes are allowed and drawn as one, at most 50); no `teamcolour` (a tree has no owner); a `ground` node is laid on the terrain as a building's (none needed). Points (`anchor_origin`) are read but not used |
 | Faces | flat as authored. Both sides are drawn. In the wind every face is lit by its own normal as it moves (below), not by the file's normals; a mesh without normals is fine |
 | Colour | as a building's: `TEXCOORD_0` into the base colour image (embedded PNG, its bytes the display colours) times `COLOR_0` RGB (the face's occlusion); the metallic-roughness image's green and blue as there (foliage at roughness 0.8 gets no highlight to speak of). Opaque: alpha is not read (no alpha-tested leaves) |
@@ -616,44 +400,19 @@ not read.
   as it batches the original's trees; per frame the engine compares each
   tree's size on the screen with `far_below` and switches only the trees whose
   version changes.
-- **Without any look**: nothing of it is read or computed; every tree is
-  drawn as before (the golden images unchanged).
 
-What it does not cover: figures (stone piles, grain fields, decorations and
-signs: "A map object's own model", below); alpha-tested leaves or a texture of a tree's own besides the palette; a
+What it does not cover: alpha-tested leaves or a texture of a tree's own besides the palette; a
 switch between whole graphics sets; a sound or effect at a project tree.
 
-### A map object's own model
+#### A map object
 
-A project draws the other kinds of things lying on the map with models of its
-own, binary glTF files (`.glb`), in place of their landscape elements (hook
-W30c): the stonemason's stone piles, the grain fields, the map's decorations
-(the small ones and the blocking rocks) and the geologists' signs. A kind
-keeps its rules and its graphics name; only its look changes, so a look
-changes no rule and no state: a blocking rock blocks its field as before, a
-decoration under a new road goes as before, a sign stays under one as
-before. The files are found through the asset folders like any file of the
-install:
-
-```rust
-use s2_viewer::{Extensions, ObjectLook};
-
-let extensions = Extensions {
-    asset_folders: vec!["assets".into()], // assets/data/objects/frontier/stones_6.glb, ...
-    object_looks: vec![
-        ObjectLook::new("StoneRessourceA06", "data/objects/frontier/stones_6.glb"),
-        ObjectLook::new("Field01", "data/objects/frontier/grain_field.glb"),
-        ObjectLook::new("Coal (few)", "data/objects/frontier/sign_coal_s.glb"),
-        ObjectLook::new("bush01", "data/objects/frontier/bush.glb"),
-    ],
-    ..Default::default()
-};
-```
-
-| Field | Meaning |
-|---|---|
-| `object` | the kind drawn with it, by its name in the rules (below); every type of that name takes it; a later look of the same name wins. A tree kind's name does nothing here (trees: `tree_looks`) |
-| `model` | the `.glb` file's path below the install (`data/...`, any case), an asset folder's first |
+The other kinds of things lying on the map drawn with a project's models in
+place of their landscape elements: the stonemason's stone piles, the grain
+fields, the map's decorations (the small ones and the blocking rocks) and
+the geologists' signs. A kind keeps its rules and its graphics name: a
+blocking rock blocks its field as before, a decoration under a new road goes
+as before, a sign stays under one as before. A tree kind's name does nothing
+here.
 
 **The names.** The rules name is the script's own (`dp_setName` for a
 deposit, `dd_setName` for a doodad), spaces and brackets included;
@@ -662,33 +421,29 @@ graphics names.
 
 | Kind | Rules names |
 |---|---|
-| Stone piles (the first set), by how many stones are left | 6: `StoneRessourceA06`, 5: `StoneRessourceA05`, 4: `StoneRessourceA04`, 3: `StoneRessourceA03`, 2: `StoneResourceA02`, 1: `StoneResourceA01` (the rules spell the first two without the double s). Each stone taken replaces the pile by the kind of one stone fewer on the same place, so each state is its own look; the last one sinks into the ground over 18 ticks when its stone is taken, by its model's own height |
+| Stone piles (the first set), by how many stones are left | 6: `StoneRessourceA06`, 5: `StoneRessourceA05`, 4: `StoneRessourceA04`, 3: `StoneRessourceA03`, 2: `StoneResourceA02`, 1: `StoneResourceA01` (the rules spell the first two without the double s). Each stone taken replaces the pile by the kind of one stone fewer on the same place, so each state is its own target; the last one sinks into the ground over 18 ticks when its stone is taken, by its model's own height |
 | Stone piles (the second set, other maps) | the same with `!!!MED ` before: `!!!MED StoneRessourceA06` .. `!!!MED StoneResourceA01` |
 | The grain field | `Field01`: one model, grown as the game grows a field: from size 0.2 at sowing to 1 when ripe (106.7 s), its width min(3 s, 1) and its height s (GFX-ANIM-3.8b, the trees' rule); harvested, it sinks as a pile |
 | The geologists' signs | `Empty`, `Water`, `Coal (few)`, `Coal (medium)`, `Coal (much)`, `Iron (few)` .. `Iron (much)`, `Gold (few)` .. `Gold (much)`, `Granit (few)` .. `Granit (much)` |
 | Blocking rocks and the gate | `rock 1` .. `rock 4`, `!!MED rock 1` .. `!!MED rock 4`, `((LAVA rock 0` .. `((LAVA rock 2`, `Gate01` |
 | The other decorations (98) | `bush01`, `stone01` .. `stone04`, `stone01 grey` .. `stone04 grey`, `dead Tree 1`, `dead Tree 2`, `bones0` .. `bones3`, `grass01` .. `grass04`, `mushroom red`, `mushroom red big`, `mushroom brown`, `mushroom brown big`, `cactus01` .. `cactus04`, `high flower white big`, `high flower white`, `high flower red big`, `high flower red`, `high flower yellow big`, `high flower yellow`, `fern big`, `fern medium`, `fern small`, `swampthing01`, `swampthing02`, `swamp calmus 01` .. `03`, `agave big`, `agave medium`, `agave small`, `nettle`, `nettle big`, `nettle high`, `flower red`, `flower red big`, `flower red high` (and the same for `white`, `yellow`, `violet`), `grass translucent`, `grass translucent big dark`, `fingerpost E`, `fingerpost SE` .. `fingerpost NE`, `wreck`, `wreck big`, `shell`, `shell small`, `((LAVA fog`, `((LAVA fog high`, `((LAVA fog highest`, `((LAVA fog vertical`, `!!MED nettle`, `!!MED nettle big`, `!!MED nettle high`, `waterplant 1` .. `3`, `waterlily 1`, `waterlily 2`, `DoNotUse-Skull01` |
 
-From the command line: `--object-model <name>=<file>` (repeatable; quote a
-name with spaces), with `--assets` for the folder. `s2-viewer --map-name
-MP_2P_Storm_Coast --3d --assets tests/models --object-model
-bush01=stones_1.glb --object-model "Coal (few)=sign_post.glb"` draws Storm
-Coast's bushes with the repository's one-stone test pile
-(`scripts/make-test-objects.py`); `crates/viewer/examples/extended.rs` draws
-the first set's stone piles, the fields and the empty sign with the test
-models when `S2_NEXT_ASSETS` holds `stones_3.glb`.
+`s2-viewer --map-name MP_2P_Storm_Coast --3d --assets tests/models
+--replace-model object:bush01=stones_1.glb --replace-model "object:Coal
+(few)=sign_post.glb"` draws Storm Coast's bushes with the repository's
+one-stone test pile (`scripts/make-test-objects.py`).
 
 **A file that cannot be drawn stops the start.** Before the game starts the
-engine reads every look's file; one it cannot find or read ends the program
-with a line that starts with the file's name as the look gives it
-(`data/objects/frontier/stones_6.glb: not found (...)`), not a hole in the map.
+engine reads every file that stands for an object, a figure or a file; one it cannot find or read ends the program
+with a line that starts with the file's name as the replacement gives it
+(`data/objects/my-mod/stones_6.glb: not found (...)`), not a hole in the map.
 
 **What the file must hold.** As a tree's (above), anything else is not read.
 
 | Item | Rule |
 |---|---|
 | Frame | glTF's own: +Y up, metres (one unit a metre), **the origin at the thing's place on the ground**: the engine puts it there, upright on any slope, and turns it about +Y by the kind's own turn. It may reach a little below the ground (the original's piles reach 0.04 to 0.15 under, the rocks several metres) |
-| Size | as it stands (a field: ripe). The engine scales each instance by its kind's three random sizes and turns it by its random turn (GFX-OBJ-1.4: for most decorations a turn of 0 to 360 degrees and 0.8 to 1.2 on each axis; none for stone piles, the fingerposts and the gate). The original's sizes are in the slot sheet's section 5: a pile of six stones about 5 x 5 and 3.6 high, a field 1.1 x 1.3 and 1.8 high, a sign 2.0 high, a blocking rock up to 13 across |
+| Size | as it stands (a field: ripe). The engine scales each instance by its kind's three random sizes and turns it by its random turn (GFX-OBJ-1.4: for most decorations a turn of 0 to 360 degrees and 0.8 to 1.2 on each axis; none for stone piles, the fingerposts and the gate). The original's sizes: a pile of six stones about 5 x 5 and 3.6 high, a field 1.1 x 1.3 and 1.8 high, a sign 2.0 high, a blocking rock up to 13 across |
 | Objects | one mesh (several nodes are drawn as one, at most 50); no `teamcolour`, no `ground` patch. `anchor_origin` is read but not used |
 | Faces | flat as authored; both sides drawn, each face lit by its own normal (a mesh without normals is fine) |
 | Colour | as a tree's: `TEXCOORD_0` into the base colour image (embedded PNG, its bytes the display colours) times `COLOR_0` RGB (the face's occlusion); the metallic-roughness image's green and blue as a building's. The palette may be of any size: the trees' 512 x 320 and the map objects' 512 x 512 both work (a side that is not a power of two is stretched to one, so a uv finds the same swatch). Opaque: alpha is not read |
@@ -709,8 +464,6 @@ with a line that starts with the file's name as the look gives it
 - **Many of them**: each instance is one entity whose meshes and material are
   the kind's shared ones, so the renderer batches a thousand bushes as it
   batches the original's.
-- **Without any look**: nothing of it is read or computed; every map object is
-  drawn as before (the golden images unchanged).
 
 What it does not cover: the underwater haze of the original's rocks and signs
 (GFX-OBJ-2.5: a project's rock under water is drawn without it); the young
@@ -720,45 +473,44 @@ sheet), the ruins of buildings (the buildings'), animals; a far version (one
 model at every distance: these are small and simple); alpha-tested leaves or
 grass blades.
 
-### A figure's own model
+#### A figure
 
-A project draws a settler kind as a figure of its own, a binary glTF file
-(`.glb`) of **rigid parts that turn at their joints** (as a building's door
-turns), moved by **clips of its own** (hook W30d). Nothing of the original's
-skeleton, skin or clips is used. It is a trial: it is whole for the road
-carriers of every tribe; any other kind takes the same path (its own
-motions, see the clip table below) but has not been looked at. A kind keeps
-its rules; only its look changes, so a look changes no rule and no state:
+A settler kind drawn as a figure of a project's own: **rigid parts that turn
+at their joints** (as a building's door turns), moved by **clips of its
+own**. Nothing of the original's skeleton, skin or clips is used. It is whole
+for the road carriers of every tribe; any other kind takes the same path (its
+own motions, see the clip table below) but has not been looked at.
 
-```rust
-use s2_viewer::{Extensions, FigureLook};
-
-let mut carrier = FigureLook::new("Carrier", "data/settlers/frontier/carrier.glb");
-carrier.far = Some("data/settlers/frontier/carrier_far.glb".into());
-let extensions = Extensions {
-    asset_folders: vec!["assets".into()],
-    figure_looks: vec![carrier],
-    ..Default::default()
-};
-```
-
-| Field | Meaning |
+| Option | Meaning |
 |---|---|
-| `figure` | the kind drawn with it, by its name in the rules: `Carrier` for the road carriers (of every tribe, on land; the donkeys stay the original's); for the others the job's good name the settler list uses (`Woodcutter`, `Constructor` the builder, `Bulldozer` the leveller, `Private` .. the soldiers' ranks); a later look of the same kind wins |
-| `model` | the `.glb` file's path below the install (`data/...`, any case), an asset folder's first |
+| the name | `Carrier` for the road carriers (of every tribe, on land; the donkeys stay the original's); for the others the job's good name the settler list uses (`Woodcutter`, `Constructor` the builder, `Bulldozer` the leveller, `Private` .. the soldiers' ranks) |
 | `far` | a lighter file with the same nodes, points and clips, drawn while the figure is small on the screen. Default none: the model at every size |
 | `far_below` | the far file is drawn while the figure's standing height on the screen is below this share of the view's height. Default `FIGURE_FAR_BELOW`, 0.04 (43 pixels of a 1080-pixel view: in the middle of the view a 2.15 figure is about 46 pixels high at the default zoom and 36 at the farthest, so the far file shows at the farthest zoom and along the far edge of the default's) |
+| `clips` | the engine's clips played by clips of the file's own names, `(engine's, file's)`: `("Walk", "carrier_carry")` plays the file's `carrier_carry` where the engine wants `Walk` (one file clip may stand for several). Default none: the file's clips by the engine's names |
+| `hand` | the node the carried ware hangs at when the file has no point `attach_hand` (a point is added under that node, with no move of its own; under a skinned file's bone it takes the bone's rest turn undone, so at rest the ware lies in the file's own axes at the bone's head, as a load piece made for the figure expects). Default none |
+| `loads` | the figure's own load pieces: `(item, file)`, the carried item by the game's item name (`Wood`, `Plank`, `Stone`, `IronOre`, ...) and a `.glb` below the install. That item is drawn as the piece at the hand (its origin at the point, its axes the point's); an item without a piece as the game's. Default none |
+| `own_load` | the figure's model holds its load (a log in the arms, a tool in the hand): no ware or tool is drawn at the hand; the figure still plays its carrying clips. Default false |
+| `out_of_step` | each figure starts its looping clips at a phase of its own (one of 8, from its id), so figures of a kind are not in step; its looping clips (`Stand`, a carrying stand) are then drawn in held phases, as the walk. Default false: every figure in step |
 
-From the command line: `--figure-model <kind>=<file>[,far=<file>][,far-below=<share>]`
-(repeatable) with `--assets` for the folder. `s2-viewer --map-name
-MP_2P_Storm_Coast --3d --assets tests/models --figure-model
-Carrier=figure.glb,far=figure_far.glb` draws Storm Coast's carriers as the
-repository's box figure (`scripts/make-test-figure.py`);
-`crates/viewer/examples/extended.rs` does the same when `S2_NEXT_ASSETS` holds
-`figure.glb`.
+**A skinned figure of rigid parts.** A file made as one mesh skinned to
+bones, every vertex on one bone with weight 1 (as an art tool exports a
+rigged figure), is cut at load into one part per bone: each bone's
+triangles are moved into the bone's frame by its inverse bind matrix and
+hang under it as a part of their own, so the bones' clips move them as a
+rigid figure's nodes. A vertex with weights on several bones follows the
+heaviest; smooth skinning is not drawn. A file without a skin is read as
+before.
+
+**An idle clip.** A file with no `Stand` clip, whose `clips` name none for it,
+plays its clip named `idle` or ending in `_idle` (any case) for `Stand`.
+
+`s2-viewer --map-name MP_2P_Storm_Coast --3d --assets tests/models
+--replace-model figure:Carrier=figure.glb,far=figure_far.glb` draws Storm
+Coast's carriers as the repository's box figure
+(`scripts/make-test-figure.py`).
 
 **A file that cannot be drawn stops the start**, with a line that starts with
-the file's name as the look gives it: one that cannot be found or read, has
+the file's name as the replacement gives it: one that cannot be found or read, has
 no mesh, more than 50 nodes, no clip `Stand` or `Walk`, or no point
 `attach_hand` (`data/settlers/carrier.glb: no clip Walk`).
 
@@ -790,7 +542,7 @@ no mesh, more than 50 nodes, no clip `Stand` or `Walk`, or no point
   (`WalkCarry` to `Walk`, `StandCarry` to `Stand`), else to `Walk` while the
   settler moves and `Stand` at rest, looping; the program logs it once by the
   file's and the clip's name (`figure carrier.glb: no clip PutDown, drawn with
-  Stand (hook W30d)`). Never a rest pose, never a crash. The original's random
+  Stand`). Never a rest pose, never a crash. The original's random
   idle clips (GFX-ANIM-3.3) and the clips' sound events are not played for a
   figure.
 - **The walk does not slide.** `Walk` and `WalkCarry` are not played by the
@@ -803,7 +555,7 @@ no mesh, more than 50 nodes, no clip `Stand` or `Walk`, or no point
   heading and its turn, the stepping aside (4.3), the in-water test, the
   dying sink, the pick box (UI-GAME-9.3), the seen marks, "inside a building
   nothing is drawn", the boat of a rowing carrier.
-- **Light**: the map objects' facet family (flat faces, the game's sun and
+- **Light**: as a replaced map object (flat faces, the game's sun and
   sky by day and night, shadows cast and received).
 - **Cost.** The engine merges a figure's parts into one mesh per version
   (model, far) and kind (plain, owner's colour), each vertex bound with
@@ -817,156 +569,30 @@ no mesh, more than 50 nodes, no clip `Stand` or `Walk`, or no point
   play-once clip (`Pickup`, `PutDown`) takes a pose of its own. Measured on
   a late Storm Coast game (about 960 settlers, the frame benchmark's scene):
   10.7 ms a frame with the carrier against 10.4 ms with the original's.
-- **Without any look**: nothing of it is read or computed; every settler is
-  drawn as before (the golden images unchanged).
 
 What it does not cover: a skinned figure (a skin bound to the original's
-skeleton and moved by its clips; the slot sheet's other way); the
+skeleton and moved by its clips); the
 original's per-figure colour variety (every figure of a kind and owner is
 the same); the donkeys, ships and animals; clips' sound and particle events;
 the original's idle variants; any motion beyond the clip table above (the
 work, fight and dying motions of other kinds fall back as described).
 
-### Deepening a mine
+#### A model file of the install
 
-A mine type can be deepened once its mine is exhausted (hook W15): the
-player orders it in the mine's window, the material comes and a builder
-works it, and then part of each field's first amount of ore is back:
+One model file of the install, named by its path below it (any case, either
+slash), drawn as a project's wherever the game draws that file: the road
+flag, a border stone or buoy, the headquarters, a building's site model. The
+game decides as before its family (its owner's colour, its shadow) and its
+light; only the file read changes. From the command line:
+`--replace-model file:data/map/objects/flag.GR2=data/objects/my-mod/flag.glb`.
+A file that cannot be read stops the start with its name, as a map object's.
 
-```lua
--- the coal mine: a quarter of each field's first amount comes back, at
--- most twice per mine, for 4 planks and 2 stone; after the first
--- deepening the mine eats 2 food per coal, after the second 3
-reborn.bp_setDeepening(building_coalmine, 250, 2)
-reborn.bp_addDeepeningCost(building_coalmine, good_plank, 4)
-reborn.bp_addDeepeningCost(building_coalmine, good_stone, 2)
-reborn.bp_addDeepeningFood(building_coalmine, 2)
-reborn.bp_addDeepeningFood(building_coalmine, 3)
-```
-
-| Item | What |
-|---|---|
-| `reborn.bp_setDeepening(building, share_per_mille, most)` | gives a mine type its deepening: of each field's first amount the share that comes back, per mille, and the most deepenings of one mine |
-| `reborn.bp_addDeepeningCost(building, good, count)` | adds to what one deepening costs (an error before `bp_setDeepening`) |
-| `reborn.bp_addDeepeningFood(building, food)` | the food one product eats after the next deepening: the first call after the first, the second after the second; the last one given for any later deepening (1 before the first, as ECO-PROD-2.2) |
-| `s2_rules::model::Building::deepening` (`DeepeningRule`) | as the scripts left it; none for every original type |
-| `s2_sim::Rules::deepenings`, `s2_sim::Deepening`, `World::deepening(type)` | by type id, in the game state and its saves (world format 77); empty in the original's game, which then has the hashes it had without the hook |
-| `Command::DeepenMine { player, at }` | accepted for the player's finished mine of a type with a deepening that is exhausted (it has no current ore field and none within its working radius holds its product: ECO-FOOD-2's own search), has fewer deepenings than the most and none under way; else `Rejection::NotDeepenable` (`Rejection::NoBuilding` for another player's) |
-| `World::can_deepen(player, at)`, `World::mine_deepening(at)` (`MineDeepening { done, under_way }`) | whether the command would be accepted now; the mine's deepenings so far |
-
-What it does: a game whose rules have any deepening keeps each field's
-resource as it was before its first unit was dug (in the state; an older
-save's fields keep what is left at their first dig after the load). An
-accepted deepening is a construction of the mine's own type on its field,
-with the costs as its main material and no frame and no levelling, worked
-as an upgrade's (MIL-UPG-2.3): its site orders the material by the
-construction table (ECO-HQ-4), a builder comes and works it, and the mine
-goes on meanwhile. When it is done, each field within the mine's working
-radius whose first resource was the mine's product holds `share` per mille
-of its first amount again, rounded down but at least 1 (at most 7, the
-field's cap; a field holding another good, or more of it, is left as it
-is), the count rises by one, and from then on one product eats the
-deepening's food: that many times the first of fish, bread, ham in stock,
-a cycle beginning only with that many in stock, each food ordered up to 2
-plus the extra. The mine's next search (every 101 ticks, ECO-FOOD-2) finds
-the ore again. The production window of such a type has a button in the
-third place of its column, usable while the command would be accepted;
-its tooltip names the cost and the deepenings so far.
-`crates/sim/src/workshop.rs` (`a_deepened_mine_digs_again_at_a_higher_food_cost`)
-is a coal mine on the test fixture.
-
-What it does not cover:
-
-- **The computer players** deepening on their own: only by the overlay's
-  rule (hook W25, "The computer players and a project's rules"); without
-  it their exhausted mines are torn down as in the original.
-- **A look of its own**: while it is deepened the mine is drawn as an
-  upgrading building (GFX-OBJ-8.4: the house above a rising plane, the
-  same house growing below it, the type's site model around both), and its
-  window is the production window as before.
-- **A status line** in the window ("Deepened twice"): the tooltip says it.
-  A message when a deepening is done is hook W24 (below).
-- **The map's first amounts** of fields never dug before the first save of
-  an older game: such a field keeps what it has when first dug after the
-  load (only a game saved before 0.11.0, which had no deepenings).
-- **A geologist's signs** for the restored ore: they show what a search
-  finds as for any field (ECO-SPC), nothing more.
-
-### The pictures of the hooks' buttons
-
-The Deepen button (W15) and the Next recipe button (W20) of a building's
-window are drawn with the boat-and-ship switch's picture (`uiElements5`
-(256, 88)), and the road menu's Pave button (W19) with the flag-with-hammer
-portrait (`uiElements3` (368, 160), lit (416, 160)), unless the project
-names a picture of its own for each (`pave` since 0.11.4, W34):
-
-```rust
-use s2_viewer::{ButtonPicture, ButtonPictures, Extensions};
-
-let extensions = Extensions {
-    button_pictures: ButtonPictures {
-        deepen: Some(ButtonPicture {
-            file: "frontier_buttons.dds".into(), // in an asset folder
-            at: [0, 0],
-            hover: Some([0, 48]),
-        }),
-        recipe: Some(ButtonPicture {
-            file: "frontier_buttons.dds".into(),
-            at: [48, 0],
-            hover: None,
-        }),
-        pave: Some(ButtonPicture {
-            file: "frontier_buttons.dds".into(),
-            at: [96, 0],
-            hover: Some([96, 48]),
-        }),
-    },
-    ..Default::default()
-};
-```
-
-`file` is a `.dds` found by its file name as the models' textures are: one
-of the install's interface sheets (`uiElements4.dds`) or a file anywhere
-in an asset folder. The button is the 48 x 48 cell at `at` of it, and while
-the pointer is over it the cell at `hover` (none: the same); greyed as any
-button while it cannot be used. A picture that is not found leaves the
-button with its picture as before. Each picture is loaded once with the
-interface's atlases.
-
-### Messages when a project's rule finishes
-
-The original has no deepening and no paving, so it has no message for
-them. With hook W24 the player gets one, in the project's words:
-
-```rust
-use s2_viewer::{Extensions, ProjectEvent};
-
-let extensions = Extensions {
-    messages: vec![
-        (ProjectEvent::MineDeepened, "Mine deepened".into()),
-        (ProjectEvent::RoadPaved, "Road paved".into()),
-    ],
-    ..Default::default()
-};
-```
-
-| Event | When | The message |
-|---|---|---|
-| `ProjectEvent::MineDeepened` | one of the local player's mines has finished a deepening (`World::mine_deepening(at).done` rose) | at the mine, with its type's name in brackets as "Building completed (Woodcutter's Hut)" has |
-| `ProjectEvent::RoadPaved` | one of the local player's roads is paved (its last stone laid; the halves of a later split keep the pavement and give none) | at the road's first flag |
-
-Each is listed in the messages window as the original's misc messages
-(UI-GAME-11.1 kind 4: the exclamation mark, its filter, its 36 000 ticks,
-a left click jumps to the place, a right click deletes it); the text is
-shown as given, not looked up in the language file. The messages are the
-viewer's, as the autosave's (not game state, not in saves): after a load
-the watch starts from what it finds. `ProjectEvent` is `#[non_exhaustive]`.
-None given (the default): nothing is watched and no message comes, as in
-the game.
-
-What it does not cover: the computer players' events (only the local
-player's); a sound with the message; a message of the project's own
-choosing for any other event.
+**What the file must hold**: as a map object's model (glTF +Y up, the
+origin where the original's file has its own, made in game units, one
+palette image). It is drawn with no clips: a
+model the game animates by the original's skeleton (the settlers, the
+animals) cannot be replaced this way (a figure's target draws settlers); the original's
+levels of detail of the file are still read for a building's house box.
 
 ### Asset folders
 
@@ -980,8 +606,7 @@ let (rules, _) = s2_rules::load(&dir)?;       // property scripts come through t
 
 A file in an asset folder must have the original's format (`FMT-*` specs,
 read by `s2-assets`): a `.dds` texture, a `.gr2` model, a `.wav` sound. The
-one exception is a building's or tree's own model of hooks W30 and W30b, a
-`.glb` (above).
+one exception is a replaced model, a `.glb` (above).
 Scripts, texts and fonts wrapped in rc00 (FMT-RC) are unwrapped with the
 key of their own name, so a replacement of those may be plain or wrapped.
 A map in an asset folder (`data/maps/<any folder>/<name>.s2m`, with its
@@ -1005,8 +630,10 @@ s2_viewer::run_with(true, extensions)
 ```
 
 Where the set comes from: `Extensions::content`, else `--content <dir>`,
-else a folder named `content` beside the program that holds a `data`
-folder (`s2_assets::CONTENT_FOLDER`, `s2_assets::content_beside`); the
+else, in a project's program (`Extensions::project_name` set), a folder
+named `content` beside the program that holds a `data` folder
+(`s2_assets::CONTENT_FOLDER`, `s2_assets::content_beside`; OpenS2X itself
+does not look there: an unpacked folder must not change its rules); the
 headless tool and the crates as libraries take `S2_CONTENT_DIR`
 (`GameDir::from_env`) or `GameDir::of(install, Some(set))`.
 
@@ -1098,13 +725,12 @@ adds a hook does not break the build.
 | `shadow_cascades` | 2 | Bevy shadow cascades (docs/shadows.md) |
 | `anisotropy` | 8 | anisotropic filtering of the repeating textures |
 | `clear_color` | `[0.02, 0.03, 0.06]` | the colour behind everything |
-| `shadow_filter` | `ShadowFilter::Hardware2x2` (GFX-VIEW-2.5c) | the map camera's shadow filter; `ShadowFilter::Gaussian` is Bevy's wider filter, soft edges over several texels (hook W17) |
-| `shore_foam` | `None` (the original has none) | foam on the water along the shores (hook W18, S2N-005): `ShoreFoam { reach, colour, strength }`, the foam colour mixed in by `strength` at the waterline, fading out where the ground lies `reach` below the water level (raw height units of the water's depth term, GFX-WATER-4.4: about 2 900 from the waterline to the deepest; 300 a narrow band) |
-| `ambient_occlusion` | `false` (the original has none) | screen-space ambient occlusion on the map's ambient light, the map camera without multisampling (hook W17b, below) |
-| `shadow_map_scale` | `None` (the profile's size) | the profile's shadow map size (`SHADOW QUALITY`) times this factor, at most `MAX_SHADOW_MAP` (8192); the Shadows switch, quality 0 and shader detail 1 still turn shadows off. `shadow_map_size` wins when both are set (hook W17) |
+| `shadow_filter` | `ShadowFilter::Hardware2x2` (GFX-VIEW-2.5c) | the map camera's shadow filter; `ShadowFilter::Gaussian` is Bevy's wider filter, soft edges over several texels |
+| `water_mirror` | `true` | `false`: the water never mirrors the map |
+| `shadow_map_scale` | `None` (the profile's size) | the profile's shadow map size (`SHADOW QUALITY`) times this factor, at most `MAX_SHADOW_MAP` (8192); the Shadows switch, quality 0 and shader detail 1 still turn shadows off. `shadow_map_size` wins when both are set |
 
-A project that draws sharper or softer shadows than the original (hook
-W17) sets them like this; the engine page keeps its say over whether
+A project that draws sharper or softer shadows than the original
+sets them like this; the engine page keeps its say over whether
 shadows are drawn at all:
 
 ```rust
@@ -1118,38 +744,6 @@ render: RenderOptions {
 The viewer's own shaders read the shadow map through Bevy's lookup
 (`fetch_directional_shadow`), so the filter acts on the ground, the
 objects and the water alike.
-
-**Ambient occlusion** (hook W17b, S2N-004's third part):
-
-```rust
-render: RenderOptions {
-    ambient_occlusion: true,
-    ..default()
-},
-```
-
-The map camera gets Bevy's screen-space ambient occlusion
-(`ScreenSpaceAmbientOcclusion` at High quality, its default radius) with
-the depth and normal prepasses it needs: the terrain draws them with its
-own prepass shader, the objects with their shadow shader (skinned, swaying
-and waving as drawn, alpha-tested at 0.5, a house being built cut at its
-plane); both write the surface's own normal (from the screen derivatives
-of the position, toward the camera), which agrees with the depth. Bevy's
-occlusion reads 1 - 1/6 on any flat surface at that quality (a sample on
-the surface marks the sector at the hemisphere's edge); the shaders divide
-that out, so open ground stays as it was. The ground's and the objects'
-**ambient term** (GFX-VIEW-2.3's ambient colour; a settler's ambient
-luminance) is multiplied by the occlusion at the pixel: measured on Storm
-Coast's headquarters at zoom 0, the open ground keeps 0.99 of its colour,
-a wall 0.91, a column's foot 0.82. The sun's
-light, the shadows, the water, the roads and decals (blended, not in the
-prepass) and the water's mirror image are as without it. It needs the map
-camera **without multisampling** (`Msaa::Off`): edges are not smoothed
-while it is on. Off (the default) no camera has a prepass, no shader reads
-the occlusion (the texture is read only under Bevy's
-`SCREEN_SPACE_AMBIENT_OCCLUSION` definition) and the pixels are the
-original's. `crates/viewer/examples/extended.rs` turns it on with the
-environment variable `EXTENDED_AO`.
 
 ### Bevy's derives in a project
 
@@ -1237,7 +831,7 @@ Extensions {
 | `PageWidget::Toggle { label, value: bool, on_change: OnChange<bool> }` | Off and On, as INFORMATION WINDOW |
 | `PageWidget::Choice { label, options: Vec<String>, index: usize, on_change: OnChange<usize> }` | the options three to a line, as AUTOSAVE |
 | `PageWidget::Button { label, on_click: OnClick }` | the dialogs' 152 x 22 button |
-| `PageWidget::PageBreak` | hook W22: the rows after it start the page's next part |
+| `PageWidget::PageBreak` | the rows after it start the page's next part |
 | `OnChange<T> = Box<dyn FnOnce(&mut World, T) + Send + Sync>`, `OnClick = Box<dyn FnOnce(&mut World) + Send + Sync>` | run with the app's world after the frame's menu actions, before the page is asked for its rows again |
 
 **The main menu.** The entries take the two empty rows of UI-MENU-1.2
@@ -1255,7 +849,7 @@ stepping 32 px, the label at x 24 in the headings' font and colour, the
 values from x 168 (Off and On at 168 and 268; a choice's options 100 px
 apart, three to a line, lines 24 px apart, 32 px of the page per line), the
 chosen value yellow, a button's bar at x 168. Eleven rows fit (down to y
-424). **A longer page** (hook W22) is shown a part at a time: a row that
+424). **A longer page** is shown a part at a time: a row that
 would reach past y 424 starts the next part, and so does a
 `PageWidget::PageBreak` (a project breaks before each section; breaks at
 the start, the end or twice make no empty part). A page of more than one
@@ -1383,78 +977,65 @@ project that wants O to keep the camera sets no point while O follows; one
 that sets a point every frame after `cleared` takes it back from O at once.
 Without a project's point, O is as without the hook.
 
-### The air
+### Drawing the map otherwise
 
-The original has one sun, the sky's light and its day table
-(GFX-VIEW-2.3). Hook W35 gives a project the air: every part is off until
-the project sets it, and with `RenderOptions::air` `None` (the default)
-nothing of it is built, no pass is added and every picture is the
-original's (the golden images prove it). It is drawing only: no rule reads
-it, no command comes of it, a save holds none of it.
+A project that draws the map in a way of its own does it with a Bevy plugin
+(`Extensions::plugins`) and these points. Each is off by default: unused,
+nothing of it runs and the pixels are the game's. They only draw: no game
+state and no command passes through them.
+
+| Item | What |
+|---|---|
+| `Extensions::surface_pipeline` (`SurfacePipeline`) | called once for each render pipeline of the map's surfaces (`Surface::Object`, `Terrain`, `Water`), after the game has set it up: the project's own fragment shader (a `Handle<Shader>` it has added), shader definitions, blend state. Never called for the shadow map and the prepasses |
+| `SceneValues` (a resource the project inserts) | `vec4` values its surface shaders read: the three surfaces bind one read-only storage buffer (group 3: objects binding 10, terrain 15, water 9) with the light's three `vec4` and then these |
+| `Extensions::day_light` (`DayLightHook`) | called with the hour (0 to 24) and the day table's `DayLight`; what it returns lights the map: the sun, the ambient light, the shadow map's direction, the background and the sky. Called each frame of a map with a day table and once when a map's scene is built, so it should be quick; weather or an hour held still is the project's own state in the closure |
+| `MapFrame` (a system parameter) | what the map view draws this frame, read only: whether the map is shown, which map load it is, the hour, the light, the game's seconds and tick, the map's rectangle, the ground's height at a point, the water's, the terrain layers' rules names in the shader's order, and the buildings with their places, turn, flags and whether they are occupied, working and explored. Each is worked out when asked; ask for the buildings once a tick |
+| `MapFrameSet` (a system set in `Update`) | after the frame's light and cameras are set, before `SceneValues` go to the shaders: where the project's drawing systems belong |
+| `MapCamera`, `MapSun` (marker components) | the map's 3D camera and the light whose shadow map the surfaces read: for components of Bevy's or the project's own (a camera's filter, its prepasses: the ground and the objects draw the depth and normal prepass of a map camera that has one, the normal the surface's own; a camera of the game's has none) |
+| `RenderOptions::water_mirror` | `false`: the water never mirrors the map, whatever the settings say |
+
+A pass of its own over the finished 3D picture is a system in Bevy's
+`Core3d` schedule, in `Core3dSystems::EarlyPostProcess` and before
+`bevy::ui_render::ui_pass`. The map camera's picture is a float texture of
+**stored** values (GFX-VIEW-2.6 c1: display values, not linear); the game
+turns it to linear after the interface is drawn.
 
 ```rust
-render: s2_viewer::RenderOptions {
-    air: Some(s2_viewer::Air {
-        fog: Some(s2_viewer::Fog {
-            colour: [0.7, 0.72, 0.75], density: 0.007, start: 6.0,
-            height: 3.0, falloff: 0.35, sun_glow: 0.5,
-        }),
-        mist: Some(s2_viewer::Mist {
-            colour: [0.86, 0.86, 0.88], density: 0.45, depth: 2.5,
-            over_water: 1.8, reach: 9.0, wisps: 0.6, drift: [0.25, 0.08],
-        }),
-        hours: my_day(),             // Vec<AirHour>; empty: the game's table
-        weather: s2_viewer::WeatherPlan {
-            start: s2_viewer::Weather::MIST,
-            schedule: vec![(6.0, s2_viewer::Weather::CLEAR)],
-            change_hours: 1.5,
-        },
-        ..Default::default()
-    }),
+/// Follows the map's drawing: here the shaders' clock and the hour.
+fn my_values(map: MapFrame, mut values: ResMut<SceneValues>) {
+    if map.shown() {
+        values.0 = vec![[map.seconds(), map.hour(), 0.0, 0.0]];
+    }
+}
+
+Extensions {
+    surface_pipeline: Some(Box::new(|surface, pipeline| {
+        if surface == Surface::Water {
+            if let Some(fragment) = pipeline.fragment.as_mut() {
+                fragment.shader = MY_WATER; // a uuid_handle! of the project's
+            }
+        }
+    })),
+    day_light: Some(Box::new(|hour, light| DayLight {
+        shadow_intensity: if hour < 6.0 { 0.0 } else { light.shadow_intensity },
+        ..light
+    })),
+    plugins: vec![Box::new(|app: &mut App| {
+        app.init_resource::<SceneValues>()
+            .add_systems(Update, my_values.in_set(MapFrameSet));
+    })],
     ..Default::default()
-},
+}
 ```
 
-| Hook | Field | What it draws |
-|---|---|---|
-| W35a | `fog: Option<Fog>` | fog by distance (`density` per world unit after `start`) and by height (full under `height`, thinning by e per 1 / `falloff` above), in the hour's fog colour, taking the sun's colour towards the sun (`sun_glow`) |
-| W35b | `mist: Option<Mist>` | mist lying in low ground: per field the lowest ground within `reach` plus `depth`, never over the mean ground around (a hill stays clear); over water at least the water plus `over_water`; broken into drifting wisps (`wisps`, `drift`); lit by the hour |
-| W35c | `shafts: Option<Shafts>` | the sun's light made visible in the air: Bevy's volumetric fog, a ray march through the sun's shadow map in a box over the map up to `height`; what casts a shadow cuts the shafts |
-| W35d | `hours: Vec<AirHour>`, `fixed_hour`, `weather: WeatherPlan` | per hour the sun's height, heading, colour and strength, the sky's light, the background, the fog's colour and density, the shadows' darkness and softness, blended between entries as the game's table is; a weather (`Weather::CLEAR`, `MIST`, `OVERCAST`, `STORM` or a project's own factors) at the start, scheduled on the environment clock, or set at any time through the resource `AirWeather` (`target`), blended over `change_hours` |
-| W35e | `clouds: Option<CloudShadows>` | shadows of clouds of `size` drifting with `wind`, cast along the sun from `height`; `cover` (the weather's when larger) and `strength` |
-| W35f | `lights: Option<NightLights>` | lights a project marks on its building types' models (`LightMark`: a fire, a window), and a door light at each working building of a type with no mark (`doors`); they fade in with the night (`from_dark`), light the ground and walls around them, glow in the air, and bloom (`bloom`, Bevy's bloom on what is brighter than white) |
-| W35g | `quality: AirQuality` | `Low`, `Medium` (default), `High`: the mist's steps (6, 12, 24), the shafts' steps (16, 32, 64), the most lights (16, 32, 64) |
-
-How it is drawn: one pass of ours after the 3D passes and the volumetric
-fog, before the bloom and the interface (`render/air.rs`,
-`shaders/air.wesl`), finds each pixel's world point from the main depth
-and adds the cloud shadows, the lights, the mist and the fog in that
-order. The hours and the weather go into the light the terrain, water and
-object materials take (in place of the day table's), and soft shadows
-switch the map camera to the Gaussian filter of hook W17. The weather's
-schedule runs on the environment clock (GFX-VIEW-2.3c), so it stands
-while the Day/Night option is off; `fixed_hour` holds the clock.
-
-Limits: the cloud shadows and the lights work on the finished picture, so
-a cloud also darkens a place already in a house's shadow a little (by the
-sun's share of the light), and a light shines through a wall onto what
-lies behind it within its reach (no shadows of the lights). The halo of a
-light is drawn where the view ray passes it, so it shows through a roof in
-front of it. The mist and fog do not take the shadow map (only the shafts
-do). The water's mirror camera draws no air.
-
-Cost (the frame bench, 2560 x 1440, a late Storm Coast game, 28 Nov
-2026): fog, mist, shafts and cloud shadows changed the frame time by no more
-than the bench's noise (0.1 ms) at any quality; the lights about 0.1 ms;
-hours held at a low sun about 1 ms (most likely the long shadows of a low
-sun in the shadow map; the game's own table at that hour costs nothing).
-On a weaker graphics card the mist's and the shafts' steps are the dear
-parts: `quality` sets them.
-
-`--air <misty-morning|golden-sun|dusk-lights|storm>[@low|@medium|@high][:<part>,...]`
-is a development switch with four made-up settings (`render/air_presets.rs`)
-to show what the hooks do with the present game's models. It is not a look
-for the original and is not offered as one.
+**What is not stable.** A fragment shader put in with `surface_pipeline`
+reads the bindings and the vertex output of the one it replaces, so it
+begins as a copy of the game's shader
+(`crates/viewer/src/render/shaders/object.wesl`, `terrain.wesl`,
+`water.wesl`). Those may change in every release, also without an entry in
+`docs/breaking.txt`: compare the copy with the new version's at each update,
+and check it with a picture (a shader that does not compile draws nothing of
+its surface; the log names the error).
 
 ### Effects at settlers at work
 
@@ -1462,7 +1043,7 @@ The original plays particle effects (`.pfx` scripts, GFX-OBJ-8.3a) at a
 building's status, at a collapse, and at two settlers' work: the
 leveller's and the forester's work loops start `StoneDust`; a builder's
 hammering and a woodcutter's chopping have sounds only (GFX-OBJ-8.3b). A
-project adds effects of its own at settlers at work (hook W18):
+project adds effects of its own at settlers at work:
 
 ```rust
 effects: vec![s2_viewer::EffectRule {
@@ -1485,20 +1066,17 @@ animation clock (game time) as the original's effects are, with the
 original's particle texture, and is gone when the loop ends or he is no
 longer drawn. Each particle takes the colour the effect file gives it (its
 start colour times its colour curve) over its texture cell, as the
-collapse dust does (hook W33; until 0.11.2 a project's particle was drawn
+collapse dust does (until 0.11.2 a project's particle was drawn
 white, so it showed its cell's own colour): a wood-coloured chip is a
 `.pfx` with a brown start colour on a light cell. Render side only: nothing of it is game state, and with no
 rules the system is not even in the app. `crates/viewer/examples/extended.rs`
 plays `StoneDust` at the builders.
 
-What W18 does not cover (the rest of the plan's step 8.3, not built):
+What it does not cover:
 
-- **Normal maps on objects** (S2N-005): the object shader takes no
-  project textures yet. (Shore foam is built: `RenderOptions::shore_foam`,
-  above.)
-- **Animation crossfades** (S2N-007): clips still cut as the original's.
-- **Weather** (S2N-024): fog, mist, a project's hours and weather and
-  cloud shadows are hook W35 ("The air", above); no rain or snow layer.
+- **Normal maps on objects**: the object shader takes no
+  project textures yet.
+- **Animation crossfades**: clips still cut as the original's.
 - **Effects at other moments** than a settler's work loop (a felled tree's
   fall, a finished building).
 
@@ -1554,7 +1132,7 @@ anything on the map, and the other would save only that one frame's step;
 ### Window title
 
 ```rust
-Extensions { window_title: Some("Frontier".into()), ..Default::default() }
+Extensions { window_title: Some("My Mod".into()), ..Default::default() }
 ```
 
 `window_title: Option<String>`, default `None`, which is `OpenS2X`. The
@@ -1568,7 +1146,7 @@ a title, the question alone, as before). The map viewer (`s2-viewer`,
 ### Screenshots
 
 ```rust
-Extensions { screenshot_dir: Some(documents.join("S2").join("frontier").join("photos")), ..Default::default() }
+Extensions { screenshot_dir: Some(documents.join("S2").join("my-mod").join("photos")), ..Default::default() }
 ```
 
 `screenshot_dir: Option<PathBuf>`, default `None`: the `--screenshot-dir`
@@ -1586,7 +1164,7 @@ own screenshot key, PRINT SCREEN (TOOL-2: a BMP in
 
 ```rust
 Extensions {
-    save_dir: Some(documents.join("S2").join("frontier").join("saves")),
+    save_dir: Some(documents.join("S2").join("my-mod").join("saves")),
     project_name: Some("my-mod".into()),
     rules_overlays: vec![charcoal],
     ..Default::default()
@@ -1603,7 +1181,10 @@ format 2) a `SaveMark { project, overlays }`: the project's name and the
 rules overlays the game runs with (`Extensions::rules_overlays`, then each
 `--rules-overlay`), each by its name and `s2_ai::save::text_hash` of its
 code (64-bit FNV-1a, the same on every platform and version), in the order
-they ran. OpenS2X's own mark has the name `s2-reborn` (the project's
+they ran; after them every script (`.lua`) in the content set and the asset
+folders, by its path (`script data/...`, small letters) and the hash of its
+file (`SaveMark::with_scripts`), since such a script takes the install's
+place. OpenS2X's own mark has the name `s2-reborn` (the project's
 earlier name, kept so its saves stay its own) and no overlays. A save loads
 only in a program of the same mark: another one gives the "SAVE NOT LOADED"
 notice of another version (`LoadError::OtherMark`), naming the program that
@@ -1615,7 +1196,7 @@ the other; a project that changes an overlay's text cannot load its games
 from before the change. A save of format 1 (0.7.0 and older) has no mark:
 it is OpenS2X's. `s2-app` reads saves as OpenS2X does (its fixtures with
 their own mark). A project reading saves itself calls `s2_ai::save::read_as(bytes,
-&SaveMark::of(Some(name), &overlays), ..)`; `read` is `read_as` with the
+&SaveMark::of(Some(name), &overlays).with_scripts(&game_dir), ..)`; `read` is `read_as` with the
 empty mark.
 
 ### Settings files
@@ -1624,8 +1205,8 @@ empty mark.
 Extensions {
     settings: SettingsOptions {
         profile_write: false,
-        app_settings_dir: Some(documents.join("S2").join("frontier")),
-        profile_dir: Some(documents.join("S2").join("frontier").join("profile")),
+        app_settings_dir: Some(documents.join("S2").join("my-mod")),
+        profile_dir: Some(documents.join("S2").join("my-mod").join("profile")),
     },
     on_settings_change: Some(Box::new(|settings| save_my_copy(settings))),
     ..Default::default()
@@ -1635,9 +1216,9 @@ Extensions {
 The game keeps the player's settings in two files (SET-1.2): the
 original's profile `<Documents>\S2\users\<profile>.cfg` (volumes,
 autosave, the information window, campaign progress; the first write keeps
-the old file as `<profile>.cfg.bak`, each later one the file it
-replaces as `<profile>.cfg.last`; a profile file that does not parse is
-never written) and the program's own
+the old file as `<profile>.cfg.bak`, the first write of each run the
+file it replaces as `<profile>.cfg.last`; a profile file that cannot be
+read or does not parse is never written) and the program's own
 `%APPDATA%\s2-reborn\settings.txt` (the game folder, the profile chosen,
 day and night). Both are written whenever a setting changes: a settings
 page, the first run's game folder, a mission won.
@@ -1656,7 +1237,7 @@ is its public reading; `CurrentSettings` gives the settings in a system.
 
 ```rust
 let documents = s2_viewer::paths::documents().expect("a documents folder");
-let frontier = documents.join("S2").join("frontier"); // beside the profiles
+let my_mod = documents.join("S2").join("my-mod"); // beside the profiles
 let profiles = s2_viewer::paths::users_folder();     // Some(<documents>\S2\users)
 let game = s2_viewer::paths::game_dir();             // in a plugin: Some(<the install>)
 ```
@@ -1708,4 +1289,5 @@ profiles' folder and the game folder at start.
 - Commands from a plugin into the running game (a project's AI inside the
   viewer): needs a public resource for the world's command queue.
 - Replacing the computer player (`s2-ai`) in the viewer.
-- Shaders: the viewer's WGSL is built in (`crates/viewer/src/render/shaders`).
+- Vertex shaders of the map's surfaces (a fragment shader of a project's own:
+  "Drawing the map otherwise").

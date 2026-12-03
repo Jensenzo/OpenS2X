@@ -14,8 +14,8 @@ pub struct Need {
     pub id: NeedId,
     pub good: u32,
     /// The consumer building's field (the headquarters, or a smithy or mint
-    /// for the needs of AI-MIL-6, or the new building of AI-CON-2.5); none
-    /// for an input need of AI-CON-3.2 (T26).
+    /// for the needs of AI-MIL-6, or the new building of AI-CON-2.5); none for
+    /// an input need of AI-CON-3.2.
     pub consumer: Option<Point>,
     pub cell: Option<CellPos>,
     /// The resource square inside the cell and its kind (AI-CON-3.4).
@@ -23,19 +23,18 @@ pub struct Need {
     pub production: Option<ProdId>,
     /// AI-CON-3.4: no square was found; the cell system drives expansion.
     pub waiting: bool,
-    /// AI-CON-3.1: the linked food need.
+    /// The linked food need (AI-CON-3.1).
     pub food: Option<NeedId>,
     /// Game seconds at creation.
     pub created: f32,
-    /// AI-CON-8.3 b (T51): when it was tied to its consumer; the
-    /// consumer's need list is in this order (0: no consumer).
+    /// AI-CON-8.3 b: when it was tied to its consumer; the consumer's need list
+    /// is in this order (0: no consumer).
     pub tied: u32,
-    /// AI-CON-9.3 (T84): its producer was torn down and it waits to be
-    /// placed again.
+    /// Its producer was torn down and it waits to be placed again (AI-CON-9.3).
     pub again: bool,
-    /// AI-CON-2.5b (T102): its place in its cell's need list, which holds
-    /// the needs in the order they were given the cell (0: no cell, or
-    /// given it in a game saved before snapshot format 83, ordered by id).
+    /// AI-CON-2.5b: its place in its cell's need list, which holds the needs in
+    /// the order they were given the cell (0: no cell, or given it in a game
+    /// saved before snapshot format 83, ordered by id).
     pub celled: u32,
 }
 
@@ -60,18 +59,18 @@ pub struct Plan {
     /// far, each an object that takes a number from the simulation's
     /// counter.
     made: u32,
-    /// AI-CON-3.4, 3.5: the waiting list, in the order the needs were put
-    /// on it.
+    /// The waiting list, in the order the needs were put on it (AI-CON-3.4,
+    /// 3.5).
     pub waiting: Vec<NeedId>,
-    /// AI-CON-8.3 b (T51): the needs tied to a consumer so far.
+    /// The needs tied to a consumer so far (AI-CON-8.3 b).
     ties: u32,
-    /// AI-CON-2.5b (T102): the needs given a cell so far.
+    /// The needs given a cell so far (AI-CON-2.5b).
     celled: u32,
 }
 
 impl Plan {
-    /// FMT-SAV-3.10d, 3.10g: a plan from a save: its needs and productions
-    /// with the ids they were given, the waiting list, the needs tied so far.
+    /// A plan from a save: its needs and productions with the ids they were
+    /// given, the waiting list, the needs tied so far (FMT-SAV-3.10d, 3.10g).
     pub(crate) fn restored(
         needs: Vec<Need>,
         prods: Vec<Production>,
@@ -104,8 +103,8 @@ impl Plan {
         self.celled = 0;
     }
 
-    /// AI-CON-2.5b (T102): the need `id` is given `cell`: it joins the end of
-    /// the cell's need list.
+    /// The need `id` is given `cell`: it joins the end of the cell's need list
+    /// (AI-CON-2.5b).
     pub fn give_cell(&mut self, id: NeedId, cell: CellPos) {
         self.celled += 1;
         let place = self.celled;
@@ -115,9 +114,9 @@ impl Plan {
         }
     }
 
-    /// AI-CON-2.5b (T102): the first need in `cell`'s need list (the order
-    /// the needs were given the cell; needs given it before snapshot format
-    /// 82 first, by id) that has no production yet and whose good `takes`.
+    /// AI-CON-2.5b: the first need in `cell`'s need list (the order the needs
+    /// were given the cell; needs given it before snapshot format 82 first, by
+    /// id) that has no production yet and whose good `takes`.
     pub fn first_need_in(&self, cell: CellPos, takes: impl Fn(u32) -> bool) -> Option<NeedId> {
         self.needs
             .iter()
@@ -126,7 +125,7 @@ impl Plan {
             .map(|n| n.id)
     }
 
-    /// AI-CON-8.3 b (T51): the next place in a consumer's need list.
+    /// The next place in a consumer's need list (AI-CON-8.3 b).
     fn next_tie(&mut self) -> u32 {
         self.ties += 1;
         self.ties
@@ -157,7 +156,7 @@ impl Plan {
         }
     }
 
-    /// AI-CON-3.4: the need goes on the end of the waiting list.
+    /// The need goes on the end of the waiting list (AI-CON-3.4).
     pub fn put_waiting(&mut self, id: NeedId) {
         if let Some(n) = self.need_mut(id) {
             n.waiting = true;
@@ -167,7 +166,7 @@ impl Plan {
         }
     }
 
-    /// AI-CON-3.4, 3.5: the need comes off the waiting list.
+    /// The need comes off the waiting list (AI-CON-3.4, 3.5).
     pub fn unwait(&mut self, id: NeedId) {
         if let Some(n) = self.need_mut(id) {
             n.waiting = false;
@@ -186,17 +185,15 @@ impl Plan {
         self.made = self.made.wrapping_add(1);
     }
 
-    /// SIM-START-4.2: how many records were made so far.
+    /// How many records were made so far (SIM-START-4.2).
     pub fn made(&self) -> u32 {
         self.made
     }
 
     pub fn add_need(&mut self, good: u32, consumer: Option<Point>, now: f32) -> NeedId {
-        // SIM-START-4.4 g (corrected 2026-10-27 b, T14): every need is a
-        // record of its own, an object with a number, also one of a good
-        // its consumer already needs: the Hard castle's three start plank
-        // needs are three records (was: one record per good of a consumer,
-        // which the Weak profile's single plank need could not tell apart).
+        // SIM-START-4.4 g: every need is a record of its own, an object with a
+        // number, also one of a good its consumer already needs: the Hard
+        // castle's three start plank needs are three records.
         self.made = self.made.wrapping_add(1);
         let id = self.fresh();
         self.needs.push(Need {
@@ -280,9 +277,9 @@ impl Plan {
             .count()
     }
 
-    /// AI-CON-7.1 (T66): productions of `good` in `cell` whose site is
-    /// placed. The original makes a production record with the placed site
-    /// (SIM-START-4.4 b), so one only ordered is none.
+    /// AI-CON-7.1: productions of `good` in `cell` whose site is placed. The
+    /// original makes a production record with the placed site (SIM-START-4.4
+    /// b), so one only ordered is none.
     pub fn placed_producers_in(&self, cell: CellPos, good: u32) -> usize {
         self.prods
             .iter()
@@ -290,12 +287,12 @@ impl Plan {
             .count()
     }
 
-    /// AI-CON-3.3 (T71): the needs that have `cell` as their cell.
+    /// The needs that have `cell` as their cell (AI-CON-3.3).
     pub fn needs_in(&self, cell: CellPos) -> usize {
         self.needs.iter().filter(|n| n.cell == Some(cell)).count()
     }
 
-    /// AI-CON-3.3 (T71): the needs of one of `goods` in `cell`.
+    /// The needs of one of `goods` in `cell` (AI-CON-3.3).
     pub fn needs_of_in(&self, cell: CellPos, goods: &[u32]) -> usize {
         self.needs
             .iter()
@@ -303,8 +300,8 @@ impl Plan {
             .count()
     }
 
-    /// AI-CON-3.3 (T70): a free production: one without a need, or whose
-    /// need has no consumer building.
+    /// A free production: one without a need, or whose need has no consumer
+    /// building (AI-CON-3.3).
     pub fn is_free(&self, p: &Production) -> bool {
         p.need
             .and_then(|id| self.need(id))

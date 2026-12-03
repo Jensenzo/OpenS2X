@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the tiny test trees of hook W30b (a tree kind drawn with a project's
+"""Write the tiny test trees (a tree kind drawn with a project's
 own model) into tests/models: `tree_round.glb` and `tree_cone.glb`, each with
 its far version (`tree_round_far.glb`, `tree_cone_far.glb`). Our own geometry,
 made here from numbers, nothing from anyone's art:

@@ -146,8 +146,8 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
   labels 144 px left of the control.
 - **SET-5.1a Window titles (2026-10-24).** Each page sets the title of the settings window when it is
   built: Graphics `Gfx Settings`, Engine `Engine Settings`, Sound `Sfx Settings`, Input
-  `Input Settings`, Network `Network Settings` (titles set in the four page builders; the Network title, its
-  builder not identified). Confidence: medium (read from the title calls; the title bar of the settings
+  `Input Settings`, Game `Game Settings`, Network `Network Settings` (all six titles set in the page
+  builders; the Network page's builder identified 2026-12-01, E-ui-055). Confidence: medium (read from the title calls; the title bar of the settings
   window not photo-checked).
 - **SET-5.2** Graphics: `RESOLUTION` dropdown listing the device's modes as `<w> x <h>` (at most
   24, 25 with the current one added), `MODE` Fullscreen / Windowed.
@@ -218,7 +218,9 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
   the binding); `!INTERNET SPEED` at (168, 104): a drop-down with `!NONE` (0), `!MODEM` (1), `!ISDN`
   (2), `!DSL/CABLE` (3), `!LAN` (4), showing the network system's current value (NONE in the picture;
   not a profile field). Captions at x 24 centred on the control's middle (ink 79 .. 87, 109 .. 118).
-  `!Reset` is shown at (168, 408) and does nothing here (UI-MENU-4.0). Nothing of this page changes a
+  `!Reset` is shown at (168, 408) and does nothing here (UI-MENU-4.0). **While a game runs both
+  controls are disabled** (the same "a game runs" test as the leave dialog, UI-MENU-3.3; code reading
+  2026-12-01, E-ui-055). Nothing of this page changes a
   single-player game. Confidence: high for the controls, their places and choices; medium for what
   the callsign is bound to.
 
@@ -246,6 +248,7 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
 | T7 | SET-5.5, 5.7 (E-ui-035): a profile with fields 6 false, 7 0.25, 8 1, 9 1, 21 false | open the settings, Input tab, then Network tab | Input: slider at (168, 72) with SCROLL SPEED under it (ink 90 .. 98), then MOUSE SCROLLING Not inverted, BORDER SCROLLING Enabled, SMART CURSOR Enabled, FREE CAMERA Not inverted at y 104 / 136 / 168 / 200, Reset shown; Network: CALLSIGN with the player's name, INTERNET SPEED NONE; Graphics: RESOLUTION and DISPLAY MODE, no Reset |
 | T8 | SET-5.2a (Q-1097): a device offering 640 x 480, 800 x 600 (60 and 75 Hz), 1024 x 768, then 26 more sizes ascending up to 2560 x 1440 (30 sizes from 800 x 600 on); the game full screen at 2560 x 1440 | open the Graphics page | RESOLUTION lists 800 x 600 (once), 1024 x 768 and the next 22 sizes (24 entries), then a 25th entry `2560 x 1440` selected (the current size is not among the first 24); MODE shows Fullscreen Mode; choosing the 25th entry changes nothing |
 | T9 | SET-5.2a: the game in a window of 1280 x 720 (field 4 on, fields 5, 6 = 1280, 720) | choose `!Fullscreen` in MODE, then `1024 x 768` in RESOLUTION | at the first choice field 4 turns off and the display switches to full screen at 1280 x 720 at once; at the second it switches to 1024 x 768 full screen at once; the profile file is written only when the settings are left |
+| T10 | SET-5.7, 5.1a (2026-12-01, E-ui-035, E-ui-055): open the settings' Network page from the main menu, then from the game menu of a running game | the CALLSIGN input and the INTERNET SPEED drop-down; the window title | main menu: both enabled; in a game: both disabled (drawn disabled, no input); title NETWORK SETTINGS; the Game page's title GAME SETTINGS |
 
 ## Evidence
 

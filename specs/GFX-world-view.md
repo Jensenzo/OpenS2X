@@ -243,14 +243,28 @@ one of six headings. Build-help icons are billboards over buildable fields.
   21, 22, 23 with elevations -28, 20, 40, 50, 50, 50, 40, 15, -28 and headings 3, 20, 40,
   50, 50, 50, 40, 24, 3; hours 12 and 20 are the values of 2.3 except the heading (50,
   not 55); hours 21 .. 3 are evening, night (skydome on, blue ambient (0.2196, 0.3490,
-  0.5882), light (0.2, 0.2275, 0.6)) and morning. Per-map tables: `campaign08`,
-  `campaign10`, `MP_4P_Skull_Island`, `MP_4P_black_hole`, `sp04_lavaland`,
-  `sp08_goldfever`, `sp10_rat_race` (night skies, elevation -36), `sp06_desert_eve`
-  (elevation 38), `X_DesertDemoEvening`, `X_LavaDemo`; each holds the same entry for all
-  nine hours, so their light is constant. `noDayCycle.bin` (nine identical noon entries)
-  is named by nothing in the executable. Confidence: high for the order of the files and
-  the layout (code and all twelve files); medium for the name being the map's file name
-  and for the name being the map's file name. What the running game shows is measured
+  0.5882), light (0.2, 0.2275, 0.6)) and morning. **Per-map tables (checked 2026-12-01 against the
+  twelve files and the code, E-gfx-079).** The `<map name>` is the name the map file stores in its
+  header (the first text of its map information), read when the map or a save of it is loaded; in
+  every shipped map, free, campaign and tutorial alike, that name is the file's own name without
+  `.s2m` (`sp04_lavaland.s2m` holds `sp04_lavaland`). Every per-map file has nine entries for the
+  hours 0, 4, 6, 8, 12, 16, 18, 20, 22, all nine the same, so its light is constant:
+  - **red sky** (byte for byte the same file): `campaign08`, `campaign10`, `MP_4P_black_hole`,
+    `sp04_lavaland`, `sp08_goldfever`, `sp10_rat_race` and `MP_4P_Skull_Island`: skydome on,
+    elevation -36, heading 47, background (0.7176, 0, 0, 1), ambient (0.451, 0.3176, 0.3882),
+    light colour (1.0, 0.3843, 0.3843), shadow intensity 1.0;
+  - `sp06_desert_eve`: skydome off, elevation 38, heading 50, background (0.8, 0.9, 1.0, 1),
+    ambient (0.3922, 0.3373, 0.4549), light colour (0.8941, 0.4824, 0.3608), shadow intensity 1.0;
+  - `X_DesertDemoEvening` (skydome off, elevation 20, heading 50) and `X_LavaDemo` (skydome on,
+    elevation 33, heading 47) and `MP_4P_Skull_Island` belong to maps that are **not shipped** (their
+    names exist only as interface texts: "Desert in the evening (demo)", "Lava (demo)", "Skull
+    Island"), so no game reads them;
+  - `noDayCycle.bin` (nine noon entries: elevation 50, heading 50, the light of 2.3) is named by
+    nothing in the executable and is never read.
+  Every other map (Storm Coast and the rest) uses `daytimes.bin`. Confidence: high for the order of
+  the files, the layout and the contents (code and all twelve files); high for the name (code: the
+  name is the map header's text; data: every shipped map's header holds its file name); which
+  files the running game reads for maps not yet played is not recorded. What the running game shows is measured
   in 2.3c. Covers (inventory): *lighting preset* from `data/settings/*.bin`.
 - **GFX-VIEW-2.3c The day clock in a running free game (measured, E-trace-007,
   2026-10-24; Q-350).** MP_2P_Storm_Coast has no table of its own; the table the game
@@ -1220,6 +1234,7 @@ one of six headings. Build-help icons are billboards over buildable fields.
 | T42 | 2.5 (e): the profile's shadows switch off (or `SHADOW QUALITY` moved to 0 on the settings page); noon light (2.3) | a grass pixel under a tree's shadow; a water pixel with no caster above it, every depth bin | the shadowed grass pixel reads like unshadowed grass of the same slope (D = light x saturate(N . L) + ambient); the water pixel reads the same as with shadows on; no pixel anywhere is darker than with shadows on (only formerly shadowed ones change). With the switch set by a preset: on exactly when `SHADOW DETAIL` is above 1/6 (Medium, High, VeryHigh), off for VeryLow and Low |
 | T43 | 2.5 (f): the Weak game (fog of war off) at tick 6000, noon light (direction (0.4924, -0.7660, 0.4132), light (0.9375, 0.898, 0.781), ambient (0.6, 0.5, 0.6)), shadows on with a 2048 map; the town camera of the look of 2026-11-12 (eye (325.2, 68.8, -206.8), direction (0, -0.8, 0.6), 50 degree horizontal field of view, 2560 x 1440) | each house's pixels grouped by the face's direction in the model; the program's mean against the original's | the Roman woodcutter's hut on (142, 56): door side (model -z and up to 15 degrees from it) 0.79 .. 0.81 as bright as the same wall lit without a shadow (the program's picture of 2026-11-12), i.e. in the overhang's shadow over most of the wall; its roof and its -x side as the original within 1 .. 3 %. The quarries on (140, 57) and (139, 55): door side 0.89 .. 0.90; -x side within 1 .. 3 %. The headquarters on (139, 51): every face within 5 % |
 | T44 | 6.3 (corrected 2026-11-12 night): the sky cap with the camera's eye at (0, 50, 0); the default day table | vertex positions, alphas, texture coordinates; the cap's colour at hours 12, 22.5, 0.275 | vertex (0, 0) at (-316.39, 25.04, -316.39) relative to the world (15 - 39.96 above the eye's height), alpha 0.500, (u, v) before the turn (0, 7); vertex (32, 32) at (0, 65, 0), alpha 0.99988, (3.5, 3.5); vertex (64, 32) at (316.39, 45.02, 0), alpha 0.765; vertex (32, 0) alpha 0.750. Colour: hour 12 clouds alone; hour 22.5 0.5 clouds + 0.5 stars; hour 0.275 0.725 stars + 0.275 clouds (each texture with its own rotation), never one texture alone in hours 22 .. 23 and 0 .. 1 |
+| T45 | 2.3b (2026-12-01, E-gfx-079): load `sp04_lavaland`, then `MP_2P_Storm_Coast`, then a map whose header names `noDayCycle` | the day table each game uses | lavaland: `sp04_lavaland.bin`, light constant at elevation -36, heading 47, colour (1.0, 0.3843, 0.3843), skydome on at every hour; Storm Coast: `daytimes.bin` (hour 12 elevation 50, heading 50); the third: `noDayCycle.bin` only because the header's name matches the file name (no shipped map does) |
 | T37 | 3.7: flat ground at height 5; a settler standing at P = (10, 5, 10) facing +x (F = (1, 0, 0)), S = (0, 0, -1); a fresh game (flag behind) | O on him, then 200 frames | the wanted eye is (6, 7, 9) looking at (10, 7, 10); after 200 frames the eye has closed all but 0.95^200 of the gap; the zoom level is unchanged; PAGE DOWN: the wanted eye becomes (15, 7, 9) looking at (10, 6.25, 10); PAGE UP twice: back to behind, then the follow ends (mode 0). The same settler on ground at height 0: the eye is held at height 3 (water level 0 + 3) instead of 2 |
 
 ## Evidence

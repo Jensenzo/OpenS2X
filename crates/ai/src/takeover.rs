@@ -12,7 +12,10 @@
 use std::collections::BTreeMap;
 
 use s2_assets::s2m::FieldPos;
-use s2_assets::sav::{SaveGame, SavedAiMarker, SavedAiOrder, SavedAiTarget, SavedComputer};
+use s2_assets::sav::{
+    SaveGame, SavedAiCell, SavedAiMarker, SavedAiNeed, SavedAiOrder, SavedAiTarget, SavedComputer,
+};
+use s2_sim::grid::direction::FLAG_DIRECTION;
 use s2_sim::grid::Point;
 use s2_sim::{PlayerId, World};
 
@@ -22,9 +25,9 @@ use crate::expansion::{Kind, Source, Target};
 use crate::plan::{Need, NeedId, Plan, ProdId, Production};
 use crate::resources::{SURFACE, UNDERGROUND};
 use crate::sites::Area;
-use crate::{AiPlayer, AiSystem};
+use crate::{AiConfig, AiPlayer, AiSystem};
 
-/// FMT-SAV-3.10b: the id of no object.
+/// The id of no object (FMT-SAV-3.10b).
 const NONE: u64 = u64::MAX;
 
 /// What [`AiSystem::take_over`] took over, for the report.
@@ -51,6 +54,9 @@ fn cell_pos(pair: (i32, i32)) -> Option<CellPos> {
 struct Refs {
     /// A building's id: its field, if the world has it.
     buildings: BTreeMap<u64, Point>,
+    /// A flag's handle, the id its building gives it: that building's field
+    /// (FMT-SAV-3.10c).
+    door_flags: BTreeMap<u64, Point>,
     /// An `Ai Cell`'s id: its cell.
     cells: BTreeMap<u64, CellPos>,
     needs: BTreeMap<u64, NeedId>,
@@ -61,6 +67,88 @@ struct Refs {
 }
 
 impl Refs {
+    /// The objects of the player `saved`. His needs and productions get ids of
+    /// ours, in the order the file names them.
+    fn new(world: &World, save: &SaveGame, saved: &SavedComputer) -> Self {
+        let owner = PlayerId(saved.slot as u8);
+        let all_needs = needs_by_id(saved);
+        Refs {
+            buildings: save
+                .buildings
+                .iter()
+                .map(|b| (b.id, point(b.field)))
+                .filter(|&(_, at)| world.building_at(at).is_some_and(|b| b.owner == owner))
+                .collect(),
+            door_flags: save
+                .buildings
+                .iter()
+                .map(|b| (b.door_flag, point(b.field)))
+                .collect(),
+            cells: saved
+                .cells
+                .iter()
+                .filter_map(|c| Some((c.id, cell_pos(c.pos)?)))
+                .collect(),
+            needs: all_needs
+                .iter()
+                .enumerate()
+                .map(|(i, n)| (n.id, i as NeedId))
+                .collect(),
+            prods: saved
+                .productions
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (p.id, (all_needs.len() + i) as ProdId))
+                .collect(),
+            seconds: world.game_seconds(),
+            tick: world.tick(),
+        }
+    }
+
+    /// A cell with its buildings and markers (FMT-SAV-3.10e).
+    fn cell(&self, c: &SavedAiCell) -> Option<Cell> {
+        let pos = cell_pos(c.pos)?;
+        let mut ids: Vec<u64> = [&c.depots, &c.ordinary, &c.military, &c.harbours]
+            .into_iter()
+            .flatten()
+            .copied()
+            .chain([c.forester, c.hunter])
+            .filter(|&id| id != NONE)
+            .collect();
+        // A building's id is its place in the order it was made.
+        ids.sort_unstable();
+        Some(Cell {
+            pos,
+            buildings: ids.iter().filter_map(|&id| self.building(id)).collect(),
+            forester: self.building(c.forester),
+            hunter: self.building(c.hunter),
+            full: c
+                .full
+                .iter()
+                .map(|&(good, marker, count)| {
+                    (
+                        good,
+                        FullMark {
+                            time: marker.time,
+                            count,
+                            active: marker.set,
+                        },
+                    )
+                })
+                .collect(),
+            depot_wanted: self.marker(&c.depot_wanted),
+            crowded: self
+                .marker(&c.crowded)
+                .map(|tick| (tick, c.crowded.weight as u32)),
+            // FMT-SAV-3.10h, AI-CON-9.4: nothing ever sets the clearing marker
+            // or its size.
+            clearing: None,
+            harbour_wanted: self.marker(&c.harbour_wanted),
+            position: c.centre.map(point),
+            landmass: c.landmass as i32,
+        })
+    }
+
     /// The tick a time in game seconds stood for (FMT-SAV-3.10b keeps
     /// seconds; ten ticks a second, ECO-TIME-1.4).
     fn tick_of(&self, seconds: f32) -> u64 {
@@ -120,9 +208,9 @@ impl Refs {
 }
 
 impl AiSystem {
-    /// FMT-SAV-3.10: the records of `save`'s computer players into those
-    /// [`AiSystem::activate_all`] made on the world restored from it, and
-    /// the think counter (AI-2.1).
+    /// The records of `save`'s computer players into those
+    /// [`AiSystem::activate_all`] made on the world restored from it, and the
+    /// think counter (FMT-SAV-3.10, AI-2.1).
     pub fn take_over(&mut self, world: &World, save: &SaveGame) -> TakenOver {
         let mut report = TakenOver::default();
         if let Some(think) = save.ai_think {
@@ -133,14 +221,8 @@ impl AiSystem {
             let Some(player) = self.players.get_mut(slot).and_then(Option::as_mut) else {
                 continue;
             };
-            let owner = PlayerId(saved.slot as u8);
-            let buildings = save
-                .buildings
-                .iter()
-                .map(|b| (b.id, point(b.field)))
-                .filter(|&(_, at)| world.building_at(at).is_some_and(|b| b.owner == owner))
-                .collect();
-            take_over_player(player, &self.config, world, saved, buildings, &mut report);
+            let refs = Refs::new(world, save, saved);
+            take_over_player(player, &self.config, world, saved, &refs, &mut report);
             report.players += 1;
         }
         report
@@ -149,39 +231,31 @@ impl AiSystem {
 
 fn take_over_player(
     ai: &mut AiPlayer,
-    config: &crate::AiConfig,
+    config: &AiConfig,
     world: &World,
     saved: &SavedComputer,
-    buildings: BTreeMap<u64, Point>,
+    refs: &Refs,
     report: &mut TakenOver,
 ) {
-    // Ids of ours for both lists, in the order the file names them.
-    let mut all_needs: Vec<_> = saved.needs.iter().chain(&saved.food_needs).collect();
-    all_needs.sort_by_key(|n| n.id);
-    let needs: BTreeMap<u64, NeedId> = all_needs
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.id, i as NeedId))
-        .collect();
-    let prods: BTreeMap<u64, ProdId> = saved
-        .productions
-        .iter()
-        .enumerate()
-        .map(|(i, p)| (p.id, (all_needs.len() + i) as ProdId))
-        .collect();
-    let refs = Refs {
-        buildings,
-        cells: saved
-            .cells
-            .iter()
-            .filter_map(|c| Some((c.id, cell_pos(c.pos)?)))
-            .collect(),
-        needs,
-        prods,
-        seconds: world.game_seconds(),
-        tick: world.tick(),
-    };
+    take_over_plan(ai, saved, refs, report);
+    take_over_cells(ai, world, saved, refs, report);
+    take_over_maps(ai, saved);
+    take_over_targets(ai, saved, refs);
+    take_over_orders(ai, config, world, saved, refs, report);
+    take_over_progress(ai, config, saved, refs);
+    take_over_streets(ai, world, &saved.streets, refs);
+}
 
+/// The needs of both lists, in the order the file names them.
+fn needs_by_id(saved: &SavedComputer) -> Vec<&SavedAiNeed> {
+    let mut all: Vec<_> = saved.needs.iter().chain(&saved.food_needs).collect();
+    all.sort_by_key(|n| n.id);
+    all
+}
+
+/// The needs with their places in their consumers' and cells' lists, the
+/// productions and the waiting list.
+fn take_over_plan(ai: &mut AiPlayer, saved: &SavedComputer, refs: &Refs, report: &mut TakenOver) {
     // FMT-SAV-3.10d, AI-CON-8.3 b: a consumer's needs in its list's order.
     let mut ties: BTreeMap<u64, u32> = BTreeMap::new();
     let mut tied = 0;
@@ -191,7 +265,7 @@ fn take_over_player(
             ties.insert(need, tied);
         }
     }
-    // AI-CON-2.5b (T102): a cell's need list in its saved order.
+    // AI-CON-2.5b: a cell's need list in its saved order.
     let mut celled: BTreeMap<u64, u32> = BTreeMap::new();
     for c in &saved.cells {
         for &need in &c.needs {
@@ -199,7 +273,7 @@ fn take_over_player(
             celled.entry(need).or_insert(place);
         }
     }
-    let plan_needs: Vec<Need> = all_needs
+    let plan_needs: Vec<Need> = needs_by_id(saved)
         .iter()
         .map(|n| {
             let square = cell_pos(n.square).map(|sq| {
@@ -249,54 +323,18 @@ fn take_over_player(
     report.needs += plan_needs.len();
     report.productions += plan_prods.len();
     ai.plan = Plan::restored(plan_needs, plan_prods, waiting, tied);
+}
 
-    // FMT-SAV-3.10e: the cells in creation order, each with its markers.
-    let cells: Vec<Cell> = saved
-        .cells
-        .iter()
-        .filter_map(|c| {
-            let pos = cell_pos(c.pos)?;
-            let mut ids: Vec<u64> = [&c.depots, &c.ordinary, &c.military, &c.harbours]
-                .into_iter()
-                .flatten()
-                .copied()
-                .chain([c.forester, c.hunter])
-                .filter(|&id| id != NONE)
-                .collect();
-            // A building's id is its place in the order it was made.
-            ids.sort_unstable();
-            Some(Cell {
-                pos,
-                buildings: ids.iter().filter_map(|&id| refs.building(id)).collect(),
-                forester: refs.building(c.forester),
-                hunter: refs.building(c.hunter),
-                full: c
-                    .full
-                    .iter()
-                    .map(|&(good, marker, count)| {
-                        (
-                            good,
-                            FullMark {
-                                time: marker.time,
-                                count,
-                                active: marker.set,
-                            },
-                        )
-                    })
-                    .collect(),
-                depot_wanted: refs.marker(&c.depot_wanted),
-                crowded: refs
-                    .marker(&c.crowded)
-                    .map(|tick| (tick, c.crowded.weight as u32)),
-                // FMT-SAV-3.10h, AI-CON-9.4: nothing ever sets the clearing marker
-                // or its size.
-                clearing: None,
-                harbour_wanted: refs.marker(&c.harbour_wanted),
-                position: c.centre.map(point),
-                landmass: c.landmass as i32,
-            })
-        })
-        .collect();
+/// The cells in creation order, each with its markers, and the scan cursor
+/// (FMT-SAV-3.10e).
+fn take_over_cells(
+    ai: &mut AiPlayer,
+    world: &World,
+    saved: &SavedComputer,
+    refs: &Refs,
+    report: &mut TakenOver,
+) {
+    let cells: Vec<Cell> = saved.cells.iter().filter_map(|c| refs.cell(c)).collect();
     report.cells += cells.len();
     let cols = ai.cells.cols;
     let cursor = cell_pos(saved.cell_scan).map_or(0, |(x, y)| y * cols + x);
@@ -310,8 +348,13 @@ fn take_over_player(
             entry.buildings.push(at);
         }
     }
+}
 
-    // FMT-SAV-3.10a: the expansion attempts, one per 16 x 16 cell, row by row.
+/// The expansion attempts, the conquered continents and the territory map's
+/// counters (FMT-SAV-3.10a, 3.10e, 3.10g, AI-MIL-1.3).
+fn take_over_maps(ai: &mut AiPlayer, saved: &SavedComputer) {
+    let cols = ai.cells.cols;
+    // One count per 16 x 16 cell, row by row.
     ai.attempts = saved
         .attempts
         .iter()
@@ -319,9 +362,7 @@ fn take_over_player(
         .filter(|&(_, &n)| n != 0)
         .map(|(i, &n)| ((i as u32 % cols, i as u32 / cols), n))
         .collect();
-    // FMT-SAV-3.10g.
     ai.conquered = saved.conquered.iter().map(|&l| l as i32).collect();
-    // FMT-SAV-3.10e, AI-MIL-1.3.
     let (w, _, territory) = &saved.territory;
     if *w == ai.territory.cols {
         for (i, e) in territory.iter().enumerate() {
@@ -334,9 +375,11 @@ fn take_over_player(
             }
         }
     }
+}
 
-    // FMT-SAV-3.10a, c, e, f, g, AI-MIL-3.1: each source's slot keeps its
-    // target until it is finished or cancelled.
+/// The expansion targets: each source's slot keeps its own until it is finished
+/// or cancelled (FMT-SAV-3.10a, c, e, f, g, AI-MIL-3.1).
+fn take_over_targets(ai: &mut AiPlayer, saved: &SavedComputer, refs: &Refs) {
     let sources = [
         (Source::WaitingNeed, saved.waiting_target.as_ref()),
         (Source::Attack, saved.attack_target.as_ref()),
@@ -354,10 +397,9 @@ fn take_over_player(
             .map(|&(source, _)| source)
             .find(|&s| ai.expansion.pending[s as usize] == Some(t))
     };
-    let p = &saved.progress;
     // FMT-SAV-3.10h: the source of the target in progress, where the file names
     // one (0: none).
-    let named = match p.expansion_source {
+    let named = match saved.progress.expansion_source {
         1 => Some(Source::WaitingNeed),
         2 => Some(Source::Crowded),
         3 => Some(Source::Anywhere),
@@ -376,36 +418,54 @@ fn take_over_player(
     ai.expansion.current = current;
     ai.expansion.taken = taken;
     ai.expansion.remembered = remembered;
+}
 
-    // FMT-SAV-3.10a, c, e, f: the pending orders.
+/// The tag of the pending military order (FMT-SAV-3.10h).
+///
+/// The attempts are the record's, its cell and source are in the order and the
+/// target; its level is worked out as when an order is made (AI-MIL-4.3). Without
+/// a target in progress there is nothing for it to be for.
+fn military_tag(
+    ai: &AiPlayer,
+    config: &AiConfig,
+    world: &World,
+    saved: &SavedComputer,
+) -> Option<Tag> {
+    let (source, target) = ai.expansion.current?;
+    let order = saved.orders.military.as_ref()?;
+    let site = match (order.mode, order.point) {
+        (1, Some(at)) => point(at),
+        _ => crate::cells::origin(cell_pos(order.cell)?),
+    };
+    let cell = match target.kind {
+        Kind::Crowded => crate::maps::mcell_of(target.at),
+        _ => crate::maps::mcell_of(site),
+    };
+    let level = crate::military::level(
+        crate::military::enemy_distance(world, ai.id, site),
+        ai.underground_near(site, config.names.fish),
+        ai.econ.stock(config.names.stone) > 40,
+        None,
+    );
+    Some(Tag::Military {
+        attempts: saved.progress.military_attempts,
+        level,
+        cell,
+        source,
+    })
+}
+
+/// The pending orders (FMT-SAV-3.10a, c, e, f).
+fn take_over_orders(
+    ai: &mut AiPlayer,
+    config: &AiConfig,
+    world: &World,
+    saved: &SavedComputer,
+    refs: &Refs,
+    report: &mut TakenOver,
+) {
     let o = &saved.orders;
-    // FMT-SAV-3.10h: a pending military order's attempts are the record's, its
-    // cell and source are in the order and the target; its level is worked out
-    // as when an order is made (AI-MIL-4.3). Without a target in progress there
-    // is nothing for it to be for.
-    let military_tag = ai.expansion.current.and_then(|(source, target)| {
-        let order = o.military.as_ref()?;
-        let site = match (order.mode, order.point) {
-            (1, Some(at)) => point(at),
-            _ => crate::cells::origin(cell_pos(order.cell)?),
-        };
-        let cell = match target.kind {
-            Kind::Crowded => crate::maps::mcell_of(target.at),
-            _ => crate::maps::mcell_of(site),
-        };
-        let level = crate::military::level(
-            crate::military::enemy_distance(world, ai.id, site),
-            ai.underground_near(site, config.names.fish),
-            ai.econ.stock(config.names.stone) > 40,
-            None,
-        );
-        Some(Tag::Military {
-            attempts: p.military_attempts,
-            level,
-            cell,
-            source,
-        })
-    });
+    let military_tag = military_tag(ai, config, world, saved);
     let need_tag = refs
         .needs
         .get(&saved.order_need)
@@ -427,9 +487,12 @@ fn take_over_player(
         report.orders += 1;
         ai.build.slots[order.slot as usize] = Some(order);
     }
-    // FMT-SAV-3.10c, AI-CON-7.2.
+}
+
+/// What the periodic parts have reached (FMT-SAV-3.10c, 3.10h, AI-CON-7.2).
+fn take_over_progress(ai: &mut AiPlayer, config: &AiConfig, saved: &SavedComputer, refs: &Refs) {
+    let p = &saved.progress;
     ai.hunter_index = saved.hunter_cursor as usize;
-    // FMT-SAV-3.10h: what the periodic parts have reached.
     ai.need_stage = u8::try_from(p.need_stage).unwrap_or(u8::MAX);
     ai.stock_check = p.stock_check;
     ai.forester_index = p.forester_index as usize;
@@ -461,12 +524,69 @@ fn take_over_player(
     ai.upgrade_cursor = p.upgrade_cursor;
 }
 
+/// FMT-SAV-3.10c: the road parts go on from their saved state. Street
+/// construction (AI-CON-8.1): the flag cursor; the flag in work, named by its
+/// handle (the id its building gives its flag), with its give-ups, the targets
+/// given up (the saved list names the worked flag itself first, which ours does
+/// not hold), the best lengths and strategy, the attempt count, the waypoint
+/// and the target. Street optimizer (AI-CON-8.2): the road cursor. Route
+/// optimizer (AI-CON-8.3): the building it works on, k, i, t, w and the list X.
+fn take_over_streets(
+    ai: &mut AiPlayer,
+    world: &World,
+    st: &s2_assets::sav::SavedAiStreets,
+    refs: &Refs,
+) {
+    let street = &mut ai.street;
+    street.cursor = st.cursor as usize;
+    street.optimizer_cursor = st.optimizer_cursor as usize;
+    // The flag in work: the flag of the building whose door flag the handle
+    // is.
+    let flag = st.flag.and_then(|handle| {
+        let at = refs.door_flags.get(&handle).copied()?;
+        world.terrain().neighbour(at, FLAG_DIRECTION)
+    });
+    street.work = flag.map(|flag| {
+        let mut excluded: Vec<Point> = st.excluded.iter().flatten().map(|&f| point(f)).collect();
+        if excluded.first() == Some(&flag) {
+            excluded.remove(0);
+        }
+        crate::roads::FlagWork {
+            flag,
+            excluded,
+            give_ups: st.give_ups,
+            target: st.target.map(point),
+            attempts: st.attempts,
+            best: u8::try_from(st.best).unwrap_or(0),
+            length: st.length,
+            length2: st.length2,
+            waypoint: st.waypoint.map(point),
+            cut: None,
+        }
+    });
+    // The route optimizer's building: our record's creation number is the
+    // cursor.
+    if let Some(at) = refs.building(st.route_building) {
+        if let Some(record) = ai.records.get(&at) {
+            ai.street.route = crate::roads::RouteWork {
+                cursor: record.serial,
+                current: Some(at),
+                k: st.route_k,
+                i: st.route_i as usize,
+                t: st.route_t,
+                w: st.route_w as usize,
+                x: st.route_list.iter().flatten().map(|&f| point(f)).collect(),
+            };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use s2_assets::sav::{
-        SavedAiBuilding, SavedAiCell, SavedAiNeed, SavedAiOrders, SavedAiProduction,
-        SavedAiProgress, SavedAiTerritory, SavedBuilding,
+        SavedAiBuilding, SavedAiOrders, SavedAiProduction, SavedAiProgress, SavedAiTerritory,
+        SavedBuilding,
     };
 
     const NOT_SET: SavedAiMarker = SavedAiMarker {
@@ -498,6 +618,11 @@ mod tests {
             harbour: false,
             upgrade: None,
             reserved: None,
+            good_flags: Vec::new(),
+            timer: 0,
+            territory_applied: false,
+            military_switches: None,
+            search: 0,
         }
     }
 
@@ -515,6 +640,7 @@ mod tests {
 
     /// A game of two computer players after 2000 ticks, and a save that says
     /// something else of player 0's records than its own play did.
+    #[expect(clippy::too_many_lines)]
     fn game() -> (World, AiSystem, SaveGame) {
         let (mut world, config) = crate::fixture::named("town2", 7).expect("the fixture");
         let mut ai = AiSystem::new(config, &world);
@@ -681,6 +807,7 @@ mod tests {
             cell_scan: (1, 1),
             conquered: vec![7],
             progress: SavedAiProgress::default(),
+            streets: Default::default(),
         };
         let save = SaveGame {
             buildings: vec![building(100, &castle)],
@@ -691,9 +818,9 @@ mod tests {
         (world, ai, save)
     }
 
-    // FMT-SAV-3.10h (Q-1000): the values of the periodic parts are taken over; a
-    // pending military order keeps its attempts, with its cell and source from the
-    // order and the target; AI-CON-9.4's clearing stays off.
+    // FMT-SAV-3.10h: the values of the periodic parts are taken over; a pending
+    // military order keeps its attempts, with its cell and source from the order
+    // and the target; AI-CON-9.4's clearing stays off.
     // spec: FMT-SAV-3.10h, AI-CON-9.4, AI-MIL-4.1, AI-MIL-4.4, AI-MIL-2.2, AI-MIL-6.2, AI-MIL-6.3
     #[test]
     fn a_saved_computer_players_progress_is_taken_over() {
@@ -759,6 +886,80 @@ mod tests {
         };
         assert_eq!((attempts, source), (2, Source::WaitingNeed));
         assert_eq!(cell, crate::maps::mcell_of(castle));
+    }
+
+    // FMT-SAV-3.10c (FMT-SAV T20) on a save made here: the flag in work is the
+    // flag of the building that names the saved handle; the saved list names
+    // that flag first, ours holds only the targets given up after it; the
+    // cursors, lengths and the route optimizer's numbers are taken each in its
+    // own place. A list that does not start with the flag is kept whole.
+    // spec: FMT-SAV-3.10c (FMT-SAV T20), AI-CON-8.1, AI-CON-8.2, AI-CON-8.3
+    #[test]
+    fn the_saved_road_parts_are_taken_over() {
+        let (world, mut ai, mut save) = game();
+        let castle = save.computer_players[0].home.map(point).expect("home");
+        let flag = world.terrain().neighbour(castle, 1).expect("its flag");
+        assert_eq!(world.flag_at(flag), Some(PlayerId(0)));
+        save.buildings[0].door_flag = 777;
+        let (x1, x2, t, w) = ((3, 4), (5, 6), (7, 8), (9, 10));
+        save.computer_players[0].streets = s2_assets::sav::SavedAiStreets {
+            cursor: 11,
+            flag: Some(777),
+            give_ups: 2,
+            excluded: vec![Some(at(flag)), Some(at(x1)), None, Some(at(x2))],
+            waypoint: Some(at(w)),
+            length: 21,
+            length2: 22,
+            best: 5,
+            attempts: 4,
+            target: Some(at(t)),
+            optimizer_cursor: 12,
+            route_building: 100,
+            route_list: vec![Some(at(x2)), Some(at(t))],
+            route_k: 31,
+            route_i: 32,
+            route_t: 33,
+            route_w: 34,
+        };
+        ai.take_over(&world, &save);
+        let street = &ai.player(PlayerId(0)).expect("player 0").street;
+        assert_eq!((street.cursor, street.optimizer_cursor), (11, 12));
+        let expected = crate::roads::FlagWork {
+            flag,
+            excluded: vec![x1, x2],
+            give_ups: 2,
+            target: Some(t),
+            attempts: 4,
+            best: 5,
+            length: 21,
+            length2: 22,
+            waypoint: Some(w),
+            cut: None,
+        };
+        assert_eq!(street.work, Some(expected));
+        let record = &ai.player(PlayerId(0)).expect("player 0").records[&castle];
+        assert_eq!(
+            street.route,
+            crate::roads::RouteWork {
+                cursor: record.serial,
+                current: Some(castle),
+                k: 31,
+                i: 32,
+                t: 33,
+                w: 34,
+                x: vec![x2, t],
+            }
+        );
+        save.computer_players[0].streets.excluded.remove(0);
+        let (_, mut ai, _) = game();
+        ai.take_over(&world, &save);
+        let street = &ai.player(PlayerId(0)).expect("player 0").street;
+        assert_eq!(street.work.as_ref().expect("work").excluded, [x1, x2]);
+        // No flag in work, none made up.
+        save.computer_players[0].streets.flag = None;
+        let (_, mut ai, _) = game();
+        ai.take_over(&world, &save);
+        assert_eq!(ai.player(PlayerId(0)).expect("player 0").street.work, None);
     }
 
     // spec: FMT-SAV-3.10, FMT-SAV-3.10a, FMT-SAV-3.10b, FMT-SAV-3.10d, FMT-SAV-3.10e, FMT-SAV-3.10g, AI-MIL-3.1, AI-MIL-3.2

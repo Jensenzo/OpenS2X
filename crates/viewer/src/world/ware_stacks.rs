@@ -2,7 +2,7 @@
 //! stacks around the flag, one per good, up to six wares each, laid out by
 //! the good's stack layout.
 
-/// GFX-OBJ-5.1: stacks per flag and wares per stack.
+/// Stacks per flag and wares per stack (GFX-OBJ-5.1).
 pub const STACKS: usize = 6;
 pub const PER_STACK: usize = 6;
 
@@ -98,9 +98,9 @@ mod tests {
 
     /// GFX-OBJ T5: 2 Wood and 1 Stone: the Wood stack at angle 0 with the
     /// wares at (-1, 0, 0) and (0, 0, 0) x the box; the Stone stack at 60.
-    // spec: GFX-OBJ-5.1, GFX-OBJ-5.2 (T5)
+    // spec: GFX-OBJ-5.1, GFX-OBJ-5.2 (GFX-OBJ T5)
     #[test]
-    fn t5_stacks() {
+    fn wares_stack_by_good_around_the_flag() {
         let (wood, stone) = (1, 2);
         let mut f = FlagStacks::default();
         f.update(&[(10, wood), (11, wood), (12, stone)]);

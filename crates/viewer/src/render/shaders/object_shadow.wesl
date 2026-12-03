@@ -2,11 +2,10 @@
 // GFX-VIEW-2.5 a): each with its own shape (bone palette, a tree's sway, a
 // flag's wave, as object.wesl moves them), alpha-tested casters cut out
 // where the texture's alpha, sampled trilinearly, is below 0.5. The same
-// shader is the objects' depth and normal prepass of a map camera with a
-// project's ambient occlusion (hook W17b): there it also writes the
-// surface's own normal, from the screen derivatives of the world position
-// (so it agrees with the depth the occlusion reads; the models' smoothed
-// normals do not), turned toward the camera.
+// shader is the objects' depth and normal prepass of a map camera a project
+// has given one: there it also writes the surface's own normal, from the
+// screen derivatives of the world position (so it agrees with the depth; the
+// models' smoothed normals do not), turned toward the camera.
 
 import bevy_pbr::render::mesh_functions;
 import bevy_pbr::render::view_transformations::{direction_world_to_view, position_world_to_clip};
@@ -14,8 +13,8 @@ import bevy_render::globals::Globals;
 
 const TREE: u32 = 3u;
 const FLAG: u32 = 9u;
-// Hook W30b: a project's tree sways as the original's.
-const FACET_TREE: u32 = 17u;
+// A project's tree sways as the original's.
+const REPLACED_TREE: u32 = 17u;
 
 // The prepass view group: the view at 0, the globals at 1.
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -32,7 +31,7 @@ struct ObjectParams {
 @group(3) @binding(1) var base: texture_2d<f32>;
 @group(3) @binding(2) var base_sampler: sampler;
 
-// F51: every material's palette in one buffer, this one's from matrix
+// Every material's palette in one buffer, this one's from matrix
 // params.mode.y.
 @group(3) @binding(5) var<storage, read> palettes: array<mat4x4<f32>>;
 
@@ -48,7 +47,7 @@ struct VertexOutput {
     @builtin(position) clip: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) world_y: f32,
-    // Hook W17b: the world position (Bevy's frame) for the normal prepass.
+    // The world position (Bevy's frame) for the normal prepass.
     @location(2) world_position: vec3<f32>,
 };
 
@@ -66,7 +65,7 @@ fn vertex(v: Vertex) -> VertexOutput {
     let m22 = length(world_from_local[1].xyz);
     let t = globals.time;
     let f = u32(params.mode.x + 0.5);
-    if f == TREE || f == FACET_TREE {
+    if f == TREE || f == REPLACED_TREE {
         let p = local.xyz;
         let s = saturate(dot(p, p) * 0.003) * m22;
         local.x += s * sin(0.35 * 3.14159265 * tx + t);
@@ -97,7 +96,7 @@ fn cut(in: VertexOutput) {
     // leaves are cut on averaged alpha and let light through.
     let alpha = textureSample(base, base_sampler, in.uv).a;
     // A house being built casts only below its rising plane (GFX-OBJ-2.6b).
-    // The house (2) and a project's model (15, hook W30): the rising plane.
+    // The house (2) and a project's model (15): the rising plane.
     let family = u32(params.mode.x + 0.5);
     if family == 2u || family == 15u {
         if params.extra.z > 1.5 && in.world_y < params.extra.y {
@@ -119,9 +118,9 @@ fn fragment(in: VertexOutput) {
     cut(in);
 }
 
-// Hook W17b: the normal prepass (Bevy's encoding, n x 0.5 + 0.5) for the
-// screen-space ambient occlusion: the surface's normal toward the camera
-// (view space z > 0), the derivatives taken before the cut.
+// The normal prepass (Bevy's encoding, n x 0.5 + 0.5): the surface's normal
+// toward the camera (view space z > 0), the derivatives taken before the
+// cut.
 @if(NORMAL_PREPASS)
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {

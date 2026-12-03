@@ -79,8 +79,8 @@ fn campaign01_briefing_soldiers_and_locks() {
         let e = step(&mut world, &script);
         if world.tick() == 1 {
             // T1: 40 privates more than the start stock, ten types locked.
-            // ECO-HQ-2.2 (R13, Q-1002 confirmed): one of them stands outside
-            // on (33, 34), the headquarters' soldier, the rest in stock.
+            // ECO-HQ-2.2 (R13): one of them stands outside on (33, 34), the
+            // headquarters' soldier, the rest in stock.
             assert_eq!(world.stock_soldiers(hq)[0], soldiers + 39);
             let outside: Vec<_> = world
                 .settlers()
@@ -127,8 +127,8 @@ fn tutorial_scripts_build_their_scenes() {
     assert_eq!(world.garrison((51, 36)).len(), 1);
     assert!(world.building_at((51, 38)).is_some());
     assert_eq!(world.building_at((55, 29)).unwrap().owner, PlayerId(1));
-    // MIL-ATK-1.3 (Q-144): the lesson's attack target is occupied, so a
-    // click on it opens the attack dialog.
+    // MIL-ATK-1.3: the lesson's attack target is occupied, so a click on it
+    // opens the attack dialog.
     assert!(world.military_at((55, 29)).is_some_and(|m| m.applied));
     assert!(!world.garrison((55, 29)).is_empty());
 
@@ -178,7 +178,7 @@ fn lesson_four_ships_wait_with_their_landings() {
     }
     // CAM-5.3a 2: the first ship's SouthWest button (direction 2) is lit.
     assert!(ships[0].vessel.options[2].is_some());
-    // SHIP-2.7 (T16): each ship's last port position is its first land
+    // SHIP-2.7 (SHIP T16): each ship's last port position is its first land
     // neighbour: (128, 36) for (127, 36), (102, 62) for (101, 63).
     assert_eq!(ships[1].vessel.port, Some((128, 36)));
     assert_eq!(ships[0].vessel.port, Some((102, 62)));
@@ -203,9 +203,9 @@ fn lesson_four_ships_wait_with_their_landings() {
     world.step();
     assert!(world.ships()[0].vessel.walker.is_walking());
     assert_eq!(world.ships()[0].vessel.port, None);
-    // SHIP-7.1 (T16): the second ship's spot (129, 34) is 3 fields away and
-    // free, so Construct harbor is possible and the command makes a
-    // harbour site of player 0 there (CAM-5.3 step 0x0b).
+    // SHIP-7.1 (SHIP T16): the second ship's spot (129, 34) is 3 fields away
+    // and free, so Construct harbor is possible and the command makes a harbour
+    // site of player 0 there (CAM-5.3 step 0x0b).
     assert!(world.can_found_harbour(PlayerId(0), 1));
     world.submit(s2_sim::Command::ExpeditionBuildHarbor {
         player: PlayerId(0),
@@ -220,7 +220,7 @@ fn lesson_four_ships_wait_with_their_landings() {
 // The second ship skips the spot (129, 34) (its own continent's, SHIP-2.7),
 // so the landing field search for it is checked with a ship in open water
 // west of it, which has no last port position.
-// spec: SHIP-6.1 (T15), SHIP-2.7
+// spec: SHIP-6.1 (SHIP T15), SHIP-2.7
 #[test]
 fn lesson_four_spot_lands_on_the_first_water_field_of_ring_two() {
     let Some((dir, rules)) = install() else {
@@ -250,8 +250,8 @@ fn lesson_four_spot_lands_on_the_first_water_field_of_ring_two() {
     world.step();
     let ship = world.ships().last().unwrap();
     assert_eq!(ship.vessel.port, None);
-    // SHIP-6.1 (T15): the spot (129, 34) lands on (127, 34), the first Water
-    // field of ring 2 in ring order, not on (127, 36).
+    // SHIP-6.1 (SHIP T15): the spot (129, 34) lands on (127, 34), the first
+    // Water field of ring 2 in ring order, not on (127, 36).
     let landing = ship
         .vessel
         .options

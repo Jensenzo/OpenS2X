@@ -10,7 +10,7 @@ pub(crate) struct MoverState {
     pub(crate) carried: Option<(String, Entity)>,
     /// GFX-OBJ-7.6: a rowing carrier's boat; his ware then lies in it.
     pub(crate) boat: Option<(String, Entity)>,
-    /// GFX-ANIM-4.1, 4.1a: the last two tick targets.
+    /// The last two tick targets (GFX-ANIM-4.1, 4.1a).
     pub(crate) motion: crate::world::scene3d::Motion,
     pub(crate) heading_previous: f32,
     pub(crate) heading_current: f32,
@@ -31,12 +31,12 @@ pub(crate) struct MoverState {
     /// A ship's bobbing (GFX-ANIM-7.2).
     pub(crate) bob: bool,
     pub(crate) ship: Option<usize>,
-    /// GFX-ANIM-2.3: the pose's clock when its events were last checked.
+    /// The pose's clock when its events were last checked (GFX-ANIM-2.3).
     pub(crate) events_at: Option<(crate::animation::anim::PoseKey, f32)>,
     /// GFX-ANIM-4.3: the sideways offset of evading (to its right).
     pub(crate) evade: f32,
-    /// GFX-WATER-2.6b: its render layers (a settler's from MIRROR DETAILS
-    /// 3 on), which what it carries shares.
+    /// Its render layers (a settler's from MIRROR DETAILS 3 on), which what it
+    /// carries shares (GFX-WATER-2.6b).
     pub(crate) layers: RenderLayers,
     /// A settler (not an animal, donkey or ship): it has a seen mark
     /// (GFX-VIEW-5.4).
@@ -46,27 +46,45 @@ pub(crate) struct MoverState {
     /// GFX-OBJ-3.2 (3a): a settler figure's atlas block, given back when
     /// the figure goes.
     pub(crate) block: Option<crate::render::settler_colors::FigureBlock>,
-    /// Hook W30d: a project's figure: its look and walking phase.
+    /// A project's figure: its look and walking phase.
     pub(crate) figure: Option<FigureState>,
 }
 
-/// Hook W30d: what the view keeps of a figure between frames.
+/// What the view keeps of a figure between frames.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FigureState {
-    pub(crate) look: &'static crate::extend::FigureLook,
+    pub(crate) look: &'static crate::extend::ReplacedFigure,
     /// The walking cycle's phase (0 .. 1), moved on by the ground covered.
     pub(crate) phase: f32,
     /// Where it was drawn in the last frame (game frame).
     pub(crate) last: Option<[f32; 3]>,
     /// The figure clip of the motion and whether it loops.
     pub(crate) clip: Option<(&'static str, bool)>,
+    /// A looping clip played by the clock in held phases (`out_of_step`):
+    /// the clip and its length (the pose clock's seconds).
+    pub(crate) loop_len: Option<(&'static str, f32)>,
 }
 
-/// Hook W30d: a step of more than this between two frames is a jump (a new
+/// A number of its own for each mover (its kind and index), the
+/// seed of a figure's phase offset.
+pub(crate) fn mover_number(id: &crate::world::scene3d::MoverId) -> u64 {
+    use crate::world::scene3d::MoverId as M;
+    let (kind, n) = match *id {
+        M::Settler(i) => (0, i as u64),
+        M::Carrier(i) => (1, i as u64),
+        M::Animal(i) => (2, i as u64),
+        M::Ship(i) => (3, i as u64),
+        M::Builder((x, y)) => (4, ((x as u64) << 16) | y as u64),
+        M::Leveller((x, y)) => (5, ((x as u64) << 16) | y as u64),
+    };
+    (n << 3) | kind
+}
+
+/// A step of more than this between two frames is a jump (a new
 /// place), not ground covered.
 const FIGURE_JUMP: f32 = 4.0;
 
-/// Hook W30d: the figure clip of the tick's motion (`figure::motion`, from
+/// The figure clip of the tick's motion (`figure::motion`, from
 /// the base index the game's choice gave), the file's own or its fallback
 /// (`figure::choose`); a missing clip is logged once by file and name.
 pub(crate) fn figure_motion(
@@ -84,21 +102,21 @@ pub(crate) fn figure_motion(
     let (chosen, missing) = figure::choose(figure::motion(base, carrying), moving, available);
     if let Some(name) = missing {
         if logged.insert((model.to_owned(), name.to_owned())) {
-            eprintln!(
-                "figure {model}: no clip {name}, drawn with {} (hook W30d)",
-                chosen.0
-            );
+            eprintln!("figure {model}: no clip {name}, drawn with {}", chosen.0);
         }
     }
     Some(chosen)
 }
 
-/// Hook W30d: the clip file a figure shows now: its motion's clip, a
+/// The clip file a figure shows now: its motion's clip, a
 /// walking one at the phase it has walked to.
 pub(crate) fn figure_clip_file(figure: &FigureState) -> Option<(String, bool)> {
     use crate::render::models3d::figure;
     let (clip, looping) = figure.clip?;
-    let phase = figure::walks(clip).then(|| figure::phase_index(figure.phase));
+    // A walk by the ground covered; with `out_of_step` every looping clip
+    // in held phases, from the figure's own offset.
+    let held = figure::walks(clip) || (looping && figure.look.out_of_step);
+    let phase = held.then(|| figure::phase_index(figure.phase));
     Some((figure::clip_file(&figure.look.model, clip, phase), looping))
 }
 
@@ -125,7 +143,7 @@ pub(crate) fn is_settler(anim: &crate::world::scene3d::MoverAnim) -> bool {
     )
 }
 
-/// GFX-VIEW-5.4: every settler's seen mark, kept from frame to frame.
+/// Every settler's seen mark, kept from frame to frame (GFX-VIEW-5.4).
 #[derive(Debug, Clone, Default)]
 pub struct MarkState {
     /// (a): one mark per settler, kept while it changes jobs.
@@ -194,12 +212,12 @@ impl MarkState {
 #[derive(Debug, Clone)]
 pub struct PlayAhead {
     pub marks: MarkState,
-    /// GFX-OBJ-2.2a: the house slots of the ticks played, one view update
-    /// a tick (a tick's frame time each), as the original's view ran.
+    /// The house slots of the ticks played, one view update a tick (a tick's
+    /// frame time each), as the original's view ran (GFX-OBJ-2.2a).
     pub slots: crate::world::scene3d::HouseSlots,
-    /// GFX-ANIM-3.8a, 3.8c: the fall axes of the trees felled in the ticks
-    /// played: the woodcutter's view object ticks for every settler, seen
-    /// or not, so a tree felled while the tool played falls toward him.
+    /// The fall axes of the trees felled in the ticks played: the woodcutter's
+    /// view object ticks for every settler, seen or not, so a tree felled while
+    /// the tool played falls toward him (GFX-ANIM-3.8a, 3.8c).
     pub fall_axes: std::collections::HashMap<s2_sim::grid::Point, f32>,
     frame: Frame,
     pub(crate) clip_from_world: Mat4,
@@ -282,8 +300,8 @@ pub fn clip_from_world(eye: world3d::Eye, aspect: f32) -> Mat4 {
     bevy::camera::CameraProjection::get_clip_from_view(&projection) * camera.to_matrix().inverse()
 }
 
-/// GFX-VIEW-5.4 (b), (f) (Q-1031 answered): a frame's drawn field
-/// rectangle, columns and rows inclusive.
+/// GFX-VIEW-5.4 (b), (f): a frame's drawn field rectangle, columns and rows
+/// inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FieldRect {
     pub columns: [u32; 2],
@@ -298,8 +316,8 @@ impl FieldRect {
     }
 }
 
-/// GFX-VIEW-5.4 (f): a terrain cell of 4 x 4 fields: its world box
-/// (heights included) and the fields it covers, both ends included.
+/// A terrain cell of 4 x 4 fields: its world box (heights included) and the
+/// fields it covers, both ends included (GFX-VIEW-5.4 f).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CellBox {
     x: [f32; 2],
@@ -308,10 +326,10 @@ pub struct CellBox {
     fields: FieldRect,
 }
 
-/// GFX-VIEW-5.4 (f) (Q-1031 answered): the terrain's cells of 4 x 4 fields:
-/// cell (i, j) covers the fields of columns 4i to min(4i + 4, width - 1)
-/// and rows 4j to min(4j + 4, height - 1), both ends included, and its box
-/// spans its samples and their heights.
+/// The terrain's cells of 4 x 4 fields: cell (i, j) covers the fields of
+/// columns 4i to min(4i + 4, width - 1) and rows 4j to min(4j + 4, height - 1),
+/// both ends included, and its box spans its samples and their heights
+/// (GFX-VIEW-5.4 f).
 pub fn cell_boxes(terrain: &s2_sim::map::Terrain, frame: &Frame) -> Vec<CellBox> {
     use crate::render::terrain3d;
     let (cells_x, cells_y) = terrain3d::cell_count(terrain.width, terrain.height);
@@ -357,10 +375,10 @@ pub fn cell_boxes(terrain: &s2_sim::map::Terrain, frame: &Frame) -> Vec<CellBox>
     out
 }
 
-/// GFX-VIEW-5.4 (b), (f) (Q-1031 answered): the drawn field rectangle of a
-/// frame seen through `clip_from_world`: the smallest first and the largest
-/// last column and row of the cells ([`cell_boxes`]) whose box the camera
-/// sees. None when it sees no cell.
+/// GFX-VIEW-5.4 (b), (f): the drawn field rectangle of a frame seen through
+/// `clip_from_world`: the smallest first and the largest last column and row of
+/// the cells ([`cell_boxes`]) whose box the camera sees. None when it sees no
+/// cell.
 pub fn drawn_rect_of(cells: &[CellBox], clip_from_world: Mat4) -> Option<FieldRect> {
     cells
         .iter()
@@ -456,9 +474,9 @@ pub fn refresh_seen(
 /// war off; any player's exploration (`World::explorations` changed) marks
 /// the next frame, which refreshes every settler in the drawn area: the
 /// field rectangle of the terrain cells the map camera sees
-/// ([`drawn_field_rect`], 5.4 f, Q-1031 answered). (g) A game
-/// a tool played ahead brings the marks of its play ([`PlayAhead`]); the
-/// renderer's first frame was then before the first tick played.
+/// ([`drawn_field_rect`], 5.4 f). (g) A game a tool played ahead brings the
+/// marks of its play ([`PlayAhead`]); the renderer's first frame was then
+/// before the first tick played.
 pub fn seen_marks(
     mut viewer: ResMut<crate::game::Viewer>,
     view: Res<View3d>,
@@ -540,7 +558,7 @@ pub struct Movers {
     pub(crate) states: std::collections::HashMap<crate::world::scene3d::MoverId, MoverState>,
     pub(crate) tick: Option<u64>,
     pub(crate) ship_phase: f32,
-    /// Hook W30d: the figures' missing clips already logged (file, clip).
+    /// The figures' missing clips already logged (file, clip).
     pub(crate) figure_missing: std::collections::HashSet<(String, String)>,
 }
 
@@ -627,7 +645,7 @@ pub(crate) fn repose(
     if let Some(old) = state.pose.take() {
         animator.detach(&old, &state.look);
     }
-    // Hook W30d: a figure's shared poses are held for good.
+    // A figure's shared poses are held for good.
     if let (Some(_), Some(want)) = (&state.figure, &wanted) {
         let (images, materials) = (&mut *assets.0, &mut *assets.1);
         animator.pin(want, &model, &state.look, library, images, materials);
@@ -687,7 +705,7 @@ pub(crate) fn parts_in(
 /// settler sinks (3.7) and the carried ware follows its bone (3.5). The
 /// idle waits, the sinking and the evading run once per logic tick, the
 /// ships' bobbing on game time (TOOL-trace TRACE-5.3).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn sync_movers(
     mut commands: Commands,
     clock: Res<crate::game::GameClock>,
@@ -746,7 +764,7 @@ pub fn sync_movers(
                 let heading = mover.heading.unwrap_or(0.0);
                 let transform = Transform::from_translation(Vec3::from(world3d::to_bevy(mover.at)))
                     .with_rotation(Quat::from_rotation_y(world3d::bevy_yaw(heading)));
-                // Hook W30d: a project's figure, with its far version.
+                // A project's figure, with its far version.
                 let model = match mover.figure {
                     Some(look) => library.figure_model(look, &mut meshes, &mut images),
                     None => library.skinned_model(
@@ -799,9 +817,10 @@ pub fn sync_movers(
                     );
                     FigureState {
                         look,
-                        phase: 0.0,
+                        phase: look.phase_offset(mover_number(&mover.id)),
                         last: None,
                         clip,
+                        loop_len: None,
                     }
                 });
                 if let Some(f) = &figure {
@@ -833,14 +852,14 @@ pub fn sync_movers(
                     mirrored_object_layers()
                 };
                 let (entity, children) = spawn_parts(&mut commands, transform, parts, &layers);
-                // Hook W30d: a figure shows its model or its far version by
+                // A figure shows its model or its far version by
                 // its height on the screen, as a project's tree does
                 // (`tree_versions`); the model until it is decided.
                 if let Some(look) = mover.figure {
                     let fars: Vec<bool> = model
                         .parts
                         .iter()
-                        .map(|p| p.facet.as_ref().is_some_and(|f| f.far))
+                        .map(|p| p.replaced.as_ref().is_some_and(|f| f.far))
                         .collect();
                     if fars.iter().any(|&f| f) {
                         for (&child, &far) in children.iter().zip(&fars) {
@@ -935,7 +954,7 @@ pub fn sync_movers(
             state.at = mover.at;
             let swim = state.model.as_ref().map(|m| (m, mover.at[1]));
             let mut changed = choose_clip(&mut state.visual, &mover.anim, library, swim);
-            // Hook W30d: a figure's own clip for the motion.
+            // A figure's own clip for the motion.
             if let Some(figure) = state.figure.as_mut() {
                 let carrying = mover.carried.is_some() && mover.boat.is_none();
                 let clip = figure_motion(
@@ -981,12 +1000,16 @@ pub fn sync_movers(
                     settings.good_rotation,
                 ) * flip;
             let boat_at = flip * crate::world::carry::boat_matrix(settings.boat_offset) * flip;
+            // A figure holding its own load shows no ware at
+            // the hand (it still carries: its carrying clips play).
+            let own_load = mover.figure.is_some_and(|l| l.own_load) && !in_boat;
+            let shown = if own_load {
+                None
+            } else {
+                mover.carried.clone()
+            };
             for (slot, wanted, at) in [
-                (
-                    &mut state.carried,
-                    &mover.carried,
-                    in_boat.then_some(ware_in_boat),
-                ),
+                (&mut state.carried, &shown, in_boat.then_some(ware_in_boat)),
                 (&mut state.boat, &mover.boat, Some(boat_at)),
             ] {
                 let have = slot.as_ref().map(|(f, _)| f.clone());
@@ -1099,7 +1122,7 @@ pub fn sync_movers(
         log_still_builders(&movers, animator, world.tick());
     }
     for (&mover, state) in movers.states.iter_mut() {
-        // Hook W30d: a walking figure's phase follows the ground it covers
+        // A walking figure's phase follows the ground it covers
         // (a cycle a stride: its feet do not slide, on a slope and on the
         // slow free walk too); it shows that phase's pose.
         if let Some(figure) = state.figure.as_mut() {
@@ -1111,6 +1134,29 @@ pub fn sync_movers(
                 figure.phase = crate::render::models3d::figure::advance(figure.phase, moved);
             }
             figure.last = Some(at);
+            // With `out_of_step`, a looping clip that is not a walk moves
+            // its phase on by the pose clock (one cycle a clip's length).
+            match figure.clip {
+                Some((clip, true))
+                    if figure.look.out_of_step && !crate::render::models3d::figure::walks(clip) =>
+                {
+                    if figure.loop_len.map(|(c, _)| c) != Some(clip) {
+                        let file = crate::render::models3d::figure::clip_file(
+                            &figure.look.model,
+                            clip,
+                            None,
+                        );
+                        let len = library
+                            .clip(&file, &figure.look.model)
+                            .map_or(0.0, |c| c.duration);
+                        figure.loop_len = Some((clip, len));
+                    }
+                    if let Some((_, len)) = figure.loop_len.filter(|(_, l)| *l > 0.0) {
+                        figure.phase = (figure.phase + clock.step / len).rem_euclid(1.0);
+                    }
+                }
+                _ => {}
+            }
             let want = figure_clip_file(figure);
             if want != state.visual.clip {
                 state.visual.clip = want;
@@ -1125,7 +1171,7 @@ pub fn sync_movers(
             }
         }
         // GFX-ANIM-3.3: random idle clips of a standing settler (not a
-        // figure's: its own clips only, hook W30d).
+        // figure's: its own clips only).
         if let MoverAnim::Settler {
             good,
             donkey: false,
@@ -1228,7 +1274,7 @@ pub fn sync_movers(
                 };
                 // A settler's resolved entry carries its own events; a
                 // random idle and the other movers go by the clip file.
-                // Hook W30d: a figure's clips carry none (the entries' are
+                // A figure's clips carry none (the entries' are
                 // timed to the original's clips).
                 let entry = match (&state.anim, &state.idle) {
                     (crate::world::scene3d::MoverAnim::Settler { .. }, None) => {
@@ -1265,7 +1311,7 @@ pub fn sync_movers(
         ) {
             if let Some(world) = animator.bone_world(pose, bone) {
                 let m = match state.figure {
-                    // Hook W30d: the point's frame turned with the figure,
+                    // The point's frame turned with the figure,
                     // the item in its file's axes.
                     Some(_) => crate::render::models3d::figure::ware_matrix(world),
                     None => {
@@ -1280,9 +1326,9 @@ pub fn sync_movers(
     }
 }
 
-/// `--log-builders` (play test 10, F8): every frame a builder is in a work
-/// step but drawn still: his play-once clip has run out (GFX-ANIM-3.8f a
-/// allows only the last 0.7 tick of a step, T19a) or he shows another clip.
+/// `--log-builders`: every frame a builder is in a work step but drawn still:
+/// his play-once clip has run out (GFX-ANIM-3.8f a allows only the last 0.7
+/// tick of a step) or he shows another clip.
 pub(crate) fn log_still_builders(
     movers: &Movers,
     animator: &crate::animation::animate3d::Animator,

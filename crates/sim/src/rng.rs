@@ -10,14 +10,14 @@
 
 use std::panic::Location;
 
-/// SIM-RNG-2.1: the simulation generator's seed.
+/// The simulation generator's seed (SIM-RNG-2.1).
 pub const SIM_SEED: u32 = 0x5432_ACE0;
 
-/// SIM-RNG-1.1: the multiplier and the modulus 2^31 - 1.
+/// The multiplier and the modulus 2^31 - 1 (SIM-RNG-1.1).
 const MULTIPLIER: u64 = 16807;
 const MODULUS: u64 = 0x7FFF_FFFF;
 
-/// SIM-RNG-1.2: the order in which the seed repair sets or clears bits.
+/// The order in which the seed repair sets or clears bits (SIM-RNG-1.2).
 const REPAIR_BITS: [u32; 32] = [
     12, 23, 10, 25, 8, 27, 6, 29, 4, 30, 1, 22, 9, 13, 21, 0, 17, 26, 5, 15, 18, 28, 11, 2, 14, 3,
     24, 7, 19, 16, 20, 31,
@@ -35,8 +35,8 @@ pub struct Rng {
 }
 
 impl Rng {
-    /// SIM-RNG-1.2: a generator seeded with `seed`, repaired so that it has
-    /// between 8 and 24 set bits.
+    /// A generator seeded with `seed`, repaired so that it has between 8 and 24
+    /// set bits (SIM-RNG-1.2).
     pub fn new(seed: u32) -> Self {
         let seed = repair(seed);
         Self {
@@ -66,14 +66,14 @@ impl Rng {
         self.state
     }
 
-    /// SIM-RNG-1.4: an integer in `lo ..= hi`, from one draw.
+    /// An integer in `lo ..= hi`, from one draw (SIM-RNG-1.4).
     #[track_caller]
     pub fn range(&mut self, lo: i32, hi: i32) -> i32 {
         let span = (hi as i64 - lo as i64 + 1).max(1) as u64;
         (lo as i64 + (self.draw() as u64 % span) as i64) as i32
     }
 
-    /// SIM-RNG-1.4: a fraction 0.0 ..= 1.0 in steps of 1e-6, from one draw.
+    /// A fraction 0.0 ..= 1.0 in steps of 1e-6, from one draw (SIM-RNG-1.4).
     #[track_caller]
     pub fn fraction(&mut self) -> f32 {
         (self.draw() % 1_000_001) as f32 * 0.000_001
@@ -197,9 +197,9 @@ mod tests {
         (0..n).map(|_| rng.draw()).collect()
     }
 
-    // spec: SIM-RNG-1.2 (T1 to T4)
+    // spec: SIM-RNG-1.2 (SIM-RNG T1 to T4)
     #[test]
-    fn t1_to_t4_the_seed_repair() {
+    fn the_seed_repair() {
         assert_eq!(Rng::new(0).seed(), 0x2A80_1540);
         assert_eq!(Rng::new(0).state(), 713_037_120);
         assert_eq!(Rng::new(12345).seed(), 0x0080_3039);
@@ -210,9 +210,9 @@ mod tests {
         assert_eq!(Rng::new(SIM_SEED).seed(), SIM_SEED);
     }
 
-    // spec: SIM-RNG-1.1 (T5)
+    // spec: SIM-RNG-1.1 (SIM-RNG T5)
     #[test]
-    fn t5_ten_thousand_draws_from_state_1() {
+    fn ten_thousand_draws_from_state_1() {
         let mut rng = Rng {
             state: 1,
             seed: 1,
@@ -228,7 +228,7 @@ mod tests {
 
     // spec: SIM-RNG-1.1, 1.2, 2.1 (T9: the first 20 draws)
     #[test]
-    fn t9_the_first_20_draws() {
+    fn the_first_20_draws() {
         assert_eq!(
             draws(0, 20),
             [
@@ -255,9 +255,9 @@ mod tests {
         );
     }
 
-    // spec: SIM-RNG-1.4 (T7, T8)
+    // spec: SIM-RNG-1.4 (SIM-RNG T7, T8)
     #[test]
-    fn t7_t8_ranges_and_fractions() {
+    fn ranges_and_fractions() {
         let mut rng = Rng::new(SIM_SEED);
         let r: Vec<i32> = (0..10).map(|_| rng.range(0, 5)).collect();
         assert_eq!(r, [5, 4, 2, 0, 3, 5, 5, 0, 3, 4]);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the tiny test map objects of hook W30c (a map object drawn with a
+"""Write the tiny test map objects (a map object drawn with a
 project's own model) into tests/models. Our own geometry, made here from
 numbers, nothing from anyone's art:
 

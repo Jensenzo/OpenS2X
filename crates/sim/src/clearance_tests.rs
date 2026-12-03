@@ -28,12 +28,12 @@ fn hq_world() -> World {
     world
 }
 
-// T18: the headquarters keeps the military types four fields off; at five
-// they fit. The types without a territory range (a hut, the catapult) are
+// ECO-PLACE T18: the headquarters keeps the military types four fields off; at
+// five they fit. The types without a territory range (a hut, the catapult) are
 // not held back.
-// spec: ECO-PLACE-6.1, ECO-PLACE-6.2, ECO-PLACE-6.3 (T18)
+// spec: ECO-PLACE-6.1, ECO-PLACE-6.2, ECO-PLACE-6.3 (ECO-PLACE T18)
 #[test]
-fn t18_military_types_keep_four_fields_off_the_headquarters() {
+fn military_types_keep_four_fields_off_the_headquarters() {
     for at in [(24, 20), (20, 24)] {
         let world = hq_world();
         assert!(world.military_near(at), "{at:?}");
@@ -59,11 +59,11 @@ fn t18_military_types_keep_four_fields_off_the_headquarters() {
     }
 }
 
-// T19: another player's construction site counts as soon as it is placed;
-// a building without a territory range does not.
-// spec: ECO-PLACE-6.2 (T19)
+// ECO-PLACE T19: another player's construction site counts as soon as it is
+// placed; a building without a territory range does not.
+// spec: ECO-PLACE-6.2 (ECO-PLACE T19)
 #[test]
-fn t19_an_enemy_site_counts_a_building_without_range_does_not() {
+fn an_enemy_site_counts_a_building_without_range_does_not() {
     let mut world = hq_world();
     world.put_building(P1, GUARD, BuildingSize::Medium, (40, 20), true);
     assert!(world.building_at((40, 20)).unwrap().under_construction);

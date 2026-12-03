@@ -23,7 +23,7 @@ pub(crate) type MarksKey = (
 /// icon atlas (unlit, blended, depth-tested, no depth write), redrawn when the world,
 /// the cursor or the camera moves; and the first flag of a road being
 /// built.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn draw_marks(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -130,7 +130,7 @@ pub fn draw_marks(
 #[derive(Component)]
 pub struct StatusIcon3d;
 
-/// GFX-OBJ-8.3: the idle timers, the icons shown and what draws them.
+/// The idle timers, the icons shown and what draws them (GFX-OBJ-8.3).
 #[derive(Resource, Default)]
 pub struct StatusIcons {
     pub(crate) loads: u64,
@@ -143,8 +143,8 @@ pub struct StatusIcons {
     pub(crate) texture: Option<Option<Handle<Image>>>,
 }
 
-/// GFX-OBJ-8.3a: a status effect on screen: its icon, when it started
-/// (game seconds, TOOL-1.2) and its pool of quads with their materials.
+/// A status effect on screen: its icon, when it started (game seconds,
+/// TOOL-1.2) and its pool of quads with their materials (GFX-OBJ-8.3a).
 pub(crate) struct ShownIcon {
     pub(crate) icon: crate::world::decor::StatusIcon,
     pub(crate) started: f32,
@@ -159,7 +159,7 @@ pub(crate) struct ShownIcon {
 /// quad of its `particles_texture.tga` rectangle (the facing of the
 /// "Decal" particle was not traced), moved, sized and faded by the effect
 /// on the animation clock (game time, TOOL-1.2).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn status_icons(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -188,8 +188,7 @@ pub fn status_icons(
         icons.timers.clear();
         icons.loads = viewer.loads;
     }
-    // GFX-OBJ-8.3's 10 s idle timer on the game step (TOOL-trace
-    // TRACE-5.3, Q-226 f).
+    // GFX-OBJ-8.3's 10 s idle timer on the game step (TOOL-trace TRACE-5.3).
     let dt = clock.step;
     let player = world.local_player();
     let mut wanted = std::collections::HashMap::new();
@@ -210,8 +209,7 @@ pub fn status_icons(
                 coins: m.coin_switch && m.accumulator() >= 0.0,
             }
         } else if kind.worker.is_some() && !kind.warehouse && kind.soldier_limit == 0 {
-            // GFX-OBJ-8.3 (play test 11): the timer runs only while
-            // production is on.
+            // GFX-OBJ-8.3: the timer runs only while production is on.
             let productivity = building.productivity as f32 / 100.0;
             let timer = icons.timers.entry(key).or_default();
             let idle = if building.production.enabled {
@@ -247,8 +245,8 @@ pub fn status_icons(
             }
         }
     }
-    // TOOL-1.2: the effects run on the animation clock, game time; the
-    // idle timer above counts real frame seconds (GFX-OBJ-8.3, Q-226).
+    // TOOL-1.2: the effects run on the animation clock, game time; the idle
+    // timer above counts real frame seconds (GFX-OBJ-8.3).
     let now = clock.seconds;
     for (key, (icon, building_type, owner)) in wanted {
         let Some(gfx) = placements.lookup.buildings.get(&building_type) else {
@@ -346,7 +344,7 @@ pub fn status_icons(
     }
 }
 
-/// Hook W18: a project's effect rules (`Extensions::effects`) and the
+/// A project's effect rules (`Extensions::effects`) and the
 /// effects playing now, by settler and rule.
 #[derive(Resource, Default)]
 pub struct ProjectEffects {
@@ -356,7 +354,7 @@ pub struct ProjectEffects {
     shown: std::collections::HashMap<(s2_sim::view::SettlerRef, usize), ShownEffect>,
 }
 
-/// Hook W18: one effect playing at a settler.
+/// One effect playing at a settler.
 struct ShownEffect {
     started: f32,
     quads: Vec<(Entity, Handle<StandardMaterial>)>,
@@ -366,7 +364,7 @@ struct ShownEffect {
 #[derive(Component)]
 pub struct ProjectEffect3d;
 
-/// Hook W18: the app gets the effects' system only when a project gives
+/// The app gets the effects' system only when a project gives
 /// rules; without any nothing of it runs.
 pub(crate) fn add_effects(app: &mut App, rules: Vec<crate::extend::EffectRule>) {
     if rules.is_empty() {
@@ -384,14 +382,14 @@ pub(crate) fn add_effects(app: &mut App, rules: Vec<crate::extend::EffectRule>) 
     );
 }
 
-/// Hook W18: each rule's effect at every settler of its profession whose
+/// Each rule's effect at every settler of its profession whose
 /// work loop runs (`SettlerView::request`), started at his feet as drawn
 /// when the loop begins and played on the animation clock (game time) as
 /// GFX-OBJ-8.3a's effects are; gone when the loop ends or he is not drawn.
 /// Each particle is drawn in its own colour from the effect file, as the
-/// collapse dust (hook W33; before it white, so a particle showed its
+/// collapse dust (before it white, so a particle showed its
 /// texture cell's colour).
-#[allow(clippy::too_many_arguments, clippy::map_entry)]
+#[expect(clippy::too_many_arguments, clippy::map_entry, clippy::too_many_lines)]
 pub fn project_effects(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -525,7 +523,7 @@ pub fn project_effects(
         } << 8
             | key.1 as u64;
         let pool = crate::world::decor::particles(&effect, seed, now - shown.started);
-        // Hook W33: each particle in its own colour, as the collapse dust.
+        // Each particle in its own colour, as the collapse dust.
         for (entity, transform) in
             draw_particles(&shown.quads, pool, start, camera.rotation, &mut materials)
         {
@@ -536,7 +534,7 @@ pub fn project_effects(
     }
 }
 
-/// GFX-OBJ-8.7 (3), 8.3c and hook W33: one frame of an effect's pool of
+/// GFX-OBJ-8.7 (3), 8.3c: one frame of an effect's pool of
 /// quads. Each live particle's material takes the particle's own colour
 /// (the effect file's start colour times its colour curve) and alpha, as
 /// the map camera's stored values (GFX-VIEW-2.6 c1); its quad stands at
@@ -619,13 +617,13 @@ fn particle_quad([u0, v0, u1, v1]: [f32; 4]) -> Mesh {
 #[derive(Component)]
 pub struct Dust3d;
 
-/// GFX-OBJ-8.7 (3): one dust cloud on screen: the collapsing building's
-/// serial (its particles' seed), where it started (game frame), when (game
-/// seconds, TOOL-1.2) and its pool of quads.
+/// One dust cloud on screen: the collapsing building's serial (its particles'
+/// seed), where it started (game frame), when (game seconds, TOOL-1.2) and its
+/// pool of quads (GFX-OBJ-8.7 3).
 type DustCloud = (u32, [f32; 3], f32, Vec<(Entity, Handle<StandardMaterial>)>);
 
-/// GFX-OBJ-8.7 (3): the collapses whose dust has started, and the dust
-/// clouds on screen.
+/// The collapses whose dust has started, and the dust clouds on screen
+/// (GFX-OBJ-8.7 3).
 #[derive(Resource, Default)]
 pub struct CollapseDust {
     loads: u64,
@@ -642,7 +640,7 @@ pub struct CollapseDust {
 /// rectangle of `particles_texture.tga`, each the particle's colour and
 /// alpha, blended, writing no depth, run on the animation clock as the
 /// status icons' (8.3a). The cloud goes when its last particle has died.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn collapse_dust(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -755,7 +753,7 @@ pub fn collapse_dust(
 #[derive(Component)]
 pub struct ClipParticle3d;
 
-/// GFX-OBJ-8.3c: one clip's effect on screen.
+/// One clip's effect on screen (GFX-OBJ-8.3c).
 struct ClipEffect {
     mover: crate::world::scene3d::MoverId,
     /// The play that started it: the effect emits while the mover shows it.
@@ -772,9 +770,9 @@ struct ClipEffect {
     quads: Vec<(Entity, Handle<StandardMaterial>)>,
 }
 
-/// GFX-OBJ-8.3b, 8.3c: the settler clips' particle effects: the clip
-/// clock each mover's play was last seen at, the effects read, and the
-/// effects on screen.
+/// The settler clips' particle effects: the clip clock each mover's play was
+/// last seen at, the effects read, and the effects on screen (GFX-OBJ-8.3b,
+/// 8.3c).
 #[derive(Resource, Default)]
 pub struct ClipParticles {
     loads: u64,
@@ -818,7 +816,7 @@ pub(crate) fn clip_particle_starts(start: f32, last: f32, now: f32) -> bool {
 /// it stood, and the effect goes when the last has died. Drawn as the
 /// collapse dust (8.7 (3)): camera-facing quads of the effect's rectangle
 /// of `particles_texture.tga`, on the animation clock.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn clip_particles(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -992,7 +990,7 @@ pub struct CursorSprite;
 /// context dialog is open and the pointer is not over the interface; while
 /// a road or waterway is built the road icon (13.2) with the ring and the
 /// neighbour markers.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn cursor_sprites(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -1083,11 +1081,11 @@ pub fn cursor_sprites(
     }
 }
 
-/// Hook W30: marks a particle of a project building's effect.
+/// Marks a particle of a project building's effect.
 #[derive(Component)]
 pub struct BuildingEffect3d;
 
-/// Hook W30: one effect of a project building on screen: its building
+/// One effect of a project building on screen: its building
 /// (field, serial) and the effect's place among the building's.
 struct ShownBuildingEffect {
     key: ((s2_sim::grid::Point, u32), usize),
@@ -1101,7 +1099,7 @@ struct ShownBuildingEffect {
     quads: Vec<(Entity, Handle<StandardMaterial>)>,
 }
 
-/// Hook W30: the effects read and the project buildings' effects on screen.
+/// The effects read and the project buildings' effects on screen.
 #[derive(Resource, Default)]
 pub struct BuildingEffects {
     loads: u64,
@@ -1109,7 +1107,7 @@ pub struct BuildingEffects {
     shown: Vec<ShownBuildingEffect>,
 }
 
-/// Hook W30: whether a project building's effect that starts `start` clip
+/// Whether a project building's effect that starts `start` clip
 /// seconds into its Working clip emits at `now` (game seconds), the
 /// building working since `since`: from its start for as long as the
 /// building works (the clip on the animation clock, GFX-ANIM-2.1).
@@ -1117,7 +1115,7 @@ pub(crate) fn building_effect_on(since: Option<f32>, start: f32, now: f32) -> bo
     since.is_some_and(|s| (now - s) * crate::animation::anim::GLOBAL_SPEED >= start)
 }
 
-/// Hook W30: the particles of the project buildings' effects.
+/// The particles of the project buildings' effects.
 type EffectQuads<'w, 's> = Query<
     'w,
     's,
@@ -1129,7 +1127,7 @@ type EffectQuads<'w, 's> = Query<
     ),
 >;
 
-/// Hook W30: the houses, for the place of their effects.
+/// The houses, for the place of their effects.
 type Houses<'w, 's> = Query<
     'w,
     's,
@@ -1141,14 +1139,14 @@ type Houses<'w, 's> = Query<
     ),
 >;
 
-/// Hook W30: a project building's effects (its `smoke`, `BuildingLook`):
+/// A project building's effects (its `smoke`, `ReplacedBuilding`):
 /// while the building works each rises from its point of the model (the
 /// point's rest place, turned and moved with the house); when the work
 /// stops it stops emitting and its particles live out their life, as a
 /// settler clip's effect (GFX-OBJ-8.3c), drawn as the collapse dust. The
 /// original's buildings have none here (their clips' particle events are
 /// not drawn by this engine).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn building_effects(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,

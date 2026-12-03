@@ -4,12 +4,16 @@
 //! log of its own frames with the wall clock. When the game's frame stalls
 //! the probe says whether the graphics stack stalled for everyone (the
 //! probe's frame stalls at the same wall-clock moment) or only for the game
-//! (docs/test-coverage.md, "The long play"; 2026-11-24).
+//! (docs/test-coverage.md, "The long play").
 //!
 //! The log's lines:
-//!   T <unix ms> probe started
-//!   F <unix ms> <ms>   a frame over 25 ms (its end; the frame's length)
-//!   S <unix ms> <frames> frames, worst <ms>   a line a second
+//!
+//! ```text
+//! T <unix ms> probe started
+//! F <unix ms> <ms>   a frame over 25 ms (its end; the frame's length)
+//! S <unix ms> <frames> frames, worst <ms>   a line a second
+//! ```
+//!
 //! `--bench-seconds N` ends it after N seconds (default an hour), and so
 //! does a file `<log>.stop`;
 //! `--probe-at X,Y` places it (default -400,40: the left display here).

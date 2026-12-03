@@ -440,6 +440,17 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
   `good` values are the good the worker handles (for example plank); the rest are the work
   cycle's counters (ECO-WORK). An implementation that keeps its own cycle may write zeros and
   must only keep the field count.
+  **The rest in the bring-home state (added 2026-11-30, E-sav-019: the Fight autosave and its
+  recording E-trace-047; high for the fisherman, five of five; medium for the other workers, no
+  sample; T19):** the bring-home state's second `u32` counts the ticks the rest after a product
+  brought home has run (`ECO-outdoor-workers.md` ECO-OUT-3.10; `ECO-food-mining.md` ECO-FOOD-4.6).
+  A worker loaded in job state 36 who stands on his building's field with no step under way is
+  resting; with T his type's rest time in `scripts/properties/Jobs.lua` (`gp_setRestTime`: 1 111 for the
+  fisherman, 222 for woodcutter, stonecutter, hunter and forester, 55 for the farmer and the indoor
+  workers; not "1 111 and 223", corrected 2026-12-02, Q-1117) and e
+  that count, his next cycle starts in counter L + T + 1 - e, L the save's counter (the first
+  tick of a fisherman's trip, with its spot draw). Restoring him as ready starts every such worker
+  in the first tick after the load.
 - **FMT-SAV-3.5c** `SettlersSoldier` (v3): (`u32`, `step`); `ref`; `ref`; `ref`; `u32`; (`step`);
   (`step`, `step`); (`step`, `step`); (`u32`, `step`); (`step`, `step`); `ref`; `bool`;
   `SettlersLivePoints` (v0: `f32` health, `u32` healing counter).
@@ -713,6 +724,21 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
   StreetRouteOptimizer` (v1: `bool`; `u64` id; `u32 n`, n field cursors; 4 x `u32`); `AI
   ShipConstruction` (v0: `bool`, `Ai ConstructionOrder`, `ref`); `AI ConstructionHunter` (v0:
   `bool`, `Ai ConstructionOrder`, `u32` the cell cursor of the hunter search).
+  **The road parts' fields, and a loaded game goes on with them (added 2026-11-30, E-sav-020:
+  the Fight autosave and its recording E-trace-047, whose AI tables at the load's counter hold
+  exactly these values; high; T20).** `AI StreetConstruction`: the `u32` state is the flag cursor
+  (`AI-construction.md` AI-CON-8.1: the place in the player's flags in creation order); the `u64`
+  the flag in work, named by the id its building gives its flag (the flag's handle, not always the
+  flag record's own id), all bits set for none; the `u32` after it the give-ups; the n field
+  cursors the excluded fields (the flag in work itself first, then the targets given up); the m
+  records (none in every sample); the field cursor after them the waypoint; the four `u32` the
+  best length, the second leg's best length, the best strategy and the attempt count; the last
+  field cursor the target T. `AI StreetOptimizer`: its `u32` is the road cursor (AI-CON-8.3).
+  `AI StreetRouteOptimizer`: the `u64` id is the building it works on (its cursor), the field
+  cursors its list x, the four `u32` its k, i, t and w (AI-CON-8.2). A loaded computer player goes
+  on from these values, as from any other part's saved state: in the original's first runs after
+  the load the cursors move on from the saved ones and the flag in work goes on at its attempt
+  (Q-1106 for what the first of those runs draws).
 - **FMT-SAV-3.10d Buildings, needs, productions.** `Ai Building` (v1): `bool`; `ref` own id;
   `ref` building; `ref` cell; `Ai ReferncesNeed`; `Ai ReferncesProduction`. `Ai Need` (v0):
   `bool`; `ref` own id; `u32` good (property id); `ref` cell; `ref` production; `ref` consumer
@@ -1095,6 +1121,166 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
   interval Off it is still written if the box is on, and with an interval set it is not written
   on leaving if the box is off.
 
+### FMT-SAV-6 The first ticks after a load
+
+Added 2026-12-01 evening (Q-1106 and the loaded-game pair; E-sav-021, E-sav-022: the Fight
+autosave of counter 36 058, its recording E-trace-047 from the load, code reading and an
+experiment build). With the rules below a build that otherwise matches the original draws
+the same numbers as the original for the first 387 ticks after the load (counters 36 059 ..
+36 445); each rule was seen to move the first difference or a recorded settler or request.
+
+- **FMT-SAV-6.1 Tick numbering after a load.** The save's game counter (FMT-SAV-2.2) is the last
+  tick the original ran before saving. Its first tick after the load is counter + 1 (the counter
+  is raised before the tick runs, ECO-REQ-0.2), and every schedule that goes by the counter (the
+  take-out job's `t mod 7`, the order matching, the computer players' tasks, the productivity
+  decay and the statistics sampling) uses that number. A loader that runs its first tick as the
+  save's own counter runs all of them one tick early. Confidence: high (the recording's first
+  tick after the load is counter 36 059, its take-out draws come in counter 36 064 = 7 x 5 152).
+- **FMT-SAV-6.2 A worker waiting to sow or plant** (the plant state of FMT-SAV-3.5b, its last
+  `step` = 7: a farmer or forester inside, waiting for his next spot search) goes on with the
+  saved wait: the state's `f32` is the countdown left (c), and his spot search (with its spot
+  pick and the new field's or tree's direction draw, ECO-OUT) runs in counter L + c + 1 (L the
+  save's counter). A fresh 50-tick wait at the load is wrong. Confidence: high (two of two
+  farmers in the sample, c = 0 and 39).
+- **FMT-SAV-6.3 A worker saved standing on his door field** (field cursor on the building's door
+  field, no step under way) is put there, not on the building's field: his next walk out starts
+  from the door field and takes the door step as every walk out does (ECO-WORK-3.8b).
+  Confidence: high (both waiting farmers of the sample; their steps match the recording).
+- **FMT-SAV-6.4 A storehouse's take-out and stop flags** are its `VillageGoodFlags` records
+  (FMT-SAV-3.4a: good, stop, take out). A loader restores them; without them the take-out job
+  (ECO-DIST-1.7) finds no storehouse with records and draws nothing. Confidence: high (seven
+  storehouses with 11 records each in the sample; the recording's first take-out tick draws 7
+  numbers).
+- **FMT-SAV-6.5 A workshop's held wares and its production switch.** The first `Stock` of
+  `VillageDepot` holds the wares a workshop has taken in (its inputs on hand); the
+  `VillageProduction` `bool` is its production switch. Both are restored before the building's
+  worker is seated, so the worker's first input orders count the wares on hand and a stopped
+  workshop orders nothing. Confidence: high (two stopped workshops holding 6 of their input and
+  one running with 6 on hand: the original sends them no ware in the first 600 ticks; a loader
+  that orders a full set sends three wares in the eleventh tick).
+- **FMT-SAV-6.6 A worker saved on his fine walk back** (`MovementMovement` with the fine lattice
+  on, FMT-SAV-3.5h) first finishes that fine walk at its saved rate: from the saved progress p on
+  the current step and the steps left on the fine path to the field whose sample point ends it,
+  adding the rate each tick (float32) until the walk is done; in the tick after it ends he starts
+  his walk home as a new walk (with its route draws). Confidence: medium (one sample: a
+  woodcutter at p = 0.89, rate 0.09, one more step: 13 ticks, the walk home starting in the
+  thirteenth tick after the load; one tick more or less was tried and differs from the recording).
+- **FMT-SAV-6.7 The building's 101-tick timer is the `ticker`** of FMT-SAV-3.4a: its first `u32`
+  is the count (0 .. 100), the second the top (100). A loader sets the building's worker timer
+  (ECO-REQ-1.4) to the count, so a finished building without its worker asks for him when the
+  count reaches the top, as it would have without the save. Confidence: high for the count (one
+  sample: count 69, the request at counter L + 33 = 36 091 as recorded); medium for the second
+  `u32` (100 in every building of the sample).
+- **FMT-SAV-6.8 The request queue is saved (code reading, high; measured).** The `Order System`
+  of FMT-SAV-3.4 is the one settler request queue of all players (ECO-REQ-2.1): its `Village
+  Order` records are the open requests **in queue order** (each with its good and its requester:
+  the first object after the `bool` names the building, road or site that asked), and its last
+  `u32` is the **round-robin cursor** (the index the next try starts from, ECO-REQ-2.2). A loader
+  restores the queue in that order with that cursor and files nothing again for these requesters.
+  (A loader of version 0 or 1 of the record starts the cursor at 0.) In the sample: 29 soldier
+  requests of 9 military buildings, cursor 16.
+- **FMT-SAV-6.9 The military counters are saved.** `Military Recruting`, `Military Distances`,
+  `Military Allocation` and `Military Training` (FMT-SAV-3.7) each hold their update's counter
+  (MIL-SOL-3 to 5, MIL-PROM-4: counted down by 1 each tick, the update runs when it is 0 and
+  sets it to its top). A loader sets the counters to the saved values. Sample: 98, 9, 18, 60; the
+  soldier allocation then runs in counter L + 19. Confidence: high (code reading of the
+  allocation's counter; the recording takes no request number in that tick, as predicted).
+- **FMT-SAV-6.10 A military building's own switches.** The `Village Territory Updater` `bool` is
+  the building's territory-applied mark (TER-2.1; set once its first soldier arrived), the
+  `bool` after the `f32` in `Village Military` its coin supply switch (MIL-PROM-3.2), and the
+  last `bool` of `Village Military` its "move soldiers out" mark (MIL-SOL-4.6). A loader restores
+  all three. A building with "move soldiers out" set wants **no** soldier once its territory is
+  applied (MIL-SOL-4.6), so the two empty buildings of the sample (marked, territory applied, no
+  soldier, no request) file no soldier request; a loader that drops the marks files one for each
+  in the first allocation. Confidence: high (code reading of the wanted count; the save; the
+  recording takes no number then).
+- **FMT-SAV-6.11 The players' military settings** are `Player Military` (FMT-SAV-3.3), in this
+  order: the recruit count (as `f32`, 10), the allocation factors far, medium and near, the
+  attack strength; then the defense type (`u32`, 1 = prefer strong soldiers) and the
+  intercepting factor (`f32`) (MIL-SOL-7.1; AI-MIL-2 test T21 names the same values). A loader
+  restores them for every player: a computer player's factors have moved from the defaults
+  (AI-MIL-2.2; the sample's players 1 and 2: near 0.874, medium 0.262), and the defaults give
+  other wanted soldier counts (a fortress of 9 wants 9 instead of 8). Confidence: high (the
+  order matches the human's untouched defaults and T21 of AI-MIL).
+- **FMT-SAV-6.12 A shipwright saved at his ship** (job state 34, the ship-mode state of
+  FMT-SAV-3.5b, its `step` 10 = working at the ship) goes on with the step's saved countdown c
+  (that state's fourth `u32`): the step ends in counter L + c + 1 and his walk back starts in
+  L + c + 2 (ECO-FOOD-7.4: the walk is ordered in the tick after the step's end). The animation's
+  ticks left are c + 1 (one sample: c = 42, ticks left 43; walk back in counter 36 102, as
+  recorded). Confidence: medium (one sample).
+- **FMT-SAV-6.13 An outdoor worker resting at home in job state 37** (standing on his
+  building's field, no step under way: the rest after a trip, here two foresters) goes on with
+  his rest: with T his rest time of the script (222) and e the flag-and-rest state's second `u32`
+  (FMT-SAV-3.5b), his next cycle (job state 33) starts in counter L + T + 1 - e, **the same form as
+  in state 36** (corrected 2026-12-02, Q-1117, E-sav-024, code: both states hold the same rest, a
+  count raised by 1 in every update that ends in the update where it exceeds T; the text gave
+  R = 223 here and called the two counts one tick apart, which came from R standing for T + 1 here
+  and for T in 3.5b).
+  Confidence: medium (two of two foresters, e = 192 and 116: state 33 in counters 36 089 and
+  36 165, as recorded).
+- **FMT-SAV-6.14 A growing tree or field goes on from its saved growth** (the deposit's size in
+  the map part, FMT-S2M): it ripens when its growth reaches 1.0 at its growing speed **counted
+  from the load**, not from counter 0 (sample: a tree at 0.618 ripens about 424 ticks after the
+  load, recorded 1.0 at counter 36 499). A loader that counts the growing time from counter 0
+  makes every growing tree of a save ripe at the load: a woodcutter then fells a young tree
+  (counter 36 109 instead of about 36 480). Confidence: high (the recording's growth column).
+- **FMT-SAV-6.15 Each building's productivity is restored** from the `LogicStatistics` list
+  (FMT-SAV-3.11: building, `u32`, `f32` productivity, `u32`): the listed building's productivity
+  value (`ECO-outdoor-workers.md` ECO-OUT-3.11, the float32 the computer player reads) is the
+  saved `f32`, not the value of a new building (0.5). A building the list does not name: not
+  examined (the experiment build leaves its value alone). This matters at once to a computer player: its need scores average its
+  producers' values (`AI-construction.md` AI-CON-3.3). Sample: with 0.5 for every building,
+  computer player 1's coal score rises from 33 to 38.5 in counter 36 357 and its coal mine is
+  placed on (52, 34) in counter 36 433; with the saved values no site is placed (as recorded, the
+  first site of any player comes in counter 37 328). Confidence: high (the field is named in
+  3.11; the effect measured, E-sav-023; Q-1115 answered).
+- **FMT-SAV-6.16 Each building's target-search counter is restored** (the first `u32` after
+  `VillageGoodFlags`, FMT-SAV-3.4 item 13, 0 .. 100): its next search comes when the counter of
+  `ECO-outdoor-workers.md` ECO-OUT-2.1 reaches 100 from the saved value, not from 0. With a
+  saved value c > 0 (it counts by 2), the first try is in counter L + ceil((100 - c) / 2) and
+  then every 51 ticks. Sample: the woodcutter's hut on (53, 60) is saved with 54: tries in
+  counters 36 081, 36 132, .. ; the try of 36 438 finds the tree on (56, 66) and its woodcutter,
+  waiting for a tree, walks out in counter 36 445, as recorded (with the counter from 0: tries
+  in 36 109 + 51 k, the tree found in 36 466, the walk out in 36 496). The `u32` before
+  `VillageGoodFlags` (`Village CarrierRefresh`) is another counter (3 on this hut). Confidence: high (measured; the counter's meaning in ECO-OUT-2.1).
+- **FMT-SAV-6.17 A step in progress goes on from its saved progress.** A settler saved on a step
+  between two fields (no fine walk, the interpolator's progress p from 0 to 1, its rate r per
+  tick, the step's goal the second field cursor of `Movement Rough`, FMT-SAV-3.5h) goes on with
+  that same step: progress p + r in the first tick after the load, and so on, at the saved rate
+  (not the rate a new step would get); it reaches the goal in the tick its progress passes 1.0
+  (TRN-MOVE-2.2). It does not start the step again from 0. Measured for carriers and donkeys on
+  their roads carrying or walking to fetch, a worker on his way to his building (job state 4) and
+  a worker coming back through his door (job state 36, the door step). **Not measured:** idle
+  carriers walking back to the middle of their road (carrier states 27 and 28; about ten in the
+  sample): the experiment build still puts them on the idle field. Samples (L = 36 058): a carrier at p 0.278, r 0.027
+  reaches its flag in counter 36 085; a new baker at p 0.405, r 0.045 in 36 072; a worker on his
+  door step at p 0.432, r 0.027 in 36 080, all as recorded. Started from 0 they come 9 to 18
+  ticks late. Confidence: high for the measured
+  kinds (one sample compared each, E-sav-023), medium for the others.
+- **FMT-SAV-6.18 A ware being fetched keeps its carrier.** A package lying at a flag whose
+  carrier `ref` names a carrier or donkey of a road of that flag (FMT-SAV-3.6) is claimed by that
+  one: it goes on with its walk to fetch it (with 6.17's progress), picks it up and carries it as
+  in its cycle (`TRN-carriers-transport.md`), and no other carrier takes it. Sample: on the road
+  (53, 57) - (52, 55) the donkey saved at p 0.945 on its way to the ware on (53, 57) picks it up
+  in counter 36 061 and leaves with it in 36 069, as recorded; a build that drops the claim lets
+  the carrier exchange that ware and the two swap work for the next 400 ticks. Confidence: high
+  (measured).
+- **FMT-SAV-6.19 A flag's bid state is restored.** The flag record's closing `i32` (FMT-SAV-3.9)
+  is the flag's bar of `TRN-carriers-transport.md` TRN-CARRY-4.4 (-1 none; 0 on 2 of the 172
+  flags of the sample). A carried package that its target flag's `Package Container` already
+  lists (a carrier walking to the flag with it) was admitted before the save: it holds a reserved
+  place at that flag (TRN-CARRY-4.3) and its carrier does not ask again. Sample: the carrier above
+  (6.17) is so listed at (53, 57) and puts its ware down in counter 36 086 without stopping; a
+  build that asks anew is refused in counter 36 059 (the first ask only sets the bar), stands
+  back on the field before the flag and puts down in 36 104. Confidence: high for the listed
+  package (measured); medium for the meaning of the `i32` (no sample flag with a bar was asked in
+  the measured ticks).
+- **What the sample shows after these rules (2026-12-01):** a build with FMT-SAV-6.1 .. 6.19
+  draws as the original through counter 36 545 (487 ticks after the load; with 6.1 .. 6.14:
+  through 36 445). In counter 36 546 the walks of computer player 3's attackers (sent in counter
+  36 520 to the castle on (52, 24)) draw 7 numbers for their route ties in the build, 5 in the
+  original. Q-1116.
+
 ## Constants
 
 | Name | Value | Unit | Confidence | Evidence ref |
@@ -1135,6 +1321,16 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
 | T16 | FMT-SAV-3.7a: a `Military Fight` block (v1) with one list-2 record (both arrived, counter 3, hit pending 1) and one list-3 record | read, then one military update | the reader accepts the non-empty lists and reads on to `Military Attack` and `Military Training`; in the next update the pair's round starts with the pending hit taking 1 health from the striker of counter 3 (the defender, odd), then counter 4 |
 | T17 | FMT-SAV-3.7a samples (E-sav-017): load the original's save at counter 12854 (fights 2 / 2 / 1) and run 497 ticks | the fight lists at counter 13351 against the original's second save | list 1: attacker 16592 alone (state 20), unpaired, waiting field (33, 20), round counter 21; list 2: 16600 against 18545 (counter 11, hit pending) and 17868 against 18560 (counter 14); list 3 empty; 16579 and the interceptor 16370 gone; reading alone: both files read to the last byte, every soldier's links agree with the records |
 | T18 | FMT-SAV-3.12a (Q-100 b): a campaign01 save written by the original; a test script that calls `sd_setValue("stage", 3)` then is saved and loaded | the `GameScript` block; `sd_getValue("stage")` after the load | campaign01: path set, list empty (count 0); the test script: one pair (`stage`, 3), and `sd_getValue` gives 3 after the load while its plain globals start from the script's own values |
+| T19 | 3.5b, the fishermen's rest (added 2026-11-30, E-sav-019): the Fight autosave of 2026-11-01 (counter 36 058), its five fishermen in job state 36 on their huts' fields: player 2's on (49, 15) with the bring-home count 715, player 3's on (21, 18) 693, player 1's on (58, 53) 481, player 3's on (23, 20) 299, player 1's on (58, 50) 105 | the first tick of each one's next trip | counters 36 455, 36 477, 36 689, 36 871, 37 065 (recorded, E-trace-047), each 36 058 + 1 112 - count |
+| T20 | 3.10c, the road parts (added 2026-11-30, E-sav-020): the same save | the computer players' road parts at the load | street construction cursors 5, 4, 43 (players 1, 2, 3); player 2 at work on the flag (51, 26) (named by the handle 17130), 3 give-ups, excluded (51, 26), (52, 23), (51, 22), (52, 20), lengths 1 000 and 1 000, strategy 0, attempt 3, target (52, 18); street optimizer cursors 23, 7, 86; route optimizer on the buildings 20 037, 24 063, 23 235 with (k, i, t, w) (3, 6, 1, 0), (1, 4, 0, 0), (1, 1, 1, 0) and lists (49, 62) / (50, 24), (51, 26) / (34, 17). The recording shows player 2's attempt 4 by counter 36 060 and the cursors moving on from these values |
+| T21 | FMT-SAV-6.1, 6.2, 6.3 (added 2026-12-01, E-sav-021, E-sav-022): the Fight autosave of 2026-11-01 (counter 36 058) | the first 40 ticks after the load | the first tick is counter 36 059; player 1's farmer of the farm on (44, 61), saved on its door field (44, 62) with plant step 7 and countdown 0, searches in counter 36 059 (2 draws, a field on (43, 60) as the next new object), steps (44, 62) -> (44, 61) from 36 059; the farmer saved with countdown 39 (farm on (57, 61)) searches in counter 36 098 (2 draws, a field on (58, 59)); no other draw before counter 36 064 |
+| T22 | FMT-SAV-6.4, 6.5 (same save) | counters 36 064 .. 36 071 | counter 36 064 draws 7 numbers (the seven storehouses' take-out draws); no castle sends a ware in counter 36 069 to the workshops on (50, 62) and (16, 35) (the first stopped, holding 6 of its input; the second holding 6) |
+| T23 | FMT-SAV-6.6, 6.7 (same save) | counters 36 059 .. 36 098 | the woodcutter of the hut on (54, 61), saved on his fine walk back at progress 0.89, rate 0.09, reaches the field (55, 62) in counter 36 070 and starts his walk home in counter 36 071 (2 draws); the finished building on (40, 63) without a worker (ticker count 69) gets its worker sent from the castle (52, 56) in counter 36 091 |
+| T24 | FMT-SAV-6.8 .. 6.11 (same save) | counters 36 059 .. 36 110 | the queue holds 29 soldier requests at the load, cursor 16; no request is filed in the allocation of counter 36 077 (the buildings on (21, 20) and (58, 64) want none: soldiers out, territory applied; the fortress on (58, 36) wants 8 with near factor 0.874); the worker request of the building on (40, 63) is filed in counter 36 090 at the queue's end and served in 36 091; player 3's road carrier near (32, 15) leaves the castle in counter 36 106 |
+| T25 | FMT-SAV-6.12 .. 6.14 (same save) | counters 36 059 .. 36 500 | the shipwright on (62, 52) (countdown 42) starts his walk back in counter 36 102; the foresters of the huts on (49, 25) and (19, 17) (counts 192, 116) start their cycles in counters 36 089 and 36 165; the tree on (47, 64) (growth 0.618) is not felled before it is fully grown (about counter 36 482); the fisherman of the hut on (49, 15) starts his trip in counter 36 455 (FMT-SAV-3.5b) |
+| T26 | FMT-SAV-6.15, 6.16 (added 2026-12-01, E-sav-023): the Fight autosave of 2026-11-01 (counter 36 058) | counters 36 059 .. 36 500 | computer player 1 places no site before counter 36 500 (none of any player before 37 328); the woodcutter of the hut on (53, 60) (search counter 54) walks out in counter 36 445 to the tree on (56, 66) |
+| T27 | FMT-SAV-6.17 (same save) | counters 36 059 .. 36 090 | carrier 16425 (carrying, p 0.278, r 0.027, from (53, 56) to the flag (53, 57)) arrives in counter 36 085; the baker of the bakery on (55, 41) (job state 4, p 0.405, r 0.045, (52, 55) -> (53, 55)) reaches (53, 55) in 36 072 and the bakery in 36 495, its first water leaving the castle in 36 498; the worker of the building on (55, 55) (job state 36, p 0.432) steps in in counter 36 080 |
+| T28 | FMT-SAV-6.18, 6.19 (same save) | counters 36 059 .. 36 120 | the donkey of the road (53, 57) - (52, 55) (p 0.945, walking to fetch) picks up the water on (53, 57) in counter 36 061 and leaves with it in 36 069; the carrier of that road is not refused at (53, 57), puts down in 36 086 and is back on its idle field (53, 56) in 36 118 |
 
 ## Evidence
 
@@ -1162,6 +1358,12 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
 | E-sav-010 | code reading | (= E-gfx-040, session 2026-11-07): the settler common part's, the worker's, the ship's and the navy's saves; the Fight autosave of 2026-11-01 and the 2023 sample read with the investigation's parser | FMT-SAV-3.5a, 3.8, T10 .. T12 |
 | E-trn-032 | code reading | (= E-gfx-042, session 2026-11-08 c): the constructor's positions, ticks left and work per tick; the going-home record's failure count | FMT-SAV-3.5a (c), (e) |
 | E-ui-020 | code reading | the same bundle: the statistics load, its two counters (both 0 at construction), the new-logic sequence | FMT-SAV-3.11, T13 |
+| E-sav-019, E-trace-047 | save reading, recording, experiment build | (session 2026-12-02 rec): the Fight autosave's settler records (the five fishermen's bring-home state) and E-trace-047's settlers and generator tables, counters 36 058 .. 37 100 | 3.5b the rest of a worker at home (T19) |
+| E-sav-020, E-trace-047 | save reading, recording, experiment build | (session 2026-12-02 rec): the save's `AI StreetConstruction`, `AI StreetOptimizer`, `AI StreetRouteOptimizer` records and E-trace-047's AI street and route tables, counters 36 058 .. 36 080 | 3.10c the road parts' fields (T20) |
+| E-sav-021, E-trace-047 | code reading, save data, recording | (session inv-2026-12-02-points): the plant state's countdown and step, the spot search; the two waiting farmers of the Fight autosave | FMT-SAV-6.2, T21 (Q-1106) |
+| E-sav-022, E-trace-047 | save data, recording, experiment build | (session inv-2026-12-02-points): the loaded Fight autosave's first 40 ticks: tick numbering, door fields, storehouse flags, workshop wares, the fine walk back, the building timer | FMT-SAV-6.1 .. 6.8, T21 .. T23 |
+| E-sav-024 | code reading, shipped script | (2026-12-02): one rest function and its end test, `gp_setRestTime` per profession | 3.5b, 6.13, Q-1117 |
+| E-sav-023, E-trace-047 | save data, recording, experiment build | (session inv-2026-12-02-points, late): the loaded Fight autosave's next 100 ticks: statistics entries, search counters, step progress and rate of carriers and workers, fetch claims, flag lists and the flag's closing value, against the recording's settler, ware and generator tables | FMT-SAV-6.15 .. 6.19, T26 .. T28 (Q-1115 answered, Q-1116) |
 
 ## Open questions
 

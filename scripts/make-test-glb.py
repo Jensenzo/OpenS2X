@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Write tests/models/facets.glb: the tiny test model of hook W30 (a project's
-building model as binary glTF). Our own geometry, made here from numbers: a
+"""Write tests/models/facets.glb: the tiny test model of a replaced
+building model (a project's, as binary glTF). Our own geometry, made here from numbers: a
 box hut with a pyramid roof, a door on a hinge, a team-colour plate, a ground
 patch whose border fades out, two empty points (anchor_smoke, anchor_door),
 the clips DoorOpen, DoorClose (the door turns 100 degrees about its hinge in
@@ -237,7 +237,7 @@ def build():
 def build_single(mesh, palette_table, orm_table, name):
     """A file of one mesh (node `name`, at the origin) and an empty point
     `anchor_origin`, with a 4 x 4 palette and roughness and metallic image:
-    the test trees of hook W30b (scripts/make-test-trees.py)."""
+    the test trees (scripts/make-test-trees.py)."""
     blob = bytearray()
     views, accessors = [], []
 

@@ -1,11 +1,9 @@
 //! `--scene`: set-ups for screenshots, made only of player commands.
 
+use s2_sim::grid::direction::{EAST, FLAG_DIRECTION};
 use s2_sim::grid::{self, Point};
 use s2_sim::map::state;
 use s2_sim::{Command, PlayerId, World};
-
-/// MAP-GRID-1.6: the flag of a building is its neighbour in this direction.
-const FLAG_DIRECTION: u8 = 1;
 
 /// Apply `commands` in one step; true if all were carried out.
 fn apply(world: &mut World, commands: Vec<Command>) -> bool {
@@ -173,7 +171,7 @@ pub fn building(world: &mut World, player: PlayerId, building: u32) -> Option<Po
 /// `CreateBuilding`, each with its road to the headquarters' flag): `first`
 /// on the first field that takes it, `second` on a field two steps along
 /// the row from it (to its right on screen). For comparing a project's
-/// model with an original house (hook W30). The first one's field.
+/// model with an original house. The first one's field.
 pub fn pair(world: &mut World, player: PlayerId, first: u32, second: u32) -> Option<Point> {
     let home = home_flag(world, player)?;
     let create = |world: &mut World, building: u32, at: Point| -> bool {
@@ -209,8 +207,8 @@ pub fn pair(world: &mut World, player: PlayerId, first: u32, second: u32) -> Opt
         // Two steps along the row, towards +x (direction 0).
         let Some(beside) = world
             .terrain()
-            .neighbour(at, 0)
-            .and_then(|p| world.terrain().neighbour(p, 0))
+            .neighbour(at, EAST)
+            .and_then(|p| world.terrain().neighbour(p, EAST))
         else {
             continue;
         };

@@ -232,9 +232,9 @@ fn at_flag(w: &World, at: Point) -> Vec<u32> {
 }
 
 // ECO-FOOD T1: the nearest field in flood order, not the first found.
-// spec: ECO-FOOD-2.4 (T1)
+// spec: ECO-FOOD-2.4 (ECO-FOOD T1)
 #[test]
-fn t1_mine_takes_the_field_first_in_flood_order() {
+fn mine_takes_the_field_first_in_flood_order() {
     let mut w = world();
     let at = (10, 10);
     ore(&mut w, (12, 10), COAL, 7);
@@ -254,7 +254,7 @@ fn t1_mine_takes_the_field_first_in_flood_order() {
 
 // ECO-FOOD T2, 2.7, 2.8: seven units, seven products, then idle.
 #[test]
-fn t2_a_field_gives_seven_products_then_the_mine_is_idle() {
+fn a_field_gives_seven_products_then_the_mine_is_idle() {
     let mut w = world();
     let at = (10, 10);
     ore(&mut w, (10, 11), COAL, 7);
@@ -277,11 +277,11 @@ fn t2_a_field_gives_seven_products_then_the_mine_is_idle() {
 }
 
 // ECO-FOOD T3, 2.4, 2.6: a field at distance 4 is never found.
-// ECO-OUT-3.11 (T26), 3.2: the message comes once the mine's 0.5 has
+// ECO-OUT-3.11 (ECO-OUT T26), 3.2: the message comes once the mine's 0.5 has
 // fallen below 0.5, at the 600-tick fall.
 // spec: ECO-FOOD-2.4 (ECO-FOOD T3), ECO-OUT-3.11 (ECO-OUT T26)
 #[test]
-fn t3_a_field_out_of_reach_is_never_found() {
+fn a_field_out_of_reach_is_never_found() {
     let mut w = world();
     let at = (10, 10);
     ore(&mut w, (14, 10), COAL, 3);
@@ -302,7 +302,7 @@ fn t3_a_field_out_of_reach_is_never_found() {
 
 // ECO-FOOD T4, 2.5: no reservation.
 #[test]
-fn t4_two_mines_share_one_field() {
+fn two_mines_share_one_field() {
     let mut w = world();
     let (a, b) = ((10, 10), (14, 10));
     ore(&mut w, (12, 10), COAL, 7);
@@ -346,9 +346,9 @@ fn mine_searches_only_without_a_field_and_with_its_worker() {
 // ECO-FOOD T64 (2.3, a field emptied by another mine): the mine's current
 // field is emptied by someone else; the mine's next 101-tick try reads it
 // as none, searches and takes the other field.
-// spec: ECO-FOOD-2.3 (T64)
+// spec: ECO-FOOD-2.3 (ECO-FOOD T64)
 #[test]
-fn t64_a_field_emptied_by_another_mine() {
+fn a_field_emptied_by_another_mine() {
     let mut w = world();
     let at = (10, 10);
     ore(&mut w, (10, 11), COAL, 7);
@@ -371,7 +371,7 @@ fn t64_a_field_emptied_by_another_mine() {
 // ECO-FOOD T5, 5.1: one search every 51 ticks; reserved at the first
 // search after the animal is in reach.
 #[test]
-fn t5_hunter_searches_every_51_ticks() {
+fn hunter_searches_every_51_ticks() {
     let mut w = world();
     let at = (10, 10);
     let _ = working(&mut w, HUNTER_HUT, at, HUNTSMAN);
@@ -429,7 +429,7 @@ fn hunter_skips_unexplored_and_hunted_animals() {
 // field it is registered on.
 // spec: ECO-FOOD-5.2 (ECO-FOOD T50)
 #[test]
-fn t50_an_animal_counts_by_the_end_of_its_walk() {
+fn an_animal_counts_by_the_end_of_its_walk() {
     let mut w = world();
     let at = (10, 10);
     let _ = working(&mut w, HUNTER_HUT, at, HUNTSMAN);
@@ -469,7 +469,7 @@ fn t50_an_animal_counts_by_the_end_of_its_walk() {
 // step onto it completes.
 // spec: ECO-FOOD-5.2 (ECO-FOOD T59), ECO-FOOD-5.10a
 #[test]
-fn t59_of_several_animals_on_a_field_the_first_registered() {
+fn of_several_animals_on_a_field_the_first_registered() {
     let mut w = world();
     let at = (10, 10);
     let field = (16, 10);
@@ -511,7 +511,7 @@ fn lake(w: &mut World) -> (Point, Point) {
 // ECO-FOOD T6, 1.3, 4.3: no spot: the message, then one try per 100 ticks
 // in the ticks with (tick + n) mod 100 = 0.
 #[test]
-fn t6_fisherman_retries_on_his_own_grid() {
+fn fisherman_retries_on_his_own_grid() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FISHERY, at, FISHERMAN);
@@ -539,7 +539,7 @@ fn t6_fisherman_retries_on_his_own_grid() {
 // later.
 // spec: ECO-FOOD-4.2 (ECO-FOOD T7), ECO-FOOD-4.1a (ECO-FOOD T51)
 #[test]
-fn t7_fisherman_one_trip() {
+fn fisherman_one_trip() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FISHERY, at, FISHERMAN);
@@ -592,7 +592,7 @@ fn t7_fisherman_one_trip() {
 // on the spot; his walk back begins in the next tick.
 // spec: ECO-FOOD-4.6a (ECO-FOOD T52), ECO-OUT-3.8a
 #[test]
-fn t52_the_fisherman_stands_a_tick_after_the_take() {
+fn the_fisherman_stands_a_tick_after_the_take() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FISHERY, at, FISHERMAN);
@@ -631,7 +631,7 @@ fn t52_the_fisherman_stands_a_tick_after_the_take() {
 // tick), with no tick between the rest and the start.
 // spec: ECO-FOOD-4.6 (ECO-FOOD T53), ECO-OUT-3.10
 #[test]
-fn t53_the_next_trip_starts_in_the_tick_the_rest_ends() {
+fn the_next_trip_starts_in_the_tick_the_rest_ends() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FISHERY, at, FISHERMAN);
@@ -658,7 +658,7 @@ fn t53_the_next_trip_starts_in_the_tick_the_rest_ends() {
 // unit comes from the first field around him (none within reach here), and
 // the fish is made all the same.
 #[test]
-fn t8_a_fish_is_made_when_the_field_was_emptied_meanwhile() {
+fn a_fish_is_made_when_the_field_was_emptied_meanwhile() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FISHERY, at, FISHERMAN);
@@ -686,14 +686,14 @@ fn t8_a_fish_is_made_when_the_field_was_emptied_meanwhile() {
     assert_eq!(w.fish_field(at), None);
 }
 
-// ECO-FOOD T63 (ECO-FOOD-4.5, corrected): the hut's remembered field
-// emptied by another hut during the catch gives nothing: no unit is taken
-// from the fish around him, the hut forgets the field, the fish is still
-// made (4.6). Only a hut that remembers no field takes from the first field
-// holding fish within the fishing distance of where he stands.
-// spec: ECO-FOOD-4.5 (T63), ECO-FOOD-4.6
+// ECO-FOOD T63 (ECO-FOOD-4.5): the hut's remembered field emptied by another
+// hut during the catch gives nothing: no unit is taken from the fish around
+// him, the hut forgets the field, the fish is still made (4.6). Only a hut that
+// remembers no field takes from the first field holding fish within the fishing
+// distance of where he stands.
+// spec: ECO-FOOD-4.5 (ECO-FOOD T63), ECO-FOOD-4.6
 #[test]
-fn t63_an_emptied_remembered_field_gives_nothing() {
+fn an_emptied_remembered_field_gives_nothing() {
     let run = |forget: bool| {
         let mut w = world();
         let at = (10, 10);
@@ -769,7 +769,7 @@ fn grain(w: &mut World, field: Point, ripe_at: u64, life_left: Option<u32>) {
 // productivity, the harvest does.
 // spec: ECO-FOOD-3.3 (ECO-FOOD T9), ECO-FOOD-1.2 (ECO-OUT T26)
 #[test]
-fn t9_farm_sows_and_later_harvests() {
+fn farm_sows_and_later_harvests() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FARM, at, FARMER);
@@ -881,7 +881,7 @@ fn clear_flags_keep(w: &mut World, corn: &mut bool) {
 // he leaves after the 51-tick target wait.
 // spec: ECO-OUT-9.1 (ECO-OUT T21)
 #[test]
-fn t10_farm_harvests_a_reserved_field() {
+fn farm_harvests_a_reserved_field() {
     let mut w = world();
     let at = (10, 10);
     let field = (11, 10);
@@ -967,7 +967,7 @@ fn grain_field_withers_unless_reserved() {
 // in the tick after (with corn and water at hand): a cycle of 335 ticks.
 // spec: ECO-FOOD-6.2 (ECO-FOOD T11, T58)
 #[test]
-fn t11_donkey_farm_makes_a_settler() {
+fn donkey_farm_makes_a_settler() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, DONKEY_FARM, at, BREEDER);
@@ -1021,7 +1021,7 @@ fn t11_donkey_farm_makes_a_settler() {
 // ECO-FOOD T11a, 6.3: the new donkey walks out to the farm's flag and goes
 // home to the headquarters, whose stock it joins.
 #[test]
-fn t11a_donkey_walks_home() {
+fn donkey_walks_home() {
     let setup = crate::GameSetup {
         players: vec![(P0, req::HQ)],
         local_player: P0,
@@ -1146,7 +1146,7 @@ fn coast_site(w: &mut World) -> Point {
 // before the step ends.
 // spec: ECO-FOOD-7.4b (ECO-FOOD T60), ECO-FOOD-7.4a, SHIP-2.1
 #[test]
-fn t60_the_ship_is_finished_partway_through_the_last_trip() {
+fn the_ship_is_finished_partway_through_the_last_trip() {
     let mut w = world();
     let at = (10, 10);
     working(&mut w, SHIPYARD, at, SHIPWRIGHT);
@@ -1189,7 +1189,7 @@ fn t60_the_ship_is_finished_partway_through_the_last_trip() {
 // 7.4b: then "Ship constructed" at the ship's water field.
 // spec: ECO-FOOD-7.4b (ECO-FOOD T23)
 #[test]
-fn t12_shipyard_builds_a_ship_in_twelve_trips() {
+fn shipyard_builds_a_ship_in_twelve_trips() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, SHIPYARD, at, SHIPWRIGHT);
@@ -1250,7 +1250,7 @@ fn t12_shipyard_builds_a_ship_in_twelve_trips() {
 // check for one tick: the checks come 102 ticks apart.
 // spec: ECO-FOOD-7.3 (ECO-FOOD T54)
 #[test]
-fn t54_the_ship_step_starts_only_while_production_is_on() {
+fn the_ship_step_starts_only_while_production_is_on() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, SHIPYARD, at, SHIPWRIGHT);
@@ -1277,12 +1277,11 @@ fn t54_the_ship_step_starts_only_while_production_is_on() {
     assert!(checks.windows(2).all(|p| p[1] - p[0] == 102), "{checks:?}");
 }
 
-// ECO-FOOD T61 (7.3b): a launched (finished) ship no longer holds its water
-// field: the next ship can be started on the same building field; an
-// unfinished one there keeps it.
-// spec: ECO-FOOD-7.3b (ECO-FOOD T61)
+// ECO-FOOD T61, T70 (7.3b): a launched ship frees its water field by sailing
+// away (T61), not while it still lies on it (T70); an unfinished one keeps it.
+// spec: ECO-FOOD-7.3b (ECO-FOOD T61, T70)
 #[test]
-fn t61_a_launched_ship_frees_its_water_field() {
+fn a_launched_ship_frees_its_water_field() {
     let mut w = world();
     let at = (10, 10);
     working(&mut w, SHIPYARD, at, SHIPWRIGHT);
@@ -1299,7 +1298,13 @@ fn t61_a_launched_ship_frees_its_water_field() {
         vessel: crate::navy::Vessel::new(site),
         name: None,
     });
-    assert_eq!(w.ship_site(at, 8), Some((site, water)), "finished: free");
+    assert_eq!(w.ship_site(at, 8), None, "finished, still on it");
+    w.ships[0].vessel.launched = true;
+    w.ships[0].vessel.walker = crate::movement::Walker::new(water);
+    assert_eq!(w.ship_site(at, 8), None, "launched, idle on it");
+    w.ships[0].vessel.walker = crate::movement::Walker::new((17, 10));
+    assert_eq!(w.ship_site(at, 8), Some((site, water)), "sailed away: free");
+    w.ships[0].vessel.launched = false;
     w.ships[0].main_work = 1.0f32.bits();
     assert_eq!(w.ship_site(at, 8), None, "under construction: held");
 }
@@ -1311,7 +1316,7 @@ fn t61_a_launched_ship_frees_its_water_field() {
 // walks back: 66 ticks from his arrival.
 // spec: ECO-FOOD-7.3b (ECO-FOOD T57), ECO-FOOD-7.4 (ECO-FOOD T55, T56), SIM-START-4.2
 #[test]
-fn t55_t56_a_trip_to_the_ship() {
+fn a_trip_to_the_ship() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, SHIPYARD, at, SHIPWRIGHT);
@@ -1395,7 +1400,7 @@ fn shipyard_without_planks_starts_no_ship() {
 
 // ECO-FOOD T13, 5.4: the animal is gone on arrival.
 #[test]
-fn t13_hunter_still_brings_a_ham_when_the_animal_is_gone() {
+fn hunter_still_brings_a_ham_when_the_animal_is_gone() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, HUNTER_HUT, at, HUNTSMAN);
@@ -1439,7 +1444,7 @@ fn hunter_kills_and_brings_a_ham() {
     assert!(w.animal(animal).is_none());
     assert_eq!(w.hunted_animal(at), None);
     assert!(ham);
-    // ECO-OUT-3.11 (T26): 0.5 from the placement, 0.25 for the product,
+    // ECO-OUT-3.11 (ECO-OUT T26): 0.5 from the placement, 0.25 for the product,
     // minus 0.05 per 600 ticks.
     assert_eq!(w.building_at(at).unwrap().productivity, 70);
 }
@@ -1551,8 +1556,8 @@ fn hunter_door_to_door() {
 
 // ECO-FOOD-4.4, ECO-OUT-7.1, 10: the fisherman stands on the Coast spot,
 // fishes 333 ticks, and starts his next trip 1113 ticks after stepping in
-// (step in 1, rest 1112, the trip's start in the rest's last tick, T53),
-// with no 51-tick wait; ECO-FOOD-4.1a (T51): his walk out a tick after the
+// (step in 1, rest 1112, the trip's start in the rest's last tick, T53), with
+// no 51-tick wait; ECO-FOOD-4.1a (ECO-FOOD T51): his walk out a tick after the
 // start, 1114 ticks after stepping in.
 // spec: ECO-FOOD-4.4, ECO-FOOD-4.6 (ECO-FOOD T53), ECO-FOOD-4.1a (ECO-FOOD T51)
 #[test]
@@ -1663,7 +1668,7 @@ fn farmer_door_to_door() {
 // ECO-FOOD T30, 3.2a: no ripe field and no free spot ever: one search per
 // 51 ticks, and he never leaves.
 #[test]
-fn t30_farmer_without_a_spot_searches_every_51_ticks() {
+fn farmer_without_a_spot_searches_every_51_ticks() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FARM, at, FARMER);
@@ -1689,13 +1694,13 @@ fn t30_farmer_without_a_spot_searches_every_51_ticks() {
     );
 }
 
-// ECO-FOOD T49, 3.2a (corrected): a sowing search that finishes with no
-// spot (the fields around are walkable but take no grain) ends the sowing
-// step in its own tick; the farmer decides in the next, so the searches
-// come 52 ticks apart (51 with the decision at once).
+// ECO-FOOD T49, 3.2a: a sowing search that finishes with no spot (the fields
+// around are walkable but take no grain) ends the sowing step in its own tick;
+// the farmer decides in the next, so the searches come 52 ticks apart (51 with
+// the decision at once).
 // spec: ECO-FOOD-3.2a (ECO-FOOD T49)
 #[test]
-fn t49_the_farmer_decides_in_the_tick_after_a_failed_search() {
+fn the_farmer_decides_in_the_tick_after_a_failed_search() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FARM, at, FARMER);
@@ -1726,7 +1731,7 @@ fn t49_the_farmer_decides_in_the_tick_after_a_failed_search() {
 // when the hut reserved it.
 // spec: ECO-OUT-8.1 (ECO-OUT T25)
 #[test]
-fn t25_the_hunter_aims_at_the_animals_field_now() {
+fn the_hunter_aims_at_the_animals_field_now() {
     let mut w = world();
     let hut = (10, 10);
     let animal = w.add_animal(1, (14, 8));
@@ -1738,13 +1743,13 @@ fn t25_the_hunter_aims_at_the_animals_field_now() {
     assert_eq!(w.hunted_field(hut, (14, 8)), (14, 8));
 }
 
-// ECO-OUT T27 (ECO-OUT-8.1, corrected): the free walk aims at the reserved
-// animal's walk goal when it starts (the last field of its current walk,
-// its own field while it stands); the lattice walk at its position (the
-// start field of a step in progress).
+// ECO-OUT T27 (ECO-OUT-8.1): the free walk aims at the reserved animal's walk
+// goal when it starts (the last field of its current walk, its own field while
+// it stands); the lattice walk at its position (the start field of a step in
+// progress).
 // spec: ECO-OUT-8.1 (ECO-OUT T27, T25)
 #[test]
-fn t27_the_free_walk_aims_at_the_animals_walk_goal() {
+fn the_free_walk_aims_at_the_animals_walk_goal() {
     let mut w = world();
     let hut = (10, 10);
     let animal = w.add_animal(1, (14, 8));
@@ -1762,10 +1767,10 @@ fn t27_the_free_walk_aims_at_the_animals_walk_goal() {
     assert_eq!(w.hunted_field(hut, (14, 8)), (14, 8));
 }
 
-// ECO-FOOD-5.16 (3ede553): a new building removes the animals registered
-// on its footprint, without a draw: a large building's field and its west,
-// north-west and north-east neighbours; an animal on the flag's field or
-// beside the footprint stays. A small building: its field only.
+// ECO-FOOD-5.16: a new building removes the animals registered on its
+// footprint, without a draw: a large building's field and its west, north-west
+// and north-east neighbours; an animal on the flag's field or beside the
+// footprint stays. A small building: its field only.
 // spec: ECO-FOOD-5.16, ECO-PLACE-5.1
 #[test]
 fn a_new_building_removes_the_animals_on_its_footprint() {
@@ -1795,11 +1800,11 @@ fn a_new_building_removes_the_animals_on_its_footprint() {
     assert!(w.animal(on_field).is_none() && w.animal(next_to).is_some());
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09 b, Q-257): a fisherman of a save fishing on
-// his coast spot (state 33, 40 ticks of the action left) goes on there; the
-// hut's fish field is the first fish around the spot, as at his trip's
-// start (ECO-FOOD-4.1); in the 40th tick after the load the catch takes a
-// unit from it (4.5) and the fish is made (4.6).
+// FMT-SAV-3.5a (b, Q-257): a fisherman of a save fishing on his coast spot
+// (state 33, 40 ticks of the action left) goes on there; the hut's fish field
+// is the first fish around the spot, as at his trip's start (ECO-FOOD-4.1); in
+// the 40th tick after the load the catch takes a unit from it (4.5) and the
+// fish is made (4.6).
 // spec: FMT-SAV-3.5a, ECO-FOOD-4.5
 #[test]
 fn a_fisherman_of_a_save_goes_on_fishing() {
@@ -1833,11 +1838,11 @@ fn a_fisherman_of_a_save_goes_on_fishing() {
     assert_eq!(w.settlers[id].as_ref().unwrap().carrying, Some(FISH));
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09 b, Q-257): a shipwright of a save at his ship
-// (state 34, 10 ticks of the work action left) goes on with his work step:
-// its amount is 1 / (construct time x main planks) with the frame done
-// (ECO-FOOD-7.4a), a decrement in each of the next 9 ticks, the step's end
-// in the 9th and his walk back in the 10th.
+// FMT-SAV-3.5a (b, Q-257): a shipwright of a save at his ship (state 34, 10
+// ticks of the work action left) goes on with his work step: its amount is 1 /
+// (construct time x main planks) with the frame done (ECO-FOOD-7.4a), a
+// decrement in each of the next 9 ticks, the step's end in the 9th and his walk
+// back in the 10th.
 // spec: FMT-SAV-3.5a, ECO-FOOD-7.4a
 #[test]
 fn a_shipwright_of_a_save_goes_on_with_his_step() {
@@ -1887,13 +1892,12 @@ fn a_shipwright_of_a_save_goes_on_with_his_step() {
     );
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09 c, from code, no sample), ECO-OUT-8.1: a
-// hunter of a save at work at his animal (hunt step 10, 20 ticks of the
-// work left) goes on with it, the animal (his hut's reserved target) held
-// for the hut and standing; when the work ends it is gone and he takes the
-// ham. One on the lattice walk to it (hunt step 9, walk step 1) goes on from
-// the saved step and progress, stopping 2 short of the animal's point, and
-// then works. Without his animal he is seated.
+// FMT-SAV-3.5a (b), ECO-OUT-8.1: a hunter of a save at work at his animal (hunt
+// step 10, 20 ticks of the work left) goes on with it, the animal (his hut's
+// reserved target) held for the hut and standing; when the work ends it is gone
+// and he takes the ham. One on the lattice walk to it (hunt step 9, walk step
+// 1) goes on from the saved step and progress, stopping 2 short of the animal's
+// point, and then works. Without his animal he is seated.
 // spec: FMT-SAV-3.5a, ECO-OUT-8.1
 #[test]
 fn a_hunter_of_a_save_goes_on_with_his_hunt() {
@@ -1976,10 +1980,10 @@ fn a_hunter_of_a_save_goes_on_with_his_hunt() {
     assert_eq!(work_of(&w, id), Work::Begin);
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09 c), ECO-FOOD-4.4: a fisherman of a save on the
-// rough part of his walk out to his coast spot (stop-short 0) walks on onto
-// the spot itself, the hut's fish field the first fish around it as at his
-// trip's start, and fishes there.
+// FMT-SAV-3.5a (b), ECO-FOOD-4.4: a fisherman of a save on the rough part of
+// his walk out to his coast spot (stop-short 0) walks on onto the spot itself,
+// the hut's fish field the first fish around it as at his trip's start, and
+// fishes there.
 // spec: FMT-SAV-3.5a, ECO-FOOD-4.4
 #[test]
 fn a_fisherman_of_a_save_walks_on_to_his_coast_spot() {
@@ -2021,14 +2025,14 @@ fn a_fisherman_of_a_save_walks_on_to_his_coast_spot() {
 }
 
 // ECO-OUT T30 (ECO-OUT-2.6 'which deposits the removal frees', 6.5 'in every
-// state but removal', E-eco-063): a farm's new grain field, made and
-// reserved by its farmer's spot choice, its planting never begun, is freed
-// when the farm is removed though it is not the farm's target; it never
-// grows, and its lifetime runs from 3000 all the same: it starts being
-// removed 3000 ticks later. A field still reserved does not count down.
+// state but removal'): a farm's new grain field, made and reserved by its
+// farmer's spot choice, its planting never begun, is freed when the farm is
+// removed though it is not the farm's target; it never grows, and its lifetime
+// runs from 3000 all the same: it starts being removed 3000 ticks later. A
+// field still reserved does not count down.
 // spec: ECO-OUT-2.6, ECO-OUT-6.5 (ECO-OUT T30)
 #[test]
-fn t30_a_freed_new_field_withers() {
+fn a_freed_new_field_withers() {
     let mut w = world();
     let farm = (10, 10);
     finished(&mut w, FARM, farm);
@@ -2059,13 +2063,12 @@ fn t30_a_freed_new_field_withers() {
     assert_eq!(removing, Some(removed + 2999));
 }
 
-// ECO-FOOD T66 (ECO-FOOD-4.6a corrected, E-eco-064): not admitted at the
-// take's end (his hut's flag full), the fisherman still stands one tick
-// only; his walk back begins in the next tick, admitted or not, and his
-// ware's place is asked on the way.
+// ECO-FOOD T66 (ECO-FOOD-4.6a): not admitted at the take's end (his hut's flag
+// full), the fisherman still stands one tick only; his walk back begins in the
+// next tick, admitted or not, and his ware's place is asked on the way.
 // spec: ECO-FOOD-4.6a (ECO-FOOD T66), ECO-OUT-3.8a
 #[test]
-fn t66_not_admitted_the_fisherman_stands_one_tick_only() {
+fn not_admitted_the_fisherman_stands_one_tick_only() {
     let mut w = world();
     let at = (10, 10);
     let id = working(&mut w, FISHERY, at, FISHERMAN);

@@ -131,8 +131,9 @@ castle standing on the castle's door field, the simulation generator at its seed
   ends is renumbered (two numbers, first end first: 90219, 90220 at 386); then the
   land and the all-roads network of one end are renumbered unconditionally (two
   numbers, 90221, 90222), so that the two halves get distinct ids.
-  (d) a **road swap** (`TRN-carriers-transport.md` TRN-CARRY-3.6, carriers; not read
-  for donkeys): the two roads lose their carriers, first the road the waiting carrier
+  (d) a **road swap** (`TRN-carriers-transport.md` TRN-CARRY-3.6, carriers; donkeys do
+  not swap, but a road that has one keeps its ends joined all through the swap, so it
+  takes no number when its carrier leaves or comes: T17, E-sim-015): the two roads lose their carriers, first the road the waiting carrier
   comes off (R1), then the other (R2); a road left without its carrier that has no
   donkey has the ware network of each of its ends renumbered (two numbers, as in (c));
   then R2 gets the waiting carrier and R1 the other, each as in (b) (one number when the
@@ -305,6 +306,7 @@ castle standing on the castle's door field, the simulation generator at its seed
 | T14 | SIM-START-4.4 (g), AI-CON-2.1: MP_2P_Storm_Coast, player 1 a computer player of the Hard profile (profile 3, start sawmill count 3; E-trace-012, `specs/traces/original-hard-dense-20000*`) | the need records of its stage 0 | in the object snapshot of counter 49 (the first after 41; snapshots every 10 counters before 5500): need 90188 stone, then 90189, 90190, 90191 plank, all for the castle 90180; the next number is the castle flag's network ids 90194 .. 90196 and request 90197 at counter 129 (the Weak game: 90189 the only plank need, request 90195). Counting one record for the three plank needs leaves every later number two lower: the carrier of (139, 49) becomes 90204 instead of 90206 and takes his 20-tick look 2 ticks off (settlers first differ at trace tick 300; with the rule an experiment build matches to 402) |
 | T15 | SIM-START-4.3 (d): E-trace-013 (R3, the Hard game), counter 12690: the road swap of `TRN-carriers-transport.md` T44 (90510 waiting at the full flag (137, 56) with the corn for (137, 58), 91018 idle on the road (137, 56) - (137, 58), neither road with a donkey) | the object counter | 91665 -> 91670 in that counter: five numbers (R1 loses its carrier: 2; R2: 2; R2 gets 90510: 1, its ends now apart; R1 gets 91018: none, its ends still joined over other roads); the recorder's network table: ware network 91660 gone, 91669 new (counter.csv, objects.csv). Without the swap's renumbering every later number is 5 lower: the donkey 91701 instead of 91706 phases its idle checks 5 ticks late (TRN-CARRY-2.1) and the Hard pair's settlers differ from 13056; with it the numbers equal R3's to 14100 (experiment build) and the Hard pair's settlers (without the animation column) differ from 13395, buildings 14327 -> 14433, generator 14064 -> 15534 (R3 13060 -> 13410, generator 15534), the other pairs unchanged |
 | T16 | SIM-START-4.4 (b) with the founding (`AI-misc.md` AI-MISC-1.3 T9): E-trace-013 (R3, the Hard game), player 1's founding of the harbour on (147, 136) in counter 50 658; the cell (9, 8) has no building of the player yet | the object numbers of that counter (the counter table, the objects table) | harbour site 97262, cell record 97263 (centre (147, 136)), flag 97264, its ids 97265, 97266, 97267, builder 97268; the counter's next number 97261 -> 97269 (97261 is a request of the same tick, before the founding); with the rule (2026-11-21 day, experiment build on 0.12.3 with `SHIP-ships-expeditions.md` T20, T21, T22): the builder and the next settlers carry the original's numbers (97268, the worker after him 97269); the Hard 150 000 settlers' first difference stays at trace tick 50 700 (the builder's first work step one tick early, SHIP-7.2 T22, Q-1075) |
+| T17 | SIM-START-4.3 (b), (d) (E-sim-015): E-trace-041 (Paradise Island), counter 17 094: a road swap of two roads of player 2, 467245 (carriers 467306 -> 470884, donkey 473397) and 471272 (470884 -> 467306, no donkey) | the object numbers of that counter | three numbers, 475 576 .. 475 578: the road without a donkey loses its carrier (two), then gets the other one (one); the road with the donkey takes none. Joining by the carrier alone takes four. (The two ware networks seen in the objects table at 17 099 are 475 575 of another player's road and 475 578) |
 
 ## Evidence
 
@@ -320,6 +322,7 @@ castle standing on the castle's door field, the simulation generator at its seed
 | E-sim-005 | code reading | road building (computer player with its stub, human without), the road constructor, network joins, detaches and renumbering | SIM-START-4.3, 4.4 |
 | E-sim-007 | code reading and recording | production records, the road split, road requests; E-trace-006 `objects.csv.gz`, `counter.csv.gz`, `settlers.csv.gz` | SIM-START-4.4 (b), (e), (f'), (j); T11, T12 |
 | E-sim-013, E-trace-013 | code reading and recording | the waiting carrier's checks (the road swap), a road losing or getting its carrier; E-trace-013 `counter.csv.gz`, `objects.csv.gz` (counter 12690) | SIM-START-4.3 (d) (T15) |
+| E-sim-015, E-trace-041 | recording, experiment build | (session 2026-12-04 points): the objects, streets and counter tables at 17 094 | SIM-START-4.3 (d) (T17) |
 | E-sav-009 | code reading | (= E-gfx-039): taking a number, saving and loading the object counter | SIM-START-4.1 |
 
 ## Open questions

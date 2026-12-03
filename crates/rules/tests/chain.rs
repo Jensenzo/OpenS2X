@@ -58,6 +58,7 @@ fn start(rules: &s2_rules::RuleSet, map: &s2m::Map) -> World {
 /// Where each building of the chain can go, with its road to the network:
 /// the commands (building, then road) in order, or `None` for a map without
 /// room.
+#[expect(clippy::too_many_lines)]
 fn plan(world: &World, rules: &s2_rules::RuleSet, map: &s2m::Map) -> Option<Vec<Command>> {
     let hq = (map.info.start_positions[0].x, map.info.start_positions[0].y);
     let coal = rules.id_named("coal").unwrap();

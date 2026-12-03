@@ -5,7 +5,7 @@
 
 use crate::GameDir;
 
-/// GFX-VIEW-2.3b: bytes per entry after the leading count.
+/// Bytes per entry after the leading count (GFX-VIEW-2.3b).
 const ENTRY: usize = 76;
 
 /// One hour of a day table (GFX-VIEW-2.3, 2.3b).
@@ -26,8 +26,8 @@ pub struct DayEntry {
     pub fog_far: f32,
 }
 
-/// GFX-VIEW-2.3b: a table in its binary form: a little-endian `i32` count,
-/// then 76 bytes per entry.
+/// A table in its binary form: a little-endian `i32` count, then 76 bytes per
+/// entry (GFX-VIEW-2.3b).
 pub fn parse(bytes: &[u8]) -> Result<Vec<DayEntry>, String> {
     let i32_at = |o: usize| -> Result<i32, String> {
         bytes

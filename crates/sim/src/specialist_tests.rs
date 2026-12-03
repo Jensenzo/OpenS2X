@@ -105,7 +105,7 @@ fn spots(trace: &[(Tick, Point, SpecialistStep)]) -> Vec<(Point, u32)> {
 // ECO-SPC T1, 2.2, 2.3, 3: ten spots within 5 fields, 80 ticks each, a
 // sign on each by what the field holds, a message per find, then home.
 #[test]
-fn t1_geologist_visits_ten_spots() {
+fn geologist_visits_ten_spots() {
     let mut world = game(&stock(1));
     mining_ground(&mut world);
     // Coal on the mining ground around the flag.
@@ -155,7 +155,7 @@ fn t1_geologist_visits_ten_spots() {
 // diggable fields in frontier order: outward ring by ring, each a field
 // without a sign yet.
 #[test]
-fn t5_geologist_works_outward() {
+fn geologist_works_outward() {
     let mut world = game(&stock(1));
     mining_ground(&mut world);
     world.submit(Command::OrderGeologist {
@@ -233,7 +233,7 @@ fn signs_stay_and_expire() {
 // ECO-SPC T2: no geologist in any depot: the request waits.
 // spec: ECO-SPC-1.1, ECO-REQ-3.8 (T2)
 #[test]
-fn t2_request_waits_without_a_geologist() {
+fn request_waits_without_a_geologist() {
     let mut world = game(&stock(0));
     world.submit(Command::OrderGeologist {
         player: P0,
@@ -250,7 +250,7 @@ fn t2_request_waits_without_a_geologist() {
 // of the flag; after each the rectangle of radius 4 is explored. He stops
 // when no unexplored field is left within 10 (the map's edge is near).
 #[test]
-fn t3_scout_explores() {
+fn a_scout_explores_around_each_spot_until_none_is_left() {
     let mut world = game(&stock(1));
     world.submit(Command::OrderScout {
         player: P0,
@@ -301,7 +301,7 @@ fn t3_scout_explores() {
 // ECO-SPC T4, 2.4: the flag is destroyed while he walks between spots: he
 // goes home at once.
 #[test]
-fn t4_flag_destroyed_sends_him_home() {
+fn flag_destroyed_sends_him_home() {
     let mut world = game(&stock(1));
     mining_ground(&mut world);
     world.submit(Command::OrderGeologist {
@@ -370,7 +370,7 @@ fn orders_need_a_flag_and_queue_up() {
 // first is on his way to it or working there.
 // spec: ECO-SPC-2.2a (ECO-SPC T7), ECO-SPC-2.2
 #[test]
-fn t7_two_geologists_never_share_a_spot() {
+fn two_geologists_never_share_a_spot() {
     let mut world = game(&stock(2));
     mining_ground(&mut world);
     for _ in 0..2 {
@@ -405,7 +405,7 @@ fn t7_two_geologists_never_share_a_spot() {
 // candidates run out after a spot goes home from that spot (TRN-FREE-6.4).
 // spec: ECO-SPC-2.2b (ECO-SPC T8), ECO-SPC-2.5, TRN-FREE-6.4
 #[test]
-fn t8_no_spot_sends_him_home_at_once() {
+fn no_spot_sends_him_home_at_once() {
     for one_field in [false, true] {
         let mut world = game(&stock(1));
         let spot = (16, 9);
@@ -450,14 +450,14 @@ fn t8_no_spot_sends_him_home_at_once() {
     }
 }
 
-// ECO-SPC T9, 2.1a (E-trn-048): his road route H -> A -> B -> F; while he
-// walks the road A - B, the road B - F is removed (F stays, cut off). His
-// walk ends on B, and in the same update he goes home from B: he never
-// reaches F, digs nothing and is stored in the headquarters. Before the
-// correction he stood on B and searched again every tick.
+// ECO-SPC T9, 2.1a: his road route H -> A -> B -> F; while he walks the road A
+// - B, the road B - F is removed (F stays, cut off). His walk ends on B, and in
+// the same update he goes home from B: he never reaches F, digs nothing and is
+// stored in the headquarters. Before the correction he stood on B and searched
+// again every tick.
 // spec: ECO-SPC-2.1a (ECO-SPC T9), ECO-SPC-2.1, TRN-FREE-6.3, TRN-FREE-6.4
 #[test]
-fn t9_a_cut_road_sends_him_home_from_the_flag_he_reached() {
+fn a_cut_road_sends_him_home_from_the_flag_he_reached() {
     let mut world = game(&stock(1));
     let (a, b, f) = (FLAG, (16, 9), (16, 13));
     for at in [b, f] {

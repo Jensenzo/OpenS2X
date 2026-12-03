@@ -1,5 +1,5 @@
 //! A small JSON reader (RFC 8259) for the glTF header of a project's model
-//! (`glb.rs`, hook W30). Not an original file format. Numbers are read as
+//! (`glb.rs`). Not an original file format. Numbers are read as
 //! `f64`; objects keep their keys in file order.
 
 /// A JSON value.
@@ -251,7 +251,7 @@ impl Parser<'_> {
 mod tests {
     use super::*;
 
-    // spec: none (hook W30: the glTF header is JSON)
+    // spec: none (a replaced model: the glTF header is JSON)
     #[test]
     fn reads_a_gltf_like_header() {
         let v = parse(

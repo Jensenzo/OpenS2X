@@ -9,19 +9,19 @@ use crate::{PlayerId, Rejection, World};
 
 use crate::production::WorkCycle;
 
-/// ECO-PROD-6.1: a mine keeps up to this many of each food on order.
+/// A mine keeps up to this many of each food on order (ECO-PROD-6.1).
 const MINE_FOOD_ORDER: u32 = 2;
-/// ECO-PROD-3.3: the amount of a resource field never goes above this.
+/// The amount of a resource field never goes above this (ECO-PROD-3.3).
 pub(crate) const ORE_CAP: u8 = 7;
 
-/// ECO-PROD-1.1: the production state of a building.
+/// The production state of a building (ECO-PROD-1.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Production {
-    /// ECO-PROD-1.2: production on/off.
+    /// Production on/off (ECO-PROD-1.2).
     pub enabled: bool,
-    /// ECO-PROD-1.3: the product switch.
+    /// The product switch (ECO-PROD-1.3).
     pub switched: bool,
-    /// ECO-PROD-5.1: products taken so far.
+    /// Products taken so far (ECO-PROD-5.1).
     pub count: u32,
 }
 
@@ -48,9 +48,9 @@ pub struct ProductionRules {
     /// ECO-PROD-2.2: the foods a mine eats, in the order it eats them
     /// (fish, bread, ham).
     pub mine_food: Vec<u32>,
-    /// ECO-PROD-7: the tool of each of the 12 priority slots.
+    /// The tool of each of the 12 priority slots (ECO-PROD-7).
     pub tool_slots: Vec<u32>,
-    /// ECO-PROD-5.4: the ware group `tools`.
+    /// The ware group `tools` (ECO-PROD-5.4).
     pub tools_group: Option<u32>,
 }
 
@@ -61,12 +61,12 @@ pub struct FieldResource {
     pub amount: u8,
 }
 
-/// ECO-PROD-7: number of tool slots.
+/// Number of tool slots (ECO-PROD-7).
 pub const TOOL_SLOTS: usize = 12;
-/// ECO-PROD-7: the default weight of each slot, in slot order.
+/// The default weight of each slot, in slot order (ECO-PROD-7).
 pub const DEFAULT_TOOL_WEIGHTS: [f32; TOOL_SLOTS] =
     [0.1, 0.4, 0.2, 0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.2, 0.3];
-/// ECO-PROD-7.3: a weight is never below this.
+/// A weight is never below this (ECO-PROD-7.3).
 pub const MIN_TOOL_WEIGHT: f32 = 0.001;
 
 /// ECO-PROD-7.1: one player's tool priorities. Weights and accumulators are
@@ -99,7 +99,7 @@ impl ToolPriorities {
         f32::from_bits(self.accumulators[slot])
     }
 
-    /// ECO-PROD-7.2: the slot of the next tool.
+    /// The slot of the next tool (ECO-PROD-7.2).
     pub fn choose(&mut self) -> Option<usize> {
         if let Some(slot) = self.exclusive {
             return Some(usize::from(slot));
@@ -117,7 +117,7 @@ impl ToolPriorities {
         Some(slot)
     }
 
-    /// ECO-PROD-7.3: set a weight, to the minimum if it is not above it.
+    /// Set a weight, to the minimum if it is not above it (ECO-PROD-7.3).
     pub fn set_weight(&mut self, slot: usize, value: f32) {
         let value = if value > MIN_TOOL_WEIGHT {
             value
@@ -127,7 +127,7 @@ impl ToolPriorities {
         self.weights[slot] = value.bits();
     }
 
-    /// ECO-PROD-7.3: default weights, no exclusive slot, accumulators kept.
+    /// Default weights, no exclusive slot, accumulators kept (ECO-PROD-7.3).
     pub fn reset(&mut self) {
         self.weights = Self::default().weights;
         self.exclusive = None;
@@ -149,7 +149,7 @@ impl World {
             .map(|b| b.production)
     }
 
-    /// ECO-PROD-7: the player's tool priorities.
+    /// The player's tool priorities (ECO-PROD-7).
     pub fn tool_priorities(&self, player: PlayerId) -> ToolPriorities {
         self.tool_priorities
             .get(&player)
@@ -157,7 +157,7 @@ impl World {
             .unwrap_or_default()
     }
 
-    /// FMT-S2M-4.5: the resource of a field.
+    /// The resource of a field (FMT-S2M-4.5).
     pub fn resource_at(&self, field: Point) -> Option<FieldResource> {
         if !self.terrain.contains(field) {
             return None;
@@ -214,43 +214,6 @@ impl World {
         Ok(())
     }
 
-    /// W20: the recipe of its type's set the building on `at` works.
-    fn chosen_recipe_of(&self, at: Point) -> Option<&crate::rules::Recipe> {
-        let building = self.building_at(at)?;
-        let set = self.recipe_sets.get(&building.building_type)?;
-        set.get(self.chosen_recipes.get(&at).copied().unwrap_or(0) as usize)
-    }
-
-    /// W20 (`Command::ChooseRecipe`): the building on `at` works recipe
-    /// `index` of its type's set from now on. The open orders of goods the
-    /// new recipe does not take are withdrawn (wares already on their way
-    /// are still delivered, as when production is switched off, ECO-PROD-1.2),
-    /// and its inputs are ordered up to the limits (ECO-PROD-6.1).
-    pub(crate) fn choose_recipe(
-        &mut self,
-        player: PlayerId,
-        at: Point,
-        index: u32,
-    ) -> Result<(), Rejection> {
-        self.own_finished(player, at)?;
-        let building_type = self.building_at(at).expect("finished").building_type;
-        let inputs: Vec<u32> = match self.recipe_sets.get(&building_type) {
-            Some(set) if (index as usize) < set.len() => {
-                set[index as usize].inputs.iter().map(|&(g, _)| g).collect()
-            }
-            _ => return Err(Rejection::NotARecipe),
-        };
-        if index == 0 {
-            self.chosen_recipes.remove(&at);
-        } else {
-            self.chosen_recipes.insert(at, index);
-        }
-        self.orders
-            .retain(|o| o.target.at != at || inputs.contains(&o.good));
-        self.file_input_orders(at);
-        Ok(())
-    }
-
     /// ECO-PROD-1.3: toggle the product switch. The command does not look at
     /// `switchable`.
     pub(crate) fn toggle_switch(&mut self, player: PlayerId, at: Point) -> Result<(), Rejection> {
@@ -260,7 +223,7 @@ impl World {
         Ok(())
     }
 
-    /// ECO-PROD-7.3: the commands on a player's tool priorities.
+    /// The commands on a player's tool priorities (ECO-PROD-7.3).
     pub(crate) fn tool_command(
         &mut self,
         player: PlayerId,
@@ -288,11 +251,7 @@ impl World {
         ) {
             return Vec::new();
         }
-        // W20: the recipe the building works of its type's set comes first.
-        if let Some(recipe) = self.chosen_recipe_of(at) {
-            return recipe.inputs.clone();
-        }
-        // H6: a project's recipe for the type comes next.
+        // A project's recipe for the type comes first.
         if let Some(recipe) = self.recipes.get(&building.building_type) {
             return recipe.clone();
         }
@@ -302,7 +261,7 @@ impl World {
             .unwrap_or_default()
     }
 
-    /// ECO-PROD-6.1: file orders up to the limits, if production is on.
+    /// File orders up to the limits, if production is on (ECO-PROD-6.1).
     pub(crate) fn file_input_orders(&mut self, at: Point) {
         let building = *self.building_at(at).expect("a building");
         if !building.production.enabled {
@@ -310,13 +269,28 @@ impl World {
         }
         for (good, limit) in self.input_limits(at) {
             let have = count(self.inputs(at), good);
-            // ECO-PROD-6.1, 6.4 (T21): the orders counted include those
-            // whose ware is already on its way.
+            // ECO-PROD-6.1, 6.4: the orders counted include those whose ware is
+            // already on its way.
             let open = self.open_orders(at, good) + self.orders_on_their_way(at, good);
             for _ in 0..limit.saturating_sub(have + open) {
                 self.order(at, good);
             }
         }
+    }
+
+    /// The type of a project's workshop or mine changed (`upgrade`): its open
+    /// orders of goods the new type does not take are withdrawn (wares on
+    /// their way still come, as when production is switched off,
+    /// ECO-PROD-1.2), and the new type's inputs are ordered (ECO-PROD-6.1).
+    pub(crate) fn order_as_type_now(&mut self, at: Point) {
+        let wanted = self.input_limits(at);
+        let (kept, withdrawn): (Vec<crate::Order>, Vec<crate::Order>) = self
+            .orders
+            .iter()
+            .partition(|o| o.target.at != at || wanted.iter().any(|&(g, _)| g == o.good));
+        self.orders = kept;
+        self.detach_orders(&withdrawn);
+        self.file_input_orders(at);
     }
 
     /// ECO-PROD-6.1, UI-GAME-4.1a (f): the most of `good` the building on
@@ -331,24 +305,19 @@ impl World {
             .map(|(_, limit)| limit)
     }
 
-    /// ECO-PROD-6.1: the goods the building on `at` orders, in filing order,
-    /// each with the amount it orders up to.
+    /// The goods the building on `at` orders, in filing order, each with the
+    /// amount it orders up to (ECO-PROD-6.1).
     fn input_limits(&self, at: Point) -> Vec<(u32, u32)> {
         let building = self.building_at(at).expect("a building");
         let kind = &self.building_types[&building.building_type];
         if kind.cycle == WorkCycle::Mine {
-            // ECO-REQ-4.2 (T30): filed fish, meat, bread (the eating order
-            // of `mine_food` is fish, bread, meat, ECO-PROD-2.2).
+            // ECO-REQ-4.2: filed fish, meat, bread (the eating order of
+            // `mine_food` is fish, bread, meat, ECO-PROD-2.2).
             let mut filed = self.mine_food.clone();
             if filed.len() == 3 {
                 filed.swap(1, 2);
             }
-            // W15: a deepened mine orders its extra food per product too.
-            let extra = self.mine_food_per_product(at) - 1;
-            filed
-                .iter()
-                .map(|&g| (g, MINE_FOOD_ORDER + extra))
-                .collect()
+            filed.iter().map(|&g| (g, MINE_FOOD_ORDER)).collect()
         } else if kind.catapult {
             match (self.stone, kind.stock_limit) {
                 (Some(stone), Some(limit)) => vec![(stone, limit)],
@@ -364,30 +333,22 @@ impl World {
         }
     }
 
-    /// ECO-PROD-6.1, 6.4 (T21): the orders of `good` for the building on
-    /// `at` whose ware is on its way: lying or carried towards it, or in the
-    /// hands of a warehouse's helper carrying it out for it.
+    /// The orders of `good` for the building on `at` whose ware is on its way:
+    /// lying or carried towards it, or in the hands of a warehouse's helper
+    /// carrying it out for it (ECO-PROD-6.1, 6.4).
     pub(crate) fn orders_on_their_way(&self, at: Point, good: u32) -> u32 {
-        // W16: a member on its way for a recipe group's order counts for
-        // the group (its order's good).
         let wares = self
             .wares()
-            .filter(|(_, w)| {
-                (w.good == good || w.order.is_some_and(|o| o.good == good))
-                    && w.target.is_some_and(|t| t.at == at)
-            })
+            .filter(|(_, w)| w.good == good && w.target.is_some_and(|t| t.at == at))
             .count();
         let helpers = self
             .settlers()
-            .filter(|(_, s)| match &s.job {
-                crate::SettlerJob::CarryOut {
-                    target: Some(t),
-                    order,
-                    ..
-                } if t.at == at => {
-                    s.carrying == Some(good) || order.is_some_and(|o| o.good == good)
-                }
-                _ => false,
+            .filter(|(_, s)| {
+                s.carrying == Some(good)
+                    && matches!(
+                        &s.job,
+                        crate::SettlerJob::CarryOut { target: Some(t), .. } if t.at == at
+                    )
             })
             .count();
         (wares + helpers) as u32
@@ -402,11 +363,7 @@ impl World {
         }
         let stock = self.inputs(at);
         match kind.cycle {
-            // W15: a deepened mine begins only with all its food in stock.
-            WorkCycle::Mine => {
-                let food: u32 = self.mine_food.iter().map(|&g| count(stock, g)).sum();
-                food >= self.mine_food_per_product(at)
-            }
+            WorkCycle::Mine => self.mine_food.iter().any(|&g| count(stock, g) >= 1),
             _ => self
                 .input_list(at)
                 .iter()
@@ -414,26 +371,23 @@ impl World {
         }
     }
 
-    /// ECO-PROD-4.1, 4.2: the work action ended: consume the inputs and, if
-    /// production is on, order them again, one order per unit.
+    /// The work action ended: consume the inputs and, if production is on,
+    /// order them again, one order per unit (ECO-PROD-4.1, 4.2).
     pub(crate) fn consume_inputs(&mut self, at: Point) {
         let building = *self.building_at(at).expect("a building");
         let kind = &self.building_types[&building.building_type];
         let enabled = building.production.enabled;
         if kind.cycle == WorkCycle::Mine {
-            // ECO-PROD-2.2: the first food of fish, bread, ham in stock (W15:
-            // a deepened mine eats that many times, each the first).
-            for _ in 0..self.mine_food_per_product(at) {
-                let eaten = self
-                    .mine_food
-                    .iter()
-                    .copied()
-                    .find(|&g| count(self.inputs(at), g) >= 1);
-                if let Some(good) = eaten {
-                    self.take_input(at, good);
-                    if enabled {
-                        self.order(at, good);
-                    }
+            // ECO-PROD-2.2: the first food of fish, bread, ham in stock.
+            let eaten = self
+                .mine_food
+                .iter()
+                .copied()
+                .find(|&g| count(self.inputs(at), g) >= 1);
+            if let Some(good) = eaten {
+                self.take_input(at, good);
+                if enabled {
+                    self.order(at, good);
                 }
             }
             return;
@@ -473,10 +427,7 @@ impl World {
         let production = building.production;
         let second =
             production.switched || (kind.second_product.is_some() && production.count % 2 == 1);
-        // W20: a type with a recipe set makes its chosen recipe's product.
-        let decided = if let Some(recipe) = self.chosen_recipe_of(at) {
-            Some(recipe.product)
-        } else if second {
+        let decided = if second {
             kind.second_product
         } else {
             kind.product
@@ -743,8 +694,7 @@ mod tests {
         (0..n).map(|_| world.take_product(at)).collect()
     }
 
-    // ECO-PROD T1
-    // spec: ECO-PROD-5.2 (T1)
+    // spec: ECO-PROD-5.2 (ECO-PROD T1)
     #[test]
     fn smithy_alternates_sword_and_shield() {
         let mut w = world();
@@ -757,8 +707,7 @@ mod tests {
         );
     }
 
-    // ECO-PROD T2
-    // spec: ECO-PROD-1.3, ECO-PROD-5.1 (T2)
+    // spec: ECO-PROD-1.3, ECO-PROD-5.1 (ECO-PROD T2)
     #[test]
     fn switch_gives_the_second_product_and_resumes_by_parity() {
         let mut w = world();
@@ -780,8 +729,7 @@ mod tests {
         (w, at)
     }
 
-    // ECO-PROD T3
-    // spec: ECO-PROD-5.4, ECO-PROD-7.2 (T3)
+    // spec: ECO-PROD-5.4, ECO-PROD-7.2 (ECO-PROD T3)
     #[test]
     fn first_twelve_tools_with_default_weights() {
         let (mut w, at) = metalworks();
@@ -795,8 +743,7 @@ mod tests {
         );
     }
 
-    // ECO-PROD T4
-    // spec: ECO-PROD-7.5 (T4)
+    // spec: ECO-PROD-7.5 (ECO-PROD T4)
     #[test]
     fn long_run_shares_follow_the_weights() {
         let (mut w, at) = metalworks();
@@ -824,8 +771,7 @@ mod tests {
         assert_eq!(tally, expected);
     }
 
-    // ECO-PROD T5
-    // spec: ECO-PROD-7.2, ECO-PROD-7.3 (T5)
+    // spec: ECO-PROD-7.2, ECO-PROD-7.3 (ECO-PROD T5)
     #[test]
     fn exclusive_slot_does_not_move_the_accumulators() {
         let (mut w, at) = metalworks();
@@ -881,7 +827,7 @@ mod tests {
 
     // ECO-PROD T7: the cost list of the group `tools`, consumed and ordered
     // again.
-    // spec: ECO-PROD-2.1, ECO-PROD-4.1, ECO-PROD-4.2 (T7)
+    // spec: ECO-PROD-2.1, ECO-PROD-4.1, ECO-PROD-4.2 (ECO-PROD T7)
     #[test]
     fn metalworks_consumes_plank_and_iron() {
         let mut w = world();
@@ -902,124 +848,8 @@ mod tests {
         w.set_resource(field, Some(FieldResource { good, amount }));
     }
 
-    /// Hook W15 (`docs/extending.md`, "Deepening a mine"): a coal mine whose
-    /// type has a deepening (250 per mille, at most 2, 4 planks and 2 stone,
-    /// food 2 then 3) is refused a deepening while ore is left, accepted
-    /// once exhausted; its site orders the 4 planks and 2 stone, a builder
-    /// works them as an upgrade's, and at its end the field dug from 7 holds
-    /// 1 coal (7 x 0.25 rounded down), the mine eats 2 food per product
-    /// (it begins only with 2 in stock) and orders 2 more of each food; a
-    /// third deepening is refused; the snapshot keeps it all. The original's
-    /// game keeps no first resources and has no trace of the hook.
-    // spec: none (hook W15; the search is ECO-FOOD-2's, the food ECO-PROD-2.2's, the work MIL-UPG-2.3's)
-    #[test]
-    fn a_deepened_mine_digs_again_at_a_higher_food_cost() {
-        let mut plain = world();
-        ore(&mut plain, (10, 11), COAL, 7);
-        plain.take_unit((10, 11));
-        let debug = format!("{plain:?}");
-        assert!(!debug.contains("first_resources") && !debug.contains("deepenings"));
-        let mut rules = rules();
-        rules.building_types.iter_mut().for_each(|t| {
-            if t.id == COAL_MINE {
-                t.working_radius = 2;
-            }
-        });
-        rules.deepenings.insert(
-            COAL_MINE,
-            crate::Deepening {
-                share_per_mille: 250,
-                most: 2,
-                costs: vec![(PLANK, 4), (STONE, 2)],
-                food: vec![2, 3],
-            },
-        );
-        let mut w = World::with_map(5, flat(30, 30), rules, P0);
-        let (at, field) = ((10, 10), (10, 11));
-        ore(&mut w, field, COAL, 7);
-        let id = mine_on(&mut w, COAL_MINE, at, field);
-        let deepen = Command::DeepenMine { player: P0, at };
-        assert!(!w.can_deepen(P0, at));
-        assert_eq!(apply(&mut w, deepen.clone()), Err(Rejection::NotDeepenable));
-        // Dug out: 7 units, the last clears the field.
-        for _ in 0..7 {
-            w.take_unit(field);
-        }
-        w.ore_fields.remove(&at);
-        assert_eq!(w.resource_at(field), None);
-        assert!(w.can_deepen(P0, at));
-        assert!(!w.can_deepen(PlayerId(1), at));
-        assert_eq!(apply(&mut w, deepen.clone()), Ok(()));
-        assert_eq!(
-            w.mine_deepening(at),
-            Some(crate::MineDeepening {
-                done: 0,
-                under_way: true
-            })
-        );
-        assert!(!w.can_deepen(P0, at));
-        // Its site orders the material as any site's.
-        for _ in 0..3 {
-            w.step();
-        }
-        assert_eq!(w.open_orders(at, PLANK), 4);
-        assert_eq!(w.open_orders(at, STONE), 2);
-        // Delivered (the debug supply stands in for the carriers) and worked.
-        let supply = Command::DebugSupplySite {
-            player: P0,
-            at,
-            wares: vec![(PLANK, 4), (STONE, 2)],
-            workers: true,
-        };
-        assert_eq!(apply(&mut w, supply), Ok(()));
-        for _ in 0..5000 {
-            if w.mine_deepening(at).is_some_and(|d| d.done == 1) {
-                break;
-            }
-            w.step();
-        }
-        assert_eq!(
-            w.mine_deepening(at),
-            Some(crate::MineDeepening {
-                done: 1,
-                under_way: false
-            })
-        );
-        assert!(w.site(at).is_none());
-        assert_eq!(w.building_at(at).unwrap().building_type, COAL_MINE);
-        assert_eq!(
-            w.resource_at(field),
-            Some(FieldResource {
-                good: COAL,
-                amount: 1
-            })
-        );
-        // Two food per coal now: ordered 2 + 1 of each, begun only with 2.
-        assert_eq!(w.mine_food_per_product(at), 2);
-        assert_eq!(w.input_limit(at, FISH), Some(3));
-        w.inputs.insert(at, vec![(FISH, 1)]);
-        assert!(!w.can_produce(at));
-        w.inputs.insert(at, vec![(FISH, 1), (BREAD, 1)]);
-        assert!(w.can_produce(at));
-        w.consume_inputs(at);
-        assert_eq!(stock(&w, at, FISH) + stock(&w, at, BREAD), 0);
-        // The search finds the coal again and the miner digs it.
-        w.inputs.insert(at, vec![(FISH, 4)]);
-        assert_eq!(next_product(&mut w, id, 1500), Some(COAL));
-        // The snapshot keeps the deepening and the first amounts.
-        let copy = World::from_snapshot(&w.snapshot()).unwrap();
-        assert!(copy == w);
-        // A second deepening once exhausted, then no third.
-        w.ore_fields.remove(&at);
-        w.set_resource(field, None);
-        w.mine_deepenings.get_mut(&at).unwrap().done = 2;
-        assert!(!w.can_deepen(P0, at));
-        assert_eq!(apply(&mut w, deepen), Err(Rejection::NotDeepenable));
-        assert_eq!(w.mine_food_per_product(at), 3);
-    }
-
     // ECO-PROD T8: fish is eaten before ham; the one eaten is re-ordered.
-    // spec: ECO-PROD-2.2, ECO-PROD-4.2 (T8)
+    // spec: ECO-PROD-2.2, ECO-PROD-4.2 (ECO-PROD T8)
     #[test]
     fn mine_eats_fish_first_and_orders_it_again() {
         let mut w = world();
@@ -1042,7 +872,7 @@ mod tests {
     // order list at its first order and keeps it after the orders are gone.
     // spec: ECO-REQ-4.2 (ECO-REQ T30), ECO-DIST-3.1a
     #[test]
-    fn t30_a_mine_files_fish_meat_bread_and_the_groups_keep_their_places() {
+    fn a_mine_files_fish_meat_bread_and_the_groups_keep_their_places() {
         let mut w = world();
         let at = (10, 10);
         ore(&mut w, (10, 11), COAL, 7);
@@ -1061,7 +891,7 @@ mod tests {
     }
 
     // ECO-PROD T9: the ore unit goes at the begin, before the food arrives.
-    // spec: ECO-PROD-3.3, ECO-PROD-2.2 (T9)
+    // spec: ECO-PROD-3.3, ECO-PROD-2.2 (ECO-PROD T9)
     #[test]
     fn mine_takes_ore_at_once_and_waits_for_food() {
         let mut w = world();
@@ -1081,8 +911,7 @@ mod tests {
         assert_eq!(w.resource_at((10, 11)).unwrap().amount, 6);
     }
 
-    // ECO-PROD T10
-    // spec: ECO-PROD-3.3, ECO-PROD-8.4 (T10)
+    // spec: ECO-PROD-3.3, ECO-PROD-8.4 (ECO-PROD T10)
     #[test]
     fn last_unit_clears_the_field_and_the_next_cycle_waits_for_ore() {
         let mut w = world();
@@ -1126,8 +955,7 @@ mod tests {
         assert_eq!(w.resource_at((10, 11)).unwrap().amount, 7);
     }
 
-    // ECO-PROD T11
-    // spec: ECO-PROD-2.4 (T11)
+    // spec: ECO-PROD-2.4 (ECO-PROD T11)
     #[test]
     fn stone_mine_eats_food() {
         let mut w = world();
@@ -1139,8 +967,7 @@ mod tests {
         assert_eq!(stock(&w, at, HAM), 0);
     }
 
-    // ECO-PROD T12
-    // spec: ECO-PROD-2.5 (T12)
+    // spec: ECO-PROD-2.5 (ECO-PROD T12)
     #[test]
     fn well_works_continuously_and_orders_nothing() {
         let mut w = world();
@@ -1220,8 +1047,7 @@ mod tests {
         assert!(w.orders().is_empty());
     }
 
-    // ECO-PROD T13
-    // spec: ECO-PROD-2.3 (T13)
+    // spec: ECO-PROD-2.3 (ECO-PROD T13)
     #[test]
     fn hunter_needs_no_pig() {
         let mut w = world();
@@ -1243,8 +1069,7 @@ mod tests {
         assert_eq!(stock(&w, at, PIG), 0);
     }
 
-    // ECO-PROD T14, T15
-    // spec: ECO-PROD-6.3, ECO-PROD-6.4, ECO-PROD-6.1 (T14, T15)
+    // spec: ECO-PROD-6.3, ECO-PROD-6.4, ECO-PROD-6.1 (ECO-PROD T14, T15)
     #[test]
     fn switching_off_cancels_unassigned_orders_and_on_orders_up_to_the_limit() {
         let mut w = world();
@@ -1304,12 +1129,12 @@ mod tests {
         assert_eq!(work_of(&w, id), Work::Working);
     }
 
-    // ECO-WORK T12 (ECO-WORK-3.1b, E-eco-061): a worker already in his
-    // input wait when production is switched off stays in it (the
-    // switched-off state never shows); his checks fail while it is off, and
-    // in the tick after the switch-on his check starts the work, one tick
-    // after the switch (E-trace-038 player 4's locksmith 21113: off at
-    // 9 078, on at 18 177, the work from 18 178).
+    // ECO-WORK T12 (ECO-WORK-3.1b): a worker already in his input wait when
+    // production is switched off stays in it (the switched-off state never
+    // shows); his checks fail while it is off, and in the tick after the
+    // switch-on his check starts the work, one tick after the switch (the
+    // catapult recording, player 4's locksmith 21113: off at 9 078, on at 18
+    // 177, the work from 18 178).
     // spec: ECO-WORK-3.1b (ECO-WORK T12), ECO-WORK-3.1
     #[test]
     fn eco_work_t12_a_waiting_worker_stays_waiting_when_switched_off() {
@@ -1353,7 +1178,6 @@ mod tests {
         assert_eq!(work_of(&w, id), Work::Working, "one tick after the switch");
     }
 
-    // ECO-PROD T16, T17
     // spec: ECO-PROD-6.1, ECO-PROD-2.2 (T16, T17), UI-GAME-4.1a
     #[test]
     fn mine_orders_two_of_each_food_and_catapult_stones() {
@@ -1379,7 +1203,7 @@ mod tests {
     // ware sent before production was switched off is still delivered).
     // spec: ECO-PROD-6.4, ECO-PROD-6.1, ECO-PROD-1.2 (ECO-PROD T21)
     #[test]
-    fn t21_switching_on_counts_the_wares_on_their_way() {
+    fn switching_on_counts_the_wares_on_their_way() {
         let mut w = world();
         let at = (10, 10);
         let _ = working(&mut w, SAWMILL, at);

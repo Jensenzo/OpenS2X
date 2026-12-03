@@ -18,12 +18,11 @@ use crate::schedule::{self, due, Part};
 use crate::snapshot::{Snapshot, SLOTS};
 use crate::view::{Economy, STOCK_CYCLE};
 
-/// AI-CON-1.8: the statistics count the owned fields every 601 ticks.
+/// The statistics count the owned fields every 601 ticks (AI-CON-1.8).
 const STATISTICS_CYCLE: u64 = 601;
 
-/// AI-MISC-2.2 (T114): marks the serial of a record announced at its site's
-/// placement, before the site's own serial is known (object numbers never
-/// reach it).
+/// AI-MISC-2.2: marks the serial of a record announced at its site's placement,
+/// before the site's own serial is known (object numbers never reach it).
 pub const PROVISIONAL: u32 = 1 << 31;
 
 /// AI-CON-1.8: the fields the player owns, water excluded, and (T76) the
@@ -40,7 +39,7 @@ pub(crate) fn owned_land(world: &World, player: PlayerId) -> u32 {
         .count() as u32
 }
 
-/// AI-CON-1.2: the four protection flags of a building record.
+/// The four protection flags of a building record (AI-CON-1.2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Protect {
     /// Soldier limit and territory range above 0.
@@ -53,7 +52,7 @@ pub struct Protect {
 }
 
 impl Protect {
-    /// AI-CON-1.2: the flags of a building of the type `t`.
+    /// The flags of a building of the type `t` (AI-CON-1.2).
     pub fn of(t: &s2_sim::BuildingType) -> Self {
         Self {
             military: t.soldier_limit > 0 && t.territory_range > 0,
@@ -72,9 +71,9 @@ impl Protect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
     /// A depot that is not a harbour: a storehouse or the headquarters
-    /// (AI-CON-1.1, corrected 2026-10-24).
+    /// (AI-CON-1.1).
     Depot,
-    /// Everything else (AI-CON-1.1, Q-160): farms and mines included.
+    /// Everything else (AI-CON-1.1): farms and mines included.
     Ordinary,
     /// A forester (a planting building without a product) or a hunter: each
     /// is a single reference of its cell, not an ordinary building.
@@ -84,7 +83,7 @@ pub enum Category {
     Harbour,
 }
 
-/// AI-CON-1.2: the AI's record of one of its buildings.
+/// The AI's record of one of its buildings (AI-CON-1.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildingRec {
     pub at: Point,
@@ -116,9 +115,9 @@ pub struct Ctx<'a> {
     pub snapshot: &'a Snapshot,
     pub military: &'a [MilitaryMap],
     pub alive: &'a [bool; SLOTS],
-    /// AI-2.7: the simulation's generator, lent for the think.
+    /// The simulation's generator, lent for the think (AI-2.7).
     pub rng: &'a mut s2_sim::Rng,
-    /// TRN-CARRY-5.3a: the players' stored route costs, lent for the think.
+    /// The players' stored route costs, lent for the think (TRN-CARRY-5.3a).
     pub routes: &'a mut s2_sim::RouteStore,
     pub out: &'a mut Vec<Command>,
     pub counter: u64,
@@ -163,17 +162,17 @@ pub struct AiPlayer {
     /// 1 to 3: weak, normal, strong.
     pub profile_number: u8,
     pub profile: Profile,
-    /// AI-MISC-2.1: where the player started, and the landmass of that
-    /// field (AI-CON-1.1b (c): its stored continent index at the
-    /// activation, never updated).
+    /// Where the player started, and the landmass of that field (AI-CON-1.1b
+    /// (c): its stored continent index at the activation, never updated)
+    /// (AI-MISC-2.1).
     pub home: Point,
     pub home_landmass: i32,
-    /// AI-CON-3.5: the conquered continents, the landmasses of the
-    /// player's cells as of the last run of the 1323-tick part (AI-2.3).
+    /// The conquered continents, the landmasses of the player's cells as of the
+    /// last run of the 1323-tick part (AI-CON-3.5, AI-2.3).
     pub conquered: Vec<i32>,
-    /// AI-CON-3.5, AI-MIL-3.2: the attempt counter of each 16 x 16 cell
-    /// coordinate (0 when absent): halved when a waiting-need target there
-    /// is finished, raised by 1 when one is cancelled.
+    /// The attempt counter of each 16 x 16 cell coordinate (0 when absent):
+    /// halved when a waiting-need target there is finished, raised by 1 when
+    /// one is cancelled (AI-CON-3.5, AI-MIL-3.2).
     pub attempts: BTreeMap<CellPos, u32>,
     /// False once re-initialised (AI-MISC-2.3).
     pub active: bool,
@@ -187,13 +186,13 @@ pub struct AiPlayer {
     pub street: Street,
     /// `stock` and `stock2` as of the start of this tick's think.
     pub econ: Economy,
-    /// AI-CON-1.7: the player's updates so far, the stock counts' cycle.
+    /// The player's updates so far, the stock counts' cycle (AI-CON-1.7).
     pub stock_updates: u64,
-    /// AI-CON-1.7 (T92): the counts taken at the end of the last think for
-    /// this update's refresh: the state the previous tick left.
+    /// The counts taken at the end of the last think for this update's refresh:
+    /// the state the previous tick left (AI-CON-1.7).
     pub next_stock: Option<BTreeMap<u32, u32>>,
     pub next_moving: Option<BTreeMap<u32, u32>>,
-    /// AI-CON-2: need creation stage, and the doubling stock-check counter.
+    /// Need creation stage, and the doubling stock-check counter (AI-CON-2).
     pub need_stage: u8,
     pub stock_check: u32,
     /// The statistics value S and the tick it was taken (Q-073).
@@ -202,29 +201,29 @@ pub struct AiPlayer {
     /// AI-CON-7.1, 7.2: the list indices of the forester and hunter runs.
     pub forester_index: usize,
     pub hunter_index: usize,
-    /// AI-CON-7.3: the grid position of the stone pit and woodcutter run.
+    /// The grid position of the stone pit and woodcutter run (AI-CON-7.3).
     pub pit_cursor: u32,
     pub destruction_cursor: u32,
     pub flag_cursor: u32,
     pub control_cursor: usize,
     pub locksmith_last: usize,
-    /// AI-MIL-4.1: runs of military building creation to wait.
+    /// Runs of military building creation to wait (AI-MIL-4.1).
     pub military_cooldown: u32,
-    /// AI-MIL-2.2: runs of military settings before the allocation changes.
+    /// Runs of military settings before the allocation changes (AI-MIL-2.2).
     pub settings_countdown: u32,
     pub attack: crate::military::Attack,
     pub catapult_scan: crate::military::CatapultScan,
-    /// AI-CON-10.4: the step of the goods arrangement cycle (0 to 9).
+    /// The step of the goods arrangement cycle (AI-CON-10.4, 0 to 9).
     pub goods_step: u32,
     /// AI-MIL-6.2, 6.3: the weapon and coin schemes' (t0, k).
     pub weapon_gate: crate::military::Gate,
     pub coin_gate: crate::military::Gate,
-    /// AI-MIL-4.5a: the entry of the world's military list the next upgrade
-    /// run looks at.
+    /// The entry of the world's military list the next upgrade run looks at
+    /// (AI-MIL-4.5a).
     pub upgrade_cursor: u32,
-    /// SIM-START-4.4 b (190c1e1): the sites placed in this tick and how
-    /// many records each one's announce makes; their placement numbered
-    /// them already, so the announce in the next update takes none.
+    /// SIM-START-4.4 b: the sites placed in this tick and how many records each
+    /// one's announce makes; their placement numbered them already, so the
+    /// announce in the next update takes none.
     pub prenumbered: BTreeMap<Point, u32>,
 }
 
@@ -287,10 +286,10 @@ impl AiPlayer {
     /// `stock` is summed in the player's 22nd update and every 22 after,
     /// `stock2` in the 24th and every 22 after; until then both read 0. S
     /// every 601 ticks.
-    /// AI-CON-1.7 (T92): both counts read the state the previous tick left
-    /// (the original's player update is the tick's first step), taken at the
-    /// end of the previous think ([`Self::prepare_counts`]).
-    pub(crate) fn refresh_counts(&mut self, world: &World, _snapshot: &Snapshot) {
+    /// AI-CON-1.7: both counts read the state the previous tick left (the
+    /// original's player update is the tick's first step), taken at the end of
+    /// the previous think ([`Self::prepare_counts`]).
+    pub(crate) fn refresh_counts(&mut self, world: &World) {
         let tick = world.tick();
         self.stock_updates += 1;
         let n = self.stock_updates;
@@ -309,7 +308,7 @@ impl AiPlayer {
 
     /// Activation: the statistic of the moment; the stock counts stay 0
     /// until the cycle sums them (AI-CON-1.7).
-    pub(crate) fn take_counts(&mut self, world: &World, _snapshot: &Snapshot) {
+    pub(crate) fn take_counts(&mut self, world: &World) {
         self.statistic = (world.tick(), owned_land(world, self.id));
     }
 
@@ -343,12 +342,11 @@ impl AiPlayer {
         numbered
     }
 
-    /// SIM-START-4.4 b (190c1e1, T13): how many records the announce of a
-    /// site of type `building_type` on `at` makes, as the player stands at
-    /// the end of its part: its cell's record if the cell is new, the
-    /// production record (a type with a product, not a depot or the
-    /// hunter's hut) and a need record for each of its needs that finds no
-    /// need without a consumer to take (AI-CON-2.5).
+    /// How many records the announce of a site of type `building_type` on `at`
+    /// makes, as the player stands at the end of its part: its cell's record if
+    /// the cell is new, the production record (a type with a product, not a
+    /// depot or the hunter's hut) and a need record for each of its needs that
+    /// finds no need without a consumer to take (SIM-START-4.4 b, AI-CON-2.5).
     pub fn site_records(
         &self,
         world: &World,
@@ -376,16 +374,16 @@ impl AiPlayer {
         records
     }
 
-    /// AI-MISC-2.2 (T114, E-ai-090): the announce happens inside the
-    /// building's creation, so a site placed by one part of a think is in
-    /// the player's lists (records, cells, needs, the catapult count, the
-    /// tear-down list of AI-2.6) for every later part of the same think.
-    /// The sites of `issued` (this part's commands) that `view` now holds
-    /// are announced here, their records numbered as the player stands now
-    /// (SIM-START-4.4 b, `prenumbered`). Their serial is not known before
-    /// the command takes effect: the record holds the view's with
-    /// [`PROVISIONAL`] set, which sorts after every real one, until the next
-    /// update puts in the real one.
+    /// AI-MISC-2.2: the announce happens inside the building's creation, so a
+    /// site placed by one part of a think is in the player's lists (records,
+    /// cells, needs, the catapult count, the tear-down list of AI-2.6) for
+    /// every later part of the same think.
+    /// The sites of `issued` (this part's commands) that `view` now holds are
+    /// announced here, their records numbered as the player stands now
+    /// (SIM-START-4.4 b, `prenumbered`). Their serial is not known before the
+    /// command takes effect: the record holds the view's with [`PROVISIONAL`]
+    /// set, which sorts after every real one, until the next update puts in the
+    /// real one.
     pub(crate) fn announce_placed(
         &mut self,
         world: &World,
@@ -422,9 +420,9 @@ impl AiPlayer {
         }
     }
 
-    /// AI-MISC-2.2 (T114): the records announced at their placement get the
-    /// serial their building has now; a destruction cursor one past such a
-    /// record moves one past the real serial.
+    /// AI-MISC-2.2: the records announced at their placement get the serial
+    /// their building has now; a destruction cursor one past such a record
+    /// moves one past the real serial.
     fn settle_provisional(&mut self, mine: &[s2_sim::Building]) {
         for r in self.records.values_mut() {
             if r.serial & PROVISIONAL == 0 {
@@ -443,7 +441,7 @@ impl AiPlayer {
         }
     }
 
-    /// AI-MISC-2.2: a new building of the player.
+    /// A new building of the player (AI-MISC-2.2).
     fn announce(&mut self, world: &World, config: &AiConfig, b: &s2_sim::Building, now: u64) {
         let Some(t) = world.building_type(b.building_type) else {
             return;
@@ -451,9 +449,8 @@ impl AiPlayer {
         let protect = Protect::of(t);
         let cell = cell_of(b.at);
         let names = &config.names;
-        // AI-CON-1.1 (corrected 2026-10-24): military needs the type's
-        // soldier limit and territory range; the headquarters has no
-        // soldier limit and is a depot.
+        // AI-CON-1.1: military needs the type's soldier limit and territory
+        // range; the headquarters has no soldier limit and is a depot.
         let category = if t.size == BuildingSize::Harbor {
             Category::Harbour
         } else if protect.military {
@@ -480,9 +477,9 @@ impl AiPlayer {
         let has_harbour = category == Category::Harbour || self.counts(cell).3 > 0;
         let entry = self.cells.ensure(cell, now);
         entry.buildings.push(b.at);
-        // AI-CON-1.1a (corrected, T49): only a building of the four lists
-        // (military, harbour, depot, ordinary) moves the cell's position;
-        // the forester and the hunter are single references.
+        // AI-CON-1.1a: only a building of the four lists (military, harbour,
+        // depot, ordinary) moves the cell's position; the forester and the
+        // hunter are single references.
         if category != Category::Planter {
             entry.building_added(world, b.at, now, has_harbour);
         }
@@ -506,10 +503,10 @@ impl AiPlayer {
         // A producer: adopt the planned production of its good in the cell,
         // else it is a new one (a woodcutter ordered by the cells).
         if let (Some(good), false) = (t.product, t.warehouse) {
-            // SIM-START-4.4 b (Q-263 a): every building whose type has a
-            // product makes its production record with it, whether or not a
-            // planned production waits for it, except the hunter's hut
-            // (sawmill 90212, T6; hunter's hut 90716 none, T12).
+            // SIM-START-4.4 b: every building whose type has a product makes
+            // its production record with it, whether or not a planned
+            // production waits for it, except the hunter's hut (sawmill 90212,
+            // T6; hunter's hut 90716 none, T12).
             // AI-CON-2.5a: the hunter's hut has no production at all.
             let hunter = b.building_type == names.hunter;
             if !hunter {
@@ -534,10 +531,9 @@ impl AiPlayer {
                         id
                     }
                 };
-                // AI-CON-2.5b (T102): a production given a cell, whatever
-                // order placed its building, is tied to the first need in
-                // the cell's need list whose good it supplies and that has
-                // no production yet.
+                // AI-CON-2.5b: a production given a cell, whatever order placed
+                // its building, is tied to the first need in the cell's need
+                // list whose good it supplies and that has no production yet.
                 let untied = self
                     .plan
                     .production(production)
@@ -568,9 +564,9 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-2.5: the goods a new building of type `t` needs: every input
-    /// of its product (not for a hunter), food for a mine whose product is
-    /// stone, the planting good of a planting building without a product.
+    /// The goods a new building of type `t` needs: every input of its product
+    /// (not for a hunter), food for a mine whose product is stone, the planting
+    /// good of a planting building without a product (AI-CON-2.5).
     pub fn new_building_needs(config: &AiConfig, t: &s2_sim::BuildingType) -> Vec<u32> {
         let names = &config.names;
         match (t.product, t.planting_good) {
@@ -594,12 +590,11 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-9.3 (T84, T111): the destruction run's step before its
-    /// demolish command: every need linked to one of the building's
-    /// productions and holding a square loses its cell and its square (the
-    /// square's slot is free again), so the next arrangement places it again
-    /// as a new need. The production stays linked until the building's
-    /// record goes.
+    /// AI-CON-9.3: the destruction run's step before its demolish command:
+    /// every need linked to one of the building's productions and holding a
+    /// square loses its cell and its square (the square's slot is free again),
+    /// so the next arrangement places it again as a new need. The production
+    /// stays linked until the building's record goes.
     pub(crate) fn tear_down_needs(&mut self, at: Point) {
         let prods: Vec<_> = self
             .plan
@@ -617,10 +612,10 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-1.1: one step of the validity scan; AI-CON-1.1d (T112): a
-    /// need whose cell the step removed loses it, so the next arrangement
-    /// places it again as a new one; a cell made again later for the same
-    /// place starts with no needs.
+    /// AI-CON-1.1: one step of the validity scan; AI-CON-1.1d: a need whose
+    /// cell the step removed loses it, so the next arrangement places it again
+    /// as a new one; a cell made again later for the same place starts with no
+    /// needs.
     pub(crate) fn cell_scan(&mut self, world: &World) {
         self.cells.scan(world, self.id, world.tick());
         let cells = &self.cells;
@@ -631,7 +626,7 @@ impl AiPlayer {
         }
     }
 
-    /// AI-MISC-2.2: a building of the player is gone.
+    /// A building of the player is gone (AI-MISC-2.2).
     fn remove_record(&mut self, at: Point, now: u64) {
         let Some(rec) = self.records.remove(&at) else {
             return;
@@ -684,8 +679,8 @@ impl AiPlayer {
                 cell.harbour_wanted = Some(now);
             }
         }
-        // AI-CON-1.6 (T96): crowded is evaluated again when a military or
-        // ordinary building goes, not when a depot or harbour does.
+        // AI-CON-1.6: crowded is evaluated again when a military or ordinary
+        // building goes, not when a depot or harbour does.
         if matches!(rec.category, Category::Military | Category::Ordinary) {
             self.update_crowded(rec.cell, now);
         }
@@ -697,11 +692,8 @@ impl AiPlayer {
         }
     }
 
-    /// The numbers of (depots, ordinary buildings, military buildings,
-    /// harbours) in a cell (AI-CON-1.1).
-    /// AI-2.3, AI-CON-3.5: the conquered continents are cleared and
-    /// rebuilt as the set of the landmasses of the player's cells
-    /// (AI-CON-1.1b (b)).
+    /// The conquered continents are cleared and rebuilt as the set of the
+    /// landmasses of the player's cells (AI-CON-1.1b (b)) (AI-2.3, AI-CON-3.5).
     pub(crate) fn conquered_continents(&mut self) {
         let mut set: Vec<i32> = self.cells.iter().map(|c| c.landmass).collect();
         set.sort_unstable();
@@ -709,6 +701,8 @@ impl AiPlayer {
         self.conquered = set;
     }
 
+    /// The numbers of (depots, ordinary buildings, military buildings,
+    /// harbours) in a cell (AI-CON-1.1).
     pub(crate) fn counts(&self, cell: CellPos) -> (u32, u32, u32, u32) {
         let mut n = (0, 0, 0, 0);
         if let Some(entry) = self.cells.get(cell) {
@@ -749,8 +743,8 @@ impl AiPlayer {
         }
     }
 
-    /// SIM-START-4.2: the records made so far (needs, production records,
-    /// cells), each an object of the simulation.
+    /// The records made so far (needs, production records, cells), each an
+    /// object of the simulation (SIM-START-4.2).
     pub fn records_made(&self) -> u32 {
         self.plan.made().wrapping_add(self.cells.made())
     }
@@ -769,7 +763,7 @@ impl AiPlayer {
         }
     }
 
-    /// AI-MISC-2.3: delete everything and switch the player off.
+    /// Delete everything and switch the player off (AI-MISC-2.3).
     pub fn reinitialise(&mut self) {
         self.cells.clear();
         self.records.clear();
@@ -792,7 +786,7 @@ impl AiPlayer {
     pub fn think(&mut self, view: &mut crate::view::ThinkView, lent: &mut Lent) {
         let slot = self.id.0;
         let c = lent.counter;
-        self.refresh_counts(view.world(), view.snapshot());
+        self.refresh_counts(view.world());
         for (part, period) in schedule::THINK {
             if part == Part::ConstructionSystem {
                 self.construction_run(view, lent);
@@ -810,26 +804,17 @@ impl AiPlayer {
                 _ => {}
             }
         }
-        // Hook W25: a project's paving and recipe rules (none in the
-        // original's rules: nothing runs).
-        let project = &lent.config.project_rules;
-        if (project.paving.is_some() || !project.recipes.is_empty())
-            && due(c, slot, crate::project::PROJECT_PERIOD)
-        {
-            self.project_rules(&mut lent.ctx(view));
-            view.issue(lent.out);
-        }
-        // AI-CON-1.1c (T52): the resource map's squares, and every 16 counts
-        // a cell coordinate, after all computer players have thought (each
-        // player reads only its own copy, so refreshing it after its own
-        // think is the same).
+        // AI-CON-1.1c: the resource map's squares, and every 16 counts a cell
+        // coordinate, after all computer players have thought (each player
+        // reads only its own copy, so refreshing it after its own think is the
+        // same).
         self.resources
-            .refresh_after_think(view.world(), self.id, lent.config, lent.counter);
+            .refresh_after_think(view.world(), lent.config, lent.counter);
         self.prepare_counts(view.world(), view.snapshot());
     }
 
-    /// AI-CON-1.7 (T92): at the end of a think, the counts the next update's
-    /// refresh reads, when it is due: the state as this tick leaves it.
+    /// At the end of a think, the counts the next update's refresh reads, when
+    /// it is due: the state as this tick leaves it (AI-CON-1.7).
     pub(crate) fn prepare_counts(&mut self, world: &World, snapshot: &Snapshot) {
         let n = self.stock_updates + 1;
         if n.is_multiple_of(STOCK_CYCLE) {
@@ -869,12 +854,12 @@ impl AiPlayer {
         }
     }
 
-    /// AI-2.1a: one part through the view, then its commands into the view.
+    /// One part through the view, then its commands into the view (AI-2.1a).
     fn run_viewed(&mut self, part: Part, view: &mut crate::view::ThinkView, lent: &mut Lent) {
         let issued = lent.out.len();
         self.run(part, &mut lent.ctx(view));
-        view.issue(lent.out);
-        // AI-MISC-2.2 (T114): its sites are announced at once.
+        view.issue(lent.out, lent.routes);
+        // AI-MISC-2.2: its sites are announced at once.
         self.announce_placed(
             view.world(),
             view.snapshot(),
@@ -897,8 +882,8 @@ impl AiPlayer {
         match part {
             Part::NeedsArrangement => self.needs_arrangement(ctx),
             Part::NeedsConstruction => self.needs_construction(ctx),
-            // AI-CON-1.1c (T52): the resource map is refreshed after the
-            // think (`think`), not in this part.
+            // AI-CON-1.1c: the resource map is refreshed after the think
+            // (`think`), not in this part.
             Part::ResourceSystem => {}
             // AI-CON-1.6: marks that ran out are cleared in this check.
             Part::FullMarkExpiry => self.cells.expire_full(ctx.world.game_seconds()),
@@ -938,7 +923,7 @@ impl AiPlayer {
             Part::CellClearing => self.cell_clearing(ctx),
             Part::ShipConstruction => self.ship_construction(ctx),
             Part::Expedition => self.expedition(ctx),
-            Part::ExpansionTargets => self.expansion_targets(ctx),
+            Part::ExpansionTargets => self.expansion_targets(),
             Part::MilitaryBuilding => self.military_building(ctx),
             Part::MilitarySettings => self.military_settings(ctx),
             Part::AttackSystem => self.attack_system(ctx),

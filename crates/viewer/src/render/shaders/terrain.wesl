@@ -8,8 +8,6 @@ import bevy_pbr::render::mesh_functions;
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 import bevy_pbr::render::mesh_view_bindings::{globals, lights, view};
 import bevy_pbr::render::shadows;
-@if(SCREEN_SPACE_AMBIENT_OCCLUSION)
-import bevy_pbr::render::mesh_view_bindings::screen_space_ambient_occlusion_texture;
 
 const MAX_LAYERS: u32 = 64u;
 // MAP-GRID-5.3: field spacing along a row and between rows.
@@ -35,12 +33,8 @@ struct TerrainParams {
     light_dir: vec4<f32>,
     light_color: vec4<f32>,
     ambient: vec4<f32>,
-    // GFX-WATER-2.5: x 1 while the caustics pass is drawn. The ground study
-    // (a development switch, `ground_study.rs`): y its variant (0 off), z
-    // its lightness step.
+    // GFX-WATER-2.5: x 1 while the caustics pass is drawn.
     caustics: vec4<f32>,
-    // The ground study: each layer's colour.
-    study: array<vec4<f32>, 64>,
 };
 
 @group(3) @binding(0) var<uniform> params: TerrainParams;
@@ -60,7 +54,6 @@ struct TerrainParams {
 @group(3) @binding(9) var masks_sampler: sampler;
 @group(3) @binding(10) var caustics: texture_2d<f32>;
 @group(3) @binding(11) var caustics_sampler: sampler;
-
 // GFX-WATER-2.5: the caustics on the underwater ground (game frame g) at
 // time t, as `world3d::caustics_frames`, `caustics_uv` and
 // `caustics_scale`: the red channel of frames f - 1 and f blended, times
@@ -85,7 +78,7 @@ fn caustics_at(g: vec3<f32>, t: f32) -> vec3<f32> {
     return mix(before, now, w) * params.light_color.rgb * 0.7 * wave * wave * depth;
 }
 
-// GFX-PAT-5.3 (Q-091 answered): the scale of the mask coordinates per world
+// GFX-PAT-5.3: the scale of the mask coordinates per world
 // unit, 1 / (4 x the sample step along a row) = 1 / 6 with the shipped Map
 // scale 1.5: one mask cell spans one field edge.
 const MASK_SCALE: f32 = 1.0 / 6.0;
@@ -253,7 +246,7 @@ fn shadow_at(world_position: vec3<f32>, normal: vec3<f32>, frag: vec4<f32>) -> f
 // `bright` (the transition mask's term, GFX-PAT-5.3).
 fn shade(layer_in: u32, g: vec3<f32>, n: vec3<f32>, t: vec3<f32>, b: vec3<f32>,
         to_light: vec3<f32>, to_eye: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>, wobble: vec2<f32>,
-        haze: vec4<f32>, bright: f32, shadow: f32, occlusion: f32) -> vec3<f32> {
+        haze: vec4<f32>, bright: f32, shadow: f32) -> vec3<f32> {
     let layer = min(layer_in, MAX_LAYERS - 1u);
     let scales = params.layers[layer];
     let kind = kind_of(layer);
@@ -275,10 +268,9 @@ fn shade(layer_in: u32, g: vec3<f32>, n: vec3<f32>, t: vec3<f32>, b: vec3<f32>,
     // (T, B, N), normalised at the pixel, lights the normal-map normal.
     let l_ts = normalize(vec3<f32>(dot(to_light, t), dot(to_light, b), dot(to_light, n)));
     // GFX-VIEW-2.4: D = light x saturate(N . L) x shadow + ambient, not
-    // scaled down above 1 (hook W17b: the ambient times the occlusion, 1
-    // without it).
+    // scaled down above 1.
     let d = params.light_color.rgb * saturate(dot(n_ts, l_ts)) * shadow
-        + params.ambient.rgb * occlusion;
+        + params.ambient.rgb;
     var lit = d * (texel + vec3<f32>(bright));
     if kind == 1u {
         // GFX-WATER-2.3: underwater ground is blended toward the haze.
@@ -297,245 +289,13 @@ fn shade(layer_in: u32, g: vec3<f32>, n: vec3<f32>, t: vec3<f32>, b: vec3<f32>,
     return lit;
 }
 
-// The ground study (a development switch, `ground_study.rs`; no rule of the
-// original's): the sample lattice's triangle that holds the plane point p
-// (as `containing`, at the sample step: the terrain mesh's own triangles,
-// MAP-GRID-4.5), as its first corner and which of the two (k).
-const SAMPLE_STEP: f32 = 1.5;
-const SAMPLE_ROW_STEP: f32 = 1.2990375;
-
-fn sample_position(f: vec2<i32>) -> vec2<f32> {
-    let shift = select(0.0, SAMPLE_STEP / 2.0, (f.y & 1) == 1);
-    return vec2<f32>(f32(f.x) * SAMPLE_STEP + shift, f32(f.y) * SAMPLE_ROW_STEP);
-}
-
-struct Facet {
-    corner: vec2<i32>,
-    k: i32,
-    middle: vec2<f32>,
-};
-
-fn sample_facet(p: vec2<f32>) -> Facet {
-    let rows = 4 * i32(params.lattice.w);
-    let y = clamp(i32(floor(p.y / SAMPLE_ROW_STEP)), 0, max(rows - 1, 0));
-    let base = select(0.0, SAMPLE_STEP / 2.0, (y & 1) == 1);
-    let first = i32(floor((p.x - base) / SAMPLE_STEP));
-    var best: Facet;
-    var best_score = -1e9;
-    for (var x = first - 1; x <= first + 1; x++) {
-        let a = vec2<i32>(x, y);
-        let b = vec2<i32>(x + 1, y);
-        let c = vec2<i32>(x, y + 1);
-        let d = vec2<i32>(x + 1, y + 1);
-        for (var k = 0; k < 2; k++) {
-            var t0: vec2<i32>;
-            var t1: vec2<i32>;
-            var t2: vec2<i32>;
-            if (y & 1) == 0 {
-                if k == 0 { t0 = a; t1 = b; t2 = c; } else { t0 = b; t1 = d; t2 = c; }
-            } else {
-                if k == 0 { t0 = a; t1 = d; t2 = c; } else { t0 = a; t1 = b; t2 = d; }
-            }
-            let pa = sample_position(t0);
-            let pb = sample_position(t1);
-            let pc = sample_position(t2);
-            let w = barycentric(p, pa, pb, pc);
-            let score = min(w.x, min(w.y, w.z));
-            if score > best_score {
-                best_score = score;
-                best.corner = a;
-                best.k = k;
-                best.middle = (pa + pb + pc) / 3.0;
-            }
-        }
-    }
-    return best;
-}
-
-// The study: a hash of a lattice place and a salt, the same every time.
-fn study_hash(c: vec2<i32>, salt: u32) -> u32 {
-    var h = (u32(c.x + 4096) * 73856093u) ^ (u32(c.y + 4096) * 19349663u) ^ (salt * 83492791u);
-    h = (h ^ (h >> 13u)) * 1274126177u;
-    return h ^ (h >> 16u);
-}
-
-// The study: a number 0, 1 or 2 from a facet's place, the same every time.
-fn facet_step(f: Facet) -> f32 {
-    return f32(study_hash(f.corner, u32(f.k + 1)) % 3u) - 1.0;
-}
-
-// The study, round 2: the step of the patch a facet's middle lies in. The
-// patches are the cells of jittered points 2.6 m apart (each the points'
-// nearest), so three to eight neighbouring facets share one step and the
-// patches' outlines are irregular, the same every run.
-const PATCH: f32 = 2.6;
-
-fn patch_step(middle: vec2<f32>) -> f32 {
-    let cell = vec2<i32>(floor(middle / PATCH));
-    var best = cell;
-    var best_d = 1e9;
-    for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-            let c = cell + vec2<i32>(dx, dy);
-            let h = study_hash(c, 7u);
-            let jitter = vec2<f32>(f32(h & 1023u), f32((h >> 10u) & 1023u)) / 1023.0;
-            let point = (vec2<f32>(c) + 0.1 + 0.8 * jitter) * PATCH;
-            let d = dot(point - middle, point - middle);
-            if d < best_d {
-                best_d = d;
-                best = c;
-            }
-        }
-    }
-    return f32(study_hash(best, 11u) % 3u) - 1.0;
-}
-
-// The study's pixel. Variants (params.caustics.y): 1 hard, 3 clear (the
-// kind of the field nearest the facet's middle); 2 blend (the field
-// triangle's kinds mixed at the facet's middle); 4 ragged, 5 ragged without
-// a step (one kind per facet, drawn among the field triangle's three by
-// their weights at the middle, sharpened, and a hash of the facet's place:
-// two kinds meet in an irregular line of whole facets); 6 calm (the kinds
-// mixed at the pixel, the smooth normal, no facets, no step); round 3: 7
-// hybrid (the colour as calm, the light per facet), 8 hybrid-crisp (as 7,
-// but where the field triangle's kinds belong to different families, the
-// layer colour's w, one family per facet drawn as ragged draws a kind, and
-// the kinds of that family mixed at the pixel). 1 to 3 step per facet, 4 per
-// patch.
-fn study_pixel(p: vec2<f32>, world_position: vec3<f32>, smooth_normal: vec3<f32>,
-        frag: vec4<f32>) -> vec3<f32> {
-    let variant = u32(params.caustics.y + 0.5);
-    var colour: vec3<f32>;
-    var n: vec3<f32>;
-    if variant >= 6u {
-        let tri = containing(p);
-        let s0 = params.study[min(layer_of(tri.a), MAX_LAYERS - 1u)];
-        let s1 = params.study[min(layer_of(tri.b), MAX_LAYERS - 1u)];
-        let s2 = params.study[min(layer_of(tri.c), MAX_LAYERS - 1u)];
-        colour = s0.rgb * tri.w.x + s1.rgb * tri.w.y + s2.rgb * tri.w.z;
-        if variant == 8u && !(s0.w == s1.w && s1.w == s2.w) {
-            // One family per facet: a corner of the field triangle at the
-            // facet's middle drawn by its cubed weight and the facet's hash.
-            let f = sample_facet(p);
-            let tm = containing(f.middle);
-            let w = tm.w * tm.w * tm.w;
-            let r = f32(study_hash(f.corner, u32(f.k + 5)) & 65535u) / 65536.0
-                * (w.x + w.y + w.z);
-            var drawn = params.study[min(layer_of(tm.a), MAX_LAYERS - 1u)];
-            if r >= w.x + w.y {
-                drawn = params.study[min(layer_of(tm.c), MAX_LAYERS - 1u)];
-            } else if r >= w.x {
-                drawn = params.study[min(layer_of(tm.b), MAX_LAYERS - 1u)];
-            }
-            // The kinds of that family mixed at the pixel.
-            let m = vec3<f32>(
-                select(0.0, 1.0, s0.w == drawn.w),
-                select(0.0, 1.0, s1.w == drawn.w),
-                select(0.0, 1.0, s2.w == drawn.w)
-            ) * tri.w;
-            let total = m.x + m.y + m.z;
-            colour = drawn.rgb;
-            if total > 1e-4 {
-                colour = (s0.rgb * m.x + s1.rgb * m.y + s2.rgb * m.z) / total;
-            }
-        }
-        if variant == 6u {
-            n = normalize(smooth_normal);
-        } else {
-            n = normalize(cross(dpdx(world_position), dpdy(world_position)));
-            if n.y < 0.0 {
-                n = -n;
-            }
-        }
-    } else {
-        let f = sample_facet(p);
-        let tri = containing(f.middle);
-        let c0 = params.study[min(layer_of(tri.a), MAX_LAYERS - 1u)].rgb;
-        let c1 = params.study[min(layer_of(tri.b), MAX_LAYERS - 1u)].rgb;
-        let c2 = params.study[min(layer_of(tri.c), MAX_LAYERS - 1u)].rgb;
-        colour = c0;
-        if variant == 2u {
-            colour = c0 * tri.w.x + c1 * tri.w.y + c2 * tri.w.z;
-        } else if variant == 4u || variant == 5u {
-            let w = tri.w * tri.w * tri.w;
-            let r = f32(study_hash(f.corner, u32(f.k + 5)) & 65535u) / 65536.0
-                * (w.x + w.y + w.z);
-            if r >= w.x + w.y {
-                colour = c2;
-            } else if r >= w.x {
-                colour = c1;
-            }
-        } else if tri.w.y > tri.w.x && tri.w.y >= tri.w.z {
-            colour = c1;
-        } else if tri.w.z > tri.w.x && tri.w.z > tri.w.y {
-            colour = c2;
-        }
-        if variant == 4u {
-            colour *= 1.0 + params.caustics.z * patch_step(f.middle);
-        } else if variant != 5u {
-            colour *= 1.0 + params.caustics.z * facet_step(f);
-        }
-        n = normalize(cross(dpdx(world_position), dpdy(world_position)));
-        if n.y < 0.0 {
-            n = -n;
-        }
-    }
-    // Round 3 (the hybrids): a thin pale edge where the water's surface
-    // (height -0.1, GFX-WATER-3.3) meets the land: the ground within about
-    // two pixels below the surface, whatever the slope.
-    let height_step = fwidth(world_position.y);
-    if variant >= 7u {
-        let below = -0.1 - world_position.y;
-        let edge = 1.0 - smoothstep(height_step * 1.0, height_step * 2.5, below);
-        if below >= 0.0 {
-            colour = mix(colour, vec3<f32>(0.90, 0.91, 0.87), edge * 0.9);
-        }
-    }
-    let shadow = shadow_at(world_position, n, frag);
-    let occlusion = ambient_occlusion(frag);
-    var d = params.light_color.rgb * saturate(dot(n, -params.light_dir.xyz)) * shadow
-        + params.ambient.rgb * occlusion;
-    // A development switch: the look study's looks of the materials
-    // (`look_materials.rs`), the ground lit as the models are.
-    let ndl = dot(n, -params.light_dir.xyz);
-    let lit = saturate((shadow - params.light_dir.w) / max(1.0 - params.light_dir.w, 1e-3));
-    @if(LOOK_TOY) {
-        let wrap = saturate((ndl + 0.45) / 1.45);
-        let sun = params.light_color.rgb * vec3<f32>(1.0, 0.95, 0.86) * wrap * mix(0.4, 1.0, lit);
-        let sky = mix(params.ambient.rgb, vec3<f32>(params.ambient.w) * vec3<f32>(0.86, 0.92, 1.04),
-            0.75) * occlusion;
-        d = sun + sky;
-    }
-    @if(LOOK_CEL) {
-        let step = select(vec3<f32>(0.663, 0.706, 0.878), vec3<f32>(1.06, 1.04, 1.0),
-            saturate(ndl) * lit > 0.3);
-        d = step * (params.light_color.rgb + params.ambient.rgb) / vec3<f32>(1.54, 1.40, 1.38);
-    }
-    return d * colour;
-}
-
-// Hook W17b: a project's screen-space ambient occlusion at the pixel `frag`
-// (its value in Bevy's occlusion texture, 1 unoccluded); 1 on every
-// camera without it (the original's look, the water's mirror).
-// Bevy's occlusion on a flat surface (High quality: 1 - 1/6, view3d's
-// `AO_FLAT`): divided out, so open ground reads 1.
-const AO_FLAT: f32 = 0.8333333;
-
-fn ambient_occlusion(frag: vec4<f32>) -> f32 {
-    var ao = 1.0;
-    @if(SCREEN_SPACE_AMBIENT_OCCLUSION) {
-        let p = vec2<i32>(frag.xy - view.viewport.xy);
-        ao = min(textureLoad(screen_space_ambient_occlusion_texture, p, 0i).r / AO_FLAT, 1.0);
-    }
-    return ao;
-}
-
 // GFX-WATER-2.6a: the mirror camera (`view3d/mirror.rs`) is the only one
 // whose transform holds a reflection (a negative determinant).
 fn mirror_view() -> bool {
     let m = view.world_from_view;
     return dot(cross(m[0].xyz, m[1].xyz), m[2].xyz) < 0.0;
 }
+
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
@@ -553,14 +313,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // The game frame: z is Bevy's z negated.
     let g = vec3<f32>(in.world_position.x, in.world_position.y, -in.world_position.z);
     let p = vec2<f32>(g.x, g.z) - params.lattice.xy;
-    if params.caustics.y > 0.5 {
-        // The ground study (a development switch): flat facets.
-        let rect = params.world_rect;
-        let uv = (vec2<f32>(g.x, g.z) - rect.xy) / (rect.zw - rect.xy);
-        let visible = textureSampleLevel(world, world_sampler, uv, 0.0).r;
-        let colour = study_pixel(p, in.world_position, in.normal, in.clip) * visible;
-        return vec4<f32>(saturate(colour), 1.0);
-    }
     let tri = containing(p);
     let layers = array<u32, 3>(layer_of(tri.a), layer_of(tri.b), layer_of(tri.c));
 
@@ -577,9 +329,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let dy = dpdy(g);
     let time = globals.time;
     let shadow = shadow_at(in.world_position, normalize(n), in.clip);
-    // Hook W17b: the screen-space ambient occlusion at the pixel (1
-    // without the hook).
-    let occlusion = ambient_occlusion(in.clip);
 
     // GFX-PAT-5.1, 5.2: the corner pattern of lowest priority is the base;
     // every other corner pattern is laid over it in priority order.
@@ -596,7 +345,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let corners = array<vec2<i32>, 3>(tri.a, tri.b, tri.c);
     let base = layers[order[0]];
     var colour = shade(base, g, n, t, b, to_light, to_eye, dx, dy, in.wobble, in.haze, 0.0,
-        shadow, occlusion);
+        shadow);
     var done = base;
     var done2 = base;
     for (var k = 1u; k < 3u; k++) {
@@ -634,7 +383,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
             ((p.y - a.y) * MASK_SCALE + 1.0) * 0.5) + half_texel;
         let mask = textureSampleLevel(masks, masks_sampler, mask_uv, mask_set_of(layer), 0.0);
         let over = shade(layer, g, n, t, b, to_light, to_eye, dx, dy, in.wobble, in.haze,
-            mask.r * 2.0 - 1.0, shadow, occlusion);
+            mask.r * 2.0 - 1.0, shadow);
         colour = mix(colour, over, mask.a);
     }
 

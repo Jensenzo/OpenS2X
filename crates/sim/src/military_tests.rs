@@ -213,7 +213,7 @@ fn owned_within(world: &World, at: Point, range: u32) -> usize {
 
 // ---- TER-territory.md ----
 
-// T1: the claim comes in the first tick a soldier is present.
+// TER T1: the claim comes in the first tick a soldier is present.
 // spec: TER-2.1, TER-3.2, TER-3.3 (TER T1)
 #[test]
 fn ter_t1_claim_in_the_first_tick_a_soldier_is_present() {
@@ -235,7 +235,7 @@ fn ter_t1_claim_in_the_first_tick_a_soldier_is_present() {
     assert!(world.military_at(at).unwrap().applied);
 }
 
-// T2: a second soldier changes nothing.
+// TER T2: a second soldier changes nothing.
 // spec: TER-2.1 (TER T2)
 #[test]
 fn ter_t2_second_soldier_claims_nothing() {
@@ -255,7 +255,7 @@ fn two_players() -> World {
     game(80, 50, &[(P0, (22, 20)), (P1, (50, 20))])
 }
 
-// T3: the weaker claim keeps the field the stronger one has.
+// TER T3: the weaker claim keeps the field the stronger one has.
 // spec: TER-3.1, TER-3.2, TER-3.3 (TER T3)
 #[test]
 fn ter_t3_strength_rule_keeps_the_field() {
@@ -270,7 +270,7 @@ fn ter_t3_strength_rule_keeps_the_field() {
     assert_eq!(lost_territory(&world, P0), 1);
 }
 
-// T4: within 2 of the claiming building the field is taken outright.
+// TER T4: within 2 of the claiming building the field is taken outright.
 // spec: TER-3.2, TER-3.3 (TER T4)
 #[test]
 fn ter_t4_outright_within_two() {
@@ -284,7 +284,7 @@ fn ter_t4_outright_within_two() {
     assert!(lost_territory(&world, P0) >= 1);
 }
 
-// T5: the only claimant burns: its land is released without messages.
+// TER T5: the only claimant burns: its land is released without messages.
 // spec: TER-4.1, TER-5.1 (TER T5)
 #[test]
 fn ter_t5_release_of_the_only_claimant() {
@@ -308,7 +308,7 @@ fn ter_t5_release_of_the_only_claimant() {
     }
 }
 
-// T6: with a second claimant the shared fields stay.
+// TER T6: with a second claimant the shared fields stay.
 // spec: TER-4.1 (TER T6)
 #[test]
 fn ter_t6_release_recomputes_over_the_others() {
@@ -326,7 +326,7 @@ fn ter_t6_release_recomputes_over_the_others() {
     }
 }
 
-// T7: buildings on land that is lost or becomes Border are removed.
+// TER T7: buildings on land that is lost or becomes Border are removed.
 // spec: TER-6.1, TER-6.2 (TER T7)
 #[test]
 fn ter_t7_buildings_on_lost_land_are_removed() {
@@ -347,12 +347,11 @@ fn ter_t7_buildings_on_lost_land_are_removed() {
     assert!(world.building_at((42, 25)).is_some());
 }
 
-// TRN-FREE T49 (TRN-FREE-6.4a, E-trn-042): a building removed because its
-// land is lost (TER-6.2, before the settlers' part of the tick) sends its
-// worker home from the removal tick R itself: the going-home state from R,
-// standing R, R + 1 and R + 2, the walk home at progress 0 in R + 3. (A
-// removal after the settlers' part, the computer player's, gives the tick
-// after, T28.)
+// TRN-FREE T49 (TRN-FREE-6.4a): a building removed because its land is lost
+// (TER-6.2, before the settlers' part of the tick) sends its worker home from
+// the removal tick R itself: the going-home state from R, standing R, R + 1 and
+// R + 2, the walk home at progress 0 in R + 3. (A removal after the settlers'
+// part, the computer player's, gives the tick after, T28.)
 // spec: TRN-FREE-6.4a (TRN-FREE T49), TER-6.2
 #[test]
 fn trn_free_t49_a_worker_of_lost_land_goes_home_from_the_removal_tick() {
@@ -404,10 +403,10 @@ fn trn_free_t49_a_worker_of_lost_land_goes_home_from_the_removal_tick() {
     assert_eq!(s.walker.progress_bits, 0);
 }
 
-// TRN-FREE T50 (TRN-FREE-6.4a, E-trn-042): a worker on a free walk (back to
-// his building's flag from his work) when he is sent home does not stop
-// after the step in progress: he walks every step of it, and from its
-// arrival tick A stands in A and A + 1 and orders his walk home in A + 2.
+// TRN-FREE T50 (TRN-FREE-6.4a): a worker on a free walk (back to his building's
+// flag from his work) when he is sent home does not stop after the step in
+// progress: he walks every step of it, and from its arrival tick A stands in A
+// and A + 1 and orders his walk home in A + 2.
 // spec: TRN-FREE-6.4a (TRN-FREE T50)
 #[test]
 fn trn_free_t50_a_worker_on_a_free_walk_completes_it() {
@@ -463,13 +462,141 @@ fn trn_free_t50_a_worker_on_a_free_walk_completes_it() {
     assert_eq!(s.walker.progress_bits, 0);
 }
 
-// TRN-FREE T55 (TRN-FREE-6.4a, a walk ordered, not yet begun; E-trn-047):
-// a worker whose walk was ordered in an earlier tick (its first step set, at
-// progress 0, not yet advanced) when he is sent home counts as moving: he
-// finishes that first step, and only that step, stands in its arrival tick A
-// and A + 1 and orders his walk home in A + 2; he is not taken as standing
-// (R6: player 2's farmer 21749, his walk out ordered in counter 23684, the
-// farm gone in 23685; on (40, 19) in 23707, home from 23709).
+// TRN-FREE T70 (TRN-FREE-6.4a (a)): a worker standing at his work off his
+// field's point when his hut goes with the land: going home from T, the fine
+// walk back to his field's point at progress 0 in T + 1, then the walk home in
+// the tick after its arrival; not from the point at once.
+// spec: TRN-FREE-6.4a (TRN-FREE T70)
+#[test]
+fn trn_free_t70_a_worker_at_his_work_walks_back_to_the_point_first() {
+    let mut world = owned_world(60, 50);
+    let at = (30, 25);
+    occupied(&mut world, P0, BARRACKS, at);
+    let hut = (35, 25);
+    finished(&mut world, P0, HUT, hut);
+    let target = world.target_of(hut).unwrap();
+    let field = (34, 28);
+    let point = grid::field_sample(field);
+    let stand = (point.0 - 3, point.1);
+    let worker = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: RANK[0],
+        list: crate::SettlerList::Workers,
+        walker: Walker::new(field),
+        job: SettlerJob::Worker {
+            target,
+            work: crate::production::Work::TakeWare {
+                second: false,
+                stand: Some(stand),
+            },
+        },
+        timer: 10_000,
+        carrying: None,
+    });
+    world.submit(Command::RemoveBuilding { player: P0, at });
+    while world.building_at(hut).is_some() {
+        world.step();
+        assert!(world.tick() < 10);
+    }
+    let fine = |w: &World| {
+        let s = w.settlers[worker].as_ref().unwrap();
+        assert!(matches!(s.job, SettlerJob::Leaving { .. }), "{:?}", s.job);
+        w.fine_position(s).map(|f| (f.at, f.next, f.progress_bits))
+    };
+    // T: standing at his work.
+    assert_eq!(fine(&world), Some((stand, None, 0)));
+    // T + 1: the fine walk, at progress 0.
+    world.step();
+    let first = (stand.0 + 1, stand.1);
+    assert_eq!(fine(&world), Some((stand, Some(first), 0)));
+    // On the point, then the walk home from the tick after.
+    for _ in 0..200 {
+        world.step();
+        assert!(!world.settlers[worker].as_ref().unwrap().walker.has_walk());
+        if fine(&world).is_none_or(|f| f.1.is_none()) {
+            break;
+        }
+    }
+    world.step();
+    let s = world.settlers[worker].as_ref().unwrap();
+    assert!(s.walker.has_walk(), "the walk home ordered");
+    assert_eq!((s.walker.at, s.walker.progress_bits), (field, 0));
+}
+
+// TRN-FREE T74 (TRN-FREE-6.4b): a worker on his fine approach when his hut goes
+// with the land: going home from then on, he walks the approach to its end,
+// then back to his field's point, each walk starting at progress 0, and the
+// walk home follows in the tick after his arrival.
+// spec: TRN-FREE-6.4b (TRN-FREE T74)
+#[test]
+fn trn_free_t74_a_worker_on_his_approach_walks_it_to_its_end() {
+    use crate::movement::LatticeWalk;
+    let mut world = owned_world(60, 50);
+    let at = (30, 25);
+    occupied(&mut world, P0, BARRACKS, at);
+    let hut = (35, 25);
+    finished(&mut world, P0, HUT, hut);
+    let target = world.target_of(hut).unwrap();
+    let field = (34, 28);
+    let point = grid::field_sample(field);
+    let end = (point.0 - 2, point.1);
+    let speed = world.settings.settler_speed;
+    let mut walk = LatticeWalk::new(&world.terrain, speed, point, end);
+    for _ in 0..5 {
+        walk.advance(&world.terrain, speed);
+    }
+    let worker = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: RANK[0],
+        list: crate::SettlerList::Workers,
+        walker: Walker::new(field),
+        job: SettlerJob::Worker {
+            target,
+            work: crate::production::Work::Approach {
+                spot: (33, 28),
+                walk: Some(walk),
+            },
+        },
+        timer: 10_000,
+        carrying: None,
+    });
+    world.delete_building_as(hut, true);
+    // The ticks he is on each sample, while walking out and back.
+    let mut path = vec![point];
+    let mut turn = None;
+    for _ in 0..200 {
+        world.step();
+        let s = world.settlers[worker].as_ref().unwrap();
+        assert!(matches!(s.job, SettlerJob::Leaving { .. }), "{:?}", s.job);
+        let Some(f) = world.fine_position(s) else {
+            path.push(point);
+            break;
+        };
+        if path.last() != Some(&f.at) {
+            path.push(f.at);
+            if f.at == end {
+                turn = Some((f.next, f.progress_bits));
+            }
+        }
+    }
+    let middle = (point.0 - 1, point.1);
+    assert_eq!(path, [point, middle, end, middle, point]);
+    assert_eq!(turn, Some((Some(middle), 0)), "back at progress 0");
+    world.step();
+    let s = world.settlers[worker].as_ref().unwrap();
+    assert!(s.walker.has_walk(), "the walk home");
+    assert_eq!((s.walker.at, s.walker.progress_bits), (field, 0));
+}
+
+// TRN-FREE T55 (TRN-FREE-6.4a, a walk ordered, not yet begun): a worker whose
+// walk was ordered in an earlier tick (its first step set, at progress 0, not
+// yet advanced) when he is sent home counts as moving: he finishes that first
+// step, and only that step, stands in its arrival tick A and A + 1 and orders
+// his walk home in A + 2; he is not taken as standing (R6: player 2's farmer
+// 21749, his walk out ordered in counter 23684, the farm gone in 23685; on (40,
+// 19) in 23707, home from 23709).
 // spec: TRN-FREE-6.4a (TRN-FREE T55)
 #[test]
 fn trn_free_t55_a_walk_ordered_not_begun_counts_as_moving() {
@@ -523,7 +650,7 @@ fn trn_free_t55_a_walk_ordered_not_begun_counts_as_moving() {
     assert_eq!(s.walker.at, (31, 28), "from the first step's field");
 }
 
-// T8: a flag on a field that becomes Border goes with its roads.
+// TER T8: a flag on a field that becomes Border goes with its roads.
 // spec: TER-6.3, TER-6.4 (TER T8)
 #[test]
 fn ter_t8_flags_on_border_fields_are_removed() {
@@ -542,7 +669,7 @@ fn ter_t8_flags_on_border_fields_are_removed() {
     assert!(!world.terrain().has((40, 25), state::STREET));
 }
 
-// T9: a road over land that becomes foreign is removed during the claim.
+// TER T9: a road over land that becomes foreign is removed during the claim.
 // spec: TER-5.3, TER-5.4, TER-6.3 (TER T9)
 #[test]
 fn ter_t9_roads_over_foreign_land_are_removed() {
@@ -561,7 +688,7 @@ fn ter_t9_roads_over_foreign_land_are_removed() {
     assert!(world.have_met(P0, P1));
 }
 
-// T10, T11: the Border bit.
+// TER T10, T11: the Border bit.
 // spec: TER-5.1 (TER T10, T11)
 #[test]
 fn ter_t10_t11_border_state() {
@@ -579,7 +706,7 @@ fn ter_t10_t11_border_state() {
     let _ = &mut world;
 }
 
-// T12: an upgrade claims again with the new range at once.
+// TER T12: an upgrade claims again with the new range at once.
 // spec: TER-2.3 (TER T12)
 #[test]
 fn ter_t12_upgrade_claims_again() {
@@ -660,11 +787,10 @@ fn mil_t1_one_request_when_no_enemy() {
     assert_eq!(world.military_at(at).unwrap().soldiers.len(), 1);
 }
 
-// TRN-FREE T52 (TRN-FREE-6.4, E-trn-042): all three tries also on a flag:
-// a settler whose home search runs on a flag with no road finds no
-// warehouse by the road try (1); try 2 or 3 follows in the same tick, a free
-// walk to the warehouse's network flag at progress 0, and no wander step
-// (no draw).
+// TRN-FREE T52 (TRN-FREE-6.4): all three tries also on a flag: a settler whose
+// home search runs on a flag with no road finds no warehouse by the road try
+// (1); try 2 or 3 follows in the same tick, a free walk to the warehouse's
+// network flag at progress 0, and no wander step (no draw).
 // spec: TRN-FREE-6.4 (TRN-FREE T52)
 #[test]
 fn trn_free_t52_on_a_flag_without_roads_the_free_walk_follows() {
@@ -713,14 +839,180 @@ fn trn_free_t52_on_a_flag_without_roads_the_free_walk_follows() {
     );
 }
 
-// TRN-FREE T51 (TRN-FREE-6.4a, E-trn-042, Q-1075): a reinforcement still on
-// his walk out of the warehouse (to its own flag) when the building he goes
-// to is removed is not sent home then: he walks on to the flag; in the
-// update that walk ends there (A) he finds his target gone and shows the
-// going-home state; he stands in A .. A + 3 and starts home at progress 0
-// in A + 4 (Q-1075: built as going home from A, T = A; on the warehouse's
-// own flag the home search of A + 3 orders a walk with no step,
-// TRN-FREE-6.4c, which gives the fourth standing tick).
+// TRN-FREE T67 (TRN-FREE-6.4): at the end of a walk home on a flag, only the
+// building north-west and whether its type is a warehouse type count: a settler
+// on the flag of a castle site steps into the site at once (no standing tick),
+// and with no finished warehouse of his own within field distance 1 he dies on
+// the site's field instead of being taken in.
+// spec: TRN-FREE-6.4 (TRN-FREE T67), TRN-CARRY-7.1
+#[test]
+fn trn_free_t67_a_walk_home_ending_at_a_warehouse_site() {
+    let mut world = quiet_game();
+    let site = (26, 24);
+    let size = world.building_types[&CASTLE].size;
+    world.put_building(P0, CASTLE, size, site, true);
+    let flag = world.flag_of(site);
+    assert_eq!(world.flag_at(flag), Some(P0));
+    let start = world.terrain.neighbour(flag, 0).unwrap();
+    let mut walker = Walker::new(start);
+    walker.walk([flag]);
+    let id = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: HELPER,
+        list: crate::SettlerList::Constructors,
+        walker,
+        job: SettlerJob::Leaving {
+            step: crate::LeavingStep::ToFlag,
+            at: 0,
+            stand: None,
+            health: None,
+        },
+        timer: 0,
+        carrying: None,
+    });
+    let helpers = world.warehouse(HQ).unwrap().count(HELPER);
+    let s = |world: &World| world.settlers[id].clone();
+    while s(&world).unwrap().walker.at != flag {
+        world.step();
+        assert!(world.tick() < 200, "reaches the flag");
+    }
+    // His arrival tick: the step into the site is ordered at progress 0.
+    let now = s(&world).unwrap();
+    assert!(
+        matches!(now.job, SettlerJob::Home { target } if target.at == site),
+        "{:?}",
+        now.job
+    );
+    assert_eq!(now.walker.destination(), site);
+    let mut dying = None;
+    for _ in 0..200 {
+        world.step();
+        match s(&world) {
+            Some(now) if matches!(now.job, SettlerJob::Dying { .. }) => {
+                assert_eq!(now.walker.at, site, "dies on the site's field");
+                dying.get_or_insert(world.tick());
+            }
+            Some(_) => assert!(dying.is_none(), "dying to the end"),
+            None => break,
+        }
+    }
+    assert!(dying.is_some(), "he dies");
+    assert!(s(&world).is_none(), "gone");
+    assert_eq!(world.warehouse(HQ).unwrap().count(HELPER), helpers);
+}
+
+/// T67's other cases: a helper of P0 walks home onto the flag of the
+/// warehouse-type building on (26, 24) of `owner` (`done` or a site),
+/// with a finished storehouse of his own on `near`; `released`: at the end
+/// of a released carrier's free walk. Whether he stepped into the building
+/// at once, whether he died, and the helpers his player's warehouses gained.
+fn walk_home_onto(
+    owner: PlayerId,
+    done: bool,
+    near: Option<Point>,
+    released: bool,
+) -> (bool, bool, i64) {
+    let mut world = quiet_game();
+    let site = (26, 24);
+    let size = world.building_types[&CASTLE].size;
+    world.put_building(owner, CASTLE, size, site, !done);
+    if done {
+        // On its owner's land, its field and its flag's.
+        for f in [site, world.flag_of(site)] {
+            let index = world.terrain.index(f);
+            world.owners[index] = Some(owner);
+        }
+        world.put_flag(owner, world.flag_of(site));
+        world.complete(site);
+    }
+    let flag = world.flag_of(site);
+    if let Some(at) = near {
+        finished(&mut world, P0, CASTLE, at);
+    }
+    let start = world.terrain.neighbour(flag, 0).unwrap();
+    let mut walker = Walker::new(start);
+    walker.walk([flag]);
+    let job = if released {
+        SettlerJob::Released {
+            carrier: 0,
+            step: crate::ReleasedStep::ToFlag,
+        }
+    } else {
+        SettlerJob::Leaving {
+            step: crate::LeavingStep::ToFlag,
+            at: 0,
+            stand: None,
+            health: None,
+        }
+    };
+    let id = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: HELPER,
+        list: crate::SettlerList::Constructors,
+        walker,
+        job,
+        timer: 0,
+        carrying: None,
+    });
+    let helpers = |w: &World| -> i64 {
+        let own = w.buildings().filter(|b| b.owner == P0);
+        own.filter_map(|b| w.warehouse(b.at))
+            .map(|h| i64::from(h.count(HELPER)))
+            .sum()
+    };
+    let before = helpers(&world);
+    let (mut stepped_in, mut died) = (false, false);
+    for _ in 0..1_000 {
+        world.step();
+        let Some(s) = world.settlers[id].as_ref() else {
+            break;
+        };
+        stepped_in |= matches!(s.job, SettlerJob::Home { target } if target.at == site);
+        died |= matches!(s.job, SettlerJob::Dying { .. });
+    }
+    assert!(world.settlers[id].is_none(), "taken in or dead");
+    (stepped_in, died, helpers(&world) - before)
+}
+
+// TRN-FREE T67 (TRN-FREE-6.4), the other cases: whose the building is is not
+// asked either, so he steps into another player's finished storehouse and dies
+// there; with a finished warehouse of his own on a neighbour of the building's
+// field he is taken in (one helper more), whatever he entered; and the same at
+// the end of a released carrier's free walk.
+// spec: TRN-FREE-6.4 (TRN-FREE T67)
+#[test]
+fn trn_free_t67_another_players_storehouse_and_an_own_one_beside_it() {
+    let beside = Some((25, 24));
+    for released in [false, true] {
+        let case = |owner, done, near| walk_home_onto(owner, done, near, released);
+        assert_eq!(case(P1, true, None), (true, true, 0), "released {released}");
+        assert_eq!(
+            case(P0, false, None),
+            (true, true, 0),
+            "released {released}"
+        );
+        assert_eq!(
+            case(P0, false, beside),
+            (true, false, 1),
+            "released {released}"
+        );
+        assert_eq!(
+            case(P1, true, beside),
+            (true, false, 1),
+            "released {released}"
+        );
+    }
+}
+
+// TRN-FREE T51 (TRN-FREE-6.4a): a reinforcement still on his walk out of the
+// warehouse (to its own flag) when the building he goes to is removed is not
+// sent home then: he walks on to the flag; in the update that walk ends there
+// (A) he finds his target gone and shows the going-home state; he stands in A
+// .. A + 3 and starts home at progress 0 in A + 4 (built as going home from A,
+// T = A; on the warehouse's own flag the home search of A + 3 orders a walk
+// with no step, TRN-FREE-6.4c, which gives the fourth standing tick).
 // spec: TRN-FREE-6.4a (TRN-FREE T51)
 #[test]
 fn trn_free_t51_a_reinforcement_walks_out_to_the_flag_first() {
@@ -776,11 +1068,10 @@ fn trn_free_t51_a_reinforcement_walks_out_to_the_flag_first() {
     assert_eq!(x.walker.progress_bits, 0);
 }
 
-// AI-MIL T35, T36 (AI-MIL-5.4 "def as built, restated", E-ai-086; Q-1082):
-// the computer player's def is the building's whole soldier list: one
-// inside, one out attacking (he stays on the list), one still walking to
-// the flag from a warehouse and one on his step in all count (T33's "from
-// the arrival at the flag" is withdrawn).
+// AI-MIL T35, T36 (AI-MIL-5.4 "def as built, restated"): the computer player's
+// def is the building's whole soldier list: one inside, one out attacking (he
+// stays on the list), one still walking to the flag from a warehouse and one on
+// his step in all count (T33's "from the arrival at the flag" is withdrawn).
 // spec: AI-MIL-5.4 (AI-MIL T35, T36)
 #[test]
 fn ai_mil_t36_def_counts_the_whole_list() {
@@ -882,7 +1173,6 @@ fn with_enemy(gap: u32) -> (World, Point) {
     (world, (27, 20))
 }
 
-// T2
 // spec: MIL-SOL-3.1, MIL-SOL-3.2 (MIL T2)
 #[test]
 fn mil_t2_medium_distance() {
@@ -895,7 +1185,7 @@ fn mil_t2_medium_distance() {
     assert_eq!(world.wanted_soldiers(at), 2);
 }
 
-// T3: near, a fortress wants all 9, one request per pass.
+// MIL-SOL T3: near, a fortress wants all 9, one request per pass.
 // spec: MIL-SOL-3.2, MIL-SOL-4.1, MIL-SOL-4.3 (MIL T3)
 #[test]
 fn mil_t3_near_one_request_per_pass() {
@@ -912,7 +1202,7 @@ fn mil_t3_near_one_request_per_pass() {
     assert_eq!(military_requests(&world, P0), 9, "never more than wanted");
 }
 
-// T4, T5: the enemy is gone: the weakest (or, preferring weak, the
+// MIL-SOL T4, T5: the enemy is gone: the weakest (or, preferring weak, the
 // strongest) present soldier leaves; only one.
 // spec: MIL-SOL-4.4, MIL-SOL-4.5 (MIL T4, T5)
 #[test]
@@ -938,7 +1228,7 @@ fn mil_t4_t5_release_choice() {
 // home search runs from the flag in T + 3.
 // spec: MIL-SOL-4.5 (MIL T19), TRN-FREE-6.4a, TRN-FREE-6.4 (TRN-FREE T52)
 #[test]
-fn t19_a_released_soldier_steps_out_to_the_flag_first() {
+fn a_released_soldier_steps_out_to_the_flag_first() {
     let mut world = quiet_game();
     let at = (26, 20);
     finished(&mut world, P0, BARRACKS, at);
@@ -993,13 +1283,12 @@ fn t19_a_released_soldier_steps_out_to_the_flag_first() {
     assert_eq!(world.tick() - 1, arrived + 3);
 }
 
-// TRN-FREE-6.4 step 4 (2026-11-08 b, E-gfx-041): a settler with no
-// warehouse in reach does not die at once. After each failed search it takes
-// one wander step to a neighbour that is walkable and explored by its player
-// (one draw of the generator picks it in ring order), and searches again in
-// the tick after the step ends, the failure count going up by one; at the
-// end of the 52nd step (the count above 50) it dies (TRN-CARRY-7.1: 28
-// ticks, then gone).
+// TRN-FREE-6.4 step 4: a settler with no warehouse in reach does not die at
+// once. After each failed search it takes one wander step to a neighbour that
+// is walkable and explored by its player (one draw of the generator picks it in
+// ring order), and searches again in the tick after the step ends, the failure
+// count going up by one; at the end of the 52nd step (the count above 50) it
+// dies (TRN-CARRY-7.1: 28 ticks, then gone).
 // spec: TRN-FREE-6.4, TRN-CARRY-7.1
 #[test]
 fn a_homeless_settler_wanders_between_tries_then_dies() {
@@ -1061,15 +1350,15 @@ fn a_homeless_settler_wanders_between_tries_then_dies() {
     assert!(find(&world).is_none(), "gone after dying");
 }
 
-// T44 (TRN-FREE-6.4 step 4, MIL-SOL-1.2; Q-1034): a homeless soldier makes
-// no search for a military building. A private of health 3 with no
-// warehouse in reach: after each 52nd failed search (the count 51 when the
-// wander step ends) he loses 1 health and his count starts over at 0; at
-// the 156th failure his health is 0 and he dies (TRN-CARRY-7.1). Nothing
-// draws at those points: the only draws are the wander steps' (one each).
+// TRN-FREE T44 (TRN-FREE-6.4 step 4, MIL-SOL-1.2): a homeless soldier makes no
+// search for a military building. A private of health 3 with no warehouse in
+// reach: after each 52nd failed search (the count 51 when the wander step ends)
+// he loses 1 health and his count starts over at 0; at the 156th failure his
+// health is 0 and he dies (TRN-CARRY-7.1). Nothing draws at those points: the
+// only draws are the wander steps' (one each).
 // spec: TRN-FREE-6.4, MIL-SOL-1.2, TRN-CARRY-7.1
 #[test]
-fn t44_a_homeless_soldier_loses_health_every_52nd_failure() {
+fn a_homeless_soldier_loses_health_every_52nd_failure() {
     let mut world = quiet_game();
     let start = (50, 20);
     world.explore(P1, start, 2);
@@ -1132,7 +1421,7 @@ fn t44_a_homeless_soldier_loses_health_every_52nd_failure() {
     assert_eq!(world.rng.draws(), draws + 156, "one draw per wander step");
 }
 
-// T6: one departure per 42 ticks from a full fortress.
+// MIL-SOL T6: one departure per 42 ticks from a full fortress.
 // spec: MIL-SOL-4.4 (MIL T6)
 #[test]
 fn mil_t6_release_cooldown() {
@@ -1155,7 +1444,8 @@ fn mil_t6_release_cooldown() {
     assert_eq!(left, [20, 62, 104]);
 }
 
-// T7: soldiers still walking are released at once when nothing is wanted.
+// MIL-SOL T7: soldiers still walking are released at once when nothing is
+// wanted.
 // spec: MIL-SOL-4.4, MIL-SOL-4.6 (MIL T7)
 #[test]
 fn mil_t7_walking_soldiers_released_at_once() {
@@ -1185,7 +1475,7 @@ fn mil_t7_walking_soldiers_released_at_once() {
     assert_eq!(world.wanted_soldiers(at), 0);
 }
 
-// T8: the warehouse sends its strongest soldier by default, its weakest
+// MIL-SOL T8: the warehouse sends its strongest soldier by default, its weakest
 // when preferring weak; it never makes one.
 // spec: MIL-SOL-4.7 (MIL T8)
 #[test]
@@ -1200,7 +1490,7 @@ fn mil_t8_serving_picks_by_defense_type() {
         world.step();
         world.warehouses.get_mut(&HQ).unwrap().cooldown = 0;
         let target = world.target_of(at).unwrap();
-        assert!(world.serve_soldier(P0, target));
+        assert!(world.serve_soldier(P0, target, None));
         let id = world.military_at(at).unwrap().soldiers[0];
         assert_eq!(world.settlers[id].as_ref().unwrap().profession, sent);
     }
@@ -1216,10 +1506,10 @@ fn mil_t8_serving_picks_by_defense_type() {
     road_between(&mut world, at, HQ);
     world.warehouses.get_mut(&HQ).unwrap().cooldown = 0;
     let target = world.target_of(at).unwrap();
-    assert!(!world.serve_soldier(P0, target));
+    assert!(!world.serve_soldier(P0, target, None));
 }
 
-// T9, T10: recruiting every 101 ticks, up to 10 per warehouse.
+// MIL-SOL T9, T10: recruiting every 101 ticks, up to 10 per warehouse.
 // spec: MIL-SOL-5.1, MIL-SOL-5.3 (MIL T9)
 #[test]
 fn mil_t9_recruiting_uses_the_cost_list() {
@@ -1256,8 +1546,8 @@ fn mil_t10_at_most_ten_per_run() {
     assert_eq!(stock_of(&world, HQ, RANK[0]), 20);
 }
 
-// T11: the headquarters keeps one soldier of each rank outside its stock;
-// T20: one comes out at a time, every 30 ticks (the door wait).
+// MIL-SOL T11: the headquarters keeps one soldier of each rank outside its
+// stock; T20: one comes out at a time, every 30 ticks (the door wait).
 // spec: MIL-SOL-6.1, MIL-SOL-6.2 (MIL T11, T20)
 #[test]
 fn mil_t11_headquarters_keeps_one_of_each_rank() {
@@ -1289,10 +1579,34 @@ fn mil_t11_headquarters_keeps_one_of_each_rank() {
     assert_eq!(ranks_of(&world, HQ), [0, 1, 3, 4]);
 }
 
-// T20 (MIL-SOL-6.2): a headquarters soldier comes out only while the
-// warehouse's door is free, and coming out starts its 30-tick wait: with
-// the reserve of privates raised to 4 they come out one every 30 ticks (R6:
-// 599, 629, 659, 689), and the wait is the warehouse's send cooldown.
+// MIL-SOL T23 (MIL-SOL-6.6): a castle's released soldier is gone from the map
+// in the release tick and counts in the stock only after that tick's settlers'
+// part: a request whose turn comes in that tick does not find him, one of the
+// next ticks does.
+// spec: MIL-SOL-6.2, MIL-SOL-6.6 (MIL T23)
+#[test]
+fn mil_t23_a_released_castle_soldier_joins_the_stock_after_the_settlers() {
+    let mut world = owned_world(60, 50);
+    let hq = (30, 25);
+    finished(&mut world, P0, CASTLE, hq);
+    world.military.get_mut(&hq).unwrap().castle = [0; SOLDIER_RANKS];
+    let id = garrison(&mut world, hq, 0, 3);
+    let stock = |w: &World| w.warehouses[&hq].count(RANK[0]);
+    assert_eq!(stock(&world), 0);
+    // The buildings' part: the request queue runs in it, and finds no one.
+    world.update_military_building(hq);
+    assert_eq!(world.present_soldiers(hq), 0, "released");
+    assert_eq!(stock(&world), 0, "not yet in the stock");
+    // The settlers' part: gone, and in the stock.
+    world.update_settler_lists();
+    assert!(world.settlers[id].is_none());
+    assert_eq!(stock(&world), 1);
+}
+
+// MIL-SOL T20 (MIL-SOL-6.2): a headquarters soldier comes out only while the
+// warehouse's door is free, and coming out starts its 30-tick wait: with the
+// reserve of privates raised to 4 they come out one every 30 ticks (R6: 599,
+// 629, 659, 689), and the wait is the warehouse's send cooldown.
 // spec: MIL-SOL-6.2 (MIL T20), ECO-REQ-3.7
 #[test]
 fn mil_t20_soldiers_come_out_one_every_30_ticks() {
@@ -1327,7 +1641,7 @@ fn mil_t20_soldiers_come_out_one_every_30_ticks() {
     assert_eq!(world.present_soldiers(HQ), 4);
 }
 
-// T12: one health point per 602 ticks inside.
+// MIL-SOL T12: one health point per 602 ticks inside.
 // spec: MIL-SOL-1.2 (MIL T12)
 #[test]
 fn mil_t12_healing() {
@@ -1357,7 +1671,7 @@ fn mil_t13_t14_duel_hit_chance() {
     assert_eq!(hits(4, 0), 24);
 }
 
-// T15: teams.
+// MIL-SOL T15: teams.
 // spec: MIL-SOL-3.1 (MIL T15)
 #[test]
 fn mil_t15_enemy_distance_counts_enemies_only() {
@@ -1433,7 +1747,6 @@ fn barracks_with(world: &mut World, ranks: &[usize]) -> Point {
     at
 }
 
-// T1
 // spec: MIL-PROM-4.1, MIL-PROM-4.2 (PROM T1)
 #[test]
 fn prom_t1_one_coin_promotes_one_private() {
@@ -1445,7 +1758,6 @@ fn prom_t1_one_coin_promotes_one_private() {
     assert_eq!(coins_in(&world, at), 0);
 }
 
-// T2
 // spec: MIL-PROM-4.2, MIL-PROM-4.3 (PROM T2)
 #[test]
 fn prom_t2_one_per_rank_with_one_coin() {
@@ -1457,7 +1769,6 @@ fn prom_t2_one_per_rank_with_one_coin() {
     assert_eq!(coins_in(&world, at), 0);
 }
 
-// T3
 // spec: MIL-PROM-4.1, MIL-PROM-4.2 (PROM T3)
 #[test]
 fn prom_t3_three_runs() {
@@ -1473,7 +1784,6 @@ fn prom_t3_three_runs() {
     assert_eq!(coins_in(&world, at), 0);
 }
 
-// T4
 // spec: MIL-PROM-4.2 (PROM T4)
 #[test]
 fn prom_t4_generals_keep_their_coins() {
@@ -1485,7 +1795,6 @@ fn prom_t4_generals_keep_their_coins() {
     assert_eq!(coins_in(&world, at), 2);
 }
 
-// T5
 // spec: MIL-PROM-3.2, MIL-SOL-7.2 (PROM T5)
 #[test]
 fn prom_t5_switch_off_cancels_orders() {
@@ -1499,7 +1808,6 @@ fn prom_t5_switch_off_cancels_orders() {
     assert_eq!(world.orders.iter().filter(|o| o.good == COIN).count(), 0);
 }
 
-// T6, T7
 // spec: MIL-PROM-3.1, MIL-PROM-3.2 (PROM T6, T7)
 #[test]
 fn prom_t6_t7_orders_to_the_stock_limit() {
@@ -1515,11 +1823,11 @@ fn prom_t6_t7_orders_to_the_stock_limit() {
     assert_eq!(world.orders.iter().filter(|o| o.good == COIN).count(), 1);
 }
 
-// PROM T13 (MIL-PROM-3.2 clarified, E-mil-023): "no open order" is the
-// building's own order list empty; a served order stays on it until its ware
-// is delivered (ECO-REQ-5.3f). While its coins are on their way (with the
-// warehouse helper, then on the roads) the barracks orders none at its next
-// checks, although none has arrived; it orders again only when all are in.
+// PROM T13 (MIL-PROM-3.2 clarified): "no open order" is the building's own
+// order list empty; a served order stays on it until its ware is delivered
+// (ECO-REQ-5.3f). While its coins are on their way (with the warehouse helper,
+// then on the roads) the barracks orders none at its next checks, although none
+// has arrived; it orders again only when all are in.
 // spec: MIL-PROM-3.2 (PROM T13), ECO-REQ-5.3f
 #[test]
 fn prom_t13_a_coin_on_its_way_still_counts() {
@@ -1559,7 +1867,6 @@ fn prom_t13_a_coin_on_its_way_still_counts() {
     }
 }
 
-// T8
 // spec: MIL-PROM-2.1, MIL-SOL-6.4 (PROM T8)
 #[test]
 fn prom_t8_headquarters_does_not_promote() {
@@ -1572,7 +1879,6 @@ fn prom_t8_headquarters_does_not_promote() {
     assert_eq!(coins_in(&world, HQ), 3);
 }
 
-// T9
 // spec: MIL-PROM-4.1 (PROM T9)
 #[test]
 fn prom_t9_promotion_ticks() {
@@ -1592,7 +1898,6 @@ fn prom_t9_promotion_ticks() {
     assert_eq!(seen, [300, 601, 902]);
 }
 
-// T10
 // spec: MIL-PROM-3.1 (PROM T10)
 #[test]
 fn prom_t10_coin_check_is_phased_by_the_object_number() {
@@ -1611,7 +1916,8 @@ fn prom_t10_coin_check_is_phased_by_the_object_number() {
     assert_eq!(seen, [28, 61, 94]);
 }
 
-// T11: the coin goes to the building with the nearer enemy, by accumulator.
+// MIL-PROM T11: the coin goes to the building with the nearer enemy, by
+// accumulator.
 // spec: MIL-PROM-3.3 (PROM T11)
 #[test]
 fn prom_t11_accumulators() {
@@ -1642,14 +1948,13 @@ fn prom_t11_accumulators() {
     assert_eq!(acc(&world, a), 0.1f32);
 }
 
-// T14 (Q-1099 (1), E-trace-042 player 1 at counter 19 536): the open coin
-// orders are gone through in list order and each raises its building's
-// accumulator by 1 / n, so a building with k open orders rises k times in
-// one choice; an order wins only when its building's value is strictly
-// higher than the best order's building's as it stands, so the best
-// building's first order is served. Four orders of a building at distance
-// 22 (4/22) beat two at distance 14 (2/14); one raise per building would
-// pick the nearer one (1/14 against 1/22).
+// T14 (as the original's player 1 at counter 19 536): the open coin orders are
+// gone through in list order and each raises its building's accumulator by 1 /
+// n, so a building with k open orders rises k times in one choice; an order
+// wins only when its building's value is strictly higher than the best order's
+// building's as it stands, so the best building's first order is served. Four
+// orders of a building at distance 22 (4/22) beat two at distance 14 (2/14);
+// one raise per building would pick the nearer one (1/14 against 1/22).
 // spec: MIL-PROM-3.3 (PROM T14)
 #[test]
 fn prom_t14_one_raise_per_coin_order() {
@@ -1681,7 +1986,6 @@ fn prom_t14_one_raise_per_coin_order() {
     assert_eq!(acc(&world, places[3].0), raised(22, 1));
 }
 
-// T12
 // spec: MIL-PROM-2.1, MIL-SOL-7.2 (PROM T12)
 #[test]
 fn prom_t12_coin_switch_is_on_for_a_new_building() {
@@ -1726,9 +2030,9 @@ fn building_index_matches_a_map_pass() {
 // when his object goes, taken into the warehouse's stock in the tick after
 // his walk home ends; the first allocation pass after that files one
 // soldier request.
-// spec: TRN-FREE-6.3, TRN-FREE-6.3a (T45), MIL-SOL-4.1, MIL-SOL-4.2
+// spec: TRN-FREE-6.3, TRN-FREE-6.3a (TRN-FREE T45), MIL-SOL-4.1, MIL-SOL-4.2
 #[test]
-fn t45_a_soldier_whose_walk_ended_short_stays_linked_until_he_goes() {
+fn a_soldier_whose_walk_ended_short_stays_linked_until_he_goes() {
     let mut world = quiet_game();
     let at = (26, 20);
     world
@@ -1787,11 +2091,11 @@ fn t45_a_soldier_whose_walk_ended_short_stays_linked_until_he_goes() {
     assert_eq!(military_requests(&world, P0), 1);
 }
 
-// TRN-FREE T53 (TRN-FREE-6.4b, a work walk that ends in T, E-trn-044): a
-// removed site's builder whose work walk under way ends in the removal tick
-// T itself stands on its position in T; the line to his field's point is
-// ordered at progress 0 in T + 1 and he moves from T + 2. (A walk ending
-// after T orders the line in the tick he reaches it, T34.)
+// TRN-FREE T53 (TRN-FREE-6.4b, a work walk that ends in T): a removed site's
+// builder whose work walk under way ends in the removal tick T itself stands on
+// its position in T; the line to his field's point is ordered at progress 0 in
+// T + 1 and he moves from T + 2. (A walk ending after T orders the line in the
+// tick he reaches it, T34.)
 // spec: TRN-FREE-6.4b (TRN-FREE T53)
 #[test]
 fn trn_free_t53_a_work_walk_ending_in_t_orders_the_line_in_t_plus_1() {
@@ -1846,12 +2150,11 @@ fn trn_free_t53_a_work_walk_ending_in_t_orders_the_line_in_t_plus_1() {
     assert!(walk.done > 0 || walk.progress_bits != 0);
 }
 
-// TRN-FREE T59 (TRN-FREE-6.4b, a worker still walking to his building,
-// E-trn-055): his building removed with lost land while he road-walks to
-// it, he shows the going-home state from the removal tick, walks on
-// without a stop to the next flag he reaches (A), not to the building's
-// field, stands in A and A + 1 and orders his walk home at progress 0 in
-// A + 2.
+// TRN-FREE T59 (TRN-FREE-6.4b, a worker still walking to his building): his
+// building removed with lost land while he road-walks to it, he shows the
+// going-home state from the removal tick, walks on without a stop to the next
+// flag he reaches (A), not to the building's field, stands in A and A + 1 and
+// orders his walk home at progress 0 in A + 2.
 // spec: TRN-FREE-6.4b (TRN-FREE T59), TRN-FREE-6.4a
 #[test]
 fn trn_free_t59_a_worker_walking_to_his_removed_building() {
@@ -1914,6 +2217,86 @@ fn trn_free_t59_a_worker_walking_to_his_removed_building() {
     assert_eq!(s.walker.progress_bits, 0);
 }
 
+// TRN-FREE T60 (TRN-FREE-6.4b, a soldier released on his way): a soldier
+// road-walking to a barracks is released when it wants fewer (MIL-SOL-4.4 step
+// 2, no building removed). He shows the going-home state from the release,
+// walks on without a stop to the next flag he reaches (A), stands in A and A +
+// 1 and orders his walk home at progress 0 in A + 2; he does not turn back on
+// the step under way.
+// spec: TRN-FREE-6.4b (TRN-FREE T60), MIL-SOL-4.4, TRN-FREE-6.4a
+#[test]
+fn trn_free_t60_a_soldier_released_on_his_way() {
+    let mut world = owned_world(60, 50);
+    let castle = (20, 25);
+    finished(&mut world, P0, CASTLE, castle);
+    let at = (40, 25);
+    finished(&mut world, P0, BARRACKS, at);
+    road_between(&mut world, castle, at);
+    let middle = (31, 24);
+    assert_eq!(flag(&mut world, middle), Ok(()));
+    world.warehouses.get_mut(&castle).unwrap().stock = vec![(RANK[0], 1)];
+    world.military.get_mut(&castle).unwrap().castle = [0; SOLDIER_RANKS];
+    let walking = |w: &World| -> Option<usize> {
+        w.settlers()
+            .find(|(_, s)| {
+                matches!(s.job, SettlerJob::ToMilitary { .. })
+                    && s.walker.next.is_some_and(|n| w.flag_at(n).is_none())
+                    && w.flag_at(s.walker.at).is_none()
+                    && s.walker.at.0 < middle.0 - 3
+            })
+            .map(|(id, _)| id)
+    };
+    for _ in 0..2000 {
+        if walking(&world).is_some() {
+            break;
+        }
+        world.step();
+    }
+    let id = walking(&world).expect("the soldier on his walk");
+    let heading = world.settlers[id].as_ref().unwrap().walker.next;
+    // Nothing wanted any more: the next allocation pass releases him.
+    world.military.get_mut(&at).unwrap().applied = true;
+    world.submit(Command::ToggleMoveOut { player: P0, at });
+    for _ in 0..40 {
+        world.step();
+        let s = world.settlers[id].as_ref().unwrap();
+        if !matches!(s.job, SettlerJob::ToMilitary { .. }) {
+            break;
+        }
+    }
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(
+        matches!(s.job, SettlerJob::Leaving { .. }),
+        "going home from the release: {:?}",
+        s.job
+    );
+    assert!(s.walker.is_walking(), "his walk goes on");
+    assert!(
+        s.walker.next.is_some_and(|n| n.0 >= heading.unwrap().0),
+        "not turned back on his step: {:?}",
+        s.walker.next
+    );
+    let mut a = None;
+    for _ in 0..400 {
+        world.step();
+        let s = world.settlers[id].as_ref().unwrap();
+        if !s.walker.has_walk() {
+            a = Some(world.tick() - 1);
+            break;
+        }
+    }
+    a.expect("he stops");
+    let s = world.settlers[id].as_ref().unwrap();
+    assert_eq!(s.walker.at, middle, "on the next flag");
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(!s.walker.has_walk(), "he stands in A + 1");
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(s.walker.has_walk(), "A + 2: the walk home ordered");
+    assert_eq!(s.walker.progress_bits, 0);
+}
+
 /// A castle on (20, 25), its flag unconnected, and a lone flag on `lone`
 /// within reach of a free walk: no road walk from `lone` reaches a
 /// warehouse.
@@ -1924,10 +2307,10 @@ fn lone_flag_world(lone: Point) -> World {
     world
 }
 
-// TRN-CARRY T66 (TRN-CARRY-7.1a 'its way home is TRN-FREE-6.4's three
-// tries', E-trn-058): a released carrier standing on a flag from which no
-// road walk reaches a warehouse goes on in the same tick to tries 2 and 3:
-// a free walk towards the warehouse's network flag, not the wander step.
+// TRN-CARRY T66 (TRN-CARRY-7.1a 'its way home is TRN-FREE-6.4's three tries'):
+// a released carrier standing on a flag from which no road walk reaches a
+// warehouse goes on in the same tick to tries 2 and 3: a free walk towards the
+// warehouse's network flag, not the wander step.
 // spec: TRN-CARRY-7.1a (TRN-CARRY T66), TRN-FREE-6.4
 #[test]
 fn trn_carry_t66_a_released_carriers_failed_road_try_goes_on_to_2_and_3() {
@@ -1962,11 +2345,51 @@ fn trn_carry_t66_a_released_carriers_failed_road_try_goes_on_to_2_and_3() {
     assert!(s.walker.path.len() > 1, "a walk to the flag, not one step");
 }
 
-// TRN-FREE T61 (TRN-FREE-6.5 (e) for a settler going home, E-trn-059): a
-// settler going home whose road walk ends short on a flag (no route on from
-// there) treats it as his walk's end and chooses again in that tick by
-// tries 1 to 3: a free walk towards the warehouse's network flag, not the
-// wander step.
+// TRN-FREE T69 (TRN-CARRY-7.1b, TRN-FREE-6.4 'all three'): a released carrier
+// whose free walk to a network flag ends where that flag was removed meanwhile
+// (his field holds no flag, road or building) makes all three home tries in the
+// arrival tick: (1) finds nothing, (2) and (3) give a new free walk to a
+// network flag at progress 0; not the wander step.
+// spec: TRN-CARRY-7.1b (TRN-FREE T69), TRN-FREE-6.4
+#[test]
+fn trn_free_t69_a_released_carriers_walk_ending_on_a_removed_flag() {
+    let mut world = lone_flag_world((30, 24));
+    let gone = (30, 28);
+    assert!(world.flag_at(gone).is_none() && world.road_at(gone).is_none());
+    let id = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: HELPER,
+        list: crate::SettlerList::Carriers,
+        walker: Walker::new(gone),
+        job: SettlerJob::Released {
+            carrier: 0,
+            step: crate::ReleasedStep::ToFlag,
+        },
+        timer: 0,
+        carrying: None,
+    });
+    world.step();
+    let s = world.settlers[id].as_ref().unwrap();
+    assert!(
+        matches!(
+            s.job,
+            SettlerJob::Leaving {
+                step: crate::LeavingStep::ToFlag,
+                ..
+            }
+        ),
+        "a new free walk of tries 2 and 3, not the wander step: {:?}",
+        s.job
+    );
+    assert!(s.walker.path.len() > 1, "a walk to the flag, not one step");
+    assert_eq!(s.walker.progress_bits, 0, "ordered at progress 0");
+}
+
+// TRN-FREE T61 (TRN-FREE-6.5 (e) for a settler going home): a settler going
+// home whose road walk ends short on a flag (no route on from there) treats it
+// as his walk's end and chooses again in that tick by tries 1 to 3: a free walk
+// towards the warehouse's network flag, not the wander step.
 // spec: TRN-FREE-6.5 (TRN-FREE T61), TRN-FREE-6.4
 #[test]
 fn trn_free_t61_a_walk_home_ending_short_chooses_again_by_the_three_tries() {

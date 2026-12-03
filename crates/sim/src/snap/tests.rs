@@ -72,6 +72,7 @@ fn a_broken_snapshot_is_refused() {
 /// it is never handed to the game, whose first tick would panic.
 // spec: none (our own snapshot format, docs/snapshot.md "The checks": a damaged world is refused, never played)
 #[test]
+#[expect(clippy::too_many_lines)]
 fn a_world_that_does_not_hang_together_is_refused() {
     let mut world = crate::requests::tests::fresh_game();
     for _ in 0..300 {
@@ -405,4 +406,39 @@ fn values_round_trip() {
     again([1u32, 2, 3]);
     let ok: Result<(), u32> = Err(5);
     again(ok);
+}
+
+/// The places of the fields the state no longer has: written as one empty
+/// byte each, read back only when empty, and absent from bytes older than
+/// the field; a command and a refusal that are gone keep their numbers.
+// spec: none (our own snapshot format, docs/snapshot.md: fields that are gone)
+#[test]
+fn the_places_of_gone_fields_stay_empty() {
+    use super::gone;
+    let mut w = Writer::new();
+    gone::put(gone::WORLD, &mut w);
+    assert_eq!(w.bytes, [0; 10]);
+    for (format, places) in [(75, 0), (76, 2), (77, 5), (78, 7), (79, 10), (107, 10)] {
+        let mut r = Reader::of_format(&w.bytes[..places], format);
+        assert_eq!(gone::get(gone::WORLD, &mut r), Ok(()), "format {format}");
+        assert!(r.at_end(), "format {format}");
+    }
+    let mut held = w.bytes.clone();
+    held[9] = 1;
+    let error = gone::get(gone::WORLD, &mut Reader::new(&held)).unwrap_err();
+    assert!(error.0.contains("(paved)"), "{error}");
+
+    let number = |value: &dyn Fn(&mut Writer)| {
+        let mut w = Writer::new();
+        value(&mut w);
+        w.bytes[0]
+    };
+    let harbour = crate::Command::PlanHarbour {
+        player: crate::PlayerId(0),
+        ship: 0,
+        records: 0,
+    };
+    assert_eq!(number(&|w| harbour.put(w)), 58);
+    assert_eq!(number(&|w| crate::Rejection::TooCloseToMilitary.put(w)), 45);
+    assert!(crate::Rejection::get(&mut Reader::new(&[44])).is_err());
 }

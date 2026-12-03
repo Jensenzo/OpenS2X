@@ -105,8 +105,8 @@ impl Plugin for View3dPlugin {
     }
 }
 
-/// GFX-VIEW-2.3, 2.3b: the light of the map shown, from the day table it
-/// uses, at the environment clock's hour.
+/// The light of the map shown, from the day table it uses, at the environment
+/// clock's hour (GFX-VIEW-2.3, 2.3b).
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct Daylight(pub world3d::DayLight);
 
@@ -199,10 +199,10 @@ impl SkyTextures {
         }
     }
 
-    /// GFX-VIEW-6.3 (T44): the cap's two textures for `light` and the
-    /// shader's `extra`: T0 the texture of the entry the clock is in, T1
-    /// the next entry's when it names another skydome (else T0 again),
-    /// their rotations and the share of T1 (the day-time blend).
+    /// GFX-VIEW-6.3: the cap's two textures for `light` and the shader's
+    /// `extra`: T0 the texture of the entry the clock is in, T1 the next
+    /// entry's when it names another skydome (else T0 again), their rotations
+    /// and the share of T1 (the day-time blend).
     pub fn mix(&self, light: &world3d::DayLight) -> (Handle<Image>, Handle<Image>, [f32; 4]) {
         let (first, a0) = self.of(light.skydome);
         let (second, a1) = self.of(light.next_skydome);
@@ -214,7 +214,7 @@ impl SkyTextures {
 /// frame's game time while the `DayNightCycle` option is on; when the light
 /// of its hour differs from the one drawn, it goes to the clear colour, the
 /// sun, the terrain, water and object materials, the sky cap and the moon.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn advance_day(
     clock: Res<crate::game::GameClock>,
     menu: Res<crate::menus::menu::MenuState>,
@@ -229,26 +229,16 @@ pub fn advance_day(
     sky_textures: Option<Res<SkyTextures>>,
     mut sprites: Query<(&SkySprite, &mut Visibility)>,
     mut shadow_map: ResMut<bevy::light::DirectionalLightShadowMap>,
-    weather: Option<Res<crate::extend::AirWeather>>,
 ) {
     if !view.active || view.built.is_none() || day.table.is_empty() {
         return;
     }
     day.hour = world3d::advance_clock(day.hour, clock.step, menu.settings.day_night, day.start);
-    // Hook W35d: a project's air may hold the clock at an hour.
-    let hour = crate::render::air::fixed_hour().unwrap_or(day.hour);
-    let Some(light) = world3d::DayLight::at_clock(&day.table, hour) else {
+    let Some(light) = world3d::DayLight::at_clock(&day.table, day.hour) else {
         return;
     };
-    // Hook W35d: a project's hours under its weather take the table's
-    // place (none without a project's air: the table's light as ever).
-    let light = match crate::render::air::air() {
-        Some(air) => {
-            let weather = crate::render::air::weather_now(weather.as_deref());
-            crate::render::air::light_now(air, &light, hour.rem_euclid(24.0), &weather).light
-        }
-        None => light,
-    };
+    // A project's word on the light (none: the table's).
+    let light = crate::extend::drawing::lit(day.hour, light);
     // SET-4b: the shadows switch is read every frame; the map's size is
     // the game's start's.
     let drawn = view.game_shadows.now(&menu.settings);
@@ -279,8 +269,8 @@ pub fn advance_day(
         Vec4::from_array(shader.color),
         Vec4::from_array(shader.ambient),
     );
-    // The object materials read one light buffer: written in place, it
-    // changes no material (F51).
+    // The object materials read one light buffer: written in place, it changes
+    // no material.
     let (buffers, terrain, water, objects) = &mut materials;
     if let Some(mut buffer) = library.light.as_ref().and_then(|h| buffers.get_mut(h)) {
         *buffer = crate::render::models3d::scene_light(dir, color, ambient);
@@ -312,6 +302,10 @@ pub fn advance_day(
     }
 }
 
+/// Marks the light whose shadows the map's surfaces read.
+#[derive(Component)]
+pub struct MapSun;
+
 /// Marks the 3D map camera.
 #[derive(Component)]
 pub struct MapCamera3d;
@@ -320,11 +314,11 @@ pub struct MapCamera3d;
 #[derive(Component)]
 pub struct Terrain3d;
 
-/// GFX-VIEW-6.3: the cloud cap, moved with the camera.
+/// The cloud cap, moved with the camera (GFX-VIEW-6.3).
 #[derive(Component)]
 pub struct Sky3d;
 
-/// GFX-VIEW-6.3: the sun (false) or moon (true) quad.
+/// The sun (false) or moon (true) quad (GFX-VIEW-6.3).
 #[derive(Component)]
 pub struct SkySprite {
     pub moon: bool,
@@ -344,23 +338,23 @@ pub struct View3d {
     pub frame: Frame,
     /// Per terrain cell: its mesh and the heights it was built from.
     cells: Vec<(Handle<Mesh>, Vec<i32>)>,
-    /// F55: the map's height samples when the cells were last compared.
+    /// The map's height samples when the cells were last compared.
     height_samples: Vec<i32>,
     world_texture: Option<Handle<Image>>,
     /// The tick the fog of war was last drawn for.
     fog_tick: Option<u64>,
     /// `--zoom`: the zoom step to start each map at.
     start_zoom: u8,
-    /// SND-8.1: where sounds are heard from, set with the camera.
+    /// Where sounds are heard from, set with the camera (SND-8.1).
     pub ear: Option<[f32; 3]>,
     /// UI-GAME-12.1 (O), GFX-VIEW-3.7: the settler the camera follows
     /// (camera mode 3).
     pub follow: Option<s2_sim::view::SettlerRef>,
-    /// GFX-VIEW-3.7: the follow's pose, behind when a game's camera is set
-    /// up and otherwise kept: a new follow starts in the last one's pose.
+    /// The follow's pose, behind when a game's camera is set up and otherwise
+    /// kept: a new follow starts in the last one's pose (GFX-VIEW-3.7).
     pub follow_pose: world3d::FollowPose,
-    /// GFX-VIEW-3.7: the follow camera's real eye and view direction while
-    /// it follows.
+    /// The follow camera's real eye and view direction while it follows
+    /// (GFX-VIEW-3.7).
     pub follow_eye: Option<world3d::Eye>,
     /// A project's follow (`extend::CameraFollow`): the rig's target x and
     /// z, zoom and turn as the last frame left them.
@@ -369,12 +363,12 @@ pub struct View3d {
     /// frame (the look comparison, TOOL-trace TRACE-8), in place of the
     /// rig's.
     pub(crate) fixed_eye: Option<([f32; 3], [f32; 3])>,
-    /// SET-4b: the shadow values the game's view copied at its start.
+    /// The shadow values the game's view copied at its start (SET-4b).
     game_shadows: GameShadows,
     /// SET-4b: the shadow map the light was last set for (none: not yet).
     shadows_drawn: Option<Option<usize>>,
-    /// GFX-VIEW-1.5 (Q-1067): the terrain sectors' list of the frame last
-    /// drawn, which the pick walks.
+    /// The terrain sectors' list of the frame last drawn, which the pick walks
+    /// (GFX-VIEW-1.5).
     pub(crate) sectors: world3d::sectors::FrameSectors,
 }
 
@@ -389,14 +383,23 @@ pub fn headquarters_of(
 }
 
 impl View3d {
-    /// `Viewer::loads` of the map the scene was built for (hook W35's mist
-    /// is built once per map).
+    /// `Viewer::loads` of the map the scene was built for.
     pub(crate) fn built_for(&self) -> Option<u64> {
         self.built
     }
 
-    /// GFX-VIEW-3.3: a jump to a field (UI-GAME-11.4: a message's), the
-    /// zoom kept.
+    /// The scene's light as the shaders take it under these settings
+    /// (GFX-VIEW-2.5 e: with shadows off every receiver is lit).
+    pub(crate) fn receivers_light(
+        &self,
+        light: &world3d::DayLight,
+        settings: &crate::menus::settings::Settings,
+    ) -> world3d::ShaderLight {
+        receivers_light(light.shader(), self.game_shadows.now(settings).is_some())
+    }
+
+    /// A jump to a field (UI-GAME-11.4: a message's), the zoom kept
+    /// (GFX-VIEW-3.3).
     pub fn jump_to_field(&mut self, field: s2_sim::grid::Point) {
         let [x, z] = self.frame.field_xz(field.0, field.1);
         self.rig.jump_to(x, z);
@@ -500,7 +503,7 @@ mod tests;
 mod follow_tests {
     use super::*;
 
-    // spec: GFX-VIEW-3.7 (T37)
+    // spec: GFX-VIEW-3.7 (GFX-VIEW T37)
     #[test]
     fn page_keys_switch_the_pose_and_end_the_follow_from_behind() {
         use world3d::FollowPose;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the tiny test figure of hook W30d (a settler kind drawn as a
+"""Write the tiny test figure (a settler kind drawn as a
 project's figure of rigid parts) into tests/models. Our own geometry, made
 here from numbers, nothing from anyone's art:
 

@@ -11,7 +11,7 @@ pub const SLOTS: usize = 8;
 /// building order (row by row of their fields).
 pub struct Snapshot {
     pub buildings: Vec<Vec<Building>>,
-    /// AI-CON-9.2 (T41): the buildings with a worker standing at home.
+    /// The buildings with a worker standing at home (AI-CON-9.2).
     pub at_home: std::collections::BTreeSet<Point>,
     present: Vec<bool>,
 }
@@ -35,9 +35,9 @@ impl Snapshot {
         }
     }
 
-    /// AI-2.1 "still in the game": the slot holds a player object, set when
-    /// the player is created; nothing clears it on defeat (Q-159). A slot
-    /// with a building is a player as well.
+    /// AI-2.1 "still in the game": the slot holds a player object, set when the
+    /// player is created; nothing clears it on defeat. A slot with a building
+    /// is a player as well.
     pub fn alive(&self, player: PlayerId) -> bool {
         self.present
             .get(usize::from(player.0))

@@ -5,7 +5,7 @@
 
 use crate::xml;
 
-/// GFX-OBJ-1.2: the element's `type`.
+/// The element's `type` (GFX-OBJ-1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ElementType {
     Flag,
@@ -16,7 +16,7 @@ pub enum ElementType {
     Doodad,
 }
 
-/// GFX-OBJ-1.2: one `LandscapeElement`.
+/// One `LandscapeElement` (GFX-OBJ-1.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LandscapeElement {
     pub name: String,

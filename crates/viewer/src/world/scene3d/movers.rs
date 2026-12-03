@@ -67,12 +67,12 @@ pub struct Mover {
     /// settler (GFX-OBJ-2.8).
     pub family: models3d::Family,
     pub player: [f32; 3],
-    /// Hook W30d: the project's figure drawing this settler (its file is
+    /// The project's figure drawing this settler (its file is
     /// `file`), none for the original's model.
-    pub figure: Option<&'static crate::extend::FigureLook>,
+    pub figure: Option<&'static crate::extend::ReplacedFigure>,
 }
 
-/// GFX-ANIM-1.1: the base animations of settlers and the donkey, by index.
+/// The base animations of settlers and the donkey, by index (GFX-ANIM-1.1).
 pub const SETTLER_BASES: [&str; 10] = [
     "Stand",
     "Walk",
@@ -139,9 +139,9 @@ pub fn walker_point(
     let f = walker.fraction();
     let mut at = [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * f);
     // GFX-VIEW-4.2 interpolates the height linearly between the fields,
-    // but the ground is drawn on the finer height lattice: on a bulge
-    // between two fields a walker sank into it (play-test 4). On land he
-    // stands on the drawn ground (Q-207).
+    // but the ground is drawn on the finer height lattice: on a bulge between
+    // two fields a walker sank into it. On land he stands on the drawn ground
+    // (Q-207).
     if y.is_none() {
         at[1] = ground_height(world.terrain(), at[0], at[2]);
     }
@@ -209,14 +209,13 @@ pub fn lerp_heading(from: f32, to: f32, t: f32) -> f32 {
     from + delta * t
 }
 
-/// GFX-VIEW-4.1, GFX-ANIM-4.2: radians a heading turns per logic tick.
+/// Radians a heading turns per logic tick (GFX-VIEW-4.1, GFX-ANIM-4.2).
 pub const TURN_PER_TICK: f32 = 0.439_822_97;
 
-/// GFX-OBJ-1.7 (Q-176 b): the `settler_config.xml` character a settler is
-/// drawn as, `<Tribe>_<Profession>`: its tribe and its profession's name;
-/// soldiers by rank as `Soldier`, `Soldier1` .. `Soldier4`; road carriers as
-/// `Carrier`. The visual kind is the settler class (GFX-ANIM-3.1, Q-089
-/// answered).
+/// GFX-OBJ-1.7: the `settler_config.xml` character a settler is drawn as,
+/// `<Tribe>_<Profession>`: its tribe and its profession's name; soldiers by
+/// rank as `Soldier`, `Soldier1` .. `Soldier4`; road carriers as `Carrier`. The
+/// visual kind is the settler class (GFX-ANIM-3.1, Q-089).
 pub fn character_name(tribe: u8, kind: &str) -> String {
     format!(
         "{}_{kind}",
@@ -232,7 +231,7 @@ pub(crate) fn soldier_kind(rank: usize) -> String {
     }
 }
 
-/// GFX-OBJ-7.1: the bone a settler holds its ware and tool at.
+/// The bone a settler holds its ware and tool at (GFX-OBJ-7.1).
 pub const HAND_SLOT: &str = "SLOT_HandR";
 
 /// GFX-ANIM-3.1: the clip request of the simulation's action (the view
@@ -247,10 +246,10 @@ pub(crate) fn request_of(action: Action) -> Option<Request> {
     }
 }
 
-/// GFX-ANIM-3.1 (Q-180 g, E-gfx-075): a settler swims when his base point's
-/// height (the foot, as drawn) plus half the vertical extent of his model's
-/// mesh is at or below the map's water level: the middle of his body at or
-/// below the water surface. (A dying one keeps his clip, 3.1.)
+/// GFX-ANIM-3.1 (Q-180 g): a settler swims when his base point's height (the
+/// foot, as drawn) plus half the vertical extent of his model's mesh is at or
+/// below the map's water level: the middle of his body at or below the water
+/// surface. (A dying one keeps his clip, 3.1.)
 pub fn swims(foot: f32, height: f32) -> bool {
     foot + height / 2.0 <= WATER_LEVEL
 }
@@ -271,9 +270,9 @@ pub(crate) fn walking_state(world: &World, at: [f32; 3], has_walk: bool) -> Sett
     }
 }
 
-/// GFX-VIEW-5.4 (a): whose seen mark: the settler's object number, which it
-/// keeps while it changes jobs (SIM-START-4.2: a constructor walking to his
-/// site, at it and going home is one settler), else its mover.
+/// Whose seen mark: the settler's object number, which it keeps while it
+/// changes jobs (SIM-START-4.2: a constructor walking to his site, at it and
+/// going home is one settler), else its mover (GFX-VIEW-5.4 a).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SeenKey {
     Object(u32),
@@ -381,6 +380,7 @@ pub fn seen_points(world: &World, frame: &Frame) -> Vec<SeenPoint> {
 /// road has one), builder and leveller at a site, animal and ship at its
 /// tick position (GFX-VIEW-4.2), with its model, what decides its clip,
 /// its colouring and the ware it carries.
+#[expect(clippy::too_many_lines)]
 pub fn movers(
     world: &World,
     lookup: &Lookup,
@@ -425,9 +425,9 @@ pub fn movers(
                   mut state: SettlerState,
                   look: Look| {
         state.override_base = look.base;
-        // Hook W30d: a kind a project draws as its own figure, in game
+        // A kind a project draws as its own figure, in game
         // units, its owner's colour on the team swatch.
-        if let Some(figure) = crate::extend::figure_look_of(kind) {
+        if let Some(figure) = crate::extend::replaced_figure_of(kind) {
             return Some(Mover {
                 id,
                 file: figure.model.clone(),
@@ -435,7 +435,8 @@ pub fn movers(
                 at,
                 heading,
                 tint: WHITE,
-                carried: mesh_of(look.held.as_deref()),
+                // The figure's own load piece for the item.
+                carried: figure.held(look.held.as_deref(), mesh_of(look.held.as_deref())),
                 boat: None,
                 link: Some(models3d::figure::HAND_POINT.into()),
                 skeleton: None,
@@ -448,7 +449,7 @@ pub fn movers(
                 },
                 paint: None,
                 bob: false,
-                family: models3d::Family::FacetFigure,
+                family: models3d::Family::ReplacedFigure,
                 player: models3d::player_colour(player),
                 figure: Some(figure),
             });
@@ -684,9 +685,9 @@ pub fn movers(
             _ => {}
         }
     }
-    // GFX-ANIM-5.2 (T10a, re-read 2026-11-24, Q-181 b): an animal's dying
-    // state starts in the update the hunter's approach ends and his action
-    // at it starts; the logic removes it when the action ends.
+    // GFX-ANIM-5.2 (Q-181 b): an animal's dying state starts in the update the
+    // hunter's approach ends and his action at it starts; the logic removes it
+    // when the action ends.
     let shot: std::collections::HashSet<Point> = views
         .iter()
         .filter(|v| {

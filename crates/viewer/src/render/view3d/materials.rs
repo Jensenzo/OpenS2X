@@ -6,11 +6,11 @@ pub(crate) const TERRAIN_SHADER: Handle<Shader> =
     uuid_handle!("6c0f5a52-35c4-4b4e-9a3c-6f8a1d0e2b71");
 pub(crate) const WATER_SHADER: Handle<Shader> =
     uuid_handle!("0d3b8f7e-9a14-4c55-8e21-4b7c9e6a3f02");
-/// Hook W17b: the terrain's depth and normal prepass.
+/// The terrain's depth and normal prepass.
 pub(crate) const TERRAIN_PREPASS_SHADER: Handle<Shader> =
     uuid_handle!("8e2a6c1d-5b3f-4a97-b0d4-7f19c2e85a36");
 
-/// GFX-WATER-2.2: the depth haze of a terrain vertex.
+/// The depth haze of a terrain vertex (GFX-WATER-2.2).
 pub(crate) const ATTRIBUTE_HAZE: MeshVertexAttribute =
     MeshVertexAttribute::new("Haze", 0x5332_4841_5a45, VertexFormat::Float32x4);
 
@@ -25,7 +25,7 @@ pub(crate) const COLOR_SIZE: u32 = 512;
 /// resampled.
 pub(crate) const NORMAL_SIZES: [u32; 4] = [128, 256, 512, 1024];
 
-/// GFX-VIEW-2.4b: the normal array a `width` x `height` map goes to.
+/// The normal array a `width` x `height` map goes to (GFX-VIEW-2.4b).
 pub(crate) fn normal_class(width: u32, height: u32) -> usize {
     let side = width.max(height);
     NORMAL_SIZES
@@ -49,12 +49,8 @@ pub struct TerrainParams {
     pub(crate) light_dir: Vec4,
     pub(crate) light_color: Vec4,
     pub(crate) ambient: Vec4,
-    /// GFX-WATER-2.5: x 1 while the caustics pass is drawn. The ground
-    /// study (`ground_study`, a development switch): y its variant (0 off),
-    /// z its lightness step.
+    /// GFX-WATER-2.5: x 1 while the caustics pass is drawn.
     pub(crate) caustics: Vec4,
-    /// The ground study: each layer's colour.
-    pub(crate) study: [Vec4; MAX_LAYERS],
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
@@ -81,18 +77,23 @@ pub struct TerrainMaterial {
     #[texture(6)]
     #[sampler(7)]
     pub(crate) world: Handle<Image>,
-    /// GFX-PAT-5.3, 5.4: the transition masks, one layer per set.
+    /// The transition masks, one layer per set (GFX-PAT-5.3, 5.4).
     #[texture(8, dimension = "2d_array")]
     #[sampler(9)]
     pub(crate) masks: Handle<Image>,
-    /// GFX-WATER-2.5: the caustics strip.
+    /// The caustics strip (GFX-WATER-2.5).
     #[texture(10)]
     #[sampler(11)]
     pub(crate) caustics: Handle<Image>,
+    /// The scene's buffer (`models3d::scene_light`), which carries a
+    /// project's values after the light (`extend::SceneValues`); the game's
+    /// shader does not read it.
+    #[storage(15, read_only)]
+    pub(crate) scene: Handle<bevy::render::storage::ShaderBuffer>,
 }
 
-/// GFX-PAT-5.4: the transition mask sets in the order of `graphics.xml`'s
-/// `<Transitions>`.
+/// The transition mask sets in the order of `graphics.xml`'s `<Transitions>`
+/// (GFX-PAT-5.4).
 pub(crate) const TRANSITIONS: [&str; 7] = [
     "data/map/transitions/transition00.dds",
     "data/map/transitions/transition01.dds",
@@ -156,9 +157,8 @@ impl Material for TerrainMaterial {
     fn fragment_shader() -> ShaderRef {
         ShaderRef::Handle(TERRAIN_SHADER)
     }
-    /// Hook W17b: the depth and normal prepass a map camera with a
-    /// project's ambient occlusion runs (no camera of the original's look
-    /// has a prepass, so it is never drawn there).
+    /// The depth and normal prepass of a map camera a project has given one
+    /// (no camera of the game's has a prepass, so it is never drawn there).
     fn enable_prepass() -> bool {
         true
     }
@@ -188,8 +188,11 @@ impl Material for TerrainMaterial {
         // GFX-WATER-2.6a 3: the shader culls back faces itself, reversed in
         // the mirror view.
         descriptor.primitive.cull_mode = None;
-        // A development switch: the look study's looks of the materials.
-        crate::render::look_materials::add_defs(descriptor);
+        crate::extend::drawing::specialized(
+            crate::extend::Surface::Terrain,
+            &TERRAIN_SHADER,
+            descriptor,
+        );
         Ok(())
     }
 }
@@ -207,26 +210,6 @@ pub struct WaterParams {
     pub(crate) light_color: Vec4,
     pub(crate) ambient: Vec4,
     pub(crate) mirror: Vec4,
-    /// Hook W18: the shore foam's colour (rgb) and strength (w; 0 none),
-    /// and its reach (x).
-    pub(crate) foam: Vec4,
-    pub(crate) foam_reach: Vec4,
-    /// The ground study (`ground_study`, a development switch): x 1 when on,
-    /// y the lightness step, z the variant; the water's shallow, middle and deep colours.
-    pub(crate) study: Vec4,
-    pub(crate) study_water: [Vec4; 3],
-}
-
-/// Hook W18: the water's foam uniforms for a project's option; none gives
-/// strength 0, which skips the shader's foam step (the pixels as without).
-pub(crate) fn foam_params(foam: Option<crate::extend::ShoreFoam>) -> (Vec4, Vec4) {
-    match foam {
-        Some(f) if f.strength > 0.0 && f.reach > 0.0 => (
-            Vec4::new(f.colour[0], f.colour[1], f.colour[2], f.strength.min(1.0)),
-            Vec4::new(f.reach, 0.0, 0.0, 0.0),
-        ),
-        _ => (Vec4::ZERO, Vec4::ZERO),
-    }
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
@@ -242,11 +225,14 @@ pub struct WaterMaterial {
     #[texture(5)]
     #[sampler(6)]
     pub(crate) world: Handle<Image>,
-    /// GFX-WATER-2.6: the mirror image (`mirror.rs`), or a 1 x 1 stand-in
-    /// while the mirror is off.
+    /// The mirror image (`mirror.rs`), or a 1 x 1 stand-in while the mirror is
+    /// off (GFX-WATER-2.6).
     #[texture(7)]
     #[sampler(8)]
     pub(crate) mirror: Handle<Image>,
+    /// The scene's buffer, as the terrain's: for a project's shader.
+    #[storage(9, read_only)]
+    pub(crate) scene: Handle<bevy::render::storage::ShaderBuffer>,
 }
 
 impl Material for WaterMaterial {
@@ -276,20 +262,23 @@ impl Material for WaterMaterial {
             .0
             .get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0)])?;
         descriptor.vertex.buffers = vec![vertex_layout];
-        // A development switch: the look study's looks of the materials.
-        crate::render::look_materials::add_defs(descriptor);
+        crate::extend::drawing::specialized(
+            crate::extend::Surface::Water,
+            &WATER_SHADER,
+            descriptor,
+        );
         Ok(())
     }
 }
 
-/// GFX-WATER-5.2: the `Default` water style, the only one the release maps
-/// use, and the global wave settings of `graphics.xml` (GFX-WATER-4.2).
+/// The `Default` water style, the only one the release maps use, and the global
+/// wave settings of `graphics.xml` (GFX-WATER-5.2, GFX-WATER-4.2).
 pub(crate) const WATER_COLOR: [f32; 3] = [0.3, 0.55, 0.7];
 pub(crate) const WAVE_COLOR: [f32; 3] = [0.92, 0.97, 1.0];
 pub(crate) const OPACITY: [f32; 2] = [0.85, 0.94];
 pub(crate) const WAVE_ROTATION: [f32; 2] = [206.0, 145.0];
 pub(crate) const WAVE_DRIFT: [f32; 2] = [0.015, 0.017];
-/// GFX-WATER-5.2: the `Default` style's reflection factor and noise.
+/// The `Default` style's reflection factor and noise (GFX-WATER-5.2).
 pub(crate) const REFLECTION_FACTOR: f32 = 0.8;
 pub(crate) const REFLECTION_NOISE: [f32; 2] = [1.2, 1.2];
 pub(crate) const WAVE_MAPS: [&str; 2] = [
@@ -342,10 +331,10 @@ mod tests {
         }
     }
 
-    // GFX-OBJ-2.1 (T31): the house pass (a house, not its site's frame
-    // pass, which marks itself with extra.w = 1 + f) lights the normal
-    // turned by its bone matrix only, not by the building's heading; every
-    // other family and the frame pass light the world normal.
+    // GFX-OBJ-2.1 (GFX-OBJ T31): the house pass (a house, not its site's frame
+    // pass, which marks itself with extra.w = 1 + f) lights the normal turned
+    // by its bone matrix only, not by the building's heading; every other
+    // family and the frame pass light the world normal.
     // spec: GFX-OBJ-2.1
     #[test]
     fn the_house_pass_lights_the_models_own_normal() {
@@ -362,31 +351,31 @@ mod tests {
         assert!(fragment.contains("shadow_at(shadow_point, n, in.clip)"));
     }
 
-    // Hook W30, W30b, W30c (the stripes on a project model's flat faces
-    // edge-on to the sun, 2026-11-21: shadow acne): only a project model's
-    // face looks up the shadow map 1.5 texels of its cascade out along its
-    // own normal; every family of the original's at its own place.
+    // A replaced model (the stripes on a project model's flat faces edge-on to
+    // the sun, shadow acne): only a project model's face looks up the shadow
+    // map 1.5 texels of its cascade out along its own normal; every family of
+    // the original's at its own place.
     // spec: GFX-VIEW-2.5
     #[test]
     fn a_project_models_face_is_tested_off_its_plane() {
         let src = include_str!("../shaders/object.wesl");
         let fragment = &src[src.find("fn fragment").unwrap()..];
         assert!(fragment.contains(
-            "if f == FACET || f == FACET_TREE || f == FACET_OBJECT || f == FACET_FIGURE {\n        shadow_point = facet_shadow_point(in.world_position, n);"
+            "if f == REPLACED || f == REPLACED_TREE || f == REPLACED_OBJECT || f == REPLACED_FIGURE {\n        shadow_point = replaced_shadow_point(in.world_position, n);"
         ));
-        let offset = &src[src.find("fn facet_shadow_point").unwrap()..];
-        assert!(offset.contains("FACET_NORMAL_OFFSET * texel * normal"));
-        assert!(src.contains("const FACET_NORMAL_OFFSET: f32 = 1.5;"));
+        let offset = &src[src.find("fn replaced_shadow_point").unwrap()..];
+        assert!(offset.contains("REPLACED_NORMAL_OFFSET * texel * normal"));
+        assert!(src.contains("const REPLACED_NORMAL_OFFSET: f32 = 1.5;"));
     }
 
-    // GFX-OBJ-2.6a (T37), 2.2a (6): a site's frame piece is (ambient + light
-    // x N . L x s) x texel, N . L per vertex from the world normal, the
-    // same whatever the slot: its pass samples no colour map and no light
-    // map and has no alpha test; the rising house of the same site (the
-    // house pass, extra.w < 1) keeps its slot's column and light map.
+    // GFX-OBJ-2.6a (GFX-OBJ T37), 2.2a (6): a site's frame piece is (ambient +
+    // light x N . L x s) x texel, N . L per vertex from the world normal, the
+    // same whatever the slot: its pass samples no colour map and no light map
+    // and has no alpha test; the rising house of the same site (the house pass,
+    // extra.w < 1) keeps its slot's column and light map.
     // spec: GFX-OBJ-2.6a, GFX-OBJ-2.2a
     #[test]
-    fn t37_a_sites_frame_piece_reads_no_colour_column() {
+    fn a_sites_frame_piece_reads_no_colour_column() {
         let src = include_str!("../shaders/object.wesl");
         let vertex = &src[src.find("fn vertex").unwrap()..src.find("fn shadow_at").unwrap()];
         let per_vertex = &vertex[vertex
@@ -400,11 +389,11 @@ mod tests {
         let house = &house[..house.find("} else if f == TREE {").unwrap()];
         let frame = &house[house.find("if params.extra.w >= 1.0 {").unwrap()..];
         let (frame, rest) = frame.split_at(frame.find("} else {").unwrap());
-        // The ambient is the light's, times hook W17b's occlusion (1 without).
+        // The ambient is the light's.
         assert!(
             frame.contains("let frame = light.light_color.rgb * in.color.x * shadow + ambient;")
         );
-        assert!(fragment.contains("let ambient = light.ambient.rgb * occlusion;"));
+        assert!(fragment.contains("let ambient = light.ambient.rgb;"));
         assert!(frame.contains("rgb = frame * tex.rgb;"));
         assert!(frame.contains("alpha_test = false;"));
         for sampled in ["second", "third", "params.extra.x"] {
@@ -415,14 +404,14 @@ mod tests {
         assert!(rest.contains("textureSample(third, third_sampler, in.uv1)"));
     }
 
-    // GFX-WATER-4.2 (T16b): the surface normal is the plain mean of the two
-    // wave texels' normals, not normalised: (0.6, 0.5, 1.0) and (0.5, 0.6,
-    // 1.0) give (0.1, 1.0, 0.1) in the game frame (x from red, up from blue,
-    // z from green), length 1.01; the shader's wave_normal and mean, done
+    // GFX-WATER-4.2 (GFX-WATER T16b): the surface normal is the plain mean of
+    // the two wave texels' normals, not normalised: (0.6, 0.5, 1.0) and (0.5,
+    // 0.6, 1.0) give (0.1, 1.0, 0.1) in the game frame (x from red, up from
+    // blue, z from green), length 1.01; the shader's wave_normal and mean, done
     // here on the CPU, and the shader's own lines.
     // spec: GFX-WATER-4.2
     #[test]
-    fn t16b_the_wave_normal_is_the_plain_mean() {
+    fn the_wave_normal_is_the_plain_mean() {
         let src = include_str!("../shaders/water.wesl");
         assert!(src.contains("let n = 0.5 * (n0 + n1);"));
         assert!(!src.contains("normalize(n0 + n1)"));
@@ -437,16 +426,16 @@ mod tests {
         }
     }
 
-    // GFX-WATER-4.5a (T19): a surface pixel with colour (0.6, 0.7, 0.8) and
-    // alpha 0.3 after 4.3 / 4.4, highlight S = 0.1. (i) lit: colour 0.64,
-    // 0.73, 0.82, alpha 0.335; (ii) in a shadow at noon (s = 0.1): x 0.9
-    // first, colour 0.586, 0.667, 0.748, alpha 0.305; (iii) in a shadow at
-    // hour 0 (s = 0.8): as (i); (iv) shadows off (the lookup gives lit): as
-    // (i). The map border's material in (ii): as (i). The shader's tail done
-    // here on the CPU, and the shader's own lines and their order.
+    // GFX-WATER-4.5a (GFX-WATER T19): a surface pixel with colour (0.6, 0.7,
+    // 0.8) and alpha 0.3 after 4.3 / 4.4, highlight S = 0.1. (i) lit: colour
+    // 0.64, 0.73, 0.82, alpha 0.335; (ii) in a shadow at noon (s = 0.1): x 0.9
+    // first, colour 0.586, 0.667, 0.748, alpha 0.305; (iii) in a shadow at hour
+    // 0 (s = 0.8): as (i); (iv) shadows off (the lookup gives lit): as (i). The
+    // map border's material in (ii): as (i). The shader's tail done here on the
+    // CPU, and the shader's own lines and their order.
     // spec: GFX-WATER-4.5a
     #[test]
-    fn t19_the_water_takes_shadows() {
+    fn the_water_takes_shadows() {
         let src = include_str!("../shaders/water.wesl");
         let fragment = &src[src.find("fn fragment").unwrap()..];
         assert!(fragment.contains("if params.opacity.z > 0.5 {"));
@@ -490,17 +479,16 @@ mod tests {
         close(tail(0.0, 0.1, false), lit);
     }
 
-    // GFX-WATER-4.5a (b), T21 (Q-1039 answered): the default camera at tick
-    // 1500, eye (-331.05, 67.02, -222.47), the water point under the
-    // picture's centre p = (-331.0, -172.1), N_x = 0.1, N_z = 0.2,
-    // reflectionNoise 1.2: c = eye + (63.0, 19.9) = (-268.05, -202.57), D =
-    // (0.160, 0.164) + (0.476, -0.230) = (0.64, -0.07), the tap at (-330.4,
-    // -172.2); with N_x = N_z = 0 the point itself. The shader's function
-    // done here on the CPU in Bevy's frame, and the shader's constants and
-    // call.
+    // GFX-WATER-4.5a (b), GFX-WATER T21: the default camera at tick 1500, eye
+    // (-331.05, 67.02, -222.47), the water point under the picture's centre p =
+    // (-331.0, -172.1), N_x = 0.1, N_z = 0.2, reflectionNoise 1.2: c = eye +
+    // (63.0, 19.9) = (-268.05, -202.57), D = (0.160, 0.164) + (0.476, -0.230) =
+    // (0.64, -0.07), the tap at (-330.4, -172.2); with N_x = N_z = 0 the point
+    // itself. The shader's function done here on the CPU in Bevy's frame, and
+    // the shader's constants and call.
     // spec: GFX-WATER-4.5a
     #[test]
-    fn t21_the_water_takes_its_shadow_at_the_shifted_point() {
+    fn the_water_takes_its_shadow_at_the_shifted_point() {
         use super::REFLECTION_NOISE;
         let src = include_str!("../shaders/water.wesl");
         assert!(src.contains("const SHADOW_SHIFT_X: vec2<f32> = vec2<f32>(1.33, 1.37);"));
@@ -529,30 +517,6 @@ mod tests {
         assert_eq!(shift(p, eye, [0.0, 0.0], REFLECTION_NOISE), p);
     }
 
-    // spec: none (hook W18: no foam by default, a project's foam passed on)
-    #[test]
-    fn the_shore_foam_is_off_by_default() {
-        use super::*;
-        assert_eq!(foam_params(None), (Vec4::ZERO, Vec4::ZERO));
-        let foam = crate::extend::ShoreFoam {
-            reach: 300.0,
-            colour: [0.9, 0.95, 1.0],
-            strength: 0.6,
-        };
-        assert_eq!(
-            foam_params(Some(foam)),
-            (
-                Vec4::new(0.9, 0.95, 1.0, 0.6),
-                Vec4::new(300.0, 0.0, 0.0, 0.0)
-            )
-        );
-        let none = crate::extend::ShoreFoam {
-            strength: 0.0,
-            ..foam
-        };
-        assert_eq!(foam_params(Some(none)), (Vec4::ZERO, Vec4::ZERO));
-    }
-
     // GFX-WATER-4.5a (a), 6.1: the map border's water is the surface's
     // material with the shadow test off; everything else the same.
     // spec: GFX-WATER-4.5a, GFX-WATER-6.2
@@ -571,15 +535,12 @@ mod tests {
                 light_color: Vec4::ONE,
                 ambient: Vec4::ZERO,
                 mirror: Vec4::ZERO,
-                foam: Vec4::ZERO,
-                foam_reach: Vec4::ZERO,
-                study: Vec4::ZERO,
-                study_water: [Vec4::ZERO; 3],
             },
             wave0: Handle::default(),
             wave1: Handle::default(),
             world: Handle::default(),
             mirror: Handle::default(),
+            scene: Handle::default(),
         };
         let border = crate::render::view3d::skirt_material(surface.clone());
         assert_eq!(border.params.opacity, Vec4::new(0.85, 0.94, 0.0, 0.0));

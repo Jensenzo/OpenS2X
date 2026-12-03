@@ -27,7 +27,8 @@ fn check_vector(rel: &str, wrapped_size: usize, plain_size: usize, sha256_hex: &
 macro_rules! whole_file_vectors {
     ($($name:ident: $rel:expr, $wrapped:expr, $plain:expr, $sha:expr;)*) => {
         $(
-            // spec: FMT-RC-1.3, FMT-RC-1.6, FMT-RC-6.1 (T1 to T7: whole files)
+            // spec: FMT-RC-1.3, FMT-RC-1.6, FMT-RC-6.1 (FMT-RC T1 to T7: whole
+            // files)
             #[test]
             fn $name() {
                 check_vector($rel, $wrapped, $plain, $sha);

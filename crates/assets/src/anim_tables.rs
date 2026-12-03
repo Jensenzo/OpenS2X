@@ -6,8 +6,8 @@
 
 use crate::xml;
 
-/// GFX-ANIM-1.1: a Sound or Particle child of an animation, `start` in
-/// animation seconds.
+/// A Sound or Particle child of an animation, `start` in animation seconds
+/// (GFX-ANIM-1.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnimEvent {
     pub sound: bool,
@@ -34,9 +34,9 @@ impl AnimEntry {
     }
 }
 
-/// GFX-ANIM-1.4: a `RandomAnimations/Random` set: for settlers carrying
-/// `item` (or all others), its delays in seconds and its clips with their
-/// probabilities.
+/// A `RandomAnimations/Random` set: for settlers carrying `item` (or all
+/// others), its delays in seconds and its clips with their probabilities
+/// (GFX-ANIM-1.4).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RandomSet {
     pub item: Option<String>,

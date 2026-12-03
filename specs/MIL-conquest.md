@@ -83,7 +83,12 @@ one soldier and a building with no soldier left burns down.
      same field, finished, with the old building's tribe look; it claims its
      range and explores at once (TER-2.2), which may send "Lost Territory."
      messages (TER-3.3); its coin switch and other settings start at their
-     creation defaults (MIL-PROM-3.2, MIL-SOL-4.6). **Created finished, it levels its
+     creation defaults (MIL-PROM-3.2, MIL-SOL-4.6).
+     **An upgrade under way is forgotten** (2026-12-03, E-mil-059: code reading, a memory picture,
+     experiment build; high): the new building has the old one's present type with **that type's
+     size**; the larger size the old building blocked since its upgrade began is gone, so the extra
+     fields are walkable again. Test T31.
+     **Created finished, it levels its
      ground at once (2026-11-30; E-mil-050, the war recording's heights table and an experiment
      build; high for this case):** a building of a levelled size (medium, large or harbour)
      whose six neighbours are not all at its own field's height sets them to that height, each
@@ -134,9 +139,10 @@ one soldier and a building with no soldier left burns down.
   AI-CON-9.3, with remains; measured T17, E-ai-021), or demolished by the
   human player (`remove-building`, with remains: 4.1b) loses its land if it had claimed (TER-4.1), its open requests
   are cancelled, and it leaves every world list. With remains, a ruin is left
-  that burns (`rm_setBurningTime`, `ECO-time-units.md`); the headquarters
-  never leaves a ruin. Confidence: high for the steps; the remains contents
-  are not specified here.
+  that burns (`rm_setBurningTime`, `ECO-time-units.md`), **a captured headquarters
+  too** (corrected 2026-12-02, E-mil-053: recorded, on the castle's field from the
+  tick it falls for the 333 ticks; "the headquarters never leaves a ruin" contradicted 2.1).
+  Confidence: high for the steps; the remains contents are not specified here.
 - **MIL-CON-4.1a The burning ruin blocks its field.** While a ruin burns, its field
   is marked like a building's field (Blocked, `ECO-building-placement.md` ECO-PLACE-5.1): no
   building, site or flag can be placed on it and the placement classes of the fields
@@ -154,7 +160,13 @@ one soldier and a building with no soldier left burns down.
   recorded).
   **What is left after the fire (2026-11-09 c, Q-150; `remains.lua`):** the three remains
   kinds (small, medium, large: `RuinSmall01`, `RuinMedium01`, `RuinLarge01`) all burn **333
-  ticks** (the script's earlier 600 is commented out), and the "doodad after finished" line
+  ticks** (the script's earlier 600 is commented out); **the count goes down in the
+  buildings' part of the tick** (`ECO-requests-dispatch.md` ECO-REQ-0.2: after the buildings, before
+  the request queue and the settlers; 2026-12-03, E-mil-061: code reading, recording, experiment build;
+  high), so in its last tick the settlers already walk over the freed fields; a ruin made in the
+  buildings' part of tick T (land lost) counts in T and is gone in T + 332, one made later in T
+  (a soldier's capture, a computer player's tear-down at the tick's end) in T + 333; one made by a player's
+  command, before that part, in T + 332 too (by the order; not measured). Tests T33, T34. The "doodad after finished" line
   (`rm_setDoodadAfterFinished`, a debris doodad) is commented out for all three, so a ruin that
   has burnt out leaves **nothing**: the ruin disappears and its field is free again. Which
   removals leave a ruin is 4.1's list (the human player's demolish included, 4.1b). Confidence:
@@ -205,6 +217,26 @@ one soldier and a building with no soldier left burns down.
   **Numbers (`SIM-game-start.md` SIM-START-4.2):** the removed building's
   remains take their number **after** the stock's settlers have taken theirs
   (one per settler), not before them. Test T22.
+  **The whole order (added 2026-12-02, E-mil-053: the war recording, code reading for the stock's walk and an
+  experiment build; high):** the stock's settlers, **in ascending profession id read as a signed 32-bit
+  number** and one after the other within a profession; then the renumberings of the roads that go
+  with the land (SIM-START-4.3); then the remains. Tests T24, T25.
+  **Which part of the tick (the same evidence):** a castle is taken in the soldiers' part
+  (ECO-REQ-0.2), after the workers', builders', carriers' and levellers' parts: the settlers of those
+  lists stand ordered at progress 0 in that tick, and only the specialists (geologist, scout), whose
+  part comes after, advance in it (0.045).
+  **A castle's donkeys (the same evidence; high for the eight of one castle, not traced in the code):** they are made standing on the door field with no walk, start the door
+  step at progress 0 in their next update, when the castle and its flag are gone, and are sent home
+  where that step ends, on the castle's field (A; they stand A, A + 1, A + 2 and go on at progress 0 in
+  A + 3), while the others walk on to the field of the flag. Test T25.
+  **A storehouse's donkey (2026-12-02, E-mil-055: the four-player recording and an experiment build; medium-high, one
+  donkey, not traced in the code):** he too starts the door step one tick after the other stock's
+  settlers, at progress 0. His flag still stands, so he walks to the flag's field and is sent home there, one tick
+  behind the others all the way. Test T26.
+  **The same with the flag gone (2026-12-03, E-mil-058: recording and experiment build; high):** the
+  first step, from a door the door step (T25), without one the step to the field of the flag, is ordered
+  one tick after the other settlers whether or not the flag still stands; where it ends he is sent home
+  (A; at progress 0 in A + 3). Test T30.
 - **MIL-CON-4.4 Remains: material put on the flag (Q-062).** A building
   removed **with** remains (any type except the headquarters) gives back
   part of its building material as wares put on **its flag**:
@@ -222,7 +254,9 @@ one soldier and a building with no soldier left burns down.
      id order, one ware of each good with something left per round, rounds
      repeated until all are handed out. A ware is only put down while the
      flag holds fewer than the flag package limit (6, TRN-ROAD-5.2); a ware
-     that does not fit is **lost**.
+     that does not fit is **lost**. The flag's count is the one of
+     TRN-CARRY-4.1: the wares lying there **and the places kept for wares on
+     their way to it** (corrected 2026-12-02, E-mil-057, T29).
   `round(x)` is `trunc(x + 0.5)`. These wares are made first (each takes its
   object number, `SIM-game-start.md` SIM-START-4.2), before the building
   leaves the lists; the ruin is made after the removal and takes the next
@@ -265,8 +299,10 @@ one soldier and a building with no soldier left burns down.
      the idle check runs from the next update on.
 - **MIL-CON-5.3 Target.** Among all military buildings of players that are
   enemies of the catapult's owner (world list order): not a headquarters;
-  occupied (territory applied); not having interceptors out for it while
-  fewer than 2 of its soldiers are present; with `dist(catapult, building) <=
+  occupied (territory applied); not **under attack** (some soldier, whoever's, has it
+  as his attack target) while fewer than 2 of its soldiers are present (corrected
+  2026-12-03, E-mil-060: code reading, recording, experiment build; high; it was read as
+  its interceptors being out; T32); with `dist(catapult, building) <=
   12`. The nearest wins; on equal distance the first in the list. The aim
   field is that building's field. Confidence: high.
 - **MIL-CON-5.4 The shot.**
@@ -280,7 +316,10 @@ one soldier and a building with no soldier left burns down.
      except that when `n > 3` it is `6 - n` (as the original computes it). The
      turn takes `(steps + 1) x 11` ticks (`cfg_setCatapultRotationTimeFactor`);
      afterwards the facing is `n`.
-  3. Throw: one stone is taken from the stock (and a new one ordered); the
+  3. Throw: one stone is taken from the stock and **exactly one** new one is
+     ordered, whatever the production switch and the stock limit say (added
+     2026-12-02, E-mil-055: code reading, the four-player recording and an
+     experiment build; high; T27); the
      flight takes `dist(catapult, landing field) x 11` ticks
      (`cfg_setCatapultFlightTimeFactor`).
   4. Impact: if the landing field equals the aim field and a building stands
@@ -294,6 +333,11 @@ one soldier and a building with no soldier left burns down.
   owner's kill statistic rises by 1. Then, if no present soldier is left, the
   building is removed with remains (MIL-CON-4). So a hit on a building with
   0 or 1 present soldier destroys it. Confidence: high.
+  **How he dies (2026-12-02, E-mil-055: code reading, two recordings and an experiment build; high):** he is
+  not taken away at once. In the hit's tick he leaves the building's soldiers and starts the step from the
+  building's field to its flag at progress 0, dying: the 28 ticks of `TRN-carriers-transport.md` TRN-CARRY-7.1 run
+  while he walks. His skeleton lies on the point of the field he is then on (the building's, in the 14th
+  tick of a level step) and takes its object number then. Test T28.
 - **MIL-CON-5.6 Hit chance.** `P(hit) = (13 - d) / 19` for `d` 0..12: 12/19
   at `d = 1`, 1/19 at `d = 12`. Confidence: high (follows from 5.4).
 
@@ -349,6 +393,17 @@ Confidence: high for texts and recipients.
 | T21 | 5.2a: a catapult with 2 stones, production on, its operator idle, an enemy occupied guard house at distance 8 placed at update u + 400 | operator updates | the idle check passes in u; searches at u + 301 (none found, step goes on) and u + 602 (found): the shot starts in u + 602. Switch production off at u + 500: the same (the search goes on and shoots at u + 602); after the shot one stone is left and the idle check fails while production is off |
 | T22 | 4.3 (how the stock's settlers walk out; their numbers): E-trace-019 (R6, the war), counter 25 258: eight of player 2's buildings go with lost land, the harbour 17198 on (62, 31) (flag (63, 30)) among them, with a leveller in its stock | the leveller's rows; the numbers | the leveller (number 22254: the stock's settlers are numbered before the harbour's remains) is on the door (62, 31) at 25 259, walking to (63, 30) (progress 0.045); on the flag in 25 281 (A) in the going-home state, standing 25 281, 25 282, 25 283; his walk home (63, 30) -> (62, 30) at progress 0 in 25 284 (A + 3). Walking on from the flag without the stand, or numbering the remains first, makes the war's settlers differ from 25 290 (experiment build: 25 290 -> 25 310 with both) |
 | T23 | 2.2 step 4, the levelling of the new building (E-mil-050): E-trace-019 (R6, the war), player 3 takes player 2's military building on (47, 19) (field height 137) in counter 28 994 (the new building's first row 28 995); the site on (46, 20) beside it had levelled the samples around to 762 and others (its last rows 28 842) | the samples within 3 fields (the heights table's rows of 28 842 and 28 995) | 160 of the 525 samples changed, e.g. (186, 80) 762 -> 137, (185, 80) 692 -> 255, (184, 78) 727 -> 266, (185, 79) 733 -> 170; still so in the full picture of 40 000. Forester 16334 walking back from his spot (46, 20) in counter 29 400 takes the sample step (185, 80) -> (184, 81) at 0.072 a tick (a rise of class 1). Without the levelling (the samples left at 692 / 762) that step is level (0.09) and the war's settlers differ from trace tick 29 410, the generator from 29 446; with it (experiment build) 29 770 and 29 765, every other pair unchanged. Taking the mean first (ECO-HQ-4.8a) gives 336 instead of 137 |
+| T24 | 4.3 (the order of the settlers): the war (E-trace-019), the storehouse (42, 15) lost at about counter 32 825 | the numbers and professions | 24 030 DD2DAEBE, 24 031 2195BC53, 24 032 2740000E, 24 033 and 24 034 2C50533E, 24 035 35A82813, 24 036 6EBA970E. Experiment build: war 32 860 / 33 620 / 33 118 -> 33 090 / 33 620 / 33 118 |
+| T25 | 2.1, 4.1, 4.3 (a castle falls): the war, player 2's castle on (52, 24), door field (51, 25), flag (52, 23), taken in counter 38 339 with 81 settlers in stock and three roads on the land that goes | the numbers; the rows of 38 339 and after | 25 225 (862797A3) .. 25 305 (6EBA970E) the settlers in signed id order, 25 306 .. 25 317 the three roads' twelve renumberings, 25 318 the remains on (52, 24), gone at 38 672. Rows of 38 339: all on (51, 25); the workers, builders and levellers on the step to (52, 24) at progress 0, the specialists at 0.045, the eight donkeys (25 237 .. 25 244) standing. The donkeys on that step at progress 0 in 38 340, on (52, 24) from 38 363, a wander step at progress 0 in 38 366; the others go on to (52, 23) at 0 in 38 362, stand there from 38 385 and go on at 0 in 38 388. Experiment build, with MIL-ATK T52: war 38 340 / 38 410 / 38 340 -> 39 160 / equal / equal over 40 000 ticks |
+| T26 | 4.3 (a storehouse's donkey; E-mil-055): E-trace-044 (four players), the storehouse (44, 18) with the flag (44, 17) falls before the settlers' part of counter 28 439; stock: donkey 22627, two builders and two levellers (22628 .. 22631) | their rows | in 28 439 the donkey's step to the flag is at progress 0, the four others' at 0.045; the flag still stands; on the road walk home in 28 469 the donkey is at 0.18, the others at 0.225 (recorded) |
+| T27 | 5.4 (3) (one stone ordered; E-mil-055): E-trace-044, catapult 16085 on (49, 20), production off since 21 589, throws at (40, 19) in 28 560; the stone lands in 28 692 | its stone orders | one, served by the castle (51, 25) at about 28 635 (helper 22747, ware 22748). Filing none while the production is off makes no ware. Experiment build (with T26): settlers / buildings / generator 28 640 / 28 760 / 28 638 -> 28 700 / 30 300 / 28 858 |
+| T28 | 5.5 (the victim; E-mil-055): the same shot: soldier 21083 in (40, 19), flag (41, 18) | his rows | dying on the step (40, 19) -> (41, 18): 0.36 at 28 699, 0.81 at 28 709, standing on (41, 18) at 28 719, then gone; skeleton 22760 on (162, 76). E-trace-038 (the catapult game) has three of the kind (soldiers 29458, 33062, 29635). Experiment build: 28 700 / 30 300 / 28 858 -> 28 860 / 30 300 / 28 858 |
+| T29 | 4.4 step 5 (E-mil-057): E-trace-041 (Paradise Island), player 2's woodcutter's hut 472089 on (183, 165), torn down at counter 14 175, its flag (184, 164) holding 4 lying wares and 2 places kept for wares two carriers are bringing (473372, 473711) | wares and numbers | no plank is made: the first object made by the removal's end is the ruin 474040, directly after the renumbering's 474 037 .. 474 039. Counting only the 4 lying wares makes a plank and every later number one higher |
+| T30 | 4.3 (a storehouse's donkey, flag gone; E-mil-058): E-trace-038 (catapult game), player 3's storehouse 27765 on (35, 31) and its flag (36, 30) fall in counter 31 357 | the stock's worker 33382 and donkey 33383 | 33382 is at 0.045 of his step in 31 357; the donkey starts (35, 31) -> (36, 30) at progress 0 in 31 357, one tick later (0.09 in 31 359), stands on (36, 30) from 31 380 and goes on at progress 0 in 31 383 |
+| T31 | 2.2 step 4 (a conquered upgrade; E-mil-059): E-trace-044 (four players), player 2's tower 19567 on (40, 19), being made a fortress since about 24 000, taken in counter 28 439 as 22606 by player 3 | its size; walks beside it | 22606 blocks as a medium building (memory picture of 31 000); soldiers 21944 and 22440 walk over (40, 20), (41, 20) from 31 589. Keeping the fortress's size sends them round: settlers differ from 31 470 instead of 32 690 |
+| T32 | 5.3 (E-mil-060): E-trace-038 (catapult game), counter 36 758: player 4's catapult 18235 (55, 17), 4 stones, its 301 updates over; player 3's building 35960 (58, 27) is attacked by player 4's soldiers 25176 and 33144, one soldier (34092) is present, another stands ready to step out | the search | no target: no shot and neither of its two draws in that counter; searched again 302 updates later. Shooting there differs from 36 759 instead of 37 748 |
+| T33 | 4.1a (the last tick; E-mil-061): E-trace-044 (four players), the castle's ruin 24094 on (52, 24) ends in counter 35 307; homeless settlers 24066 on (50, 24) and 24078 on (50, 23) draw a wander step in that counter | their steps | to (50, 23) and (51, 24): (51, 24), in the ruin's footprint, counts as walkable. Freed after the settlers: to (49, 23) and (51, 23), the game differs from 35 310 |
+| T34 | 4.1a (a ruin of lost land; E-mil-061): E-trace-044, the ruins 24255 .. 24282 made by lost land in counter 35 308, 24275 on (49, 15) among them | homeless settler 19202 on (49, 14), wander step of counter 35 641 | to (49, 15), free since 35 640; with 333 ticks for it he goes to (50, 14) |
 
 ## Evidence
 
@@ -374,6 +429,13 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-mil-038, E-trace-019 | code reading, recording, experiment build | (session 2026-11-22 pm): the conquest's steps re-read (the attackers collected and re-linked; no interceptor unlinked); R6's duel of 16608 and 18814 across the take-over of (31, 21), trace ticks 17 590 .. 17 650 | 2.2 step 1 corrected (T19) |
 | E-mil-048, E-trace-019 | recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the war's settlers and buildings tables at counters 25 250 .. 25 310 and its object counter | 4.3 the stock's walk out and numbers (T22) |
 | E-mil-050, E-trace-019 | recording, experiment build | (session 2026-11-30 points): E-trace-019 heights table (sites 22899, 23069: counters 28 118 .. 28 995), full heights of 40 000, buildings table, forester 16334's rows 29 300 .. 29 500 | 2.2 step 4 the new building's levelling (T23) |
+| E-mil-053, E-trace-019 | recording, code reading, experiment build | (2026-12-02): the objects, settlers and buildings tables at 32 825 and 38 338 .. 38 400 | 2.1, 4.1, 4.3 (T24, T25) |
+| E-mil-055, E-trace-044, E-trace-038 | code reading, recordings, experiment build | (2026-12-02): the settlers, objects and wares tables at 28 439 .. 28 469 and 28 560 .. 28 720; the throw's stone order and the hit's victim in the code | 4.3 (T26), 5.4 (T27), 5.5 (T28) |
+| E-mil-057, E-trace-041 | code reading, recording, experiment build | (session 2026-12-04 points): the flag's ware list used by the removal; the objects and wares tables at 14 175 | 4.4 step 5 (T29) |
+| E-mil-058, E-trace-038 | recording, experiment build | (session 2026-12-04 points): the settlers table, 33382 and 33383 at 31 357 .. 31 390 | 4.3 (T30) |
+| E-mil-059, E-trace-044 | code reading, memory picture, experiment build | (session 2026-12-04 points): the taken building's making and its blocked fields; picture of 31 000; soldiers 21944 and 22440 | 2.2 step 4 (T31) |
+| E-mil-060, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the catapult's target search (the building's attacker list, the one AI-MIL-5.5 reads); generator and soldiers at 36 749 .. 36 769 | 5.3 (T32) |
+| E-mil-061, E-trace-044 | code reading, recording, experiment build | (session 2026-12-04 points): the buildings' pass with the ruins' countdown after it; settlers 24066, 24078 at 35 299 .. 35 309 and 19202 at 35 639 .. 35 649 | 4.1a (T33, T34), ECO-REQ-0.2 |
 | data | script | `buildings.lua` (catapult), `config.lua` | radius, stock, time factors |
 
 ## Open questions

@@ -329,7 +329,16 @@ section byte for byte.
   the texture its models name. Named by nothing (no table, model, script or string of the executable) and taken as
   unused (medium): `buildings/Holzfaellerhaus.tga`, `PB_R_Headquarter01_L.tga`,
   `PB_R_Stone01.tga`, `marble1.tga`, `animals/Wolf.dds`, `items/GO_Warez01.dds`,
-  `map/objects/RS_TreeBroadLeaf04.dds`, `ships/flagTexture.dds`. Textures named only by a
+  `map/objects/RS_TreeBroadLeaf04.dds`, `ships/flagTexture.dds`. **Named only by unused models
+  (2026-12-01, E-gfx-081):** `buildings/PB_R_Misc01.tga`, `PB_R_Misc02.tga`, `PB_R_Roof01.tga`,
+  `PB_R_Roof01_N.tga`, `PB_R_Wood01.tga` (only `holzfaellerhuette.GR2` names them),
+  `buildings/PB_R_RuinSmall01.dds` (only `Ruin_Small.GR2`; the small ruin the game draws,
+  `PB_R_RuinSmall01.GR2`, names another texture) and `map/objects/RS_Wheat01.dds` (only
+  `RS_Wheatfield01.GR2`); those models are unused (GFX-GR2-4.6), so the textures are never read
+  (file-open trace: the small ruin was drawn, these files never read). Confidence: high. Also named by nothing (no table, script
+  or string of the executable): the clip `character/animations/bulldozer_shovel.GR2` (the leveller's
+  work clips are other files; file-open trace: levellers worked, this file was never read). Confidence:
+  high. Textures named only by a
   settings file (the forester hut's colour index, four tree textures of the landscape
   elements) are not covered by this rule. Confidence: medium (the base-name lookup is inferred from
   every reference resolving; not traced).
@@ -358,6 +367,8 @@ section byte for byte.
   `data/buildings/pb_r_stone01.tga`, `data/buildings/marble1.tga`,
   `data/buildings/pb_r_foresterhut01colorindex.*`, `data/animals/wolf.dds`,
   `data/items/go_warez01.dds`, `data/map/objects/rs_treebroadleaf04.dds`,
+  `data/buildings/pb_r_misc0?.tga`, `data/buildings/pb_r_roof01*.tga`, `data/buildings/pb_r_wood01.tga`,
+  `data/buildings/pb_r_ruinsmall01.dds`, `data/map/objects/rs_wheat01.dds`,
   `data/map/objects/rs_treebirch02.dds`, `data/map/objects/rs_treebirch03.dds`,
   `data/map/objects/rs_treebroadleaf02.dds`, `data/map/objects/rs_treebroadleaf03.dds`,
   `data/ships/flagtexture.dds`.

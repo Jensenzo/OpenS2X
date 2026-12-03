@@ -64,6 +64,7 @@ const H: u32 = 2;
 const CELLS: u32 = W * H;
 
 /// A complete 3 x 2 map with one or two of everything, padded to 128.
+#[expect(clippy::too_many_lines)]
 fn tiny_map() -> Writer {
     let mut w = Writer::default();
 
@@ -282,6 +283,7 @@ fn marker_hash_is_crc_of_section_name() {
 
 // spec: FMT-S2M-1.2, FMT-S2M-2.1, FMT-S2M-3.1, FMT-S2M-4.1, FMT-S2M-5.1, FMT-S2M-6.1
 #[test]
+#[expect(clippy::too_many_lines)]
 fn parses_every_section() {
     let w = tiny_map();
     let map = parse(&w.bytes).unwrap();
@@ -451,8 +453,8 @@ fn rejects_the_demo_map_header_version() {
     );
 }
 
-// FMT-S2M-1.6, FMT-SAV-4.1 (2026-11-11): `MapInfo` is read as written, 7
-// (maps) or 9 (the game's saves); 8 is neither and is unsupported, as is 10.
+// FMT-S2M-1.6, FMT-SAV-4.1: `MapInfo` is read as written, 7 (maps) or 9 (the
+// game's saves); 8 is neither and is unsupported, as is 10.
 // spec: FMT-S2M-1.6, FMT-SAV-4.1
 #[test]
 fn rejects_map_info_versions_nobody_writes() {
@@ -479,7 +481,7 @@ fn rejects_unknown_section_versions() {
     );
 }
 
-// T23 in miniature
+// FMT-S2M T23 in miniature
 // spec: FMT-S2M-1.6, FMT-S2M-3.1a
 #[test]
 fn rejects_the_uncorrected_logic_and_resources_versions() {
@@ -494,8 +496,8 @@ fn rejects_the_uncorrected_logic_and_resources_versions() {
     }
 }
 
-// T28, FMT-S2M-1.3: the none cursor is accepted only as an animal's step
-// target, and no other out-of-range value is accepted even there.
+// FMT-S2M T28, FMT-S2M-1.3: the none cursor is accepted only as an animal's
+// step target, and no other out-of-range value is accepted even there.
 #[test]
 fn none_cursor_is_rejected_outside_the_step_target() {
     // First start position: count, marker, then x and y.

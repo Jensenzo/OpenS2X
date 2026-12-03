@@ -37,8 +37,8 @@ impl Subtitles {
 mod tests {
     use super::*;
 
-    // UI-MENU-0.3, T14: Intro_01 from frame 33 to 403, then nothing until
-    // Intro_02 at 415; the last line stays to the end.
+    // UI-MENU-0.3, UI-MENU T14: Intro_01 from frame 33 to 403, then nothing
+    // until Intro_02 at 415; the last line stays to the end.
     #[test]
     fn intro_cues() {
         let s = Subtitles::parse(

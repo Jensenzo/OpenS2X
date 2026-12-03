@@ -64,22 +64,22 @@ impl Marks {
     }
 }
 
-/// GFX-VIEW-6.1: build-help icons are 1.6 x 1.6 units (`iconSize`) and
-/// moved 1 unit toward the camera in view space (`iconOffset` (0, 0, -1)).
+/// Build-help icons are 1.6 x 1.6 units (`iconSize`) and moved 1 unit toward
+/// the camera in view space (`iconOffset` (0, 0, -1)) (GFX-VIEW-6.1).
 pub const ICON_SIZE: f32 = 1.6;
 pub const ICON_OFFSET: f32 = 1.0;
 /// Height of the marks over the ground, so they are not hidden in it.
 const MARK_LIFT: f32 = 0.15;
 
-/// GFX-OBJ-2.6b: the world height of the plane that cuts a house being
-/// built: (H - 0.1) x m x 1.1111112 above its base, H the house model's
-/// height and m the main progress.
+/// The world height of the plane that cuts a house being built: (H - 0.1) x m x
+/// 1.1111112 above its base, H the house model's height and m the main progress
+/// (GFX-OBJ-2.6b).
 pub fn rising_plane(base: f32, height: f32, main: f32) -> f32 {
     base + (height - 0.1).max(0.0) * main * 1.111_111_2
 }
 
-/// GFX-OBJ-2.6a: how many of a site model's N pieces stand at frame
-/// progress f: min(N, floor((N + 1) f + 0.5)), in 32-bit floats.
+/// How many of a site model's N pieces stand at frame progress f: min(N,
+/// floor((N + 1) f + 0.5)), in 32-bit floats (GFX-OBJ-2.6a).
 pub fn site_stage(pieces: usize, frame: f32) -> usize {
     let s = ((pieces as f32 + 1.0) * frame + 0.5).floor();
     (s.max(0.0) as usize).min(pieces)
@@ -228,7 +228,7 @@ pub fn evade(evaders: &[Evader], start: f32, radius_scale: f32, scale: f32, dt: 
     out
 }
 
-/// GFX-ANIM-4.3: [`evade`] by testing every pair, in the order of `evaders`.
+/// [`evade`] by testing every pair, in the order of `evaders` (GFX-ANIM-4.3).
 pub(crate) fn evade_every_pair(
     evaders: &[Evader],
     start: f32,
@@ -277,8 +277,8 @@ pub(crate) fn evade_every_pair(
     out
 }
 
-/// GFX-ANIM-4.3: a settler's right side in the game frame (x, z) for its
-/// heading.
+/// A settler's right side in the game frame (x, z) for its heading
+/// (GFX-ANIM-4.3).
 pub fn right_of(heading: f32) -> [f32; 2] {
     [heading.cos(), -heading.sin()]
 }
@@ -310,11 +310,11 @@ pub fn decoration_field(sample: (u32, u32), width: u32, height: u32) -> Point {
     best.1
 }
 
-/// GFX-ANIM-3.8a (corrected Run D): the tree starts to fall in the first
-/// tick in which 3.0 s of game time (30 ticks) have passed since the
-/// woodcutter's work action started; its turn rate starts at (pi / 2) /
-/// (20 x globalSpeed) per second and grows 1.2 times per tick; each tick
-/// turns it by a tenth of the rate (ticks of 0.1 s).
+/// GFX-ANIM-3.8a: the tree starts to fall in the first tick in which 3.0 s of
+/// game time (30 ticks) have passed since the woodcutter's work action started;
+/// its turn rate starts at (pi / 2) / (20 x globalSpeed) per second and grows
+/// 1.2 times per tick; each tick turns it by a tenth of the rate (ticks of 0.1
+/// s).
 pub const FALL_START_TICKS: u64 = 30;
 pub const FALL_FIRST_TURN: f32 =
     std::f32::consts::FRAC_PI_2 / (20.0 * crate::animation::anim::GLOBAL_SPEED);
@@ -327,7 +327,7 @@ pub fn fall_start(began: u64) -> u64 {
     began + FALL_START_TICKS
 }
 
-/// GFX-ANIM-3.8a: a tree's state in its fall.
+/// A tree's state in its fall (GFX-ANIM-3.8a).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Fall {
     Standing,
@@ -338,11 +338,11 @@ pub enum Fall {
     Lying,
 }
 
-/// GFX-ANIM-3.8a, T11: how far a tree has turned at `now` (ticks with
-/// their fraction): after the j-th fall tick FALL_FIRST_TURN / 10 x
-/// (1.2^j - 1) / 0.2, drawn fully at the start of the next tick and
-/// interpolated toward it during the tick (GFX-ANIM-4.1); lying from the
-/// tick whose angle would pass pi / 2.
+/// GFX-ANIM-3.8a, GFX-ANIM T11: how far a tree has turned at `now` (ticks with
+/// their fraction): after the j-th fall tick FALL_FIRST_TURN / 10 x (1.2^j - 1)
+/// / 0.2, drawn fully at the start of the next tick and interpolated toward it
+/// during the tick (GFX-ANIM-4.1); lying from the tick whose angle would pass
+/// pi / 2.
 #[cfg(test)]
 pub fn fall_angle(began: Option<u64>, now: f32) -> Fall {
     fall_angle_from(began.map(fall_start), now)
@@ -368,12 +368,12 @@ pub fn fall_angle_from(start: Option<u64>, now: f32) -> Fall {
     Fall::Falling(turned(n) + (turned(n + 1.0) - turned(n)) * f)
 }
 
-/// GFX-ANIM-3.8a, 3.8c1 (Q-1087, E-gfx-078): the first fall tick the view
-/// draws for the tree on `field`, in a game loaded at tick `loaded_at` (none:
-/// a new game, every tick seen). A load restores no fall: a woodcutter still
-/// in his work action fells it again from upright, at W + 30 as in play when
-/// loaded before, else in the first tick after the load; a tree whose
-/// removal was under way at the load never falls.
+/// GFX-ANIM-3.8a, 3.8c1: the first fall tick the view draws for the tree on
+/// `field`, in a game loaded at tick `loaded_at` (none: a new game, every tick
+/// seen). A load restores no fall: a woodcutter still in his work action fells
+/// it again from upright, at W + 30 as in play when loaded before, else in the
+/// first tick after the load; a tree whose removal was under way at the load
+/// never falls.
 pub fn seen_fall_start(world: &World, field: Point, loaded_at: Option<u64>) -> Option<u64> {
     let began = world.felling_began(field)?;
     if let (Some(loaded), Some(s2_sim::DepositState::Removing { since, .. })) =
@@ -393,12 +393,12 @@ pub fn sink_seen(since: u64, loaded_at: Option<u64>) -> bool {
     loaded_at.is_none_or(|loaded| since >= loaded)
 }
 
-/// GFX-ANIM-3.8c, T11a, T11b: how far a deposit being removed (since tick
-/// `since`, gone in `gone_at`) has sunk at `now`, as a share of its box
-/// height h: each tick's target is 0.05 x its removal counter (20 -
-/// (gone_at - t) at the end of tick t, ECO-OUT-6.4), drawn fully at the
-/// start of the next tick and interpolated toward it during the tick, from
-/// 0 in the tick the removal starts.
+/// GFX-ANIM-3.8c, GFX-ANIM T11a, T11b: how far a deposit being removed (since
+/// tick `since`, gone in `gone_at`) has sunk at `now`, as a share of its box
+/// height h: each tick's target is 0.05 x its removal counter (20 - (gone_at -
+/// t) at the end of tick t, ECO-OUT-6.4), drawn fully at the start of the next
+/// tick and interpolated toward it during the tick, from 0 in the tick the
+/// removal starts.
 pub fn sink_fraction(since: u64, gone_at: u64, now: f32) -> f32 {
     if now < since as f32 {
         return 0.0;
@@ -409,14 +409,14 @@ pub fn sink_fraction(since: u64, gone_at: u64, now: f32) -> f32 {
     previous + (target(t) - previous) * now.fract()
 }
 
-/// GFX-ANIM-3.8b: the scale of a growing deposit of size s on top of its
-/// element's: height s, width min(3 s, 1).
+/// The scale of a growing deposit of size s on top of its element's: height s,
+/// width min(3 s, 1) (GFX-ANIM-3.8b).
 pub fn growth_scale(s: f32) -> [f32; 3] {
     let w = (3.0 * s).min(1.0);
     [w, s, w]
 }
 
-/// Hook W30b, `TreeGrowth::RootWidth` (a project's trees only): height s,
+/// A replaced tree, `TreeGrowth::RootWidth` (a project's trees only): height s,
 /// width the square root of s.
 pub fn root_width_growth(s: f32) -> [f32; 3] {
     let w = s.max(0.0).sqrt().min(1.0);
@@ -478,9 +478,9 @@ pub fn icon_column(class: s2_sim::Placement) -> Option<f32> {
     }
 }
 
-/// GFX-VIEW-6.1: the build-help icons: for every field whose build class
-/// is not 0, except the cursor field, the icon's anchor (game frame, the
-/// field's world point) and its atlas column.
+/// The build-help icons: for every field whose build class is not 0, except the
+/// cursor field, the icon's anchor (game frame, the field's world point) and
+/// its atlas column (GFX-VIEW-6.1).
 pub fn build_icons(world: &World, frame: &Frame, cursor: Option<Point>) -> Vec<([f32; 3], f32)> {
     let mut out = Vec::new();
     for field in world.terrain().fields() {
@@ -529,12 +529,12 @@ pub fn billboards(
     (positions, uvs, indices)
 }
 
-/// GFX-VIEW-6.2: a cursor sprite's top-left corner in `uiElements3`.
+/// A cursor sprite's top-left corner in `uiElements3` (GFX-VIEW-6.2).
 pub const CURSOR_SPRITE: [u32; 2] = [224, 96];
 pub const NO_ROAD_SPRITE: [u32; 2] = [192, 96];
 pub const ROAD_ON_SPRITE: [u32; 2] = [288, 128];
 
-/// GFX-VIEW-6.2: the slope arrow of a height class.
+/// The slope arrow of a height class (GFX-VIEW-6.2).
 pub fn slope_sprite(class: i8) -> Option<[u32; 2]> {
     let x = match class {
         0 => 288,

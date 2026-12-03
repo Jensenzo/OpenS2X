@@ -49,6 +49,7 @@ pub(crate) fn speed_hud(
 }
 
 /// Describe the field under the cursor.
+#[expect(clippy::too_many_lines)]
 pub(crate) fn hover_info(
     viewer: Res<Viewer>,
     view: Res<crate::render::view3d::View3d>,
@@ -517,7 +518,7 @@ pub(crate) fn describe_work(
     lines
 }
 
-/// ECO-HQ-4: levelling, frame and main work, materials and workers.
+/// Levelling, frame and main work, materials and workers (ECO-HQ-4).
 pub(crate) fn describe_site(
     world: &World,
     site: &s2_sim::ConstructionSite,

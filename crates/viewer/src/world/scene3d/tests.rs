@@ -374,9 +374,9 @@ fn site_stages() {
         first(16, 1),
         [7, 20, 33, 46, 59, 72, 85, 98, 111, 123, 136, 149, 162, 175, 188, 201]
     );
-    // T3i (Run D): stage 4, the four earth mounds (pieces 0 to 3, two
-    // with plank stacks and the shovel) and no posts, from decrement 46
-    // to 58; no ware objects are drawn at sites.
+    // T3i: stage 4, the four earth mounds (pieces 0 to 3, two with plank stacks
+    // and the shovel) and no posts, from decrement 46 to 58; no ware objects
+    // are drawn at sites.
     for k in 46..=58 {
         assert_eq!(site_stage(16, f(1, k)), 4, "decrement {k}");
     }
@@ -386,10 +386,9 @@ fn site_stages() {
 }
 
 // GFX-ANIM-4.1a: a logic jump of the target (4.5 or 1.5 units here) is
-// drawn over the next tick in six equal parts on a straight line, then
-// he walks normally. (Run D: the woodcutter's walk home, for which Run C
-// used this example, has no such jump any more; T16, T17 are now the
-// sim's `t16_t17_walk_home_table`.)
+// drawn over the next tick in six equal parts on a straight line, then he walks
+// normally. The woodcutter's walk home has no such jump (T16, T17: the
+// simulation's `walk_home_table`).
 #[test]
 fn logic_jump_slides_over_one_tick() {
     let frame = crate::render::world3d::Frame::new(32, 32);
@@ -431,7 +430,7 @@ fn logic_jump_slides_over_one_tick() {
 // movement until his next moving tick, then a one-tick slide from the
 // old drawn spot. The tick he arrives in still takes his position.
 #[test]
-fn t18_standing_settler_keeps_his_target() {
+fn standing_settler_keeps_his_target() {
     let (a, b, c) = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [5.0, 0.0, 2.0]);
     let mut m = Motion::new(a);
     m.tick(b, false);
@@ -446,12 +445,11 @@ fn t18_standing_settler_keeps_his_target() {
     assert_eq!(half, [3.0, 0.0, 1.0]);
 }
 
-// GFX-ANIM T11, 3.8a (corrected Run D): the fall starts in W + 30
-// (3.0 s of game time into the 55-tick work); after the j-th fall tick
-// 0.0043633 (1.2^j - 1) / 0.2: 0.0044 (W + 30), 0.1727 (W + 41),
-// 1.1826 (W + 51), 1.4235 (W + 52); in W + 53 it would pass pi / 2, so
-// it stops at the last angle drawn. A tick's target is drawn fully at
-// the start of the next tick (GFX-ANIM-4.1).
+// GFX-ANIM T11, 3.8a: the fall starts in W + 30 (3.0 s of game time into the
+// 55-tick work); after the j-th fall tick 0.0043633 (1.2^j - 1) / 0.2: 0.0044
+// (W + 30), 0.1727 (W + 41), 1.1826 (W + 51), 1.4235 (W + 52); in W + 53 it
+// would pass pi / 2, so it stops at the last angle drawn. A tick's target is
+// drawn fully at the start of the next tick (GFX-ANIM-4.1).
 #[test]
 fn tree_fall_angle() {
     assert_eq!(fall_angle(None, 100.0), Fall::Standing);
@@ -611,13 +609,12 @@ fn headquarters_game(h: i32) -> (World, Lookup, ModelTables) {
     (world, lookup, tables)
 }
 
-/// GFX-OBJ T27a (6.2, Q-221): road F-G asks for a donkey: both its
-/// flags' crossings move to texture 1, F's although its other road is
-/// plain; nothing moves back while the flags stand; a flag that is gone
-/// leaves the set.
+/// GFX-OBJ T27a (6.2): road F-G asks for a donkey: both its flags' crossings
+/// move to texture 1, F's although its other road is plain; nothing moves back
+/// while the flags stand; a flag that is gone leaves the set.
 // spec: GFX-OBJ-6.2 (GFX-OBJ T27a)
 #[test]
-fn t27a_donkey_crossings_stay() {
+fn donkey_crossings_stay() {
     let (f, g, h) = ((2, 2), (4, 2), (6, 2));
     let mut moved = std::collections::HashSet::new();
     let stands = |_: Point| true;
@@ -633,15 +630,14 @@ fn t27a_donkey_crossings_stay() {
     assert!(moved.contains(&f) && !moved.contains(&g));
 }
 
-/// GFX-OBJ-6.2a (d) "When the count is taken" (T47, Q-1048, F58): roads R1
-/// (2, 2)-(6, 2) and then R2 (6, 2)-(10, 2) and R3 (6, 2)-(6, 6) from flag F
-/// (6, 2) in turn: R1, the first road at F, runs to F; R2 and R3 stop 1/8 of
-/// their first step short of F (0.8722 on a 6-unit step); the far ends run
-/// home. With R1 removed R2 and R3 still stop short (a strip keeps its
-/// shape).
-// spec: GFX-OBJ-6.2a (T47)
+/// GFX-OBJ-6.2a (d) "When the count is taken" (T47): roads R1 (2, 2)-(6, 2) and
+/// then R2 (6, 2)-(10, 2) and R3 (6, 2)-(6, 6) from flag F (6, 2) in turn: R1,
+/// the first road at F, runs to F; R2 and R3 stop 1/8 of their first step short
+/// of F (0.8722 on a 6-unit step); the far ends run home. With R1 removed R2
+/// and R3 still stop short (a strip keeps its shape).
+// spec: GFX-OBJ-6.2a (GFX-OBJ T47)
 #[test]
-fn t47_the_first_road_at_a_flag_runs_to_it() {
+fn the_first_road_at_a_flag_runs_to_it() {
     let mut world = flat_world(20, 20);
     let player = s2_sim::PlayerId(0);
     let f = (6, 2);
@@ -683,7 +679,7 @@ fn t47_the_first_road_at_a_flag_runs_to_it() {
     // its row), and none of R2 lies closer to F than 0.8722 on the right.
     let frame = Frame::new(20, 20);
     let [x6, z6] = frame.field_xz(f.0, f.1);
-    let street = streets_in(&world, false, None, &ends, Paved::Ignored);
+    let street = streets_in(&world, false, None, &ends);
     let near: Vec<[f32; 3]> = street
         .positions
         .iter()
@@ -709,10 +705,10 @@ fn t47_the_first_road_at_a_flag_runs_to_it() {
     );
 }
 
-// GFX-OBJ-6.4 (a) to (c), F14: a strip of road from the headquarters'
-// flag to its field point, 6.0 long on flat ground and 2.0 wide (the
-// street width is the half width, 6.2); v runs from 0 at the flag to
-// 1.5 at the building, u from 0 to 1 across.
+// GFX-OBJ-6.4 (a) to (c): a strip of road from the headquarters' flag to its
+// field point, 6.0 long on flat ground and 2.0 wide (the street width is the
+// half width, 6.2); v runs from 0 at the flag to 1.5 at the building, u from 0
+// to 1 across.
 #[test]
 fn door_strip_from_flag_to_building() {
     let (world, _, _) = headquarters_game(0);
@@ -862,9 +858,9 @@ fn every_house_takes_its_slots_colour_column() {
     assert_eq!(house_of(&placed, site.at), Some(6.0 / 8.0));
 }
 
-// GFX-OBJ-8.1, T19: the headquarters carries its soldier flag with
-// all six meshes at the front right corner of its house box, turned
-// so its banners fly toward the flag; no border flag (8.2).
+// GFX-OBJ-8.1, GFX-OBJ T19: the headquarters carries its soldier flag with all
+// six meshes at the front right corner of its house box, turned so its banners
+// fly toward the flag; no border flag (8.2).
 #[test]
 fn headquarters_soldier_flag() {
     let (world, lookup, tables) = headquarters_game(5000);
@@ -916,9 +912,9 @@ fn headquarters_soldier_flag() {
     assert!(bare.iter().all(|p| p.key.0 != Kind::MilitaryFlag));
 }
 
-/// F55: the few doodads the view places again come out as the whole list gives
-/// them; under a building every doodad is gone (GFX-OBJ-1.4a iv), the switch
-/// on or off.
+/// The few doodads the view places again come out as the whole list gives them;
+/// under a building every doodad is gone (GFX-OBJ-1.4a iv), the switch on or
+/// off.
 // spec: GFX-OBJ-1.3, GFX-OBJ-1.4a
 #[test]
 fn some_doodads_are_placed_as_the_whole_list_places_them() {
@@ -969,7 +965,7 @@ fn some_doodads_are_placed_as_the_whole_list_places_them() {
     assert_eq!(few, from_all);
 }
 
-/// F55: the road meshes are looked at again when the roads, flags or buildings
+/// The road meshes are looked at again when the roads, flags or buildings
 /// changed, not when only time passed; ground that moved counts where something
 /// of theirs stands, not elsewhere on the map; and a new thing changes the number
 /// of its own square's mesh only.
@@ -1005,8 +1001,8 @@ fn road_meshes_wait_for_what_they_show() {
     assert_ne!(road_content(&world), before);
 }
 
-/// F55: the squares' meshes hold together what the whole map's strips hold, each
-/// road in the square of its first field, each crossing in that of its flag.
+/// The squares' meshes hold together what the whole map's strips hold, each road
+/// in the square of its first field, each crossing in that of its flag.
 // spec: GFX-OBJ-6.2, GFX-OBJ-6.4
 #[test]
 fn street_parts_add_up_to_the_whole_map() {
@@ -1033,17 +1029,9 @@ fn street_parts_add_up_to_the_whole_map() {
             .keys()
             .filter(|k| k.0 == part)
             .map(|k| {
-                street_part(
-                    &world,
-                    &frame,
-                    &moved,
-                    &road_ends_of(&world),
-                    part,
-                    k.1,
-                    false,
-                )
-                .positions
-                .len()
+                street_part(&world, &frame, &moved, &road_ends_of(&world), part, k.1)
+                    .positions
+                    .len()
             })
             .sum()
     };
@@ -1074,16 +1062,16 @@ fn street_parts_add_up_to_the_whole_map() {
     assert_eq!(road_chunk((48, 23)), (2, 0));
 }
 
-/// GFX-ANIM-3.8e, 4.1a, T16, T17 (F7, corrected Run D): a woodcutter's
-/// drawn position from 14 ticks before to 14 after he picks up the log,
-/// logged at quarter ticks with the view's tick rule (`Motion`, as
-/// `sync_movers` feeds it). He stands at the fine point through the
-/// work, drop and pickup, then walks home along the lattice back to his
-/// field and on: no slide and no jump; no quarter tick moves him more
-/// than a quarter of a free walk's tick (0.27 world units on level
-/// ground, at most about 0.3). Skipped without `S2_GAME_DIR`;
+/// GFX-ANIM-3.8e, 4.1a, T16, T17: a woodcutter's drawn position from 14 ticks
+/// before to 14 after he picks up the log, logged at quarter ticks with the
+/// view's tick rule (`Motion`, as `sync_movers` feeds it). He stands at the
+/// fine point through the work, drop and pickup, then walks home along the
+/// lattice back to his field and on: no slide and no jump; no quarter tick
+/// moves him more than a quarter of a free walk's tick (0.27 world units on
+/// level ground, at most about 0.3). Skipped without `S2_GAME_DIR`;
 /// `--nocapture` prints the log.
 #[test]
+#[expect(clippy::too_many_lines)]
 fn woodcutter_walks_home_without_a_jump() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
@@ -1119,7 +1107,7 @@ fn woodcutter_walks_home_without_a_jump() {
     // Per tick: the work step, the mover's target and moving flag, and
     // the view's motion after the tick.
     let mut log: Vec<(u64, s2_sim::Work, Motion)> = Vec::new();
-    // GFX-ANIM-3.1a, T19e: per tick, whether he plays a walk clip and
+    // GFX-ANIM-3.1a, GFX-ANIM T19e: per tick, whether he plays a walk clip and
     // whether a step is in progress.
     let mut clips: Vec<(u64, s2_sim::Work, bool, bool)> = Vec::new();
     let mut motion: Option<Motion> = None;
@@ -1224,7 +1212,7 @@ fn woodcutter_walks_home_without_a_jump() {
 /// Coast headquarters on the real rules. Skipped without `S2_GAME_DIR`.
 // spec: GFX-ANIM-5.2 (GFX-ANIM T10a), ECO-FOOD-5.3
 #[test]
-fn t10a_the_hunted_animal_dies_when_the_action_starts() {
+fn the_hunted_animal_dies_when_the_action_starts() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
@@ -1307,6 +1295,7 @@ fn t10a_the_hunted_animal_dies_when_the_action_starts() {
 /// `S2_GAME_DIR`.
 // spec: ECO-HQ-4.3a, ECO-HQ-4.6b, TRN-MOVE-2.5, GFX-VIEW-4.2
 #[test]
+#[expect(clippy::too_many_lines)]
 fn builder_and_leveller_walk_without_a_jump() {
     use crate::render::world3d::{SAMPLE_ROW_STEP, SAMPLE_STEP};
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
@@ -1428,16 +1417,16 @@ fn builder_and_leveller_walk_without_a_jump() {
     );
 }
 
-/// GFX-ANIM-3.8d, T20 (play test 11): a forester planting on the real
-/// rules plays his own work entry, `WorkLoop0Forester`, whose Sound events
-/// are the four shovel digs and "plant grows" (no chopping, no tree fall:
-/// the planted tree is not being felled); the sapling is not drawn while he
-/// digs (size 0) and appears when the planting ends at the start size 0.1,
-/// 0.3 wide and 0.1 high, then grows (GFX-ANIM-3.8b). Skipped without
-/// `S2_GAME_DIR`.
+/// GFX-ANIM-3.8d, GFX-ANIM T20: a forester planting on the real rules plays his
+/// own work entry, `WorkLoop0Forester`, whose Sound events are the four shovel
+/// digs and "plant grows" (no chopping, no tree fall: the planted tree is not
+/// being felled); the sapling is not drawn while he digs (size 0) and appears
+/// when the planting ends at the start size 0.1, 0.3 wide and 0.1 high, then
+/// grows (GFX-ANIM-3.8b). Skipped without `S2_GAME_DIR`.
 // spec: GFX-ANIM-3.8d (T20), GFX-ANIM-3.8b, ECO-OUT-6.1
 #[test]
-fn t20_forester_plants_with_his_own_sounds_and_a_sapling() {
+#[expect(clippy::too_many_lines)]
+fn forester_plants_with_his_own_sounds_and_a_sapling() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
@@ -1550,12 +1539,11 @@ fn t20_forester_plants_with_his_own_sounds_and_a_sapling() {
     assert!(later > 0.5 && later < 0.6, "{later}");
 }
 
-/// GFX-ANIM-3.8e (F7, Run D): the woodcutter's drawn position every
-/// frame (6 a tick, 60 frames a second at speed 1) from his last chop
-/// (W + 25) until he has reached the second field of his walk home,
-/// with the tree's fall angle and sink, written to `$S2_F7_LOG` (or
-/// printed). Compare with the table of 3.8e. Ignored: run with
-/// `--ignored`; needs `S2_GAME_DIR`.
+/// GFX-ANIM-3.8e: the woodcutter's drawn position every frame (6 a tick, 60
+/// frames a second at speed 1) from his last chop (W + 25) until he has reached
+/// the second field of his walk home, with the tree's fall angle and sink,
+/// written to `$S2_F7_LOG` (or printed). Compare with the table of 3.8e.
+/// Ignored: run with `--ignored`; needs `S2_GAME_DIR`.
 #[test]
 #[ignore]
 fn woodcutter_frames_from_last_chop() {
@@ -1662,7 +1650,7 @@ fn woodcutter_frames_from_last_chop() {
     assert!(home_fields.len() >= 3, "the walk home did not get far");
 }
 
-/// GFX-OBJ-1.4, T1, T2: an instance's yaw and size come from the
+/// GFX-OBJ-1.4, GFX-OBJ T1, T2: an instance's yaw and size come from the
 /// element's ranges; fixed ranges give fixed values.
 // spec: GFX-OBJ-1.4
 #[test]
@@ -1830,13 +1818,13 @@ fn character_names() {
     assert_eq!(soldier_kind(3), "Soldier3");
 }
 
-// ECO-PLACE T16 (ECO-PLACE-5.3): a decoration stands on the field whose
-// sample point is nearest: E-trace-014's decorations by the farm site on
-// (136, 58): fine (544, 234) on (136, 58), (540, 234) on (135, 58), (543, 236)
-// on (135, 59); the kept (549, 233) on (137, 58).
+// ECO-PLACE T16 (ECO-PLACE-5.3): a decoration stands on the field whose sample
+// point is nearest: the recorded decorations by the farm site on (136, 58):
+// fine (544, 234) on (136, 58), (540, 234) on (135, 58), (543, 236) on (135,
+// 59); the kept (549, 233) on (137, 58).
 // spec: ECO-PLACE-5.3 (ECO-PLACE T16)
 #[test]
-fn t16_a_decoration_stands_on_the_nearest_field() {
+fn a_decoration_stands_on_the_nearest_field() {
     let field = |s| decoration_field(s, 170, 170);
     assert_eq!(field((544, 234)), (136, 58));
     assert_eq!(field((540, 234)), (135, 58));
@@ -1845,14 +1833,14 @@ fn t16_a_decoration_stands_on_the_nearest_field() {
     assert_eq!(field((0, 0)), (0, 0));
 }
 
-// ECO-PLACE T17 (ECO-PLACE-5.3, Q-295): E-trace-006's decorations by the
+// ECO-PLACE T17 (ECO-PLACE-5.3): The decorations the original removes by the
 // start castles of MP_2P_Storm_Coast (160 x 64 fields): (114, 208), halfway
 // between (28, 52) and (29, 52), and (115, 208) stand on (29, 52); (561, 200)
-// on the flag field (140, 50); (561, 208) on (140, 52); (562, 208), halfway,
-// on (141, 52), the higher x.
+// on the flag field (140, 50); (561, 208) on (140, 52); (562, 208), halfway, on
+// (141, 52), the higher x.
 // spec: ECO-PLACE-5.3 (ECO-PLACE T17)
 #[test]
-fn t17_a_decoration_halfway_stands_on_the_higher_x() {
+fn a_decoration_halfway_stands_on_the_higher_x() {
     let field = |s| decoration_field(s, 160, 64);
     assert_eq!(field((114, 208)), (29, 52));
     assert_eq!(field((115, 208)), (29, 52));
@@ -1904,12 +1892,12 @@ fn poses_draw_four_numbers_per_instance_in_order() {
     assert_eq!(again.0, (360.0 * unit()).to_radians());
 }
 
-/// GFX-OBJ-1.4, T34: a road flag moves by -1.3 or +1.3 along z by the
-/// 32-bit hash of its field's sample (c, r) on the height lattice, i = r x
-/// (4 width + 1) + c, not of the field index: i = 0 gives v = 0x3434B6 and
-/// 0x4B746F = 0x3426 -> -1.3; on Storm Coast (width 170) (10, 11) is
-/// sample (42, 44), i = 30006, -1.3, and (130, 40) is (520, 160), i =
-/// 109480, v = 4211814, +1.3 (the field index 6930 would give -1.3).
+/// GFX-OBJ-1.4, GFX-OBJ T34: a road flag moves by -1.3 or +1.3 along z by the
+/// 32-bit hash of its field's sample (c, r) on the height lattice, i = r x (4
+/// width + 1) + c, not of the field index: i = 0 gives v = 0x3434B6 and
+/// 0x4B746F = 0x3426 -> -1.3; on Storm Coast (width 170) (10, 11) is sample
+/// (42, 44), i = 30006, -1.3, and (130, 40) is (520, 160), i = 109480, v =
+/// 4211814, +1.3 (the field index 6930 would give -1.3).
 // spec: GFX-OBJ-1.4
 #[test]
 fn road_flags_shift_by_the_sample_hash() {
@@ -1944,13 +1932,14 @@ fn road_flags_shift_by_the_sample_hash() {
     assert_eq!(seen, [true, true]);
 }
 
-/// GFX-OBJ-1.4, T32: a load gives the view a save's flags first (player 0
-/// to 7, each in its list order), then the file's deposits in list order
-/// (none for size -1), then the doodads, list 1, 2, 3, each by id (none for
-/// a type with no element), then what the game made: the flags in the order
-/// they were placed, the deposits not in the file, the signs. Four draws each.
+/// GFX-OBJ-1.4, GFX-OBJ T32: a load gives the view a save's flags first (player
+/// 0 to 7, each in its list order), then the file's deposits in list order
+/// (none for size -1), then the doodads, list 1, 2, 3, each by id (none for a
+/// type with no element), then what the game made: the flags in the order they
+/// were placed, the deposits not in the file, the signs. Four draws each.
 // spec: GFX-OBJ-1.4
 #[test]
+#[expect(clippy::too_many_lines)]
 fn a_load_gives_the_view_flags_deposits_then_doodads() {
     use s2_assets::landscape::{ElementType, LandscapeElement};
     use s2_assets::s2m::{Doodad, Doodads, FieldPos, SamplePos};
@@ -2061,13 +2050,13 @@ fn a_load_gives_the_view_flags_deposits_then_doodads() {
     assert_eq!(order[hq_flags.len()], want[0]);
 }
 
-/// GFX-OBJ-1.4, T32, T33: the first free game of a program run on Storm
-/// Coast: the first instance is the file's first deposit (id 11, field
-/// (65, 103)) with the unit draws 0.491558, 0.170283, 0.4644, 0.828969, the
-/// second deposit 12 on (66, 104); all 3212 deposits make instances, so the
-/// first doodad's draws start at draw 12849. Deposit 2093 on (136, 52)
-/// stands at its stored fine position (544, 207), not at its field's sample
-/// (544, 208). Skipped without `S2_GAME_DIR`.
+/// GFX-OBJ-1.4, GFX-OBJ T32, T33: the first free game of a program run on Storm
+/// Coast: the first instance is the file's first deposit (id 11, field (65,
+/// 103)) with the unit draws 0.491558, 0.170283, 0.4644, 0.828969, the second
+/// deposit 12 on (66, 104); all 3212 deposits make instances, so the first
+/// doodad's draws start at draw 12849. Deposit 2093 on (136, 52) stands at its
+/// stored fine position (544, 207), not at its field's sample (544, 208).
+/// Skipped without `S2_GAME_DIR`.
 // spec: GFX-OBJ-1.4, TRN-FREE-5.4
 #[test]
 fn storm_coast_loads_its_deposits_first() {
@@ -2135,11 +2124,10 @@ fn storm_coast_loads_its_deposits_first() {
     assert_eq!(tree, Some((544, 207)));
 }
 
-/// GFX-OBJ-1.3, GFX-OBJ-2.7, GFX-GR2-5.1 (Q-1029): the grain field's
-/// deposit is the landscape element `Wheatfield`, drawn as its mesh
-/// `LO_Wheat.GR2` with the weed shader (the wheat family), never
-/// `RS_Wheatfield01.GR2`, which the original does not read. Skipped without
-/// `S2_GAME_DIR`.
+/// GFX-OBJ-1.3, GFX-OBJ-2.7, GFX-GR2-5.1: the grain field's deposit is the
+/// landscape element `Wheatfield`, drawn as its mesh `LO_Wheat.GR2` with the
+/// weed shader (the wheat family), never `RS_Wheatfield01.GR2`, which the
+/// original does not read. Skipped without `S2_GAME_DIR`.
 // spec: GFX-OBJ-1.3, GFX-OBJ-2.7, GFX-GR2-5.1
 #[test]
 fn the_wheat_field_is_lo_wheat_with_the_weed_shader() {
@@ -2178,17 +2166,18 @@ fn the_wheat_field_is_lo_wheat_with_the_weed_shader() {
     }
 }
 
-/// GFX-OBJ-8.7 (T36): a finished hut torn down with remains (MIL-CON-4.1):
-/// in the same update its house collapses, in its slot's column, without
-/// its ground decal, sinking by H x c^2 as the clock rises 0.35 a second,
-/// and is gone at the first update after c reaches 1 (2.857 s); its ruin,
-/// `Roman_RuinSmall01` by the hut's remains, stands on its field from the
-/// same tick at the ruin entry's heading, on a copy of the hut's decal
-/// alone. A ruin knows the building it was; the headquarters' slot and the
-/// standing castle are untouched.
+/// GFX-OBJ-8.7 (GFX-OBJ T36): a finished hut torn down with remains
+/// (MIL-CON-4.1): in the same update its house collapses, in its slot's column,
+/// without its ground decal, sinking by H x c^2 as the clock rises 0.35 a
+/// second, and is gone at the first update after c reaches 1 (2.857 s); its
+/// ruin, `Roman_RuinSmall01` by the hut's remains, stands on its field from the
+/// same tick at the ruin entry's heading, on a copy of the hut's decal alone. A
+/// ruin knows the building it was; the headquarters' slot and the standing
+/// castle are untouched.
 // spec: GFX-OBJ-8.7, GFX-OBJ-2.2a
 #[test]
-fn t36_a_finished_building_collapses_onto_its_ruin() {
+#[expect(clippy::too_many_lines)]
+fn a_finished_building_collapses_onto_its_ruin() {
     use s2_sim::{BuildingSize, BuildingType};
     let p0 = s2_sim::PlayerId(0);
     let fields = 100 * 100;
@@ -2225,10 +2214,7 @@ fn t36_a_finished_building_collapses_onto_its_ruin() {
         delivered: Vec::new(),
         production_on: true,
         stock: Vec::new(),
-        worker: false,
-        number: None,
-        worker_number: None,
-        soldiers: Vec::new(),
+        ..Default::default()
     };
     let (castle_at, hut_at) = ((10, 10), (20, 20));
     let report = world.restore(&s2_sim::Restore {
@@ -2333,13 +2319,13 @@ fn t36_a_finished_building_collapses_onto_its_ruin() {
     assert!(!place(&slots).iter().any(|p| p.key.0 == Kind::Collapse));
 }
 
-/// GFX-OBJ-6.2c (T40): a flag on flat ground at height 0: the crossing is
-/// the hexagon of six triangles around the flag's point, corners at 2.25
-/// in the directions (sin a, 0, cos a), a = 60 .. 360, the texture flat in x
-/// and z.
-// spec: GFX-OBJ-6.2c (T40)
+/// GFX-OBJ-6.2c (GFX-OBJ T40): a flag on flat ground at height 0: the crossing
+/// is the hexagon of six triangles around the flag's point, corners at 2.25 in
+/// the directions (sin a, 0, cos a), a = 60 .. 360, the texture flat in x and
+/// z.
+// spec: GFX-OBJ-6.2c (GFX-OBJ T40)
 #[test]
-fn t40_the_crossing_is_a_hexagon() {
+fn the_crossing_is_a_hexagon() {
     let mut world = flat_world(60, 10);
     let player = s2_sim::PlayerId(0);
     let (start, far) = ((22, 2), (26, 2));
@@ -2389,15 +2375,15 @@ fn t40_the_crossing_is_a_hexagon() {
     );
 }
 
-/// GFX-OBJ-6.2c (T44): a flag at x 0, z 0 with sample height 0.5, a
+/// GFX-OBJ-6.2c (GFX-OBJ T44): a flag at x 0, z 0 with sample height 0.5, a
 /// waterway in direction 1 (south-east), land roads in 0 and 3, the terrain
-/// under the corners giving heights 0.6, 0.7, 0.4, 0.3, 0.45, 0.55 with
-/// normals n0 .. n5: corner 1 keeps the flag's height and takes corner 0's
-/// normal; the others lie on the terrain. With the waterway in direction 0
-/// instead, corner 0 keeps the flag's height with the normal (0, 1, 0).
-// spec: GFX-OBJ-6.2c (T44)
+/// under the corners giving heights 0.6, 0.7, 0.4, 0.3, 0.45, 0.55 with normals
+/// n0 .. n5: corner 1 keeps the flag's height and takes corner 0's normal; the
+/// others lie on the terrain. With the waterway in direction 0 instead, corner
+/// 0 keeps the flag's height with the normal (0, 1, 0).
+// spec: GFX-OBJ-6.2c (GFX-OBJ T44)
 #[test]
-fn t44_the_crossing_corner_beside_a_waterway() {
+fn the_crossing_corner_beside_a_waterway() {
     let heights = [0.6, 0.7, 0.4, 0.3, 0.45, 0.55];
     let normal = |k: usize| {
         let v = [0.1 * k as f32, 1.0, -0.05 * k as f32];
@@ -2442,14 +2428,14 @@ fn t44_the_crossing_corner_beside_a_waterway() {
     }
 }
 
-/// F60 (GFX-OBJ-6.3, 6.2d b): the street pass is lit by its normals from
-/// above, so every triangle of the roads, the flag-to-door strips and the
-/// crossings turns the same way, toward the camera above (Bevy's front
-/// face): the object shader turns a triangle's normal over when it is seen
-/// from behind, which had lit our cobbled and dirt roads by the ambient
-/// light alone, darker than their crossings (in the original road and
-/// crossing stones are the same light colour).
-// spec: GFX-OBJ-6.3, GFX-OBJ-6.2d (T46)
+/// GFX-OBJ-6.3, 6.2d b: the street pass is lit by its normals from above, so
+/// every triangle of the roads, the flag-to-door strips and the crossings turns
+/// the same way, toward the camera above (Bevy's front face): the object shader
+/// turns a triangle's normal over when it is seen from behind, which would
+/// light cobbled and dirt roads by the ambient light alone, darker than their
+/// crossings (in the original road and crossing stones are the same light
+/// colour).
+// spec: GFX-OBJ-6.3, GFX-OBJ-6.2d (GFX-OBJ T46)
 #[test]
 fn f60_street_meshes_face_up() {
     // A road between two flags (as T40), and the headquarters' door strip.
@@ -2489,62 +2475,6 @@ fn f60_street_meshes_face_up() {
     let crossings = faces(&crossings(&world, &frame, &HashSet::new(), false));
     assert!(roads.0 > 0 && doors.0 > 0 && crossings.0 > 0);
     assert_eq!((roads.1, doors.1, crossings.1), (0, 0, 0));
-}
-
-/// Hook W21: without a paved look the street pass is the original's, paved
-/// roads or not; with one, a paved land road leaves its part (0 or 1) for
-/// the paved part, a mesh of its own, so becoming paved changes the numbers
-/// of both parts; a road not paved stays where it was.
-// spec: none (hook W21, docs/extending.md "The look of a paved road")
-#[test]
-fn a_paved_look_draws_paved_roads_in_a_part_of_their_own() {
-    let mut world = flat_world(20, 20);
-    let player = s2_sim::PlayerId(0);
-    for at in [(2, 2), (6, 2), (10, 2)] {
-        world.submit(s2_sim::Command::PlaceFlag { player, at });
-    }
-    world.step();
-    for (from, to) in [((2, 2), (6, 2)), ((6, 2), (10, 2))] {
-        world.submit(s2_sim::Command::BuildRoad { player, from, to });
-        world.step();
-    }
-    let moved = HashSet::new();
-    let ends = road_ends_of(&world);
-    let number = world
-        .roads()
-        .find(|r| r.path[0] == (2, 2))
-        .expect("the first road")
-        .number;
-    let plain = street_parts(&world, &moved, &ends);
-    assert_eq!(street_parts_with(&world, &moved, &ends, true), plain);
-    world.debug_pave_road(number);
-    assert!(world.is_paved(number));
-    // No look: the original's pass, the paved road drawn as a dirt road.
-    assert_eq!(street_parts(&world, &moved, &ends), plain);
-    let with = street_parts_with(&world, &moved, &ends, true);
-    let square = road_chunk((2, 2));
-    assert!(with.contains_key(&(PAVED_PART, square)));
-    assert!(!plain.contains_key(&(PAVED_PART, square)));
-    assert_ne!(with.get(&(1, square)), plain.get(&(1, square)));
-    assert_eq!(road_part(false, true, true), PAVED_PART);
-    assert_eq!(
-        (road_part(true, true, false), road_part(false, true, false)),
-        (0, 1)
-    );
-    // The strips: the paved road's in the paved part only, the other road's
-    // in part 1 as before.
-    let count = |paved| {
-        streets_in(&world, false, None, &ends, paved)
-            .positions
-            .len()
-    };
-    let (all, left, only) = (
-        count(Paved::Ignored),
-        count(Paved::Left),
-        count(Paved::Only),
-    );
-    assert!(only > 0 && left > 0);
-    assert_eq!(left + only, all);
 }
 
 // GFX-ANIM-3.1 (Q-180 g): the swim test is against the water level: the
@@ -2628,10 +2558,10 @@ fn two_trees() -> (World, Lookup, s2_assets::landscape::LandscapeElement) {
     (world, lookup, element)
 }
 
-/// Hook W30b: a tree kind with a project's look is drawn with its model in
+/// A tree kind with a project's model is drawn with its model in
 /// the project tree family, with the same turn, sizes, place and shadow as
 /// the original's (the element's draws, in the same order); a growing one
-/// by the look's rule. Without a look everything is as before.
+/// by the replacement's rule. Without one everything is as before.
 // spec: GFX-OBJ-1.4, GFX-ANIM-3.8b
 #[test]
 fn a_project_tree_takes_the_originals_place() {
@@ -2664,19 +2594,20 @@ fn a_project_tree_takes_the_originals_place() {
         .iter()
         .all(|p| p.family == models3d::Family::Tree && p.shadow));
     // No look of the kind's name: the same.
-    lookup.tree_looks = tree_looks_by_kind(
+    lookup.replaced_trees = replaced_trees_by_kind(
         [(7, Some("BirchA"))],
-        &[crate::extend::TreeLook::new("FirA", "fir.glb")],
+        &[crate::extend::ReplacedTree::new("FirA", "fir.glb")],
     );
-    assert!(lookup.tree_looks.is_empty());
+    assert!(lookup.replaced_trees.is_empty());
     assert_eq!(place(&lookup), original);
     // A look: its model and family, the rest as the original's.
-    let mut look = crate::extend::TreeLook::new("BirchA", "data/trees/birch.glb");
-    lookup.tree_looks = tree_looks_by_kind([(7, Some("BirchA")), (8, None)], &[look.clone()]);
+    let mut look = crate::extend::ReplacedTree::new("BirchA", "data/trees/birch.glb");
+    lookup.replaced_trees =
+        replaced_trees_by_kind([(7, Some("BirchA")), (8, None)], &[look.clone()]);
     let project = place(&lookup);
     for (p, o) in project.iter().zip(&original) {
         assert_eq!(p.file, "data/trees/birch.glb");
-        assert_eq!(p.family, models3d::Family::FacetTree);
+        assert_eq!(p.family, models3d::Family::ReplacedTree);
         assert_eq!(
             (p.key, p.at, p.heading, p.scale, p.shadow),
             (o.key, o.at, o.heading, o.scale, o.shadow)
@@ -2686,7 +2617,7 @@ fn a_project_tree_takes_the_originals_place() {
     // the square root of its size, as high.
     let young = |placed: &[Placed]| placed[1].scale;
     let full = place(&Lookup {
-        tree_looks: HashMap::new(),
+        replaced_trees: HashMap::new(),
         ..lookup.clone()
     });
     let s = deposit_size(
@@ -2698,7 +2629,7 @@ fn a_project_tree_takes_the_originals_place() {
     assert!(s > 0.0 && s < 1.0 / 3.0, "{s}");
     let element_scale = [0, 1, 2].map(|k| full[1].scale[k] / growth_scale(s)[k]);
     look.growth = crate::extend::TreeGrowth::RootWidth;
-    lookup.tree_looks = tree_looks_by_kind([(7, Some("BirchA"))], &[look]);
+    lookup.replaced_trees = replaced_trees_by_kind([(7, Some("BirchA"))], &[look]);
     let root = place(&lookup);
     let want = [0, 1, 2].map(|k| element_scale[k] * root_width_growth(s)[k]);
     for (got, want) in young(&root).iter().zip(want) {
@@ -2710,7 +2641,7 @@ fn a_project_tree_takes_the_originals_place() {
     assert_eq!(root[0].scale, full[0].scale);
 }
 
-/// Hook W30b, `TreeGrowth::RootWidth`: height s, width the square root of
+/// A replaced tree, `TreeGrowth::RootWidth`: height s, width the square root of
 /// s; a third-grown tree 0.577 wide, both rules full at 1.
 // spec: GFX-ANIM-3.8b
 #[test]
@@ -2726,20 +2657,20 @@ fn root_width_growth_by_size() {
     assert!(close(root_width_growth(0.0), [0.0; 3]));
 }
 
-/// Hook W30b: looks find their kind by its rules name; a later look of a
+/// Replacements find their kind by its rules name; a later one of a
 /// name wins; none: no entry.
-// spec: none (hook W30b: a look names its kind by the rules name)
+// spec: none (a replaced tree: a replacement names its kind by the rules name)
 #[test]
-fn tree_looks_find_their_kinds() {
-    use crate::extend::TreeLook;
+fn replaced_trees_find_their_kinds() {
+    use crate::extend::ReplacedTree;
     let kinds = [(1, Some("BirchA")), (2, Some("FirA")), (3, None)];
-    assert!(tree_looks_by_kind(kinds, &[]).is_empty());
-    let looks = tree_looks_by_kind(
+    assert!(replaced_trees_by_kind(kinds, &[]).is_empty());
+    let looks = replaced_trees_by_kind(
         kinds,
         &[
-            TreeLook::new("BirchA", "a.glb"),
-            TreeLook::new("BirchA", "b.glb"),
-            TreeLook::new("PalmB", "p.glb"),
+            ReplacedTree::new("BirchA", "a.glb"),
+            ReplacedTree::new("BirchA", "b.glb"),
+            ReplacedTree::new("PalmB", "p.glb"),
         ],
     );
     assert_eq!(looks.len(), 1);
@@ -2754,7 +2685,7 @@ type LyingThings = (
     Vec<(u32, (u32, u32))>,
 );
 
-/// An element of the landscape table for the hook W30c tests.
+/// An element of the landscape table for the replaced objects' tests.
 fn element_of(
     name: &str,
     shader: &str,
@@ -2779,12 +2710,13 @@ fn element_of(
     }
 }
 
-/// A world of 8 x 8 flat fields for hook W30c: a stone pile of three
+/// A world of 8 x 8 flat fields for the replaced objects' tests: a stone pile of three
 /// stones (kind 20, `StoneRessourceA04`) on (2, 2) and one of two (kind 21,
 /// `StoneRessourceA05`, the state after it) on (5, 5), a young grain field
 /// (kind 30, `Field01`) on (3, 5), a tree (kind 7, `BirchA`) on (6, 2); the
 /// map's doodads: two bushes (type 40, `bush01`) and a rock (type 41,
 /// `rock 1`).
+#[expect(clippy::too_many_lines)]
 fn lying_things() -> LyingThings {
     use s2_assets::landscape::ElementType;
     let n = 64;
@@ -2908,8 +2840,8 @@ fn lying_things() -> LyingThings {
     (world, lookup, elements, doodads)
 }
 
-/// Hook W30c: a stone pile's state, a grain field and a decoration with a
-/// project's look are drawn with its model in the project object family,
+/// A stone pile's state, a grain field and a decoration with a
+/// replaced model are drawn with its model in the project object family,
 /// at the same place, with the same turn, sizes and shadow as the
 /// original's (the element's draws, in the same order), a growing field
 /// grown as the original's; each state of a pile its own model, the
@@ -2919,7 +2851,7 @@ fn lying_things() -> LyingThings {
 // spec: GFX-OBJ-1.3, GFX-OBJ-1.4, GFX-ANIM-3.8b, ECO-OUT-3.4
 #[test]
 fn a_project_object_takes_the_originals_place() {
-    use crate::extend::ObjectLook;
+    use crate::extend::ReplacedObject;
     let (world, mut lookup, elements, doodads) = lying_things();
     let frame = Frame::new(8, 8);
     let scenery = Scenery {
@@ -2952,22 +2884,22 @@ fn a_project_object_takes_the_originals_place() {
         (30, Some("Field01")),
     ];
     let doodad_names = [(40, Some("bush01")), (41, Some("rock 1"))];
-    assert!(object_looks_by_kind(deposit_names, &[]).is_empty());
-    let others = [ObjectLook::new("shell", "s.glb")];
-    lookup.object_deposits = object_looks_by_kind(deposit_names, &others);
-    lookup.object_doodads = object_looks_by_kind(doodad_names, &others);
+    assert!(replaced_objects_by_kind(deposit_names, &[]).is_empty());
+    let others = [ReplacedObject::new("shell", "s.glb")];
+    lookup.object_deposits = replaced_objects_by_kind(deposit_names, &others);
+    lookup.object_doodads = replaced_objects_by_kind(doodad_names, &others);
     assert!(lookup.object_deposits.is_empty() && lookup.object_doodads.is_empty());
     assert_eq!(place(&lookup), original);
     // The looks.
     let looks = [
-        ObjectLook::new("StoneRessourceA04", "data/objects/stones_3.glb"),
-        ObjectLook::new("StoneRessourceA05", "data/objects/stones_2.glb"),
-        ObjectLook::new("Field01", "data/objects/grain.glb"),
-        ObjectLook::new("bush01", "data/objects/bush.glb"),
-        ObjectLook::new("BirchA", "data/objects/not_a_tree.glb"),
+        ReplacedObject::new("StoneRessourceA04", "data/objects/stones_3.glb"),
+        ReplacedObject::new("StoneRessourceA05", "data/objects/stones_2.glb"),
+        ReplacedObject::new("Field01", "data/objects/grain.glb"),
+        ReplacedObject::new("bush01", "data/objects/bush.glb"),
+        ReplacedObject::new("BirchA", "data/objects/not_a_tree.glb"),
     ];
-    lookup.object_deposits = object_looks_by_kind(deposit_names, &looks);
-    lookup.object_doodads = object_looks_by_kind(doodad_names, &looks);
+    lookup.object_deposits = replaced_objects_by_kind(deposit_names, &looks);
+    lookup.object_doodads = replaced_objects_by_kind(doodad_names, &looks);
     let project = place(&lookup);
     assert_eq!(project.len(), original.len());
     let want = |key: InstanceKey| match key {
@@ -2985,7 +2917,7 @@ fn a_project_object_takes_the_originals_place() {
         match want(p.key) {
             Some(file) => {
                 assert_eq!(p.file, file, "{:?}", p.key);
-                assert_eq!(p.family, models3d::Family::FacetObject, "{:?}", p.key);
+                assert_eq!(p.family, models3d::Family::ReplacedObject, "{:?}", p.key);
             }
             None => assert_eq!((&p.file, p.family), (&o.file, o.family), "{:?}", p.key),
         }
@@ -3026,9 +2958,9 @@ fn a_project_object_takes_the_originals_place() {
     assert_ne!(three.file, two.file);
 }
 
-/// Hook W30c: a sign or a decoration takes its type's project look; a type
+/// A sign or a decoration takes its type's model; a type
 /// without one keeps its element's model and family.
-// spec: none (hook W30c: a doodad type's look by its type)
+// spec: none (a replaced map object: a doodad type's model by its type)
 #[test]
 fn a_sign_takes_its_types_look() {
     use s2_assets::landscape::ElementType;
@@ -3045,40 +2977,43 @@ fn a_sign_takes_its_types_look() {
         object_look(&lookup, 7, &sign),
         (sign.mesh.clone(), models3d::Family::Haze)
     );
-    lookup.object_doodads = object_looks_by_kind(
+    lookup.object_doodads = replaced_objects_by_kind(
         [(7, Some("Coal (few)")), (8, Some("Coal (much)"))],
-        &[crate::extend::ObjectLook::new(
+        &[crate::extend::ReplacedObject::new(
             "Coal (few)",
             "sign_coal_s.glb",
         )],
     );
     assert_eq!(
         object_look(&lookup, 7, &sign),
-        ("sign_coal_s.glb".to_owned(), models3d::Family::FacetObject)
+        (
+            "sign_coal_s.glb".to_owned(),
+            models3d::Family::ReplacedObject
+        )
     );
     assert_eq!(object_look(&lookup, 8, &sign).1, models3d::Family::Haze);
 }
 
-/// Hook W30c: looks find their types by the rules name; a later look of a
+/// Replacements find their types by the rules name; a later one of a
 /// name wins; two types of one name (the rules have two `Gate01`) both take
 /// it; none: no entry.
-// spec: none (hook W30c: a look names its kind by the rules name)
+// spec: none (a replaced map object: a replacement names its kind by the rules name)
 #[test]
 fn object_looks_find_their_kinds() {
-    use crate::extend::ObjectLook;
+    use crate::extend::ReplacedObject;
     let kinds = [
         (1, Some("Gate01")),
         (2, Some("Gate01")),
         (3, Some("bush01")),
         (4, None),
     ];
-    assert!(object_looks_by_kind(kinds, &[]).is_empty());
-    let looks = object_looks_by_kind(
+    assert!(replaced_objects_by_kind(kinds, &[]).is_empty());
+    let looks = replaced_objects_by_kind(
         kinds,
         &[
-            ObjectLook::new("Gate01", "a.glb"),
-            ObjectLook::new("Gate01", "b.glb"),
-            ObjectLook::new("Bush01", "graphics name, not a rules name.glb"),
+            ReplacedObject::new("Gate01", "a.glb"),
+            ReplacedObject::new("Gate01", "b.glb"),
+            ReplacedObject::new("Bush01", "graphics name, not a rules name.glb"),
         ],
     );
     assert_eq!(looks.len(), 2);

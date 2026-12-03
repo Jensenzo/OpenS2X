@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use s2_sim::grid::direction::BUILDING_DIRECTION;
 use s2_sim::grid::Point;
 use s2_sim::map::state;
 use s2_sim::movement::{free_walk_without_draws, NOT_WALKABLE};
@@ -11,15 +12,15 @@ use s2_sim::{Command, PlayerId, Rng, World};
 use crate::player::{AiPlayer, Category, Ctx};
 use crate::view::{dist, flag_of, Network};
 
-/// AI-CON-8.4: breadth-first radius of the flag search.
+/// Breadth-first radius of the flag search (AI-CON-8.4).
 const SEARCH_RADIUS: u32 = 10;
-/// AI-CON-8.1: attempts per target (1 to 5 measure, 6 executes) and
-/// give-ups per flag.
+/// Attempts per target (1 to 5 measure, 6 executes) and give-ups per flag
+/// (AI-CON-8.1).
 const EXECUTE_ATTEMPT: u32 = 6;
 const MAX_GIVE_UPS: u32 = 5;
-/// AI-CON-8.1a: the start value of the best lengths.
+/// The start value of the best lengths (AI-CON-8.1a).
 const NO_LENGTH: u32 = 1000;
-/// AI-CON-8.3: tries per route flag, and the route/distance factor.
+/// Tries per route flag, and the route/distance factor (AI-CON-8.3).
 const MAX_TRIES: u32 = 2;
 const ROUTE_FACTOR: u32 = 4;
 
@@ -27,7 +28,7 @@ const ROUTE_FACTOR: u32 = 4;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlagWork {
     pub flag: Point,
-    /// AI-CON-8.1c: flags given up for this flag, and how often.
+    /// Flags given up for this flag, and how often (AI-CON-8.1c).
     pub excluded: Vec<Point>,
     pub give_ups: u32,
     /// The remembered target and the attempt counter (0 after a give-up;
@@ -71,7 +72,7 @@ impl FlagWork {
     }
 }
 
-/// AI-CON-8.3: the route optimizer's state.
+/// The route optimizer's state (AI-CON-8.3).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RouteWork {
     /// The building cursor (a creation number) and the current building.
@@ -226,8 +227,7 @@ pub(crate) fn walk_fields(
         entry.remove(&n);
         let label_n = labels[&n];
         for q in terrain.neighbours(n).into_iter().flatten() {
-            // AI-CON-8.1e (T93): only fields usable by the player, the goal
-            // too.
+            // AI-CON-8.1e: only fields usable by the player, the goal too.
             if dist(b, q) > reach || !usable(world, player, q) {
                 continue;
             }
@@ -275,7 +275,7 @@ pub(crate) fn walk_fields(
 
 /// The road planner accepts a road when its field count - 1 is at most
 /// 2 x the straight distance of its ends (AI-CON-8.1b).
-fn plannable(world: &World, player: PlayerId, from: Point, to: Point) -> bool {
+pub(crate) fn plannable(world: &World, player: PlayerId, from: Point, to: Point) -> bool {
     world
         .find_route(player, from, to)
         .is_ok_and(|(path, _)| path.len() as u32 - 1 <= 2 * dist(from, to))
@@ -295,8 +295,8 @@ pub(crate) fn flag_search(
     excluded: &[Point],
     network: Option<(&Network, Point)>,
 ) -> Option<Point> {
-    /// MAP-GRID-3.2: ring 1 visited as the neighbours in directions 5, 0,
-    /// 1, 2, 3, 4.
+    /// Ring 1 visited as the neighbours in directions 5, 0, 1, 2, 3, 4
+    /// (MAP-GRID-3.2).
     const RING_ORDER: [u8; 6] = [5, 0, 1, 2, 3, 4];
     let terrain = world.terrain();
     let target = |here: Point| {
@@ -334,7 +334,7 @@ pub(crate) fn flag_search(
 
 /// The building whose flag is `flag`.
 fn building_of_flag(world: &World, player: PlayerId, flag: Point) -> Option<Point> {
-    let b = world.terrain().neighbour(flag, 4)?;
+    let b = world.terrain().neighbour(flag, BUILDING_DIRECTION)?;
     world
         .building_at(b)
         .filter(|x| x.owner == player && flag_of(world, b) == Some(flag))
@@ -353,10 +353,10 @@ pub(crate) struct RoadStop {
     pub(crate) road: Vec<Point>,
 }
 
-/// AI-CON-8.1e, AI-2.7 b (T93): a field the computer player's searches may
-/// enter: the player's inner land (TER-6.1: owned, not Border, not Water,
-/// ElevationBlocked or DoodadBlocked) and not Blocked, DepositBlocked or
-/// MovementBlocked. A flag or road field always passes.
+/// AI-CON-8.1e, AI-2.7 b: a field the computer player's searches may enter: the
+/// player's inner land (TER-6.1: owned, not Border, not Water, ElevationBlocked
+/// or DoodadBlocked) and not Blocked, DepositBlocked or MovementBlocked. A flag
+/// or road field always passes.
 pub(crate) fn usable(world: &World, player: PlayerId, q: Point) -> bool {
     world.field_owner(q) == Some(player)
         && !world
@@ -364,12 +364,11 @@ pub(crate) fn usable(world: &World, player: PlayerId, q: Point) -> bool {
             .has(q, state::BORDER | NOT_WALKABLE | state::DEPOSIT_BLOCKED)
 }
 
-/// AI-2.7 b, Q-239: the cost of a step between neighbours `n` and `q` for
-/// the computer player's searches: the free walk's cost of the step each
-/// way, by the height class (3 level or down, 4, 5, 7 for one, two, three
-/// classes up), doubled when `q` is a harbour field. (The free walk's 2 more
-/// each way for a deposit-blocked field never applies: such a field is not
-/// usable, T93.)
+/// AI-2.7 b: the cost of a step between neighbours `n` and `q` for the computer
+/// player's searches: the free walk's cost of the step each way, by the height
+/// class (3 level or down, 4, 5, 7 for one, two, three classes up), doubled
+/// when `q` is a harbour field. (The free walk's 2 more each way for a
+/// deposit-blocked field never applies: such a field is not usable, T93.)
 fn summed_cost(world: &World, n: Point, q: Point) -> u32 {
     let terrain = world.terrain();
     let one_way = |from: Point, to: Point| {
@@ -388,19 +387,19 @@ fn summed_cost(world: &World, n: Point, q: Point) -> u32 {
     cost
 }
 
-/// AI-CON-8.1 strategies 3 to 5, the **road-stop search** (AI-2.7 b,
-/// Q-239): the free walk's labelled search from `f` (open list by f = g +
-/// h, h the distance to `t`, first in first out among equal f, relabelling,
-/// the stop as soon as `t` is labelled) with the computer player's summed
-/// step cost and one try. A field is not entered when it is farther than 4
-/// x distance(`f`, `t`) from `f`, is in `excluded`, is not the player's, holds
-/// a flag (but `t`), or is a road field that is neither `t` nor on the hit
-/// road. While no hit is noted, the first road field evaluated whose road
-/// has `t` as an end is the hit, and its road can then be entered. The
-/// path is read from `t` down the labels to `f` with the free walk's rule
-/// and draws (TRN-FREE-3.2a): a first direction, none for a single step,
-/// one more where the kept direction is not allowed. It counts when its
-/// field count - 1 is at most 2 x distance(`f`, `t`) (Q-168).
+/// AI-CON-8.1 strategies 3 to 5, the **road-stop search** (AI-2.7 b): the free
+/// walk's labelled search from `f` (open list by f = g + h, h the distance to
+/// `t`, first in first out among equal f, relabelling, the stop as soon as `t`
+/// is labelled) with the computer player's summed step cost and one try. A
+/// field is not entered when it is farther than 4 x distance(`f`, `t`) from
+/// `f`, is in `excluded`, is not the player's, holds a flag (but `t`), or is a
+/// road field that is neither `t` nor on the hit road. While no hit is noted,
+/// the first road field evaluated whose road has `t` as an end is the hit, and
+/// its road can then be entered. The path is read from `t` down the labels to
+/// `f` with the free walk's rule and draws (TRN-FREE-3.2a): a first direction,
+/// none for a single step, one more where the kept direction is not allowed. It
+/// counts when its field count - 1 is at most 2 x distance(`f`, `t`).
+#[expect(clippy::too_many_lines)]
 pub(crate) fn road_stop_search(
     world: &World,
     rng: &mut Rng,
@@ -444,12 +443,12 @@ pub(crate) fn road_stop_search(
         entry.remove(&n);
         let label_n = labels[&n];
         for q in terrain.neighbours(n).into_iter().flatten() {
-            // AI-CON-8.1e (T93): only fields usable by the player.
+            // AI-CON-8.1e: only fields usable by the player.
             if dist(f, q) > reach || excluded.contains(&q) || !usable(world, player, q) {
                 continue;
             }
-            // Q-245: the hit is noted after the bound, the excluded fields
-            // and the usability test, before the flag and road tests.
+            // The hit is noted after the bound, the excluded fields and the
+            // usability test, before the flag and road tests.
             let road = road_of.get(&q).copied().filter(|_| q != t);
             if let Some(road) = road {
                 if hit.is_none() && far_end.contains_key(&road) {
@@ -476,9 +475,9 @@ pub(crate) fn road_stop_search(
             seq += 1;
         }
     }
-    // Without a hit there is no read-out and no draw (Q-245: the original
-    // draws nothing in the hunter flag's attempts 3 to 5 before T has a
-    // road, E-trace-002 counters 155, 162, 169).
+    // Without a hit there is no read-out and no draw (the original draws
+    // nothing in the hunter flag's attempts 3 to 5 before T has a road, the
+    // first recording, counters 155, 162, 169).
     let (hit, road) = hit?;
     if !found {
         return None;
@@ -535,9 +534,9 @@ impl AiPlayer {
         if flags.is_empty() {
             return;
         }
-        // AI-CON-8.1f (T60): the cursor is a list index; the work goes on
-        // only while its flag is still the one at the cursor (a flag removed
-        // earlier in the list closes it up: the work is dropped).
+        // AI-CON-8.1f: the cursor is a list index; the work goes on only while
+        // its flag is still the one at the cursor (a flag removed earlier in
+        // the list closes it up: the work is dropped).
         let flag = match &self.street.work {
             Some(w) if flags.get(self.street.cursor) == Some(&w.flag) => w.flag,
             // T97: another flag at the cursor while work is held: the
@@ -590,10 +589,10 @@ impl AiPlayer {
             return;
         }
         if work.target != Some(target) {
-            // A new target is remembered and the run ends. AI-CON-8.1
-            // (T113): a T replacing a remembered one changes only the
-            // remembered T; the attempt counter, the best strategy and its
-            // lengths stay (a give-up resets them, 8.1c).
+            // A new target is remembered and the run ends. AI-CON-8.1: a T
+            // replacing a remembered one changes only the remembered T; the
+            // attempt counter, the best strategy and its lengths stay (a
+            // give-up resets them, 8.1c).
             work.target = Some(target);
             self.street.work = Some(work);
             return;
@@ -617,12 +616,11 @@ impl AiPlayer {
     }
 
     /// Pass on to the next flag.
-    /// AI-CON-8.1d: the cursor moves past the flag; it is not wrapped here,
-    /// so a flag added before the next run is the next one handled.
-    /// AI-CON-8.1f (T106, E-ai-074): it rises by one from its current value
-    /// (not the handled flag's place plus one): after the T97 move, which
-    /// already stepped it past the flag handled, it ends two places past
-    /// the old place.
+    /// AI-CON-8.1d: the cursor moves past the flag; it is not wrapped here, so
+    /// a flag added before the next run is the next one handled. AI-CON-8.1f:
+    /// it rises by one from its current value (not the handled flag's place
+    /// plus one): after the T97 move, which already stepped it past the flag
+    /// handled, it ends two places past the old place.
     fn next_flag(&mut self) {
         self.street.cursor += 1;
         self.street.work = None;
@@ -640,7 +638,7 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-8.1a: measure strategy `work.attempts`.
+    /// Measure strategy `work.attempts` (AI-CON-8.1a).
     fn measure(&self, ctx: &mut Ctx, work: &mut FlagWork, t: Point) {
         let world = ctx.world;
         let (id, f) = (self.id, work.flag);
@@ -707,8 +705,8 @@ impl AiPlayer {
     /// The inner fields of the roads at `t` where a flag can be set.
     fn road_waypoints(&self, world: &World, t: Point) -> Vec<Point> {
         let mut out = Vec::new();
-        // AI-CON-8.1 a (T62): the roads at `t` in the flag's road list, the
-        // order they were attached, by object number.
+        // AI-CON-8.1 a: the roads at `t` in the flag's road list, the order
+        // they were attached, by object number.
         let mut roads: Vec<&s2_sim::Road> = world.roads().filter(|r| r.owner == self.id).collect();
         roads.sort_by_key(|r| r.number);
         for road in roads {
@@ -769,9 +767,9 @@ impl AiPlayer {
                 };
                 ctx.out.push(remove.clone());
                 road(ctx, f, t);
-                // AI-CON-8.1b (T115, E-ai-091): the attempt's result is the
-                // planner's verdict on the last road, asked as the roads
-                // stand after R's removal and the road F -> T.
+                // AI-CON-8.1b: the attempt's result is the planner's verdict on
+                // the last road, asked as the roads stand after R's removal and
+                // the road F -> T.
                 let mut after = world.clone();
                 let _ = after.apply_at_once(&remove);
                 let first = plannable(&after, id, f, t);
@@ -922,11 +920,11 @@ impl AiPlayer {
             best.map(|(_, at)| at)
         };
         // B being upgraded counts as unfinished while its upgrade's
-        // construction has work left (MIL-UPG-3; T44).
+        // construction has work left (MIL-UPG-3).
         // (the upgrade's construction with work left: its site still there,
         // MIL-UPG-2.4)
-        // AI-2.1a (T69): so does an upgrade of B the military system ordered
-        // earlier in this think: the think's view has it in effect.
+        // AI-2.1a: so does an upgrade of B the military system ordered earlier
+        // in this think: the think's view has it in effect.
         if !finished(b) || (world.upgrading(b).is_some() && world.site(b).is_some()) {
             // The nearest finished warehouse holding wood, else stone.
             if k != 0 {
@@ -937,8 +935,8 @@ impl AiPlayer {
                 cheapest(&|at| world.warehouse(at).is_some_and(|w| w.count(good) > 0))
             });
         }
-        // AI-CON-1.2 (Q-279, T45): B is a depot by its type's depot flag, a
-        // harbour too, though it is filed in its cell's harbour list.
+        // AI-CON-1.2: B is a depot by its type's depot flag, a harbour too,
+        // though it is filed in its cell's harbour list.
         if rec.protect.depot {
             // The 3 x 3 neighbouring cells numbered 0, 1, 2, 4, 5, 6, 8, 9, 10
             // (columns outer, rows inner); S from a cell's depot list only.
@@ -1024,7 +1022,7 @@ impl AiPlayer {
             return;
         };
         // c. On the buildings' flags, over the ware networks with the ware
-        // costs (corrected 2026-10-24 night).
+        // costs.
         let (Some(fb), Some(fs)) = (flag_of(world, b), flag_of(world, s)) else {
             self.street.route.next_partner();
             return;
@@ -1081,7 +1079,7 @@ impl AiPlayer {
                         .is_some_and(|cost| cost > ROUTE_FACTOR * dist(near, last));
                     if too_long {
                         // The road builder Fn -> G (the road if the planner
-                        // accepts it); S is finished either way (Q-273).
+                        // accepts it); S is finished either way.
                         ctx.out.push(Command::PlanRoad {
                             player: id,
                             from: near,
@@ -1105,8 +1103,8 @@ impl AiPlayer {
         let world = ctx.world;
         let id = self.id;
         // The list's search runs from S's flag towards B's (a road costs 4L
-        // when the flag it leads to away from S's is full; 79e4711), read
-        // from B's flag (entry 0) to S's.
+        // when the flag it leads to away from S's is full), read from B's flag
+        // (entry 0) to S's.
         let Some(route) = world.ware_route_flags(id, fs, fb).map(|mut r| {
             r.reverse();
             r
@@ -1133,8 +1131,8 @@ impl AiPlayer {
         if !world.ware_network_of(id, fs).contains(&near) {
             return;
         }
-        // The walk path counts by its steps; its length in the sum is its
-        // road length L (TRN-CARRY-5.2, both directions; T36).
+        // The walk path counts by its steps; its length in the sum is its road
+        // length L (TRN-CARRY-5.2, both directions).
         let path = walk_fields(world, id, near, f0, &[], &[])
             .filter(|p| p.len() as u32 - 1 <= 2 * dist(near, f0));
         if let Some(path) = path {
@@ -1148,7 +1146,7 @@ impl AiPlayer {
             if let Some(c) = ctx.routes.ware_cost(world, id, f0, fb) {
                 if a + len + c < r {
                     // The road builder Fn -> F0 (the road if the planner
-                    // accepts it); S is finished either way (Q-273).
+                    // accepts it); S is finished either way.
                     ctx.out.push(Command::PlanRoad {
                         player: id,
                         from: near,

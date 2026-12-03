@@ -22,8 +22,8 @@ pub struct Ours {
 }
 
 /// Our trace of the default game (S, B and G rows, trace ticks 0 to
-/// 40 000, the range of R4): player 1 the computer of the default slot
-/// strength 0, profile 1 (Weak; UI-SETUP-2.5, Q-275).
+/// 40 000, the range of R4): player 1 the computer of the default slot strength
+/// 0, profile 1 (Weak; UI-SETUP-2.5).
 pub const OURS: Ours = Ours {
     file: "MP_2P_Storm_Coast-default-40000.csv.gz",
     args: &["MP_2P_Storm_Coast", "40000", "--ai", "1=1", "--from", "0"],
@@ -78,9 +78,9 @@ pub const OURS_HARD_150000: Ours = Ours {
         "10",
     ],
 };
-/// Our trace of the catapult game (MP_6P_the_others, players 1 to 5
-/// computer players of profile 3, Strong) for the original's recording
-/// E-trace-038: S and B rows every 10th trace tick, G rows every tick.
+/// Our trace of the catapult game (MP_6P_the_others, players 1 to 5 computer
+/// players of profile 3, Strong) for the original's recording: S and B rows
+/// every 10th trace tick, G rows every tick.
 pub const OURS_OTHERS: Ours = Ours {
     file: "MP_6P_the_others-hard-50000.csv.gz",
     args: &[
@@ -95,8 +95,8 @@ pub const OURS_OTHERS: Ours = Ours {
     ],
 };
 /// Our trace of the africans game (MP_2P_Storm_Coast, player 1 a Strong
-/// computer player of the africans) for E-trace-039: S and B rows every 10th
-/// trace tick, G rows every tick.
+/// computer player of the africans), for the original's recording: S and B rows
+/// every 10th trace tick, G rows every tick.
 pub const OURS_AFRICANS: Ours = Ours {
     file: "MP_2P_Storm_Coast-africans-20000.csv.gz",
     args: &[
@@ -112,8 +112,8 @@ pub const OURS_AFRICANS: Ours = Ours {
         "10",
     ],
 };
-/// The chinese game (player 1 a Strong computer player of the chinese) for
-/// E-trace-040, as the africans'.
+/// The chinese game (player 1 a Strong computer player of the chinese), for the
+/// original's recording, as the africans'.
 pub const OURS_CHINESE: Ours = Ours {
     file: "MP_2P_Storm_Coast-chinese-20000.csv.gz",
     args: &[
@@ -130,8 +130,8 @@ pub const OURS_CHINESE: Ours = Ours {
     ],
 };
 /// Paradise Island (MP_6P_Paradise_Island, players 1 to 5 Strong computer
-/// players; ships and expeditions between players) for E-trace-041: S and
-/// B rows every 10th trace tick, G rows every tick.
+/// players; ships and expeditions between players), for the original's
+/// recording: S and B rows every 10th trace tick, G rows every tick.
 pub const OURS_PARADISE: Ours = Ours {
     file: "MP_6P_Paradise_Island-hard-90000.csv.gz",
     args: &[
@@ -145,8 +145,52 @@ pub const OURS_PARADISE: Ours = Ours {
         "10",
     ],
 };
+/// The four-player game (MP_4P_Fight, players 1 and 2 computer players of
+/// profile 2, Normal, player 3 of profile 3, Strong), for the original's
+/// recording: S and B rows every 10th trace tick, G rows every tick.
+pub const OURS_FIGHT4: Ours = Ours {
+    file: "MP_4P_Fight-nnh-100000.csv.gz",
+    args: &[
+        "MP_4P_Fight",
+        "100000",
+        "--ai",
+        "1=2,2=2,3=3",
+        "--from",
+        "0",
+        "--rows-every",
+        "10",
+    ],
+};
+/// The war (MP_4P_Fight, players 1 to 3 Hard) as it was played in the
+/// original's recording.
+pub const OURS_WAR: Ours = Ours {
+    file: "MP_4P_Fight-nhh-40000.csv.gz",
+    args: &[
+        "MP_4P_Fight",
+        "40000",
+        "--ai",
+        "1=3,2=3,3=3",
+        "--from",
+        "0",
+        "--rows-every",
+        "10",
+    ],
+};
+/// Campaign mission 1 as the campaign menu starts it, its script running
+/// (`s2-app trace --mission 1`), for the original's recording: every row of
+/// every trace tick to 15 000.
+pub const OURS_MISSION1: Ours = Ours {
+    file: "campaign01-15000.csv.gz",
+    args: &["--mission", "1", "15000", "--from", "0"],
+};
+/// Tutorial lesson 1 as the tutorial menu starts it (`s2-app trace --lesson
+/// 1`), for the original's recording: every row of every trace tick to 10 000.
+pub const OURS_LESSON1: Ours = Ours {
+    file: "tutorial01-10000.csv.gz",
+    args: &["--lesson", "1", "10000", "--from", "0"],
+};
 /// Every trace of ours the pairs read.
-pub const ALL_OURS: [&Ours; 9] = [
+pub const ALL_OURS: [&Ours; 13] = [
     &OURS,
     &OURS_GENERATOR,
     &OURS_1P,
@@ -156,6 +200,10 @@ pub const ALL_OURS: [&Ours; 9] = [
     &OURS_AFRICANS,
     &OURS_CHINESE,
     &OURS_PARADISE,
+    &OURS_FIGHT4,
+    &OURS_WAR,
+    &OURS_MISSION1,
+    &OURS_LESSON1,
 ];
 /// Where `s2-app fidelity` leaves our traces, under the repository.
 pub const TRACES: &str = "target/traces";
@@ -163,56 +211,75 @@ pub const TRACES: &str = "target/traces";
 /// The original's recording of the default game (`specs/traces/README.md`).
 pub const ORIGINAL: &str = "specs/traces/original.s2trace.gz";
 pub const ORIGINAL_GENERATOR: &str = "specs/traces/original-generator.s2trace.gz";
-/// The original's dense recording of the same game (E-trace-005): every
-/// row of every trace tick to 6000. Its generator file holds the same G
-/// rows, so the main file alone is compared.
+/// The original's dense recording of the same game: every row of every trace
+/// tick to 6000. Its generator file holds the same G rows, so the main file
+/// alone is compared.
 pub const ORIGINAL_DENSE: &str = "specs/traces/original-dense-6000.s2trace.gz";
-/// The original's dense recording to 20 000 (E-trace-011): every 10th trace
-/// tick to 5490, then every tick 5500 to 20 000.
+/// The original's dense recording to 20 000: every 10th trace tick to 5490,
+/// then every tick 5500 to 20 000.
 pub const ORIGINAL_DENSE_20000: &str = "specs/traces/original-dense-20000.s2trace.gz";
-/// The original's recording of the default game to 40 000 (R4,
-/// E-trace-014): every 10th trace tick to 19 990, every tick 20 000 to
-/// 32 000, then every 10th to 40 000.
+/// The original's recording of the default game to 40 000 (R4): every 10th
+/// trace tick to 19 990, every tick 20 000 to 32 000, then every 10th to 40
+/// 000.
 pub const ORIGINAL_DENSE_40000: &str = "specs/traces/original-dense-40000.s2trace.gz";
-/// The original's dense recording of the Hard game (E-trace-012): player 1
-/// a computer player of strength 2, profile 3 (Strong), otherwise as
-/// E-trace-011, the same ticks.
+/// The original's dense recording of the Hard game: player 1 a computer player
+/// of strength 2, profile 3 (Strong), otherwise as the dense recording, the
+/// same ticks.
 pub const ORIGINAL_HARD: &str = "specs/traces/original-hard-dense-20000.s2trace.gz";
-/// The original's long recording of the Hard game (R3, E-trace-013): S, B
-/// and G rows every 10th trace tick to 40 000, then every 100th to 150 000;
-/// and its G rows of every tick.
+/// The original's long recording of the Hard game (R3): S, B and G rows every
+/// 10th trace tick to 40 000, then every 100th to 150 000; and its G rows of
+/// every tick.
 pub const ORIGINAL_HARD_150000: &str = "specs/traces/original-hard-150000.s2trace.gz";
 pub const ORIGINAL_HARD_150000_GENERATOR: &str =
     "specs/traces/original-hard-150000-generator.s2trace.gz";
-/// The original's recording of the catapult game (E-trace-038): S, B and G
-/// rows every 10th trace tick to 50 000 (some snapshots a tick off the
-/// tenth), and its G rows of every tick.
+/// The original's recording of the catapult game: S, B and G rows every 10th
+/// trace tick to 50 000 (some snapshots a tick off the tenth), and its G rows
+/// of every tick.
 pub const ORIGINAL_OTHERS: &str = "specs/traces/original-others-50000.s2trace.gz";
 pub const ORIGINAL_OTHERS_GENERATOR: &str =
     "specs/traces/original-others-50000-generator.s2trace.gz";
-/// The africans game (E-trace-039) and the chinese game (E-trace-040): S, B
-/// and G rows every 10th trace tick to 20 000, and their G rows of every tick.
+/// The africans game and the chinese game: S, B and G rows every 10th trace
+/// tick to 20 000, and their G rows of every tick.
 pub const ORIGINAL_AFRICANS: &str = "specs/traces/original-africans-20000.s2trace.gz";
 pub const ORIGINAL_AFRICANS_GENERATOR: &str =
     "specs/traces/original-africans-20000-generator.s2trace.gz";
 pub const ORIGINAL_CHINESE: &str = "specs/traces/original-chinese-20000.s2trace.gz";
 pub const ORIGINAL_CHINESE_GENERATOR: &str =
     "specs/traces/original-chinese-20000-generator.s2trace.gz";
-/// Paradise Island (E-trace-041): S, B and G rows every 10th trace tick to
-/// 40 000 and every 100th to 90 000, and its G rows of every tick.
+/// Paradise Island: S, B and G rows every 10th trace tick to 40 000 and every
+/// 100th to 90 000, and its G rows of every tick.
 pub const ORIGINAL_PARADISE: &str = "specs/traces/original-paradise-90000.s2trace.gz";
 pub const ORIGINAL_PARADISE_GENERATOR: &str =
     "specs/traces/original-paradise-90000-generator.s2trace.gz";
+/// The four-player game (MP_4P_Fight, players 1 and 2 Normal, 3 Hard): S, B and
+/// G rows every 10th trace tick to 100 000, and its G rows of every tick.
+pub const ORIGINAL_FIGHT4: &str = "specs/traces/original-fight4-100000.s2trace.gz";
+pub const ORIGINAL_FIGHT4_GENERATOR: &str =
+    "specs/traces/original-fight4-100000-generator.s2trace.gz";
+/// The war (MP_4P_Fight, players 1 to 3 Hard): S, B and G rows to 40 000, and
+/// its G rows of every tick.
+pub const ORIGINAL_WAR: &str = "specs/traces/original-fight-40000.s2trace.gz";
+pub const ORIGINAL_WAR_GENERATOR: &str = "specs/traces/original-fight-40000-generator.s2trace.gz";
+/// Campaign mission 1 (the idle human): S, B and G rows of every trace tick to
+/// 3000, then every 10th to 15 000; and its G rows of every tick.
+pub const ORIGINAL_MISSION1: &str = "specs/traces/original-mission1-15000.s2trace.gz";
+pub const ORIGINAL_MISSION1_GENERATOR: &str =
+    "specs/traces/original-mission1-15000-generator.s2trace.gz";
+/// Tutorial lesson 1 (the idle human): S, B and G rows of every trace tick to
+/// 10 000, and its G rows of every tick.
+pub const ORIGINAL_LESSON1: &str = "specs/traces/original-lesson1-10000.s2trace.gz";
+pub const ORIGINAL_LESSON1_GENERATOR: &str =
+    "specs/traces/original-lesson1-10000-generator.s2trace.gz";
 /// The settler column the R3 pair leaves out: its recorder shows some
 /// settlers' animation a tick late as well (carrier 90357 standing at 5290,
-/// walking in E-trace-012 and in ours), a view lag; without it the two
+/// walking in the Hard recording and in ours), a view lag; without it the two
 /// recordings agree on every common tick.
 pub const HARD_150000_WITHOUT: &str = "animation";
-/// The settler column the first pair leaves out: E-trace-002's recorder
-/// shows some settlers' animation a tick late (TRACE-4.4: carriers at 1762,
-/// the stonecutter at 3444), a view lag, not a difference of the games.
+/// The settler column the first pair leaves out: the first recording's recorder
+/// shows some settlers' animation a tick late (TRACE-4.4: carriers at 1762, the
+/// stonecutter at 3444), a view lag, not a difference of the games.
 pub const FIRST_PAIR_WITHOUT: &str = "animation";
-/// The original's recordings of the one-player game (E-trace-004, TRC-14).
+/// The original's recordings of the one-player game (TRC-14).
 pub const ORIGINAL_1P: &str = "specs/traces/original-1p.s2trace.gz";
 pub const ORIGINAL_1P_GENERATOR: &str = "specs/traces/original-1p-generator.s2trace.gz";
 
@@ -240,7 +307,7 @@ pub fn make(dir: &Path) -> Result<(), String> {
 }
 
 /// The fidelity record's keys, in the order written.
-pub const KEYS: [&str; 64] = [
+pub const KEYS: [&str; 88] = [
     "first-differing-tick",
     "settlers-first-differing-tick",
     "buildings-first-differing-tick",
@@ -305,6 +372,30 @@ pub const KEYS: [&str; 64] = [
     "paradise-90000-generator-first-differing-tick",
     "paradise-90000-generator-matching-ticks",
     "paradise-90000-generator-compared-ticks",
+    "fight4-100000-first-differing-tick",
+    "fight4-100000-settlers-first-differing-tick",
+    "fight4-100000-buildings-first-differing-tick",
+    "fight4-100000-generator-first-differing-tick",
+    "fight4-100000-generator-matching-ticks",
+    "fight4-100000-generator-compared-ticks",
+    "war-40000-first-differing-tick",
+    "war-40000-settlers-first-differing-tick",
+    "war-40000-buildings-first-differing-tick",
+    "war-40000-generator-first-differing-tick",
+    "war-40000-generator-matching-ticks",
+    "war-40000-generator-compared-ticks",
+    "mission1-15000-first-differing-tick",
+    "mission1-15000-settlers-first-differing-tick",
+    "mission1-15000-buildings-first-differing-tick",
+    "mission1-15000-generator-first-differing-tick",
+    "mission1-15000-generator-matching-ticks",
+    "mission1-15000-generator-compared-ticks",
+    "lesson1-10000-first-differing-tick",
+    "lesson1-10000-settlers-first-differing-tick",
+    "lesson1-10000-buildings-first-differing-tick",
+    "lesson1-10000-generator-first-differing-tick",
+    "lesson1-10000-generator-matching-ticks",
+    "lesson1-10000-generator-compared-ticks",
 ];
 
 /// The measures, by key. A first differing tick is absent when nothing
@@ -317,14 +408,15 @@ pub type Comparison = (String, Option<&'static str>, DiffReport);
 
 /// The comparisons of the pairs: our traces in `traces` (made by `make`)
 /// against the original's under `root` (the repository).
+#[expect(clippy::too_many_lines)]
 pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>), String> {
     // As specs/traces/README.md says: settlers by place, the ticks both
     // hold, from trace tick 1 (tick 0 is the original's world half set up,
     // TRACE-3.8); the original has no clip_time.
-    // TOOL-trace TRACE-4.4 (T16): a clip the recorder's view switched one
-    // tick late is its lag, not a difference of the games; an unread view
-    // (the one-player recording's raced end, TRACE-2.7) and a generator row
-    // the recording missed are not compared.
+    // TOOL-trace TRACE-4.4: a clip the recorder's view switched one tick late
+    // is its lag, not a difference of the games; an unread view (the one-player
+    // recording's raced end, TRACE-2.7) and a generator row the recording
+    // missed are not compared.
     let mut options = DiffOptions {
         by_place: true,
         common_ticks: true,
@@ -371,9 +463,10 @@ pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>)
         ORIGINAL_HARD_150000_GENERATOR,
         &generator_only,
     )?;
-    // E-trace-038 to 041: as R3, their settlers without the animation
-    // column; TOOL-trace TRACE-3.4: a fine position one thousandth off ours
-    // (the recording's float32 progress, its last digit) pairs up.
+    // The games of the catapults, the africans, the chinese and Paradise
+    // Island: as R3, their settlers without the animation column; TOOL-trace
+    // TRACE-3.4: a fine position one thousandth off ours (the recording's
+    // float32 progress, its last digit) pairs up.
     let converted = DiffOptions {
         fine_slack: 1,
         ..r3_lag_free.clone()
@@ -388,6 +481,16 @@ pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>)
     let paradise = pair_with(&OURS_PARADISE, ORIGINAL_PARADISE, &converted)?;
     let paradise_generator =
         pair_with(&OURS_PARADISE, ORIGINAL_PARADISE_GENERATOR, &generator_only)?;
+    let fight4 = pair_with(&OURS_FIGHT4, ORIGINAL_FIGHT4, &converted)?;
+    let fight4_generator = pair_with(&OURS_FIGHT4, ORIGINAL_FIGHT4_GENERATOR, &generator_only)?;
+    let war = pair_with(&OURS_WAR, ORIGINAL_WAR, &converted)?;
+    let war_generator = pair_with(&OURS_WAR, ORIGINAL_WAR_GENERATOR, &generator_only)?;
+    // Campaign mission 1 and tutorial lesson 1: converted as the others.
+    let mission1 = pair_with(&OURS_MISSION1, ORIGINAL_MISSION1, &converted)?;
+    let mission1_generator =
+        pair_with(&OURS_MISSION1, ORIGINAL_MISSION1_GENERATOR, &generator_only)?;
+    let lesson1 = pair_with(&OURS_LESSON1, ORIGINAL_LESSON1, &converted)?;
+    let lesson1_generator = pair_with(&OURS_LESSON1, ORIGINAL_LESSON1_GENERATOR, &generator_only)?;
     let mut m = Measures::new();
     // The first differing ticks of a pair of full traces, under `prefix`.
     let firsts = |prefix: &str, report: &DiffReport, m: &mut Measures| {
@@ -471,6 +574,14 @@ pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>)
     generator_of("chinese-20000-", &chinese_generator, &mut m);
     firsts("paradise-90000-", &paradise, &mut m);
     generator_of("paradise-90000-", &paradise_generator, &mut m);
+    firsts("fight4-100000-", &fight4, &mut m);
+    generator_of("fight4-100000-", &fight4_generator, &mut m);
+    firsts("war-40000-", &war, &mut m);
+    generator_of("war-40000-", &war_generator, &mut m);
+    firsts("mission1-15000-", &mission1, &mut m);
+    generator_of("mission1-15000-", &mission1_generator, &mut m);
+    firsts("lesson1-10000-", &lesson1, &mut m);
+    generator_of("lesson1-10000-", &lesson1_generator, &mut m);
     // Our traces by their path in the repository when they lie in it.
     let name = |a: &Ours, b: &str| {
         let ours = traces.join(a.file);
@@ -545,6 +656,42 @@ pub fn measure(root: &Path, traces: &Path) -> Result<(Measures, Vec<Comparison>)
                 name(&OURS_PARADISE, ORIGINAL_PARADISE_GENERATOR),
                 None,
                 paradise_generator,
+            ),
+            (
+                name(&OURS_FIGHT4, ORIGINAL_FIGHT4),
+                Some(HARD_150000_WITHOUT),
+                fight4,
+            ),
+            (
+                name(&OURS_FIGHT4, ORIGINAL_FIGHT4_GENERATOR),
+                None,
+                fight4_generator,
+            ),
+            (
+                name(&OURS_WAR, ORIGINAL_WAR),
+                Some(HARD_150000_WITHOUT),
+                war,
+            ),
+            (name(&OURS_WAR, ORIGINAL_WAR_GENERATOR), None, war_generator),
+            (
+                name(&OURS_MISSION1, ORIGINAL_MISSION1),
+                Some(HARD_150000_WITHOUT),
+                mission1,
+            ),
+            (
+                name(&OURS_MISSION1, ORIGINAL_MISSION1_GENERATOR),
+                None,
+                mission1_generator,
+            ),
+            (
+                name(&OURS_LESSON1, ORIGINAL_LESSON1),
+                Some(HARD_150000_WITHOUT),
+                lesson1,
+            ),
+            (
+                name(&OURS_LESSON1, ORIGINAL_LESSON1_GENERATOR),
+                None,
+                lesson1_generator,
             ),
         ],
     ))
@@ -728,8 +875,8 @@ mod tests {
     // about 25 s in a release build and minutes in a debug one, so a debug
     // build leaves it out (`cargo test --release -p s2-app fidelity`; CI
     // runs `s2-app fidelity` in release, which checks the same).
-    // spec: SIM-RNG-2.5, TOOL-trace TRACE-4.4, 4.5, 4.6 (the original's
-    // traces against ours, made by the program as it is, E-trace-002's view
+    // spec: SIM-RNG-2.5, TOOL-trace TRACE-4.4, 4.5, 4.6 (the original's traces
+    // against ours, made by the program as it is, the first recording's view
     // lag left out; fails only on a regression of the first differing tick)
     #[test]
     #[cfg_attr(debug_assertions, ignore = "a debug build is too slow")]

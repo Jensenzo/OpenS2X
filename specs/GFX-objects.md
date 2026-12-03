@@ -39,9 +39,12 @@ flag stand in up to six stacks around it.
   never drawn. Covers (inventory): *building model* from `settings/buildings.xml`.
   Covers (inventory): *building clip* from `data/buildings/*`.
 - **GFX-OBJ-1.1b A building's own colour map (2026-10-24).** A `Building` entry may carry
-  its own `colormap`, used for that building instead of the root's `colorMap`: the three
-  forester huts name `data/buildings/PB_R_ForesterHut01ColorIndex.dds`. Confidence: high
-  for the data; medium for "instead of" (the loader's use not read).
+  its own `colormap`: the three forester huts name `data/buildings/PB_R_ForesterHut01ColorIndex.dds`.
+  **Corrected 2026-12-01 (E-gfx-081):** that attribute has no effect. The loader asks only for
+  `colorMap` (capital M; the executable holds no lower-case `colormap`), so the forester huts use the
+  root's `colorMap` like every building; the file-open trace agrees: forester huts of all three tribes
+  were built and drawn in the recordings, `buildings/colors.tga` was read and
+  `PB_R_ForesterHut01ColorIndex.dds` never. Confidence: high.
 - **GFX-OBJ-1.1a Levels of detail of a building (2026-10-24, file trace).** Corrected the
   same day by the file-open trace. A building's levels of detail are model files: the
   loader takes the model itself, then `<name>LOD0`, `<name>LOD1`, ... (the model's file
@@ -189,7 +192,29 @@ flag stand in up to six stacks around it.
   FMT-S2M-4.4 bit 1), or (ii) the field is MovementBlocked (bit 8), whatever the switch, or (iii)
   the field is DepositBlocked (bit 7) and a further test on the doodad holds, or (iv) an object
   of the field's object layer stands on it (a flag or building). Confidence: high for the
-  default and for removal being permanent; medium for (iii), (iv) and the boxes rechecked.
+  default and for removal being permanent; medium for (iv) and the boxes rechecked.
+  **(iii)'s further test (2026-12-02, E-gfx-082: code reading, the four-player recording and an experiment
+  build; high):** the deposit on the doodad's own field stands on exactly the doodad's own height
+  sample. Making a deposit runs the recheck on the deposit's sample, so a farmer's field, a planted tree or
+  a respawned deposit takes the skeleton it lands on. Test T51.
+  **What is rechecked (2026-12-03, Q-1120 answered; E-gfx-083: code reading, two recordings and an
+  experiment build; high):** not single fields but a **box of samples** around all the fields of one
+  change. A change collects its fields; at its end their lowest and highest lattice corner make the
+  box, and every doodad in it is tested by the rules above against its **own** field. For fields (x, y)
+  the box runs from the lowest `(4 x + 2 (y mod 2) - 2, 4 y - 2)` to the highest
+  `(4 x + 2 (y mod 2) + 2, 4 y + 2)` (samples, each axis taken over all the fields, ends included).
+  The changes:
+  - **A road made:** all its fields but the first; the new flag at its end belongs to the same change.
+  - **A flag placed:** its field; on a road, then each half as a road made (the second half's fields from the
+    old road's second flag).
+  - **A building or site placed:** every field of its footprint **and its own flag's field** (up-right of it),
+    one change. The start of an upgrade makes none.
+  - **A road planned by a computer player** (its start field at once, as a change of its own; then
+    the plan's fields), **also when the plan is refused for its length** (the planned fields count as
+    covered for the test): a refused plan leaves no road but takes its doodads.
+  - **A route tried by the street optimizer:** the fields it adds.
+  - Removing a road, a flag or a building rechecks nothing.
+  Skeletons are tested like the map's own doodads. Tests T52 .. T54.
 - **GFX-OBJ-1.5 Flags and border.** The road flag is the landscape element
   `z_flag_00` = `map/objects/flag.gr2` with `flag_shader.fx`, type flag, fixed
   yaw 90 degrees. Border markers are `map/objects/limes.GR2` on land and
@@ -211,6 +236,14 @@ flag stand in up to six stacks around it.
   E-heap-004): all 33 named `Item` entries are held with their `mesh`; Deer, Rabbit and
   Elk with their `model` and `scale` (their `mesh` is kept elsewhere; ships, the
   production animals and the stack layouts were not compared).
+  **`DonkeyItems` has no effect (2026-12-01, E-gfx-080: code reading and the file-open
+  trace).** The loader walks the children of the `AnimatedItems` section (which holds only a
+  comment) where it means `DonkeyItems`, and even for an entry it reached it would read the
+  `mesh` into a value it then drops; `items/dummy_item.gr2` and its texture
+  `items/dummy_item.tga` are never read by the original (unused).
+  A donkey therefore carries the ware's ordinary `items.xml` model at its `SLOT_Goods` bone
+  (7.1), wood included. The ships' `model` files (`PV_*_Ship01Model.GR2`) are likewise never
+  read; their `mesh`, `frame`, `idle` and `move` files are (file-open trace). Confidence: high.
   Covers (inventory): *ship clip* from `data/ships/*`.
   Class rule (2026-10-24): the wild animals' clips are the Stand, Walk and Dying entries
   of `animals.xml`, played by GFX-ANIM-1.1. The production animals of the piggery and
@@ -1128,6 +1161,17 @@ lightColour`, pixel `D = ambient + L x shadow` (shadow = 4-tap shadow map,
   Confidence: high for the format and the values (E-gfx-016, curve classes), medium for the axes of vel (taken as
   world x, y, z).
   Covers (inventory): *particle effect* from `data/scripts/effects/*`.
+- **GFX-OBJ-8.3c A building's own particles are never shown (2026-12-01, E-gfx-081).** Besides the
+  `Particle` events inside a `Working` clip (GFX-ANIM-2.3), `settings/buildings.xml` gives some buildings
+  a `Particle` child of the `Building` entry itself, with a `position` and no start time: the gold
+  mines `GoldMineSpark`, the coal mines `StarSpark`, others `BlackSmoke`, `Fire`, `SteamPuff`,
+  `StoneMineWork`. The only reader of `Particle` elements is the reader of a clip's events, so these
+  building-level entries make no effect: a coal mine shows its work clip's `CoalMineWork` and no star
+  sparkle. The file-open trace agrees: coal mines worked in the recordings and `CoalMineWork.pfx` was
+  read, `StarSpark.pfx` never. `FallingLeaves.pfx`, `IronMineSpark.pfx` and `Smoke.pfx` are named by
+  nothing (no table, script or string of the executable) and are unused. Confidence: medium (code
+  reading of the reader and its file-open trace; the three callers of the event reader were not each
+  read; a gold mine at work was never recorded). Test T50.
 - **GFX-OBJ-8.3b Which settlers make particles (2026-11-15 day, for W18 / S2N-006; data).**
   A settler shows a particle effect only where its work clip names one in
   `character/settler_animations.xml` (a `Particle` child, started at its time in the clip
@@ -1184,6 +1228,21 @@ lightColour`, pixel `D = ambient + L x shadow` (shadow = 4-tap shadow map,
   stands around them the whole time. The flags of 8.1 / 8.2 follow the
   type the building has now. Confidence: medium (which mesh is kept on
   which side is read from the plane signs; not compared with the game).
+- **GFX-OBJ-8.4 Upgrade in progress (F17).** While a military building is
+  upgraded (`MIL-building-upgrade.md`) its visual keeps the old house and
+  adds the new type's house and the new type's construction-site model, all
+  with the building's matrix. With u = the upgrade progress (1 - remaining
+  upgrade work, interpolated within the tick like 2.6b) and H = the new
+  house's box height, a horizontal plane at base + (H - 0.1) x u / 0.9
+  splits the two houses: the **old house is drawn only above** the plane,
+  the **new house only below** it, so the new building grows up from the
+  ground through the old one, which disappears from the bottom up, and is
+  complete in height at u = 0.9. The new type's site model (scaffolding)
+  stands around them the whole time. The flags of 8.1 / 8.2 follow the
+  type the building has now. Confidence: medium (which mesh is kept on
+  which side is read from the plane signs; not compared with the game).
+  (Restored 2026-11-30, Q-1105: the rule was dropped by accident in an edit of 8.3b; its text is
+  unchanged.)
 - **GFX-OBJ-8.5 Ground under the headquarters (F14; corrected 2026-10-18,
   Q-221).** The paved stone floor of the Roman headquarters (and the Roman
   fortress) is the paved half of its ground decal (2.3; their `GROUND`
@@ -1513,6 +1572,9 @@ lightColour`, pixel `D = ambient + L x shadow` (shadow = 4-tap shadow map,
 | T25 | woodcutter's site just placed, same ground | strip | identical to T24 (no state or type test); present from the placement, before the builder |
 | T26 | finished woodcutter's hut, building point 0.6 higher than the flag point | strip | d = normalise(-3, 0.6, 5.196) from the flag; v at B = sqrt(36.36) x 0.25 = 1.507; the mesh follows the terrain between the two |
 | T27 | a road upgraded to a donkey road | road texture | `street.dds`, alpha 255 in the middle; a plain road and every flag-to-door strip `simple_street.dds`, centre alpha about 0.59 |
+| T49 | 1.6 (2026-12-01, E-gfx-080): a donkey carrying wood; `items.xml` as shipped | the model drawn at the donkey's goods bone | `GO_Log01` (the `Wood` item's mesh), not `dummy_item.gr2`; `dummy_item.gr2` is never opened |
+| T50 | 8.3c: a Roman coal mine at work, and a gold mine at work | draw its effects | the coal mine shows `CoalMineWork` particles while its clip plays and no `StarSpark`; the gold mine shows `GoldMineWork` and no `GoldMineSpark`; no `.pfx` but the clip's is loaded |
+| T51 | 1.4a (iii): E-trace-044 (four players), skeleton 18747 on lattice (226, 188), its own field (56, 47); a farmer's deposit of (56, 47) is made on that sample about counter 17 515 | the skeleton; a later death there | gone between 17 499 and 17 599; soldier 19561, dying on that sample about 23 049, lays skeleton 21050 and takes an object number. Keeping the first leaves every later number one behind. Experiment build: settlers / buildings / generator 23 420 / 25 660 / 25 369 -> 28 440 / 28 760 / 28 638 |
 | T27a | level 2-step road between flags F and G (L = 4), 66 wares carried in its first 6000-tick period (TRN-CARRY-6.3); F also ends a plain road | road and crossings per frame | texture 0 and crossing 0 at F and G until the period ends; from the tick the average passes 130 (the donkey request) texture 1 and crossing texture 1 at F and G, with no donkey on the road yet; F's crossing stays texture 1 although its other road is plain; nothing changes back later (6.2) |
 | T27b | flat road (normals up) through (0, 0, 0), (6, 0, 0), (12, 0, 0), no other roads at either flag | samples | T = +x at all three; L = 5.7614, 5.5400, 0; centres x = 0, 0.8722, 1.6397, 2.3373, 3.0, 3.6627, 4.3603, 5.1278, 6.0, 6.8486, 7.6127, 8.3204, 9.0, 9.6796, 10.3873, 11.1514, 12.0 (17 samples, y = z = 0); S = (0, 0, -1); v = 0, 0.2181, 0.4099, ..., 1.5 at x 6, 3.0 at x 12. With two roads at both flags: 15 samples from x 0.8722 (v 0) to 11.1514 (v 2.5698) (6.2a) |
 | T27c | flat road (0, 0, 0), (6, 0, 0), (9, 0, -5.196) (a 60 degree bend) | samples | T = (1, 0, 0), (0.866, 0, -0.5), (0.5, 0, -0.866); L = 5.9212, 6.0328; centres (0.9033, 0, 0.0526) at t 1/8, (3.1289, 0, 0.4811) at t 1/2, (4.4859, 0, 0.5412) at t 3/4, (6, 0, 0); step 1 (7.8588, 0, -2.2392) at t 1/2; S at step 0 t 1/2 = (0.1751, 0, -0.9845), at P1 (-0.5, 0, -0.866); v at P1 1.5376, at the end 3.0764. The road swings out by up to about 0.56 to +z before the bend: the 1.3 tangent scale, not a polyline (6.2a) |
@@ -1538,6 +1600,9 @@ lightColour`, pixel `D = ambient + L x shadow` (shadow = 4-tap shadow map,
 | T46 | 6.2d: one player's flags by day, close up: a flag with three dirt roads; a flag with one dirt road at a building; a flag with two donkey roads; a flag with one dirt and one donkey road | look at each flag | three dirt roads: their worn surface meets at the flag with no bare ground (the crossing's soft patch covers the last segment); one dirt road at a building: the road runs to the flag, and a faint earth strip runs on to the door; two donkey roads: a round blob of the same light stones as the roads, no hexagon edge, no colour step between road and blob; dirt plus donkey: the stone blob, the dirt road ending at it |
 | T48 | 2.8a: a ship drawn lit with D = (1, 1, 1) and no shadow; owner blue (0.01, 0.10, 0.60), then red (0.6, 0, 0) | the pixel colour (before the fog of war, clamped to 0 .. 1) | blue: a hull texel (0.5, 0.4, 0.3) of `PV_R_Ship01.dds` gives (0.5, 0.4, 0.3) (no tint); a white Roman sail texel with alpha 102/255 gives (0.6072, 0.672, 1.032), clamped to (0.6072, 0.672, 1.0); with alpha 51/255: (0.8036, 0.836, 1.016), clamped to (0.8036, 0.836, 1.0); with alpha 0: (1, 1, 1). Red: a white African sail texel with alpha 153/255 gives (1.048, 0.4, 0.4), clamped to (1.0, 0.4, 0.4); its hull stays untinted. The freight crate and the crow's nest are never tinted |
 | T47 | 6.2a d: flag F with no road; build road R1 from F to G, then R2 from F to H, then R3 from F to K (dirt) | look at the strips' ends at F; then remove R1 | R1 runs to F's point; R2 and R3 stop one segment (1/8 of their first step) short of F; F's crossing holds 3 roads; after R1 is removed, R2 and R3 still stop short (their strips are not rebuilt) |
+| T52 | 1.4a (the boxes; E-gfx-083): E-trace-044 (four players) and E-trace-038 (catapult game), the map's own doodads gone | to counter 31 000; to 33 000 | all 152 and all 1129, each within its recorded interval, none too many |
+| T53 | 1.4a (a refused plan): E-trace-044, player 1's plan of counter 22 490 over (56, 63) (57, 64) (57, 65) (58, 65) (59, 65) (60, 64) (60, 63) (60, 62) (59, 61) (59, 60) (58, 60), refused as too long | doodads | ten within lattice (226 .. 235, 255 .. 262) go between 22 399 and 22 499 though no road is made; the plan of 9 392 takes (237, 205) and (233, 209) the same way |
+| T54 | 1.4a (a building's box): E-trace-038, a hut placed on (77, 40) in counter 11 404, its flag up-right of it | the doodads beside it | those of sample column 308 and beyond go, those of 306 and 307 stay. A tower on (57, 96) placed at 128 leaves the doodads one and two samples left of its field until 6 100 |
 
 ## Evidence
 
@@ -1560,6 +1625,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-gfx-055 | code reading | (session 2026-11-11 eve): the house view's creation (slot from the free stack or a new one), its removal (at once, or after the collapse for a finished building), the collapse clock, the type change and conquest paths, the post-load order of buildings, the upgrade site's own list; `house_shader.fx` (which passes read the colour map); `buildings.lua` / `remains.lua` (every type has a ruin) | GFX-OBJ-2.2a, T35 |
 | E-gfx-057 | code reading and data | (session 2026-11-12) the house view's collapse start (effect, sound, what it frees), its per-frame sink, the view list's update; the ruin view's creation from the remains (model name, heading, draped decal) and its removal; `DemolitionDust.pfx` decoded; `particles_texture.tga`; `particle_shader.fx`; `house_shader.fx` pass RenderFrame and `shared.inc` (CalcLight, CalcColor) | 2.2a (4), 2.6a, 8.7, T36, T37 |
 | E-gfx-054 | code reading | (session 2026-11-11): the doodad type's delete-by-street switch (its Lua setter, its default in the type's constructor), the doodad cover test and its callers (one field, a box, all doodads), which erase covered doodads | GFX-OBJ-1.4a |
+| E-gfx-082, E-trace-044 | code reading, recording, experiment build | (2026-12-02): the doodad test and what a new deposit rechecks; the objects table's doodads | 1.4a (iii) (T51), `TRN-carriers-transport.md` 7.1 (T69), Q-1120 |
 | E-gfx-053 | code reading | (session 2026-11-11): the house pass and the house draw (which argument becomes the colour column; the stack read again), `buildings.xml` numVariations 8 | GFX-OBJ-2.2 |
 | E-gfx-031 | code reading | | GFX-OBJ-1.6a (Q-349) |
 | E-gfx-033 | code reading and live read of the running game | E-trace-002 `settlers.csv.gz` settler 93488 with E-heap-002's clip names (offset 391) | GFX-OBJ-7.4a, 7.5; GFX-ANIM-1.3 |
@@ -1588,6 +1654,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trace-032 | pictures of the original | (session 2026-11-16 day): the leveller's dust on a sloped medium site, speed 1, zoom 1 and 2 | GFX-OBJ-8.3c |
 | E-gfx-040 | code reading | (session 2026-11-07; also filed as E-sav-010, E-ui-020) | GFX-OBJ-1.4 (Q-1027) |
 | E-gfx-039 | code reading | (session 2026-11-06): `house_shader.fx` | GFX-OBJ-1.4, 2.1 |
+| E-gfx-083, E-trace-038, E-trace-044 | code reading, recordings, experiment build | (session 2026-12-04 points): the collecting of a change's fields, the box and the doodad test, and their callers; the objects tables' doodads | 1.4a (T52, T53, T54), Q-1120 |
 | data | tables | `settings/terrain_static_data.xml` (LandscapeElements), `buildings.xml`, `items.xml`, `animals.xml`, `ships.xml`, `character/settler_config.xml`, `character/color_slots.xml`, `scripts/menu.cfg` | |
 | data | shaders | `gfx/fx_20/house_shader.fx`, `house_decal.fx`, `house_flag.fx`, `flag_shader.fx`, `border_shader.fx`, `tree_shader.fx`, `doodads_shader.fx`, `rock_shader.fx`, `signs_shader.fx`, `stone_shader.fx`, `weed_shader.fx`, `item_shader.fx`, `skin_color_mesh.fx`, `animals.fx`, `donkey.fx`, `ships.fx`, `street_shader.fx`, `shared.inc` | |
 | data | models | `character/models/settler_model.GR2`, `animals/deer_model.GR2` (skeleton rest poses, read on the investigation side) | facing |

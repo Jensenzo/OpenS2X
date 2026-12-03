@@ -4,26 +4,27 @@
 //! scrambled with a keyed XOR. The key comes from a constant and the file's own
 //! base name, so decoding needs the name the game would open the file under.
 
-/// FMT-RC-1.1: first four bytes of every wrapped file.
+/// First four bytes of every wrapped file (FMT-RC-1.1).
 pub const MAGIC: [u8; 4] = [0x12, 0x18, 0x09, 0x06];
 /// FMT-RC-1.1 / FMT-RC-1.4: container tag following the magic.
 pub const TAG: [u8; 4] = *b"rc00";
-/// FMT-RC-1.1: the body starts at this offset.
+/// The body starts at this offset (FMT-RC-1.1).
 pub const HEADER_SIZE: usize = 20;
-/// FMT-RC-2.1: length of the file key.
+/// Length of the file key (FMT-RC-2.1).
 pub const KEY_SIZE: usize = 16;
 
-/// FMT-RC-2.1: key before the file name is mixed in.
+/// Key before the file name is mixed in (FMT-RC-2.1).
 const BASE_KEY: [u8; KEY_SIZE] = [
     0xC9, 0x59, 0x46, 0xCA, 0xD9, 0xF0, 0x4F, 0x0A, 0xA1, 0x00, 0xAA, 0xB8, 0xCB, 0xE8, 0xDB, 0x6B,
 ];
-/// FMT-RC-2.3: files with these extensions use the base key unchanged.
+/// Files with these extensions use the base key unchanged (FMT-RC-2.3).
 const FIXED_KEY_EXTENSIONS: [&str; 2] = [".s2m", ".sav"];
 
 /// FMT-RC-5.1
 const RNG_MULTIPLIER: u64 = 16807;
 const RNG_MODULUS: u64 = 2_147_483_647;
-/// FMT-RC-5.2: bit positions used to repair seeds with too few or too many set bits.
+/// Bit positions used to repair seeds with too few or too many set bits
+/// (FMT-RC-5.2).
 const SEED_FIX_POSITIONS: [u32; 8] = [12, 23, 10, 25, 8, 27, 6, 29];
 const SEED_MIN_BITS: u32 = 8;
 const SEED_MAX_BITS: u32 = 24;
@@ -39,7 +40,8 @@ const MIN_COPY: usize = 3;
 /// fatal load error for that file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Rc00Error {
-    /// FMT-RC-1.2: the file does not start with the magic, so it is a plain file.
+    /// The file does not start with the magic, so it is a plain file
+    /// (FMT-RC-1.2).
     NotWrapped,
     /// The file starts with the magic but is shorter than the header
     /// (FMT-RC-1.1). See Q-022.
@@ -51,7 +53,7 @@ pub enum Rc00Error {
     NonAsciiName,
     /// FMT-RC-1.5 ("pw crc mismatch"): renamed file, or not from this game.
     KeyCrcMismatch { expected: u32, actual: u32 },
-    /// FMT-RC-3.6: a zero-length body cannot be descrambled.
+    /// A zero-length body cannot be descrambled (FMT-RC-3.6).
     EmptyBody,
     /// FMT-RC-1.6 ("datasize mismatch").
     SizeMismatch { expected: u32, actual: usize },
@@ -129,7 +131,7 @@ pub fn crc32(data: &[u8]) -> u32 {
     c ^ 0xFFFF_FFFF
 }
 
-/// FMT-RC-5: the generator behind key derivation and both XOR passes.
+/// The generator behind key derivation and both XOR passes (FMT-RC-5).
 struct Generator {
     state: u32,
 }
@@ -153,14 +155,14 @@ impl Generator {
         }
     }
 
-    /// FMT-RC-5.1: "draw a value".
+    /// "draw a value" (FMT-RC-5.1).
     fn next_value(&mut self) -> u32 {
         // The remainder is below 2^31, so it fits.
         self.state = (u64::from(self.state) * RNG_MULTIPLIER % RNG_MODULUS) as u32;
         self.state
     }
 
-    /// FMT-RC-5.1: "draw a byte".
+    /// "draw a byte" (FMT-RC-5.1).
     fn next_byte(&mut self) -> u8 {
         self.next_value() as u8
     }
@@ -170,7 +172,7 @@ impl Generator {
     }
 }
 
-/// FMT-RC-1.2: whether `data` starts with the container magic.
+/// Whether `data` starts with the container magic (FMT-RC-1.2).
 pub fn is_wrapped(data: &[u8]) -> bool {
     data.starts_with(&MAGIC)
 }
@@ -202,7 +204,7 @@ pub fn parse_header(data: &[u8]) -> Result<Header, Rc00Error> {
     })
 }
 
-/// FMT-RC-2.2: the part of `path` after the last `\` or `/`.
+/// The part of `path` after the last `\` or `/` (FMT-RC-2.2).
 pub fn base_name(path: &str) -> &str {
     match path.rfind(['\\', '/']) {
         Some(i) => &path[i + 1..],
@@ -230,7 +232,7 @@ pub fn derive_key(path: &str) -> Result<[u8; KEY_SIZE], Rc00Error> {
     Ok(key)
 }
 
-/// FMT-RC-3.1: pass 1, a repeating pad over the whole body.
+/// Pass 1, a repeating pad over the whole body (FMT-RC-3.1).
 fn xor_pass1(gen: &mut Generator, body: &mut [u8]) {
     let n = (gen.next_value() & 0x7F) as usize + 0x80;
     let pad = gen.next_bytes(n);

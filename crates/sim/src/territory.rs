@@ -10,40 +10,40 @@ use crate::{PlayerId, Rules, World};
 pub struct GameSetup {
     /// Each player in the game and its start position (FMT-S2M-2.2).
     pub players: Vec<(PlayerId, Point)>,
-    /// ECO-HQ-2.2: the start resources setting, 0 to 3.
+    /// The start resources setting, 0 to 3 (ECO-HQ-2.2).
     pub start_resources: u8,
     /// The player whose placement classes are kept.
     pub local_player: PlayerId,
     /// The map's deposits.
     pub deposits: Vec<MapDeposit>,
-    /// ECO-OUT-4.3, 4.5: per field (row by row), or empty.
+    /// Per field (row by row), or empty (ECO-OUT-4.3, 4.5).
     pub ground: Vec<crate::Ground>,
-    /// FMT-S2M-4.5: the resource of each field (row by row), or empty.
+    /// The resource of each field (row by row), or empty (FMT-S2M-4.5).
     pub resources: Vec<Option<crate::FieldResource>>,
     /// TRN-FREE-5.5b: each player's tribe (0 Romans, 1 Africans, 2 Chinese);
     /// players not listed are Romans (Q-051). A setup entry may carry -1
     /// (unset, UI-SETUP-1.2): it is treated as 0 (UI-SETUP-2.6, Q-053).
     pub tribes: Vec<(PlayerId, i8)>,
-    /// FMT-S2M-5.4: the game animals standing on the map.
+    /// The game animals standing on the map (FMT-S2M-5.4).
     pub animals: Vec<MapAnimal>,
     /// MIL-SOL-3.1: each player's team (UI-SETUP); players not listed, and
     /// -1, are in no team.
     pub teams: Vec<(PlayerId, i8)>,
-    /// SHIP-1.1: the harbour spots the map marks on its land continents.
+    /// The harbour spots the map marks on its land continents (SHIP-1.1).
     pub harbour_spots: Vec<Point>,
-    /// FMT-S2M-4.8, 4.9: the map's continent index per field (row by row,
-    /// -1 none), or empty for a world without a map file.
+    /// The map's continent index per field (row by row, -1 none), or empty for
+    /// a world without a map file (FMT-S2M-4.8, 4.9).
     pub continents: Vec<i32>,
-    /// FMT-S2M-4.9: each land continent object's index and positions.
+    /// Each land continent object's index and positions (FMT-S2M-4.9).
     pub land_spots: Vec<(i32, Vec<Point>)>,
     /// SIM-START-3.2: the set-up option that shuffles the start positions:
     /// each player in slot order draws one of the positions of `players`
     /// not yet taken. Off: each player gets its own (3.1).
     pub shuffle_starts: bool,
-    /// ECO-HQ-3.6, UI-SETUP-1.8: the free game's fog of war set to Off:
-    /// each player gets the whole map explored when it is made.
+    /// The free game's fog of war set to Off: each player gets the whole map
+    /// explored when it is made (ECO-HQ-3.6, UI-SETUP-1.8).
     pub fog_of_war_off: bool,
-    /// ECO-FOOD-5.15, FMT-S2M-5.5: the map's respawn record.
+    /// The map's respawn record (ECO-FOOD-5.15, FMT-S2M-5.5).
     pub respawn: crate::Respawn,
     /// SIM-START-4.5: the object counter's value when the start sequence
     /// begins (its low 32 bits): the map file's next id (FMT-S2M-3.1
@@ -165,7 +165,7 @@ pub(crate) fn player_bit(player: PlayerId) -> u8 {
     1 << player.0
 }
 
-/// TER-2.4: what a landing harbour site claims and explores.
+/// What a landing harbour site claims and explores (TER-2.4).
 const LANDING_CLAIM: u32 = 4;
 const LANDING_EXPLORE: u32 = 6;
 
@@ -335,8 +335,8 @@ impl World {
         }
     }
 
-    /// TER-2.4: a harbour site placed by a landing expedition claims range
-    /// 4 and explores radius 6 at once.
+    /// A harbour site placed by a landing expedition claims range 4 and
+    /// explores radius 6 at once (TER-2.4).
     pub(crate) fn claim_landing(&mut self, at: Point) {
         let owner = self.building_at(at).expect("a harbour site").owner;
         self.claim(at, LANDING_CLAIM);
@@ -345,8 +345,8 @@ impl World {
         self.recompute_placement_area(at, LANDING_CLAIM);
     }
 
-    /// TER-2.1: the first building update with a soldier present (or, for
-    /// a type with a worker and no soldier limit, its worker) claims once.
+    /// The first building update with a soldier present (or, for a type with a
+    /// worker and no soldier limit, its worker) claims once (TER-2.1).
     pub(crate) fn check_occupation(&mut self, at: Point) {
         let Some(m) = self.military.get(&at) else {
             return;
@@ -385,8 +385,9 @@ impl World {
             return;
         };
         building.building_type = to;
-        // W15: a deepening's construction completes as an upgrade does.
-        self.deepening_done(at);
+        if !self.military.contains_key(&at) {
+            self.order_as_type_now(at);
+        }
         let applied = self.military.get(&at).is_some_and(|m| m.applied);
         if applied {
             self.apply_territory(at);
@@ -398,10 +399,9 @@ impl World {
         }
     }
 
-    /// TER-3.1: the claimants for a claim or release around `at` with
-    /// range `range`: the claiming building first (when `first` is given),
-    /// then every other building with a set flag within 3 x range, in
-    /// creation order.
+    /// The claimants for a claim or release around `at` with range `range`: the
+    /// claiming building first (when `first` is given), then every other
+    /// building with a set flag within 3 x range, in creation order (TER-3.1).
     fn claimants(
         &self,
         at: Point,
@@ -449,8 +449,8 @@ impl World {
         }
     }
 
-    /// TER-4.1: the applied building that stood on `at` with range `range`
-    /// is gone: every field within its range is recomputed over the others.
+    /// The applied building that stood on `at` with range `range` is gone:
+    /// every field within its range is recomputed over the others (TER-4.1).
     pub(crate) fn release_territory(&mut self, at: Point, range: u32) {
         let claimants = self.claimants(at, range, None);
         let (width, height) = (self.terrain.width, self.terrain.height);
@@ -510,7 +510,7 @@ impl World {
         }
     }
 
-    /// TER-5.2: the placement classes within `range + 4` of `at`.
+    /// The placement classes within `range + 4` of `at` (TER-5.2).
     pub(crate) fn recompute_placement_area(&mut self, at: Point, range: u32) {
         let (width, height) = (self.terrain.width, self.terrain.height);
         for field in grid::area(at, range + 4, width, height) {
@@ -520,8 +520,8 @@ impl World {
         }
     }
 
-    /// TER-6.3: in the roads update, every flag whose field is not its
-    /// owner's inner land is removed with its roads.
+    /// In the roads update, every flag whose field is not its owner's inner
+    /// land is removed with its roads (TER-6.3).
     pub(crate) fn remove_lost_flags(&mut self) {
         let mut i = 0;
         while i < self.flag_order.len() {
@@ -530,8 +530,8 @@ impl World {
                 .flag_at(field)
                 .is_some_and(|owner| !self.is_inner_land(owner, field));
             if lost {
-                // TRN-FREE-6.4a (T49): the building behind it goes before
-                // the settlers' part; its workers go home from this tick.
+                // TRN-FREE-6.4a: the building behind it goes before the
+                // settlers' part; its workers go home from this tick.
                 self.remove_flag_as(field, true);
             } else {
                 i += 1;
@@ -549,7 +549,7 @@ impl World {
     }
 
     /// [`World::remove_flag`]; `lost`: for land lost (TER-6.3), before the
-    /// settlers' part of the tick (TRN-FREE-6.4a, T49).
+    /// settlers' part of the tick (TRN-FREE-6.4a).
     pub(crate) fn remove_flag_as(&mut self, field: Point, lost: bool) {
         let ends: Vec<usize> = self
             .roads
@@ -583,7 +583,7 @@ impl World {
         self.changed(&[field]);
     }
 
-    /// TER-6.1: the field is inner land of `player`.
+    /// The field is inner land of `player` (TER-6.1).
     pub(crate) fn is_inner_land(&self, player: PlayerId, field: Point) -> bool {
         self.terrain.contains(field)
             && self.field_owner(field) == Some(player)
@@ -593,8 +593,8 @@ impl World {
             )
     }
 
-    /// ECO-PLACE-1.4: the field belongs to a player and a neighbour is
-    /// outside the map or belongs to someone else or no one.
+    /// The field belongs to a player and a neighbour is outside the map or
+    /// belongs to someone else or no one (ECO-PLACE-1.4).
     fn is_border(&self, field: Point) -> bool {
         let Some(owner) = self.field_owner(field) else {
             return false;
@@ -605,8 +605,8 @@ impl World {
             .any(|n| n.is_none_or(|n| self.field_owner(n) != Some(owner)))
     }
 
-    /// ECO-HQ-3.3: `player` has explored every field within `radius` of
-    /// `center`, except the outermost rows and columns of the map.
+    /// `player` has explored every field within `radius` of `center`, except
+    /// the outermost rows and columns of the map (ECO-HQ-3.3).
     pub(crate) fn explore(&mut self, player: PlayerId, center: Point, radius: u32) {
         let (width, height) = (self.terrain.width, self.terrain.height);
         let bit = player_bit(player);
@@ -621,7 +621,7 @@ impl World {
         }
     }
 
-    /// ECO-HQ-2: the stock of the warehouse on `at`, (good, count) in order.
+    /// The stock of the warehouse on `at`, (good, count) in order (ECO-HQ-2).
     pub fn stock(&self, at: Point) -> Option<&[(u32, u32)]> {
         self.warehouses.get(&at).map(|w| w.stock.as_slice())
     }
@@ -697,7 +697,7 @@ mod tests {
     }
 
     // ECO-HQ T1, T2 on a synthetic rule set
-    // spec: ECO-HQ-2.1, ECO-HQ-2.2 (T1, T2)
+    // spec: ECO-HQ-2.1, ECO-HQ-2.2 (ECO-HQ T1, T2)
     #[test]
     fn headquarters_stock() {
         let at = (20, 20);
@@ -712,7 +712,7 @@ mod tests {
     }
 
     // ECO-HQ T3, T5: exactly the fields within 9; 1 + 3 * 9 * 10 = 271.
-    // spec: ECO-HQ-3.1 (T3, T5)
+    // spec: ECO-HQ-3.1 (ECO-HQ T3, T5)
     #[test]
     fn territory_within_range() {
         let at = (27, 21);
@@ -747,7 +747,7 @@ mod tests {
     }
 
     // ECO-HQ T4: within 12, but never the outermost rows and columns.
-    // spec: ECO-HQ-3.3 (T4)
+    // spec: ECO-HQ-3.3 (ECO-HQ T4)
     #[test]
     fn exploration_skips_the_map_edge() {
         let at = (8, 8);
@@ -764,7 +764,7 @@ mod tests {
     // Off: at the first tick every field with 0 < x < 79 and 0 < y < 79 is
     // explored for both players, the outermost rows and columns are not;
     // with fog of war On only the fields within 12 of each headquarters.
-    // spec: ECO-HQ-3.6 (T27), ECO-HQ-3.3
+    // spec: ECO-HQ-3.6 (ECO-HQ T27), ECO-HQ-3.3
     #[test]
     fn fog_of_war_off_explores_the_map_at_the_start() {
         let (p0, p1) = ((20, 20), (60, 60));
@@ -790,7 +790,7 @@ mod tests {
     // ECO-HQ T10: the headquarters' ground is levelled at once, to the
     // castle field's new height: the integer mean of the 19 fields within 2
     // (ECO-HQ-4.8a): (500 + 0 + 100 + .. + 500 + 12 x 0) / 19 = 105.
-    // spec: ECO-HQ-1.2 (T10), ECO-HQ-4.8a
+    // spec: ECO-HQ-1.2 (ECO-HQ T10), ECO-HQ-4.8a
     #[test]
     fn headquarters_ground_is_levelled_at_once() {
         let at = (20, 20);
@@ -821,7 +821,7 @@ mod tests {
     // looked at.
     // spec: ECO-HQ-3.5, TER-3.1 (T13, T14)
     #[test]
-    fn t13_t14_owner_by_strength() {
+    fn the_owner_is_the_strongest_then_the_first() {
         let p1 = PlayerId(1);
         let a = (20, 20);
         let b = (28, 20);

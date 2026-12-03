@@ -77,7 +77,7 @@ impl Builder {
         self.append(BULK, bytes)
     }
 
-    /// GFX-GR2-3.1: a type definition.
+    /// A type definition (GFX-GR2-3.1).
     pub fn typedef(&mut self, members: &[MemberDef]) -> Ref {
         let at = self.append(TYPES, &vec![0; 32 * (members.len() + 1)]);
         for (i, &(kind, name, sub, count)) in members.iter().enumerate() {
@@ -233,7 +233,7 @@ impl Builder {
         }
     }
 
-    /// GFX-GR2-1: the whole file, every section stored uncompressed.
+    /// The whole file, every section stored uncompressed (GFX-GR2-1).
     pub fn finish(self, root_type: Ref, root_object: Ref) -> Vec<u8> {
         let header_size = 0x1B8u32;
         let count = self.sections.len();
@@ -290,6 +290,7 @@ impl Builder {
 
 /// A textured cube of side 2 around the origin with a one-bone skeleton and
 /// a one-track animation, using the texture `texture`.
+#[expect(clippy::too_many_lines)]
 pub fn cube(texture: &'static str) -> Vec<u8> {
     use member::*;
     use std::f32::consts::FRAC_1_SQRT_2;

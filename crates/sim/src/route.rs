@@ -11,7 +11,7 @@ use crate::{PlayerId, Rejection, World};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
     pub fields: Vec<Point>,
-    /// TRN-ROAD-7.1: a waterway's route.
+    /// A waterway's route (TRN-ROAD-7.1).
     pub water: bool,
     marked: Vec<bool>,
 }
@@ -24,7 +24,7 @@ impl Route {
 }
 
 impl World {
-    /// TRN-ROAD-8: the road `player` is building, if any.
+    /// The road `player` is building, if any (TRN-ROAD-8).
     pub fn route(&self, player: PlayerId) -> Option<&Route> {
         self.routes.get(&player)
     }
@@ -158,11 +158,11 @@ impl World {
         self.changed(fields);
     }
 
-    /// TRN-ROAD-8.3: a complete route (its first field a flag, more than
-    /// one field, its last field a flag or a field of another finished land
-    /// road where a flag fits) becomes a road: a flag is placed on such a
-    /// road field first (splitting that road), the route's fields become
-    /// the road, which asks for its carrier, and the route is gone.
+    /// A complete route (its first field a flag, more than one field, its last
+    /// field a flag or a field of another finished land road where a flag fits)
+    /// becomes a road: a flag is placed on such a road field first (splitting
+    /// that road), the route's fields become the road, which asks for its
+    /// carrier, and the route is gone (TRN-ROAD-8.3).
     fn complete_route(&mut self, player: PlayerId) {
         let Some(route) = self.routes.get(&player) else {
             return;
@@ -222,7 +222,7 @@ impl World {
         }
     }
 
-    /// TRN-ROAD-8.4: the fields of the routes being built, by player.
+    /// The fields of the routes being built, by player (TRN-ROAD-8.4).
     pub fn routes(&self) -> impl Iterator<Item = (PlayerId, &Route)> {
         self.routes.iter().map(|(&p, r)| (p, r))
     }

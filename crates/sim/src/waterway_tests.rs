@@ -184,8 +184,8 @@ fn boat_carrier_and_routes() {
         }
     }
     assert!(delivered, "the plank crossed the lake");
-    // TRN-CARRY-3.4 (T50): it counts on the waterway when the put-down is
-    // over.
+    // TRN-CARRY-3.4 (TRN-CARRY T50): it counts on the waterway when the
+    // put-down is over.
     while world
         .carriers()
         .iter()
@@ -204,7 +204,7 @@ fn boat_carrier_and_routes() {
 // than one point must end on water; a waterway from its flag reaches at
 // most 6 fields.
 #[test]
-fn t16_a_waterway_is_at_most_six_steps() {
+fn a_waterway_is_at_most_six_steps() {
     let world = game();
     let end = (14, 9);
     assert!(world.waterway_end_allowed(end, 4, (14, 12)));
@@ -252,16 +252,16 @@ fn strait() -> World {
 const ROCK: Point = EAST;
 const ISLAND_C: Point = (18, 9);
 
-// TRN-CARRY T63 (TRN-CARRY-5.1, Q-198 a): waterway R1 from the coast flag
-// F1 of island A (joined to the headquarters by a land road) to a flag F2 on
-// rock B, waterway R2 from F2 to a flag F3 on island C, a hut site on C at
-// F3. R1's boat carrier comes from the headquarters; R2's walks from the
-// headquarters over R1 to F2 and onto R2 (the all-roads network); a plank
-// goes F1 -> R1 -> F2 -> R2 -> F3 (the ware network); the site's builder is
-// never sent (settlers walk land roads only).
+// TRN-CARRY T63 (TRN-CARRY-5.1): waterway R1 from the coast flag F1 of island A
+// (joined to the headquarters by a land road) to a flag F2 on rock B, waterway
+// R2 from F2 to a flag F3 on island C, a hut site on C at F3. R1's boat carrier
+// comes from the headquarters; R2's walks from the headquarters over R1 to F2
+// and onto R2 (the all-roads network); a plank goes F1 -> R1 -> F2 -> R2 -> F3
+// (the ware network); the site's builder is never sent (settlers walk land
+// roads only).
 // spec: TRN-CARRY-5.1 (TRN-CARRY T63), TRN-FREE-6.1
 #[test]
-fn t63_boat_carriers_and_wares_over_two_waterways() {
+fn boat_carriers_and_wares_over_two_waterways() {
     let mut world = strait();
     apply_all(
         &mut world,

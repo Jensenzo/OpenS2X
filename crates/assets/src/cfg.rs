@@ -14,7 +14,7 @@ pub struct MapState {
     pub acknowledged: u32,
 }
 
-/// SET-2: the `UserObject` fields in file order.
+/// The `UserObject` fields in file order (SET-2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct UserObject {
     pub profile: String,
@@ -43,7 +43,7 @@ pub struct UserObject {
 }
 
 impl Default for UserObject {
-    /// SET-3: the defaults without a file.
+    /// The defaults without a file (SET-3).
     fn default() -> Self {
         Self {
             profile: "default".into(),
@@ -74,7 +74,7 @@ pub struct SceneSettings {
     pub words: [u32; 19],
 }
 
-/// SET-4: the type of each scene field.
+/// The type of each scene field (SET-4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     U32,
@@ -113,8 +113,8 @@ impl SceneSettings {
         f32::from_bits(self.words[10])
     }
 
-    /// SET-4, GFX-WATER-2.5: the shader detail, the u32 at +0x3c (field
-    /// 16): 1 off, 2 low, 3 high.
+    /// The shader detail, the u32 at +0x3c (field 16): 1 off, 2 low, 3 high
+    /// (SET-4, GFX-WATER-2.5).
     pub fn shader_detail(&self) -> u32 {
         self.words[15]
     }
@@ -125,12 +125,12 @@ impl SceneSettings {
         self.words[12] != 0
     }
 
-    /// SET-4, GFX-WATER-2.6: the mirror quality 0..1, the 14th field.
+    /// The mirror quality 0..1, the 14th field (SET-4, GFX-WATER-2.6).
     pub fn mirror_quality(&self) -> f32 {
         f32::from_bits(self.words[13])
     }
 
-    /// SET-4, GFX-WATER-2.6b: `MIRROR DETAILS` 0..1, the f32 written 15th.
+    /// `MIRROR DETAILS` 0..1, the f32 written 15th (SET-4, GFX-WATER-2.6b).
     pub fn mirror_details(&self) -> f32 {
         f32::from_bits(self.words[14])
     }
@@ -171,14 +171,14 @@ impl SceneSettings {
         f32::from_bits(self.words[field - 1])
     }
 
-    /// SET-4a: every slider value is kept clamped to 0..1.
+    /// Every slider value is kept clamped to 0..1 (SET-4a).
     fn set_slider(&mut self, field: usize, value: f32) {
         self.words[field - 1] = value.clamp(0.0, 1.0).to_bits();
     }
 
-    /// SET-4a: the two switches every preset change sets: shadows on while
-    /// `SHADOW DETAIL` is above 1/6, the mirror on while `MIRROR QUALITY` is
-    /// above 0.
+    /// The two switches every preset change sets: shadows on while `SHADOW
+    /// DETAIL` is above 1/6, the mirror on while `MIRROR QUALITY` is above 0
+    /// (SET-4a).
     fn recompute_switches(&mut self) {
         let shadows = self.slider(field::SHADOW_DETAIL) > 1.0 / 6.0;
         let mirror = self.slider(field::MIRROR_QUALITY) > 0.0;
@@ -186,9 +186,9 @@ impl SceneSettings {
         self.words[field::MIRROR - 1] = u32::from(mirror);
     }
 
-    /// SET-4a: the preset `preset` applied (when the player changes the
-    /// preset, never on load): its slider values and shader detail (Custom
-    /// sets none), then the two switches recomputed.
+    /// The preset `preset` applied (when the player changes the preset, never
+    /// on load): its slider values and shader detail (Custom sets none), then
+    /// the two switches recomputed (SET-4a).
     pub fn apply_preset(&mut self, preset: u32) {
         use field::*;
         let third = 1.0 / 3.0;
@@ -354,7 +354,7 @@ impl Reader<'_> {
         }
     }
 
-    /// FMT-S2M-1.1: Latin-1 bytes with a length prefix.
+    /// Latin-1 bytes with a length prefix (FMT-S2M-1.1).
     fn string(&mut self) -> Result<String, CfgError> {
         let n = self.u32()? as usize;
         Ok(self.take(n)?.iter().map(|&b| char::from(b)).collect())
@@ -413,7 +413,7 @@ impl Writer {
     }
 }
 
-/// SET-1.3: read a settings file.
+/// Read a settings file (SET-1.3).
 pub fn parse(data: &[u8]) -> Result<Settings, CfgError> {
     let mut r = Reader { data, pos: 0 };
     r.marker(USER, 5)?;
@@ -460,7 +460,7 @@ pub fn parse(data: &[u8]) -> Result<Settings, CfgError> {
     Ok(Settings { user: u, scene })
 }
 
-/// SET-1.3: the bytes of a settings file.
+/// The bytes of a settings file (SET-1.3).
 pub fn write(s: &Settings) -> Vec<u8> {
     let mut w = Writer::default();
     let u = &s.user;
@@ -501,12 +501,12 @@ pub fn write(s: &Settings) -> Vec<u8> {
 }
 
 impl UserObject {
-    /// CAM-3.5: the state of a map, if it has one.
+    /// The state of a map, if it has one (CAM-3.5).
     pub fn map(&self, name: &str) -> Option<&MapState> {
         self.maps.iter().find(|m| m.name == name)
     }
 
-    /// SET-2.2: the state of a map, created on demand.
+    /// The state of a map, created on demand (SET-2.2).
     pub fn map_mut(&mut self, name: &str) -> &mut MapState {
         let i = match self.maps.iter().position(|m| m.name == name) {
             Some(i) => i,
@@ -552,9 +552,9 @@ mod tests {
         s
     }
 
-    // spec: SET-1.3 (T1)
+    // spec: SET-1.3 (SET T1)
     #[test]
-    fn t1_layout_and_round_trip() {
+    fn layout_and_round_trip() {
         // SET T1: 277 bytes with two map states; read back unchanged.
         let s = observed();
         let bytes = write(&s);
@@ -564,7 +564,8 @@ mod tests {
         assert_eq!(parse(&bytes).unwrap().scene.resolution(), (1024, 768));
     }
 
-    // spec: SET-4, GFX-WATER-2.6, GFX-WATER-2.6b (T16: the sample file's mirror switch 1, quality 1.0)
+    // spec: SET-4, GFX-WATER-2.6, GFX-WATER-2.6b (GFX-WATER T16: the sample file's mirror switch 1,
+    // quality 1.0)
     #[test]
     fn mirror_switch_and_quality_are_the_13th_and_14th_fields() {
         let mut s = SceneSettings::default();
@@ -595,11 +596,11 @@ mod tests {
         assert_eq!(s.shadow_quality(), 1.0);
     }
 
-    // SET-4a, T5: preset Low, then `SHADOW QUALITY` to 0.25, then to 0;
+    // SET-4a, SET T5: preset Low, then `SHADOW QUALITY` to 0.25, then to 0;
     // preset Medium.
-    // spec: SET-4a (T5)
+    // spec: SET-4a (SET T5)
     #[test]
-    fn t5_presets_and_the_shadow_slider() {
+    fn presets_and_the_shadow_slider() {
         let mut s = SceneSettings::default();
         s.apply_preset(PRESET_LOW);
         assert!(!s.shadows(), "detail 1/6 is not above 1/6");
@@ -675,9 +676,9 @@ mod tests {
         ));
     }
 
-    // spec: SET-2.2 (T4)
+    // spec: SET-2.2 (SET T4)
     #[test]
-    fn t4_map_states_on_demand() {
+    fn map_states_on_demand() {
         let mut u = UserObject::default();
         assert!(u.map("campaign01").is_none());
         u.map_mut("campaign01").completed = true;
@@ -687,9 +688,9 @@ mod tests {
     }
 
     /// SET T1 on the player's own file, when there is one.
-    // spec: SET-1.1, SET-1.3 (T1)
+    // spec: SET-1.1, SET-1.3 (SET T1)
     #[test]
-    fn t1_players_file() {
+    fn players_file() {
         let Some(dir) = std::env::var_os("S2_USERS_DIR") else {
             return;
         };

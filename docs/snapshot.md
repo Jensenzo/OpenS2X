@@ -12,6 +12,36 @@ in part and never written. Snapshots are ours alone: nothing outside
 OpenS2X reads them, and their format follows our state types, not the
 original's.
 
+## How a save is written
+
+What happens from Save Game (or the autosave) to a game that plays on, in the
+order the code runs. A reader new to the code can follow these functions:
+
+1. `save_game` (`crates/viewer/src/game/save.rs`) fills the `Header`: the map's
+   name, the tick, the state hashes of the world and the computer players, the
+   player slots, the mission's interface and the mark of the program.
+2. `s2_ai::save::write` (`crates/ai/src/save.rs`) puts everything into one byte
+   buffer, a `Writer`: the magic word and the two format numbers, the header,
+   the world, the computer players and a checksum of it all.
+3. `World::snapshot` (`crates/sim/src/snap/mod.rs`) writes the world. It writes
+   nothing itself but calls `put` of every field, and each type's `put` calls
+   that of its own fields (the trait `Snap`). Which fields a type has is on its
+   `snap_struct!` or `snap_enum!` line (`crates/sim/src/snap/types.rs` for most).
+   `AiSystem::put_state` does the same for the computer players.
+4. `write_file` writes the bytes to a file beside the save, flushed, and renames
+   it over the save.
+
+Loading goes the same way back. `read_tried` checks the checksum, the formats
+and the mark. Then `get` of every type reads what `put` wrote, with the format
+of the bytes at hand, so that a field added later gets its older default. A
+second copy of the loaded game is played 50 ticks before the first is given to
+the player.
+
+To add a field to a saved type: "Changing the format", below. A save of the
+original game takes another way: `s2_assets::sav` reads it, `s2_rules` (`saved/`)
+turns it into a `Restore`, and `World::restore` (`crates/sim/src/restore/`)
+rebuilds a world from that, step by step.
+
 ## What is in it
 
 | Part | Written by | What |
@@ -62,7 +92,7 @@ the autosave and Continue (`PLAYING.md`, `crates/viewer/src/game/save.rs`)
 write and read `<Documents>\S2\saves\<name>.s2save`:
 
 ```
-"s2-save\0" (8 bytes), save format (3), world version (105)
+"s2-save\0" (8 bytes), save format (3), world version (107)
 map (string: its name below the maps folder, `campaign/MISS_01.s2m`;
   before 30 Nov 2026 the writer's whole path), tick, world hash, AI hash
   (Option), slots ([(player, profile)])
@@ -127,8 +157,10 @@ What a rule that changes the snapshot must do. All of it is checked by
    | a new field of a `{ .. }` variant | the same inside its braces: `Walk { to, back @ 66 = false }` |
    | a new variant | at the **end** of the macro's list, wherever the enum declares it: the place in the list is its number in the bytes |
    | a field's type changed, or a field gone | `traffic @ 66 => \|r: &mut Reader\| { let old: u32 = r.get()?; Ok::<_, SnapError>(old.into()) }`: reads what the older bytes hold at its place and makes the field; a gone field is read and dropped by the field after it |
+   | a field gone whose empty value is one byte 0 (a map, a set, an option), and no game of the original's rules ever filled it | `recipes @ 67 = ..; then gone::WORLD` (`crates/sim/src/snap/gone.rs`): its place stays in the bytes, written empty, so the format and its saves stay as they are; bytes that hold something there are refused |
+   | a variant gone | after the one before it `; gone ["Name { field: type }"]`: its number stays taken, and reading it is an error |
    | a field the older game can only have from the rest of the state | a default on the line, then set it in `World::read_snapshot` (or `AiSystem::get_state`) `if r.format() < 66` |
-   | a variant gone, its meaning changed, a header field | an `impl Snap` by hand, or the same `if r.format() < 66` |
+   | a variant's meaning changed, a header field | an `impl Snap` by hand, or the same `if r.format() < 66` |
 3. **Run `scripts/save-format.sh`** (about 30 s): it moves the old record to
    `tests/saves/format-previous.txt`, writes `tests/saves/format.txt` and the
    new format's fixture `tests/saves/save<S>-world<W>.s2save`.
@@ -146,6 +178,7 @@ What an older game shows, by format:
 
 | Saved in | What it shows when loaded |
 |---|---|
+| 105 (before 2026-12-01) | The animals' respawn check (ECO-FOOD-5.15 T69) reads the computer players' wood map, which a game of that format does not hold: it is built from the trees standing at the first check after the load, so for a cell's next refresh (at most about 2 000 ticks) the check counts the trees as they stood at the load rather than at the cell's last refresh before the save. |
 | 104 (before 2026-11-30) | Nothing different: no game of that format has a command refused for a player not in the game (the result `NotAPlayer`). |
 | 99 (before 2026-11-24) | The interceptors out at the save have no send order (a defender's `sent` is 0): among them an attacker arriving on his meeting field takes the first in settler order (MIL-ATK-3.2 T47); every one sent after the load comes after them. |
 | 90 (before 2026-11-19 evening, exact f) | Nothing differs in what loads (format 91 adds the attack step `Capturing`, MIL-CON-1.2 T18): before it an attacker took the building in the update he reached the door, so none is capturing at the save. |
@@ -160,10 +193,7 @@ What an older game shows, by format:
 | 81 (before 2026-11-17 night) | Nothing different: no game of that format has a ware order or settler request attached to a harbour (SHIP-4.1, Q-063: the need of a harbour came from no rule then); the open ones attach at their next turn when the land cannot serve them. |
 | 80 (before 2026-11-16 day b) | A "Ship waiting for Orders" message posted before the load names no ship: its row shows the text without the ship's name in brackets. Those posted after the load name it. |
 | 79 (before 2026-11-16 day) | Nothing different: no game of that format has a command refused for the military clearance (ECO-PLACE-6.2, the result `TooCloseToMilitary`); a military site placed within 4 fields of another military building stays as it was. |
-| 78 (before 2026-11-15 day d) | Nothing different: no game of that format has a project's paving rule or paved roads (hook W19, `reborn.cfg_setPaving`). |
-| 77 (before 2026-11-15 day c) | Nothing different: no game of that format has a project's recipe groups or kept stock (hook W16, `reborn.cfg_setRecipeKeep`). |
-| 76 (before 2026-11-15 day b) | Nothing different: no game of that format has a project's mine deepenings (hook W15, `reborn.bp_setDeepening`), so none keeps first resources or a deepened mine. |
-| 75 (before 2026-11-15 day) | Nothing different: no game of that format has a project's recipe sets (hook W20, `reborn.bp_addRecipe`), so none has a recipe chosen. |
+| 75 to 78 (before 2026-11-15 day d) | Nothing different: formats 76 to 79 each added fields for rules of a project's that are gone since (their places stay: `snap/gone.rs`). |
 | 74 (before 2026-11-15 night b) | An interceptor out at the save does not know the building he defends (MIL-ATK-3.4): when his attacker is gone he walks home at once, as before, instead of waiting outside while the building has attackers. Interceptors sent after the load wait. |
 | 73 (before 2026-11-15 night) | An attacker standing on his waiting field at the save has made no offset step (MIL-ATK-6.1a): one paired with an opponent makes it, with its draw, in his next update and arrives 12 ticks later (level ground); an unpaired one stands on the field's point, as the rule has it. |
 | 72 (before 2026-11-13 late) | A soldier, builder or leveller going home after a short walk (TRN-FREE-6.3) at the save is no longer linked to his military building or site, as the rule before TRN-FREE-6.3a had it: the building or site may ask for another while he walks. Those sent home after the load stay linked until they go. |

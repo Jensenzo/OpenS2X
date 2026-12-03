@@ -150,9 +150,9 @@ fn read(rel: &str) -> Option<Gr2> {
 }
 
 /// GFX-GR2 T1, T8: every section of every file expands; the totals.
-// spec: GFX-GR2-1.3, GFX-GR2-1.4, GFX-GR2-2.11 (T1, T8)
+// spec: GFX-GR2-1.3, GFX-GR2-1.4, GFX-GR2-2.11 (GFX-GR2 T1, T8)
 #[test]
-fn t1_t8_all_files() {
+fn all_files() {
     let Some(dir) = game_dir() else { return };
     let (mut meshes, mut vertices, mut bones, mut animations) = (0, 0, 0, 0);
     for path in files(dir.root(), "gr2") {
@@ -173,10 +173,9 @@ fn t1_t8_all_files() {
     );
 }
 
-/// GFX-GR2 T2
-// spec: GFX-GR2-4.2, GFX-GR2-4.3 (T2)
+// spec: GFX-GR2-4.2, GFX-GR2-4.3 (GFX-GR2 T2)
 #[test]
-fn t2_roman_sawmill() {
+fn roman_sawmill() {
     let Some(g) = read("data/buildings/PB_R_Sawmill01.GR2") else {
         return;
     };
@@ -206,10 +205,9 @@ fn t2_roman_sawmill() {
     );
 }
 
-/// GFX-GR2 T3
-// spec: GFX-GR2-4.4 (T3)
+// spec: GFX-GR2-4.4 (GFX-GR2 T3)
 #[test]
-fn t3_sawmill_working() {
+fn sawmill_working() {
     let Some(g) = read("data/buildings/PB_R_Sawmill01/working.GR2") else {
         return;
     };
@@ -219,10 +217,9 @@ fn t3_sawmill_working() {
     assert_eq!(a.transform_track_count(), 21);
 }
 
-/// GFX-GR2 T4
-// spec: GFX-GR2-4.2 (T4)
+// spec: GFX-GR2-4.2 (GFX-GR2 T4)
 #[test]
-fn t4_forester_mesh() {
+fn forester_mesh() {
     let Some(g) = read("data/character/meshes/asian_forester_mesh.GR2") else {
         return;
     };
@@ -246,10 +243,9 @@ fn t4_forester_mesh() {
     assert_eq!(m.bone_bindings.len(), 44);
 }
 
-/// GFX-GR2 T5
-// spec: GFX-GR2-4.4 (T5)
+// spec: GFX-GR2-4.4 (GFX-GR2 T5)
 #[test]
-fn t5_settler_idle() {
+fn settler_idle() {
     let Some(g) = read("data/character/animations/settler_idle_01.gr2") else {
         return;
     };
@@ -259,10 +255,9 @@ fn t5_settler_idle() {
     assert_eq!(a.transform_track_count(), 44);
 }
 
-/// GFX-GR2 T6
-// spec: GFX-GR2-4.2 (T6)
+// spec: GFX-GR2-4.2 (GFX-GR2 T6)
 #[test]
-fn t6_birch() {
+fn the_birch_model_reads() {
     let Some(g) = read("data/map/objects/RS_TreeBirch01.GR2") else {
         return;
     };
@@ -275,10 +270,9 @@ fn t6_birch() {
     assert_eq!(textures, ["RS_TreeBirch05.dds"]);
 }
 
-/// GFX-GR2 T7
-// spec: GFX-GR2-4.3 (T7)
+// spec: GFX-GR2-4.3 (GFX-GR2 T7)
 #[test]
-fn t7_donkey() {
+fn the_donkeys_skeleton_reads() {
     let Some(g) = read("data/character/donkey/donkey_model.GR2") else {
         return;
     };
@@ -292,7 +286,7 @@ fn t7_donkey() {
 /// size and the decoder ends 1 to 3 bytes before the stored size
 /// (GFX-GR2-2.3, 2.10, 2.11).
 #[test]
-fn t1_all_sections_decode() {
+fn all_sections_decode() {
     let Some(dir) = game_dir() else { return };
     let all = files(dir.root(), "gr2");
     assert_eq!(all.len(), 884);
@@ -452,10 +446,9 @@ const T9: &[Vector] = &[
     ),
 ];
 
-/// GFX-GR2 T9
-// spec: GFX-GR2-1.3, GFX-GR2-2.11 (T9)
+// spec: GFX-GR2-1.3, GFX-GR2-2.11 (GFX-GR2 T9)
 #[test]
-fn t9_section_hashes() {
+fn section_hashes() {
     let Some(dir) = game_dir() else { return };
     for &(file, section, stored_size, expanded, e0, e1, stored_hash, expanded_hash) in T9 {
         let data = unwrap(&dir.root().join(file));

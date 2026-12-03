@@ -68,13 +68,12 @@ pub fn game_menu(texts: &Texts, screen: [f32; 2]) -> Panel {
     p
 }
 
-/// SET-5.1a: the engine page's title.
+/// The engine page's title (SET-5.1a).
 const ENGINE_TITLE: &str = "!Engine Settings";
 
-/// UI-MENU-4.0, 4.1 (Q-1047, E-ui-034), SET-5.2 (E-ui-035): a settings
-/// page's caption, 144 px left of its control (x 24), centred on the
-/// control's middle (y + 10); the original's pictures (E-trace-026) show it
-/// in the drop-downs' font, `light_system`.
+/// UI-MENU-4.0, 4.1, SET-5.2: a settings page's caption, 144 px left of its
+/// control (x 24), centred on the control's middle (y + 10); the original's
+/// pictures show it in the drop-downs' font, `light_system`.
 fn settings_label(p: &mut Panel, texts: &Texts, o: [f32; 2], key: &str, y: f32) {
     // A `light_system` line is 16 px: its middle 8 px under its top.
     p.text(
@@ -85,9 +84,9 @@ fn settings_label(p: &mut Panel, texts: &Texts, o: [f32; 2], key: &str, y: f32) 
     );
 }
 
-/// SET-5.5 (E-ui-035), UI-MENU-4.2: a slider's caption is the slider's own,
-/// centred 22 px below the slider's top at (168, y) (the Sound and Input
-/// pages of the original's pictures, E-trace-026, E-trace-028).
+/// SET-5.5, UI-MENU-4.2: a slider's caption is the slider's own, centred 22 px
+/// below the slider's top at (168, y) (the Sound and Input pages of the
+/// original's pictures).
 fn slider_label(p: &mut Panel, texts: &Texts, o: [f32; 2], key: &str, y: f32) {
     settings_label(p, texts, o, key, y + 12.0);
 }
@@ -105,9 +104,9 @@ fn settings_drop(p: &mut Panel, menu: &MenuState, texts: &Texts, o: [f32; 2], dr
     );
 }
 
-/// UI-GAME-8.5g (a): the open drop-down's choices, one text button each,
-/// 19 px apart from one step below its button at `at`, or upward from it
-/// when the list would run past the screen's bottom.
+/// The open drop-down's choices, one text button each, 19 px apart from one
+/// step below its button at `at`, or upward from it when the list would run
+/// past the screen's bottom (UI-GAME-8.5g a).
 fn settings_drop_list(
     p: &mut Panel,
     menu: &MenuState,
@@ -258,7 +257,7 @@ fn network_page(p: &mut Panel, menu: &MenuState, texts: &Texts, o: [f32; 2]) -> 
 pub(crate) const PRESET_NAMES: [&str; 6] =
     ["VeryLow", "Low", "Medium", "High", "VeryHigh", "Custom"];
 
-/// UI-MENU-4.1: the AUTOSAVE choices and their intervals in seconds.
+/// The AUTOSAVE choices and their intervals in seconds (UI-MENU-4.1).
 pub(crate) const AUTOSAVES: [(u32, &str); 7] = [
     (0, "!Off"),
     (60, "!1 Minute"),
@@ -269,9 +268,9 @@ pub(crate) const AUTOSAVES: [(u32, &str); 7] = [
     (3600, "!1 Hour"),
 ];
 
-/// UI-MENU-4.0 (Q-1047, E-ui-034): the six settings pages in the tabs'
-/// order: their tab icon ids (UI-GAME-3.5), tooltips and ours (game 0,
-/// sound 1, engine 2, graphics 3, input 4, network 5).
+/// UI-MENU-4.0: the six settings pages in the tabs' order: their tab icon ids
+/// (UI-GAME-3.5), tooltips and ours (game 0, sound 1, engine 2, graphics 3,
+/// input 4, network 5).
 pub const SETTINGS_TABS: [(u32, &str, Option<u8>); 6] = [
     (0, "!Graphics settings", Some(3)),
     (1, "!Engine settings", Some(2)),
@@ -281,14 +280,14 @@ pub const SETTINGS_TABS: [(u32, &str, Option<u8>); 6] = [
     (23, "!Network settings", Some(5)),
 ];
 
-/// UI-MENU-4.0, 4.1, 4.2, SET-5.3 (Q-1047 answered, E-ui-034): a settings
-/// page: the frame `uiDepot` (8, 8, 376 x 464) centred with the standard
-/// title and close button (UI-GAME-1.8; no BACK: the close button or
-/// Escape closes it), the page switch (six tabs at (15, 25), 40 px apart),
-/// the page's controls from (168, 72) stepping 32 px with their captions at
-/// x 24, and the wide text button `!Reset` at (168, 408). Game: AUTOSAVE,
-/// Infowindow and DayNightCycle drop-downs; sound: four sliders; engine:
-/// SET-5.3; `!Reset` puts the page's values back (none on the engine page).
+/// UI-MENU-4.0, 4.1, 4.2, SET-5.3: a settings page: the frame `uiDepot` (8, 8,
+/// 376 x 464) centred with the standard title and close button (UI-GAME-1.8; no
+/// BACK: the close button or Escape closes it), the page switch (six tabs at
+/// (15, 25), 40 px apart), the page's controls from (168, 72) stepping 32 px
+/// with their captions at x 24, and the wide text button `!Reset` at (168,
+/// 408). Game: AUTOSAVE, Infowindow and DayNightCycle drop-downs; sound: four
+/// sliders; engine: SET-5.3; `!Reset` puts the page's values back (none on the
+/// engine page).
 pub fn settings_screen(menu: &MenuState, texts: &Texts, screen: [f32; 2], page: u8) -> Panel {
     // SET-5.1a, 5.2, 5.5, 5.7: the pages' titles.
     let title = match page {
@@ -344,11 +343,10 @@ pub fn settings_screen(menu: &MenuState, texts: &Texts, screen: [f32; 2], page: 
             );
         }
     }
-    // UI-MENU-4.0 (E-ui-034, a picture of the original): `!Reset` puts this
-    // page's values back; the engine and graphics pages have none, the
-    // network page's does nothing (SET-5.2, 5.7).
-    // The original's pictures (E-trace-026): Reset is the dialogs' 152 x 22
-    // text button.
+    // UI-MENU-4.0 (a picture of the original): `!Reset` puts this page's values
+    // back; the engine and graphics pages have none, the network page's does
+    // nothing (SET-5.2, 5.7).
+    // The original's pictures: Reset is the dialogs' 152 x 22 text button.
     if matches!(page, 0 | 1 | 4 | 5) {
         dialog_button(
             &mut p,
@@ -397,7 +395,7 @@ fn settings_tabs(p: &mut Panel, texts: &Texts, o: [f32; 2], open: u8) {
 /// have their page switch (420).
 pub const PAGE_BOTTOM: f32 = 424.0;
 
-/// Hook W22: the y of a long page's switch, between the rows and BACK.
+/// The y of a long page's switch, between the rows and BACK.
 pub const PAGE_SWITCH_Y: f32 = 436.0;
 
 /// The rows a row of a project's page takes (a choice one per line of
@@ -409,9 +407,9 @@ fn row_lines(row: &crate::extend::menu::Row) -> usize {
     }
 }
 
-/// Hook W22: a project's page in parts, each the indices of its rows: a
+/// A project's page in parts, each the indices of its rows: a
 /// `PageBreak` starts the next part, and so does a row that would reach
-/// past [`PAGE_BOTTOM`]. A page that fits is one part (as before W22).
+/// past [`PAGE_BOTTOM`]. A page that fits is one part.
 pub fn page_parts(rows: &[crate::extend::menu::Row]) -> Vec<Vec<usize>> {
     let mut parts: Vec<Vec<usize>> = vec![Vec::new()];
     let mut y = 72.0;
@@ -444,11 +442,11 @@ pub fn page_parts(rows: &[crate::extend::menu::Row]) -> Vec<Vec<usize>> {
 /// as text buttons (three to a line 100 px apart, lines 24 px apart, a row
 /// of 32 px per line), the chosen one yellow; a button is the 152 x 22 bar
 /// at the row. BACK at (50, 480) (ours: the settings pages have none,
-/// UI-MENU-4.0). Hook W22: a page
+/// UI-MENU-4.0). A page
 /// longer than [`PAGE_BOTTOM`], or with a `PageBreak`, is shown a part at a
 /// time ([`page_parts`]), with the switch `<`, `n/m`, `>` at
 /// [`PAGE_SWITCH_Y`] (the body font's text buttons at x 168, 218 and 268;
-/// the original's settings pages have no such switch: a project's look).
+/// the original's settings pages have no such switch).
 pub fn extension_page(menu: &MenuState, texts: &Texts, screen: [f32; 2], n: usize) -> Panel {
     use crate::extend::menu::{PageInput, Row};
     let title = menu.entries.get(n).map_or("", String::as_str);
@@ -640,7 +638,7 @@ pub fn leave_dialog(
     p
 }
 
-/// UI-MENU-3.3a (a): the leave dialog's size.
+/// The leave dialog's size (UI-MENU-3.3a a).
 pub const LEAVE_DIALOG: [f32; 2] = [480.0, 224.0];
 
 /// UI-MENU-5: the save and load dialogs: the list of saves (11 rows from
@@ -649,8 +647,9 @@ pub const LEAVE_DIALOG: [f32; 2] = [480.0, 224.0];
 /// original's (FMT-SAV, as far as the game can take it over, Q-204);
 /// `!Delete` asks `!Remove this file?` in the place of the name and the
 /// `!Save` / `!Load` button. UI-MENU-1.9: the frame, title and close button
-/// of [`menu_dialog`] (no BACK button: the close button goes back); the
-/// rows 21 px apart with Select Map's scroll bar (Q-1042).
+/// of [`menu_dialog`] (no BACK button: the close button goes back); the rows 21
+/// px apart with Select Map's scroll bar.
+#[expect(clippy::too_many_lines)]
 pub fn save_load(
     menu: &MenuState,
     texts: &Texts,
@@ -692,8 +691,8 @@ pub fn save_load(
             enabled: true,
         });
     }
-    // UI-MENU-2.1 (Q-1042): the list's scroll bar, the same as Select
-    // Map's at the same places.
+    // UI-MENU-2.1: the list's scroll bar, the same as Select Map's at the same
+    // places.
     list_scroll_bar(
         &mut p,
         menu.saves.len(),
@@ -835,8 +834,8 @@ pub fn file_name(name: &str) -> String {
     name.trim_matches(|c: char| c == ' ' || c == '.').to_owned()
 }
 
-/// FMT-SAV-1.3: the proposed name, `DD-MM-YYYY HH-MM-SS <map name>`, from
-/// the local clock.
+/// The proposed name, `DD-MM-YYYY HH-MM-SS <map name>`, from the local clock
+/// (FMT-SAV-1.3).
 pub(crate) fn default_save_name(map: &str) -> String {
     let (y, mo, d, h, mi, s) = local_now();
     // A map's name may hold what a file name cannot (typed names cannot, 5.3).
@@ -850,7 +849,7 @@ pub(crate) fn played_map_name(viewer: &crate::game::Viewer) -> &str {
     viewer.map.as_ref().map_or("", |map| map.info.name.as_str())
 }
 
-/// FMT-SAV-1.3: the local clock: year, month, day, hour, minute, second.
+/// The local clock: year, month, day, hour, minute, second (FMT-SAV-1.3).
 #[cfg(windows)]
 fn local_now() -> (i64, u32, u32, u32, u32, u32) {
     use windows_sys::Win32::System::SystemInformation::GetLocalTime;
@@ -906,7 +905,7 @@ pub fn save_folder_set() -> bool {
     SAVE_DIR.get().is_some()
 }
 
-/// A project's folder for its saves (`Extensions::save_dir`, W11 a).
+/// A project's folder for its saves (`Extensions::save_dir`).
 static PROJECT_SAVE_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 /// Save the project's games in `dir` (`Extensions::save_dir`): set once at
@@ -925,7 +924,7 @@ pub fn disk_full(free: Option<u64>) -> bool {
     free.is_some_and(|bytes| bytes < DISK_FULL_LIMIT)
 }
 
-/// UI-MENU-5.1: the save drive is full, read when the save dialog opens.
+/// The save drive is full, read when the save dialog opens (UI-MENU-5.1).
 pub fn save_disk_full() -> bool {
     disk_full(save_folder().and_then(|dir| free_space(&dir)))
 }
@@ -972,9 +971,9 @@ pub fn save_folder() -> Option<PathBuf> {
     )
 }
 
-/// FMT-SAV-1.1: the single-player save folder, `<Documents>\S2\saves`
-/// (`--save-dir` in its place): the original's `.sav` files are listed from
-/// it, whatever folder ours are in.
+/// The single-player save folder, `<Documents>\S2\saves` (`--save-dir` in its
+/// place): the original's `.sav` files are listed from it, whatever folder ours
+/// are in (FMT-SAV-1.1).
 pub fn original_save_folder() -> Option<PathBuf> {
     if let Some(dir) = SAVE_DIR.get() {
         return Some(dir.clone());
@@ -1002,7 +1001,7 @@ pub fn list_saves() -> Vec<SaveEntry> {
     saves_of(save_folder().as_deref(), original_save_folder().as_deref())
 }
 
-/// The saves of `own` and `original` (W11 a): one folder, all of its saves as
+/// The saves of `own` and `original`: one folder, all of its saves as
 /// the file system lists them; two (a project's own folder), ours from `own`
 /// and then the original's `.sav` files from `original`, each folder in the
 /// file system's order.
@@ -1029,8 +1028,8 @@ pub fn save_entry_file(entry: &SaveEntry) -> Option<PathBuf> {
     Some(entry.path(&folder))
 }
 
-/// UI-MENU-5.1: the saves in `dir`, in the order the file system returns them,
-/// not sorted: on NTFS that is by name, ignoring case.
+/// The saves in `dir`, in the order the file system returns them, not sorted:
+/// on NTFS that is by name, ignoring case (UI-MENU-5.1).
 pub fn saves_in(dir: &Path) -> Vec<SaveEntry> {
     std::fs::read_dir(dir)
         .into_iter()

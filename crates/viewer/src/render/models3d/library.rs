@@ -17,8 +17,8 @@ pub struct ModelLibrary {
     pub(crate) root: Option<PathBuf>,
     pub tables: ModelTables,
     pub animations: SettlerAnimations,
-    /// GFX-ANIM-2.3, SND-2.1: the Sound events of each clip file (by its
-    /// lower-case, slash path), from the first entry that has any.
+    /// The Sound events of each clip file (by its lower-case, slash path), from
+    /// the first entry that has any (GFX-ANIM-2.3, SND-2.1).
     pub clip_sounds: HashMap<String, Vec<(String, f32)>>,
     /// The Sound events of each settler animation entry by name (the
     /// first entry of a name).
@@ -27,9 +27,9 @@ pub struct ModelLibrary {
     /// entry by name (the effect's name and its start in clip seconds; the
     /// first entry of a name).
     pub entry_particles: HashMap<String, Vec<(String, f32)>>,
-    /// GFX-OBJ-1.2: the landscape elements.
+    /// The landscape elements (GFX-OBJ-1.2).
     pub landscape: Vec<s2_assets::landscape::LandscapeElement>,
-    /// Where each element's name is in [`Self::landscape`] (F55).
+    /// Where each element's name is in [`Self::landscape`].
     pub landscape_by_name: std::collections::HashMap<String, usize>,
     /// Lower-case texture file name to its path.
     pub(crate) textures: HashMap<String, PathBuf>,
@@ -42,7 +42,7 @@ pub struct ModelLibrary {
     pub(crate) models: HashMap<(String, String, u32), Option<LoadedModel>>,
     pub(crate) skeletons: HashMap<String, Option<Arc<anim::Skeleton>>>,
     pub(crate) clips: HashMap<(String, String), Option<Arc<anim::Clip>>>,
-    /// Hook W30d: the clip names of each figure file loaded.
+    /// The clip names of each figure file loaded.
     pub(crate) figure_clips: HashMap<String, Vec<String>>,
     pub(crate) images: HashMap<String, Option<Handle<Image>>>,
     pub(crate) materials: HashMap<MaterialKey, Handle<ObjectMaterial>>,
@@ -51,9 +51,9 @@ pub struct ModelLibrary {
     pub(crate) atlas: Option<Option<(Handle<Image>, crate::render::settler_colors::Atlas)>>,
     /// The parameters of the current map's materials.
     pub params: Option<(Handle<Image>, ObjectParams)>,
-    /// GFX-VIEW-2.3c: the day light buffer every material reads.
+    /// The day light buffer every material reads (GFX-VIEW-2.3c).
     pub light: Option<Handle<bevy::render::storage::ShaderBuffer>>,
-    /// GFX-ANIM-8.2 (F51): the bone palettes of the materials.
+    /// The bone palettes of the materials (GFX-ANIM-8.2).
     pub palettes: super::Palettes,
     /// The palette slot of each skinned part's rest pose.
     rest_slots: HashMap<(String, usize), u32>,
@@ -72,8 +72,8 @@ fn folder_key(path: &Path) -> String {
     file_key(&path.to_string_lossy())
 }
 
-/// GFX-GR2-5.1: a folder key from its last `data/` on (the whole key
-/// without one), the folder as the game names it.
+/// A folder key from its last `data/` on (the whole key without one), the
+/// folder as the game names it (GFX-GR2-5.1).
 fn data_folder(key: &str) -> &str {
     key.rfind("/data/").map_or(key, |at| &key[at + 1..])
 }
@@ -202,12 +202,11 @@ impl ModelLibrary {
     }
 
     /// GFX-OBJ-1.1a: a building model's last level of detail: its
-    /// `...LOD0`, `...LOD1`, ... files are loaded as long as one exists;
-    /// none without a `...LOD0` file. GFX-OBJ-1.1c (Q-351): the level drawn
-    /// is trunc((d x lodScale + lodBias) x (1 - p) x 0.05 + 0.5), and at the
-    /// default graphic quality, VeryHigh (p = 1; this viewer has no other
-    /// quality presets yet, SET-5.3), that is the model itself at every
-    /// distance.
+    /// `...LOD0`, `...LOD1`, ... files are loaded as long as one exists; none
+    /// without a `...LOD0` file. GFX-OBJ-1.1c: the level drawn is trunc((d x
+    /// lodScale + lodBias) x (1 - p) x 0.05 + 0.5), and at the default graphic
+    /// quality, VeryHigh (p = 1; this viewer has no other quality presets yet,
+    /// SET-5.3), that is the model itself at every distance.
     pub fn last_lod(
         &mut self,
         file: &str,
@@ -215,8 +214,9 @@ impl ModelLibrary {
         meshes: &mut Assets<Mesh>,
         images: &mut Assets<Image>,
     ) -> Option<LoadedModel> {
-        // Hook W30: a project's model has no levels.
-        if project::is_project_model(file) {
+        // A project's model has no levels (nor an
+        // original's file drawn as one).
+        if project::is_project_model(file) || crate::extend::replaced_file_of(file).is_some() {
             return None;
         }
         let mut last = None;
@@ -310,7 +310,7 @@ impl ModelLibrary {
             return found.clone();
         }
         self.loads.push(format!("clip {file}"));
-        // Hook W30: a clip of a project's model, on its own nodes.
+        // A clip of a project's model, on its own nodes.
         if project::split_clip(file).is_some() {
             let found = self.project_clip(file).map(Arc::new);
             self.clips.insert(key, found.clone());
@@ -335,9 +335,13 @@ impl ModelLibrary {
         meshes: &mut Assets<Mesh>,
         images: &mut Assets<Image>,
     ) -> Option<LoadedModel> {
-        // Hook W30: a project's own model.
+        // A project's own model.
         if project::is_project_model(file) {
             return self.load_project_model(file, meshes, images);
+        }
+        // An original's file a project swapped for its own.
+        if let Some(ours) = crate::extend::replaced_file_of(file) {
+            return self.load_project_model(ours, meshes, images);
         }
         self.model_dir = self
             .root
@@ -349,6 +353,7 @@ impl ModelLibrary {
         loaded
     }
 
+    #[expect(clippy::too_many_lines)]
     fn load_model(
         &mut self,
         file: &str,
@@ -372,9 +377,9 @@ impl ModelLibrary {
                 let s = skeleton.as_ref()?;
                 let p = anim::palette(m, s)?;
                 if !p.fits() {
-                    // GFX-ANIM-8.3: more bones than the shader holds (Q-090
-                    // answered: the original draws it with the matrices of
-                    // the house before it). Drawn unskinned.
+                    // GFX-ANIM-8.3: more bones than the shader holds (Q-090:
+                    // the original draws it with the matrices of the house
+                    // before it). Drawn unskinned.
                     eprintln!(
                         "model {file}: mesh {} uses {} bones (> {}), drawn unanimated (Q-090)",
                         m.name,
@@ -448,36 +453,19 @@ impl ModelLibrary {
                     Vec::new(),
                 ),
             };
-            let mut v = crate::render::look_materials::Vertices {
-                positions: part.positions,
-                normals: part.normals,
-                uvs: part.uvs,
-                uvs1: part.uvs1,
-                uvs2: part.uvs2,
-                colors: part.colors,
-                bone_indices: indices,
-                bone_weights: weights,
-                indices: part.indices,
-            };
-            // A development switch (the look study's looks of the
-            // materials, none by default): the part's faces recoloured.
-            if let Some(m) = crate::render::look_materials::active().filter(|_| !ground) {
-                let name = part.textures.iter().find(|n| !is_light(n)).cloned();
-                v = self.look_reshape(file, name.as_deref(), v, m);
-            }
             let mesh = Mesh::new(
                 PrimitiveTopology::TriangleList,
                 RenderAssetUsages::RENDER_WORLD,
             )
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, v.positions)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, v.normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, v.uvs)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, v.uvs1)
-            .with_inserted_attribute(ATTRIBUTE_UV_2, v.uvs2)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, v.colors)
-            .with_inserted_attribute(ATTRIBUTE_BONE_INDEX, v.bone_indices)
-            .with_inserted_attribute(ATTRIBUTE_BONE_WEIGHT, v.bone_weights)
-            .with_inserted_indices(Indices::U32(v.indices));
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, part.positions)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, part.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, part.uvs)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, part.uvs1)
+            .with_inserted_attribute(ATTRIBUTE_UV_2, part.uvs2)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, part.colors)
+            .with_inserted_attribute(ATTRIBUTE_BONE_INDEX, indices)
+            .with_inserted_attribute(ATTRIBUTE_BONE_WEIGHT, weights)
+            .with_inserted_indices(Indices::U32(part.indices));
             out.push(LoadedPart {
                 mesh: meshes.add(mesh),
                 texture,
@@ -487,7 +475,7 @@ impl ModelLibrary {
                 decal,
                 piece,
                 group: part.group,
-                facet: None,
+                replaced: None,
             });
         }
         let basis_matrix = basis_mat4(&basis);
@@ -503,58 +491,14 @@ impl ModelLibrary {
         })
     }
 
-    /// The look study's looks of the materials (a development switch):
-    /// one part's faces recoloured from its texture (`look_materials`).
-    fn look_reshape(
-        &self,
-        file: &str,
-        texture: Option<&str>,
-        v: crate::render::look_materials::Vertices,
-        m: crate::render::look_study::Materials,
-    ) -> crate::render::look_materials::Vertices {
-        use crate::render::look_materials as lm;
-        let kind = lm::Kind::of_file(file);
-        let pixels = texture.and_then(|name| {
-            let path = self.texture_path(name)?.clone();
-            lm::cached(&folder_key(&path), || {
-                let data = crate::files::read(&path).ok()?;
-                let t = s2_assets::dds::load(&path.to_string_lossy(), &data).ok()?;
-                Some(lm::Pixels::new(t.width, t.height, t.rgba))
-            })
-        });
-        // A house is drawn times its colour map (GFX-OBJ-2.1, 2.2): the
-        // palette is made of the colours at column 0.
-        let mut tint = [1.0f32; 3];
-        let uv2 = v.uvs2.first().copied().unwrap_or([0.0; 2]);
-        if kind == lm::Kind::Building && uv2 != [0.0, 0.0] {
-            let map_file = self
-                .tables
-                .color_map
-                .clone()
-                .unwrap_or_else(|| "data/buildings/colors.tga".into());
-            let map = lm::cached(&format!("colour-map:{}", file_key(&map_file)), || {
-                let t = self.read_tga(&map_file)?;
-                Some(lm::Pixels::new(t.width, t.height, t.rgba))
-            });
-            if let Some(map) = map {
-                let x = ((uv2[0].rem_euclid(1.0)) * map.width as f32) as u32 % map.width;
-                let y = ((uv2[1].rem_euclid(1.0)) * map.height as f32) as u32 % map.height;
-                let i = ((y * map.width + x) * 4) as usize;
-                tint = [0, 1, 2].map(|k| f32::from(map.rgba[i + k]) / 255.0);
-            }
-        }
-        lm::reshape(v, pixels.as_deref(), tint, kind, m)
-    }
-
     /// GFX-GR2-5.1: the file of a texture name: the model file's own folder
     /// (its path from `data/` on, so a model of an asset folder laid out like
     /// the install has the install's folder too) plus the name, no other
     /// folder searched: a name in more than one folder is always the copy
-    /// beside the model, and a name only in another folder is none (Q-1029
-    /// answered: no model the game draws takes one from elsewhere). A texture
-    /// of a project's asset folder replaces the install's of its name
-    /// wherever it lies (`docs/extending.md`). Outside a model load, the
-    /// index's.
+    /// beside the model, and a name only in another folder is none (no model
+    /// the game draws takes one from elsewhere). A texture of a project's asset
+    /// folder replaces the install's of its name wherever it lies
+    /// (`docs/extending.md`). Outside a model load, the index's.
     fn texture_path(&self, name: &str) -> Option<&PathBuf> {
         let key = name.to_ascii_lowercase();
         let Some(dir) = self.model_dir.as_ref() else {
@@ -603,7 +547,7 @@ impl ModelLibrary {
         self.material_with(part, look, None, images, materials)
     }
 
-    /// F55: the palette slots of the skinned parts' rest poses (`--bench`).
+    /// The palette slots of the skinned parts' rest poses (`--bench`).
     pub fn rest_slot_count(&self) -> usize {
         self.rest_slots.len()
     }
@@ -622,8 +566,8 @@ impl ModelLibrary {
         if p.palette.is_empty() {
             return self.material(p, look, images, materials);
         }
-        // F55 (the long play): one slot per part: the rest pose is the same
-        // whatever the look, and a site has a new look at every step of its work.
+        // One slot per part: the rest pose is the same whatever the look, and a
+        // site has a new look at every step of its work.
         let key = (format!("{:?}", p.mesh.id()), part);
         let offset = match self.rest_slots.get(&key) {
             Some(&offset) => offset,
@@ -669,8 +613,11 @@ impl ModelLibrary {
         let light = self.light.clone()?;
         let palettes = self.palettes.handle.clone()?;
         let decal = part.ground.then(|| self.decal_look(look, images));
-        // Hook W30: a project model's part in its own family.
-        let facet = part.facet.as_ref().map(|f| project::facet_look(f, look));
+        // A project model's part in its own family.
+        let facet = part
+            .replaced
+            .as_ref()
+            .map(|f| project::replaced_look(f, look));
         let look = facet.as_ref().or(decal.as_ref()).unwrap_or(look);
         let base = match &look.base {
             Some(b) => b.clone(),
@@ -736,8 +683,8 @@ impl ModelLibrary {
         images: &mut Assets<Image>,
         materials: &mut Assets<ObjectMaterial>,
     ) -> Option<Handle<ObjectMaterial>> {
-        // F55 (the long play): a look with a site's progress in it is seen once:
-        // kept, every step of every site's work stayed in memory for good.
+        // A look with a site's progress in it is seen once: kept, every step of
+        // every site's work stayed in memory for good.
         if look.of_a_site_at_work() {
             let offset = rest.as_ref().map_or(0, |(_, offset)| *offset);
             return self.material_at(part, look, offset, images, materials);
@@ -761,9 +708,9 @@ impl ModelLibrary {
         Some(handle)
     }
 
-    /// GFX-OBJ-2.3: a building's `GROUND` mesh is drawn with
-    /// `buildings/house_decal.dds`, lit and alpha-blended without writing
-    /// depth, in the building's look otherwise.
+    /// A building's `GROUND` mesh is drawn with `buildings/house_decal.dds`,
+    /// lit and alpha-blended without writing depth, in the building's look
+    /// otherwise (GFX-OBJ-2.3).
     fn decal_look(&mut self, look: &Look, images: &mut Assets<Image>) -> Look {
         let mut decal = Look::family(Family::Decal, [0.0; 3]);
         decal.base = self.image("house_decal.dds", images);
@@ -792,7 +739,7 @@ impl ModelLibrary {
             decal: Vec::new(),
             piece: 0,
             group: 0,
-            facet: None,
+            replaced: None,
         };
         let mut look = Look::family(Family::Road, [0.0; 3]);
         look.second = self.image(normal, images);
@@ -800,8 +747,8 @@ impl ModelLibrary {
         self.material(&loaded, &look, images, materials)
     }
 
-    /// GFX-VIEW-6.3 (T44): the sky cap's material: the sky family with its
-    /// two textures and the mix's `extra` ([`crate::render::view3d::SkyTextures::mix`]).
+    /// GFX-VIEW-6.3: the sky cap's material: the sky family with its two textures and
+    /// the mix's `extra` ([`crate::render::view3d::SkyTextures::mix`]).
     pub fn sky_material(
         &mut self,
         mesh: &Handle<Mesh>,
@@ -818,7 +765,7 @@ impl ModelLibrary {
             decal: Vec::new(),
             piece: 0,
             group: 0,
-            facet: None,
+            replaced: None,
         };
         let mut look = Look::family(Family::Sky, [0.0; 3]);
         look.base = Some(first);
@@ -941,9 +888,9 @@ impl ModelLibrary {
         self.tga_with(file, "tga", ImageSampler::nearest(), images)
     }
 
-    /// GFX-OBJ-2.2b (T38): the houses' colour map, sampled bilinearly with
-    /// wrap addressing in u and v (its top level only: every part reads one
-    /// constant coordinate), cached by file.
+    /// The houses' colour map, sampled bilinearly with wrap addressing in u and
+    /// v (its top level only: every part reads one constant coordinate), cached
+    /// by file (GFX-OBJ-2.2b).
     pub fn colour_map(&mut self, file: &str, images: &mut Assets<Image>) -> Option<Handle<Image>> {
         self.tga_with(file, "tga-colour-map", colour_map_sampler(), images)
     }
@@ -1028,8 +975,7 @@ impl ModelLibrary {
         image
     }
 
-    /// A TGA file of the install.
-    /// GFX-OBJ-8.3a: a particle effect of the install.
+    /// A particle effect of the install (GFX-OBJ-8.3a).
     pub fn read_pfx(&self, file: &str) -> Option<s2_assets::pfx::Effect> {
         let root = self.root.as_ref()?;
         let path = crate::extend::find(root, file).ok()?;
@@ -1041,6 +987,7 @@ impl ModelLibrary {
             .ok()
     }
 
+    /// A TGA file of the install.
     pub fn read_tga(&self, file: &str) -> Option<s2_assets::tga::Image> {
         let root = self.root.as_ref()?;
         let path = crate::extend::find(root, file).ok()?;
@@ -1170,7 +1117,7 @@ pub(crate) fn model_image(texture: &s2_assets::dds::Texture) -> Image {
     image
 }
 
-/// GFX-OBJ-2.2b (a): the colour map's sampler: bilinear, wrap in u and v.
+/// The colour map's sampler: bilinear, wrap in u and v (GFX-OBJ-2.2b a).
 pub fn colour_map_sampler() -> ImageSampler {
     ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
@@ -1182,11 +1129,11 @@ pub fn colour_map_sampler() -> ImageSampler {
     })
 }
 
-/// GFX-OBJ-2.2b (a), T38: the colour a house part takes from the colour
+/// GFX-OBJ-2.2b (a), GFX-OBJ T38: the colour a house part takes from the colour
 /// map in column `column` (its slot mod 8, GFX-OBJ-2.2): the part's third
-/// texture coordinate `uv2` plus the column offset in u, plus half a texel
-/// in both directions, sampled bilinearly with wrap addressing. The house
-/// shader (`object.wesl`) does the same on the GPU; 0..255 per channel.
+/// texture coordinate `uv2` plus the column offset in u, plus half a texel in
+/// both directions, sampled bilinearly with wrap addressing. The house shader
+/// (`object.wesl`) does the same on the GPU; 0..255 per channel.
 #[cfg(test)]
 pub fn colour_map_lookup(map: &s2_assets::tga::Image, uv2: [f32; 2], column: u32) -> [f32; 3] {
     let (w, h) = (map.width as f32, map.height as f32);
@@ -1240,9 +1187,9 @@ mod texture_tests {
         // A model elsewhere: no other folder is searched for a name in two.
         library.model_dir = Some(folder_key(Path::new("g/data/ships")));
         assert_eq!(library.texture_path("EselTextue.dds"), None);
-        // A name in one folder only is not found for a model elsewhere
-        // (Q-1029 answered); a model of that folder finds it, also one of an
-        // asset folder laid out like the install.
+        // A name in one folder only is not found for a model elsewhere; a model
+        // of that folder finds it, also one of an asset folder laid out like
+        // the install.
         assert_eq!(library.texture_path("Mill.dds"), None);
         library.model_dir = Some(folder_key(Path::new("g/data/buildings")));
         assert_eq!(
@@ -1285,14 +1232,14 @@ mod texture_tests {
         );
     }
 
-    /// GFX-OBJ-2.2b, T38: lookups in the shipped `colors.tga` (coordinates
-    /// in texels of the 64 x 256 map, before the column offset): the half
-    /// texel and the bilinear filter mix in the next band at a band's edge
-    /// and the first column at the map's right edge. Skipped without
+    /// GFX-OBJ-2.2b, GFX-OBJ T38: lookups in the shipped `colors.tga`
+    /// (coordinates in texels of the 64 x 256 map, before the column offset):
+    /// the half texel and the bilinear filter mix in the next band at a band's
+    /// edge and the first column at the map's right edge. Skipped without
     /// `S2_GAME_DIR`.
-    // spec: GFX-OBJ-2.2b (T38)
+    // spec: GFX-OBJ-2.2b (GFX-OBJ T38)
     #[test]
-    fn t38_colour_map_lookups() {
+    fn colour_map_lookups() {
         let Ok(dir) = s2_assets::GameDir::from_env() else {
             s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;

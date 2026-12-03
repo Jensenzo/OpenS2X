@@ -152,7 +152,10 @@ get their own `FMT-*` specs.
 - **FMT-5.2** The DLLs are middleware only: model/animation runtime, audio, video,
   XML parsing, network transport, lobby matchmaking, C runtime, crash helper.
 - **FMT-5.3** `bin/S2DNGEditor.exe` is the map editor. It embeds the same engine,
-  Lua host and property bindings.
+  Lua host and property bindings. The game's executable also carries the editor's tool dialog
+  (titled `Debug`, without `!`: map name, `!Save Map`, `!Load Map`, `!Overview Map`, a list of 15
+  editor tools, `Set debug goods.`; it registers the Lua `editor` functions and reads `copypaste.dat`);
+  it is built only in editor mode and never met in play (2026-12-01, E-ui-055, code reading).
 - **FMT-5.4** Multiplayer is lockstep: the executable distinguishes a logic tick
   from a network tick and exchanges checksums to detect desync. (Tick lengths are
   Q-003.)

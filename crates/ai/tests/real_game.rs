@@ -104,8 +104,9 @@ fn the_script_weights_are_read() {
         rules.id_named("stoneMine").unwrap()
     );
     assert_eq!(config.tool_slots.len(), 12);
-    // AI-CON-1.4 (T18): fish only has the fisher, in the mine table; flesh the
-    // slaughterhouse in the normal table and no mine entry; wood the woodcutter.
+    // AI-CON-1.4 (AI-CON T18): fish only has the fisher, in the mine table;
+    // flesh the slaughterhouse in the normal table and no mine entry; wood the
+    // woodcutter.
     assert_eq!(config.mine_producer[&n.fish], n.fisher);
     assert!(!config.producer.contains_key(&n.fish));
     assert_eq!(config.producer[&n.flesh], n.slaughterhouse);
@@ -146,17 +147,17 @@ fn computer_slots_are_activated_and_their_headquarters_announced() {
     assert!(ai.is_active(P0) && ai.is_active(P1));
 }
 
-/// The game of the original's recording E-trace-002 and of
-/// `tests/traces/`: MP_2P_Storm_Coast, the default set-up (player 1 a
-/// normal computer player, start resources Medium), the game's seed.
+/// The game of the original's first recording and of `tests/traces/`:
+/// MP_2P_Storm_Coast, the default set-up (player 1 a normal computer player,
+/// start resources Medium), the game's seed.
 fn recorded_game() -> Option<(s2_ai::run::Runner, std::collections::BTreeMap<u32, String>)> {
-    // UI-SETUP-2.5: the free game's default computer slot, strength 0,
-    // plays profile 1 (Weak; Q-275).
+    // UI-SETUP-2.5: the free game's default computer slot, strength 0, plays
+    // profile 1 (Weak).
     game_with_profile(1)
 }
 
-/// The game of the original's recording E-trace-012 (the Hard pair): the
-/// default set-up with player 1 a computer player of profile 3.
+/// The game of the original's Hard recording (the Hard pair): the default
+/// set-up with player 1 a computer player of profile 3.
 fn hard_game() -> Option<(s2_ai::run::Runner, std::collections::BTreeMap<u32, String>)> {
     game_with_profile(3)
 }
@@ -233,14 +234,15 @@ fn a_missing_recording_table_skips() {
 
 // AI-CON-5 T21: player 1's first ten sites in the recorded game, each at
 // game counter k (the trace tick k + 1) in the tick P + 3 + n of its
-// 50-tick step P. All ten sites are checked whole: the fourth, the
-// woodcutter of the wood need (AI-CON-2.5, T25), on (142, 56) by the border
-// factor of the ring at distance 2 (AI-CON-6.4, T27); the fifth by T34; the
-// tenth, the smithy of the sword need, in the home cell made first
-// (AI-CON-3.3: the cells in list order).
-// spec: AI-CON-5.2, AI-CON-5.3a, AI-CON-5.4 (T21), AI-CON-1.1a (T23), AI-CON-7.3 (T22), AI-CON-2.5 (T25), AI-CON-6.4 (T27), AI-CON-3.3, AI-2.1a, AI-2.2
+// 50-tick step P. All ten sites are checked whole: the fourth, the woodcutter
+// of the wood need (AI-CON-2.5, AI-CON T25), on (142, 56) by the border factor
+// of the ring at distance 2 (AI-CON-6.4, AI-CON T27); the fifth by T34; the
+// tenth, the smithy of the sword need, in the home cell made first (AI-CON-3.3:
+// the cells in list order).
+// spec: AI-CON-5.2, AI-CON-5.3a, AI-CON-5.4 (AI-CON T21), AI-CON-1.1a (AI-CON T23), AI-CON-7.3
+// (AI-CON T22), AI-CON-2.5 (AI-CON T25), AI-CON-6.4 (AI-CON T27), AI-CON-3.3, AI-2.1a, AI-2.2
 #[test]
-fn t21_the_first_ten_sites_of_the_recorded_game() {
+fn the_first_ten_sites_of_the_recorded_game() {
     let Some((mut game, names)) = recorded_game() else {
         return;
     };
@@ -280,15 +282,15 @@ fn t21_the_first_ten_sites_of_the_recorded_game() {
 
 // AI-CON T34: the guard house order of cell (8, 3), taken at trace tick
 // 1045, searches 53 steps and places (138, 57) in trace tick 1101: value
-// 45.5 (91 x 0.5 for its large field; the 9 stone fields south of it count,
-// as the code reads, Q-357), route 7 from the cell's position, score
-// 45.5 x 9 / 16, above (135, 56) with 50.5 x 8 / 16 and (136, 48) with
-// 32 x 11 / 16. The landmass is the map's stored continent index: with the
-// recomputed regions (every non-water field one landmass) the mountains
-// west of the castle count and (135, 48) is worth 55.5 x 10 / 16.
-// spec: AI-CON-6.3 (T34), AI-CON-5.4a, AI-CON-5.4, FMT-S2M-4.9
+// 45.5 (91 x 0.5 for its large field; the 9 stone fields south of it count, as
+// the code reads), route 7 from the cell's position, score 45.5 x 9 / 16, above
+// (135, 56) with 50.5 x 8 / 16 and (136, 48) with 32 x 11 / 16. The landmass is
+// the map's stored continent index: with the recomputed regions (every
+// non-water field one landmass) the mountains west of the castle count and
+// (135, 48) is worth 55.5 x 10 / 16.
+// spec: AI-CON-6.3 (AI-CON T34), AI-CON-5.4a, AI-CON-5.4, FMT-S2M-4.9
 #[test]
-fn t34_the_guard_house_takes_the_continent_of_its_site() {
+fn the_guard_house_takes_the_continent_of_its_site() {
     let Some((mut game, names)) = recorded_game() else {
         return;
     };
@@ -354,9 +356,9 @@ fn t34_the_guard_house_takes_the_continent_of_its_site() {
     assert_eq!((site.owner, site.building_type), (P1, guard));
 }
 
-// ECO-FOOD-5.15 on the recorded game: 261 animals at trace tick 1 and 266
-// at 1000, as the original (E-trace-002). Later counts depend on the
-// hunters, and the games part before (docs/fidelity.md).
+// ECO-FOOD-5.15 on the recorded game: 261 animals at trace tick 1 and 266 at
+// 1000, as the original. Later counts depend on the hunters, and the games part
+// before (docs/fidelity.md).
 // spec: ECO-FOOD-5.15, ECO-FOOD-5.13
 #[test]
 fn the_respawn_places_five_animals_in_the_first_thousand_ticks() {
@@ -371,12 +373,12 @@ fn the_respawn_places_five_animals_in_the_first_thousand_ticks() {
     assert_eq!(game.world.animals().count(), 266);
 }
 
-// ECO-FOOD-5.15 T40: the one-player game of E-trace-004 (slot 1 closed):
-// the first placements of the respawn in trace ticks 425 (a deer on
-// (65, 14)), 475 (100, 13), 625 (25, 22), 800 (140, 20) and 900 (21, 38).
-// spec: ECO-FOOD-5.15 (T40), ECO-FOOD-5.11b
+// ECO-FOOD-5.15 T40: the recorded one-player game (slot 1 closed): the first
+// placements of the respawn in trace ticks 425 (a deer on (65, 14)), 475 (100,
+// 13), 625 (25, 22), 800 (140, 20) and 900 (21, 38).
+// spec: ECO-FOOD-5.15 (ECO-FOOD T40), ECO-FOOD-5.11b
 #[test]
-fn t40_the_respawn_placements_of_the_one_player_game() {
+fn the_respawn_placements_of_the_one_player_game() {
     let Ok(dir) = GameDir::from_env() else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
@@ -389,7 +391,7 @@ fn t40_the_respawn_placements_of_the_one_player_game() {
     setup.players.retain(|&(p, _)| p == P0);
     let sim = rules.sim_rules().expect("sim rules");
     let mut world = World::new_game(u64::from(s2_sim::rng::SIM_SEED), map.terrain(), sim, &setup);
-    // The deer (ECO-FOOD-5.15: 4a9bef83).
+    // The deer (ECO-FOOD-5.15).
     let deer = 0x4a9b_ef83;
     let mut placed = Vec::new();
     let mut known = world.animals().count();
@@ -447,7 +449,7 @@ fn trn_t20_a_road_dearer_than_the_cheapest() {
 // lowest).
 // spec: AI-CON-8.1, AI-CON-8.1d (T24), TRN-CARRY-1.3, TRN-ROAD-2.3, TRN-ROAD-2.4 (TRN T19)
 #[test]
-fn t24_the_first_road_starts_at_the_hunters_flag() {
+fn the_first_road_starts_at_the_hunters_flag() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -464,7 +466,7 @@ fn t24_the_first_road_starts_at_the_hunters_flag() {
 /// Player 1's street work after the run of each counter in `runs`, as
 /// (flag, target, attempts, L, L2, best), `None` once the flag is done; the
 /// game is stepped to the last of them.
-#[allow(clippy::type_complexity)]
+#[expect(clippy::type_complexity)]
 fn street_states(
     game: &mut s2_ai::run::Runner,
     runs: &[u64],
@@ -498,11 +500,11 @@ fn road_with(game: &s2_ai::run::Runner, path: &[(u32, u32)]) -> bool {
 // walk paths never enter road fields, 8.1e); attempt 3's road-stop path is
 // 3 fields with F and T (L 3), its second leg T -> P walks over R's fields
 // in 3 steps; attempt 4's F -> P in 2 (through (140, 48), on R); attempt 5
-// finds nothing shorter; 386 builds strategy 4. The values of E-trace-006's
-// `ai_street` rows.
-// spec: AI-CON-8.1, AI-CON-8.1e (T31), AI-2.7
+// finds nothing shorter; 386 builds strategy 4. The values of the recording of
+// the start's `ai_street` rows.
+// spec: AI-CON-8.1, AI-CON-8.1e (AI-CON T31), AI-2.7
 #[test]
-fn t31_the_sawmill_flags_attempts() {
+fn the_sawmill_flags_attempts() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -529,9 +531,9 @@ fn t31_the_sawmill_flags_attempts() {
 // path "140,47 141,48" of attempts 3 to 5 is 3 fields with F, more than L,
 // so strategy 1 stays and 645 builds "140,46 140,47 141,48"; R "139,48
 // 140,48 141,48" stays.
-// spec: AI-CON-8.1, AI-CON-8.1e (T30)
+// spec: AI-CON-8.1, AI-CON-8.1e (AI-CON T30)
 #[test]
-fn t30_the_second_hunters_flag_keeps_the_walk_path() {
+fn the_second_hunters_flag_keeps_the_walk_path() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -559,11 +561,11 @@ fn t30_the_second_hunters_flag_keeps_the_walk_path() {
 // 6 + 4 = 10 (the 2-step road (141, 48) .. (139, 48) costs L 6 on its
 // slopes; TRN-CARRY-5.3: the assigned carriers are free) > 4 x 2: the
 // direct variant; the path's field 2, (139, 49), has the castle's flag
-// nearest, X's last entry is the hunter's flag: the road "140,50 141,50
-// 141,49 141,48", built in counter 660 as in the original (Q-353).
+// nearest, X's last entry is the hunter's flag: the road "140,50 141,50 141,49
+// 141,48", built in counter 660 as in the original.
 // spec: AI-CON-8.3 (T32), TRN-CARRY-5.3, TRN-FREE-3.2
 #[test]
-fn t32_the_route_optimizer_joins_the_hunter_to_the_castle() {
+fn the_route_optimizer_joins_the_hunter_to_the_castle() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -578,16 +580,16 @@ fn t32_the_route_optimizer_joins_the_hunter_to_the_castle() {
     }
 }
 
-// AI-CON-8.3 T33: the route optimizer's state after each of its runs
-// (counters k with k + 6 = 0 mod 37) from 31 to 993, as E-trace-008's
-// `ai_route` table measures it: the cursor (0 after a restart), and k, i,
-// w and X where the table shows them change. At 808 the sawmill's partner,
-// the castle, is finished although the road planner refuses the road
-// between their flags (Q-273), and the refused road's planning stub takes a
-// number (SIM-START-4.4 c, Q-274): the site of 818 is 90269.
-// spec: AI-CON-8.3 (T33), SIM-START-4.4
+// AI-CON-8.3 T33: the route optimizer's state after each of its runs (counters
+// k with k + 6 = 0 mod 37) from 31 to 993, as the two-player recording's
+// `ai_route` table measures it: the cursor (0 after a restart), and k, i, w and
+// X where the table shows them change. At 808 the sawmill's partner, the
+// castle, is finished although the road planner refuses the road between their
+// flags, and the refused road's planning stub takes a number (SIM-START-4.4 c):
+// the site of 818 is 90269.
+// spec: AI-CON-8.3 (AI-CON T33), SIM-START-4.4
 #[test]
-fn t33_the_route_optimizers_runs() {
+fn the_route_optimizers_runs() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -650,14 +652,14 @@ fn t33_the_route_optimizers_runs() {
     assert_eq!(got, expected);
 }
 
-// TRN-FREE-6.5 a (T17): constructor 90255 leaves the castle at counter 647
-// for the site (139, 47); the road "140,50 141,50 141,49 141,48" is built at
-// 660 while he is on his way out. His road route is chosen on the castle's
+// TRN-FREE-6.5 a (TRN-FREE T17): constructor 90255 leaves the castle at counter
+// 647 for the site (139, 47); the road "140,50 141,50 141,49 141,48" is built
+// at 660 while he is on his way out. His road route is chosen on the castle's
 // flag (140, 50) in his arrival tick 691: his first road step goes east to
 // (141, 50), over the new road.
-// spec: TRN-FREE-6.5 (T17), ECO-WORK-3.8c
+// spec: TRN-FREE-6.5 (TRN-FREE T17), ECO-WORK-3.8c
 #[test]
-fn t17_the_constructor_chooses_his_route_on_the_castles_flag() {
+fn the_constructor_chooses_his_route_on_the_castles_flag() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -684,7 +686,7 @@ fn t17_the_constructor_chooses_his_route_on_the_castles_flag() {
 // spread (4.8a): (563, 193) is on both rings and ends at 5002; the second
 // ring around the flag is untouched, the samples within 2 of the site are at
 // 5945; the site's ring 3 next to them averages the six samples around each
-// one's direction-1 neighbour (T-level-9, Q-271).
+// one's direction-1 neighbour (T-level-9).
 // spec: ECO-HQ-4.8b (T-level-8), ECO-HQ-4.8a, ECO-HQ-4.8 (T-level-9)
 #[test]
 fn t_level_8_the_hunters_flag_flattens_its_ring() {
@@ -709,21 +711,21 @@ fn t_level_8_the_hunters_flag_flattens_its_ring() {
     }
     assert_eq!((h((562, 192)), h((565, 193))), (5708, 4538));
     assert_eq!((h((563, 194)), h((562, 196))), (5945, 5945));
-    // T-level-9 (Q-271): the site's ring 3 next to them.
+    // T-level-9: the site's ring 3 next to them.
     assert_eq!(
         [h((562, 193)), h((561, 193)), h((560, 193))],
         [5317, 5656, 5978]
     );
 }
 
-// ECO-HQ T-level-10: player 1's farm site on (136, 58), placed at counter
-// 3724 (T-level-7; the shots run E-trace-017 has 3729) and levelled in six
+// ECO-HQ T-level-10: player 1's farm site on (136, 58), placed at counter 3724
+// (T-level-7; the recording without fog of war has 3729) and levelled in six
 // steps; the samples west of it (the look comparison's darker ground at tick
 // 6000, GFX-VIEW-2.4) hold the recorded heights after the last step (4729).
-// Ours keeps them until the guard house on (131, 59) (placed at 5898, as in
-// E-trace-005) gets its road "132,58 .. 136,57" in 5951, which evens that
+// Ours keeps them until the guard house on (131, 59) (placed at 5898, as in the
+// dense recording) gets its road "132,58 .. 136,57" in 5951, which evens that
 // ground (TRN-ROAD-3.3), as the original's road 90792 does between 5950 and
-// 5959 in both recordings (Q-1030, T-level-10 corrected).
+// 5959 in both recordings (T-level-10).
 // spec: ECO-HQ-4.8 (T-level-10), ECO-HQ-4.8a (T-level-7), TRN-ROAD-3.3
 #[test]
 fn t_level_10_the_farm_sites_ground_west_of_it() {
@@ -781,9 +783,9 @@ fn t_level_10_the_farm_sites_ground_west_of_it() {
 // worked from (564, 192), the first field (A), westwards with q = 329.5 and
 // leaves the samples next to it; the second, (560, 192) -> (558, 196) in
 // direction 4; the last from (560, 200), the flag field being A.
-// spec: TRN-ROAD-3.3 (T22)
+// spec: TRN-ROAD-3.3 (TRN-ROAD T22)
 #[test]
-fn t22_the_first_road_evens_the_ground() {
+fn the_first_road_evens_the_ground() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -813,9 +815,9 @@ fn t22_the_first_road_evens_the_ground() {
 // TRN-FREE T23: the sawmill site's leveller 90231 on (139, 48) after his
 // last levelling step: going home from counter 965, standing in 965, 966 and
 // 967, his walk home ordered at progress 0 in 968 towards (139, 49).
-// spec: TRN-FREE-6.4a (T23)
+// spec: TRN-FREE-6.4a (TRN-FREE T23)
 #[test]
-fn t23_the_leveller_stands_three_ticks_before_going_home() {
+fn the_leveller_stands_three_ticks_before_going_home() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -853,9 +855,9 @@ fn t23_the_leveller_stands_three_ticks_before_going_home() {
 // player's site on (142, 56). The extra belongs to the field stepped from,
 // so (142, 57), a neighbour of the site, is labelled 28; at (143, 57) the
 // kept direction west is not allowed and the route is the recorded one.
-// spec: ECO-FOOD-5.11a (T43)
+// spec: ECO-FOOD-5.11a (ECO-FOOD T43)
 #[test]
-fn t43_the_rabbit_keeps_off_the_sites_neighbours() {
+fn the_rabbit_keeps_off_the_sites_neighbours() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -896,9 +898,9 @@ fn t43_the_rabbit_keeps_off_the_sites_neighbours() {
 // in T + 1, over (564, 194) and (563, 193), on the field each step's start
 // truncates to; standing on the point in its arrival tick T + 35; the road
 // walk home at progress 0 in T + 36.
-// spec: TRN-FREE-6.4a (T24), TRN-FREE-5.6
+// spec: TRN-FREE-6.4a (TRN-FREE T24), TRN-FREE-5.6
 #[test]
-fn t24_the_builder_walks_back_to_the_flag_before_going_home() {
+fn the_builder_walks_back_to_the_flag_before_going_home() {
     use s2_sim::trace::Action::{Stand, Walk};
     let Some((mut game, _)) = recorded_game() else {
         return;
@@ -947,9 +949,9 @@ fn t24_the_builder_walks_back_to_the_flag_before_going_home() {
 // stone 480, plank 168 and orders the woodcutter. Our computer player
 // announces the site in its update of the next tick (324), before any part
 // that reads the needs runs.
-// spec: AI-CON-2.5 (T25), AI-CON-4.2, AI-CON-1.7
+// spec: AI-CON-2.5 (AI-CON T25), AI-CON-4.2, AI-CON-1.7
 #[test]
-fn t25_the_sawmill_sites_wood_need_orders_the_woodcutter() {
+fn the_sawmill_sites_wood_need_orders_the_woodcutter() {
     let Some((mut game, names)) = recorded_game() else {
         return;
     };
@@ -1082,14 +1084,14 @@ fn trn_t23_t25_the_carrier_of_a_split_road_stops_on_the_next_flag() {
     );
 }
 
-// AI-CON T35 (AI-CON-8.4, Q-360): the street construction's run of counter
-// 1485 on the stone pit's flag finds the harbour's flag (145, 46) at
-// distance 10 over a detour of more than 10 steps and gives it up; the
-// harbour's flag is handled from 1499 and its road built at counter 1541
-// (with a 10-step limit everything came one run, 7 ticks, earlier).
-// spec: AI-CON-8.4 (T35), AI-CON-8.1
+// AI-CON T35 (AI-CON-8.4): the street construction's run of counter 1485 on the
+// stone pit's flag finds the harbour's flag (145, 46) at distance 10 over a
+// detour of more than 10 steps and gives it up; the harbour's flag is handled
+// from 1499 and its road built at counter 1541 (with a 10-step limit everything
+// came one run, 7 ticks, earlier).
+// spec: AI-CON-8.4 (AI-CON T35), AI-CON-8.1
 #[test]
-fn t35_the_harbours_road_comes_after_the_give_up() {
+fn the_harbours_road_comes_after_the_give_up() {
     let Some((mut game, _)) = recorded_game() else {
         return;
     };
@@ -1109,12 +1111,11 @@ fn t35_the_harbours_road_comes_after_the_give_up() {
     assert!(road_with(&game, &path), "built in counter 1541");
 }
 
-// TRN-FREE T26 (6.4 steps 1, 2; Q-361): carrier 90261 is sent home at
-// counter 1541 while it walks into the hunter site (139, 47); it stands in
-// the site and then free-walks, from progress 0 at trace tick 1561, to the
-// network flag (139, 48) (made first among the two at distance 1, the
-// site's own flag (140, 46) being the other), not over the roads from the
-// site's flag.
+// TRN-FREE T26 (6.4 steps 1, 2): carrier 90261 is sent home at counter 1541
+// while it walks into the hunter site (139, 47); it stands in the site and then
+// free-walks, from progress 0 at trace tick 1561, to the network flag (139, 48)
+// (made first among the two at distance 1, the site's own flag (140, 46) being
+// the other), not over the roads from the site's flag.
 // spec: TRN-FREE-6.4 (TRN-FREE T26), TRN-CARRY-7.1b
 #[test]
 fn trn_free_t26_a_carrier_in_a_site_walks_free_to_the_older_flag() {
@@ -1139,22 +1140,21 @@ fn trn_free_t26_a_carrier_in_a_site_walks_free_to_the_older_flag() {
     );
 }
 
-// AI-CON T36, T37, T40, TRN-CARRY T26 (AI-CON-8.3 c, TRN-CARRY-5.3a; Q-362,
-// 79e4711, 8d46644, 7927565): the route optimizer's task after every run
-// from counter 993 to 6000 equals the
-// original's (E-trace-010's ai_route table: cursor, k, i, t, w and X's
-// count and last entry): the costs of c are stored costs, shared with the
-// ware order matching and kept until a ware renumbering (T37: r = 10 at
-// 2140, stored by the site's ware orders), the route variant's walk path
-// counts with its road length L (T36: L 20 >= r 14 at 1622, no road), the
-// direct variant keeps only its last Fn, and the route variant's flag list is
-// searched from S's flag (T40: at 2621 Fn (139, 48), X two entries), and the
-// storage choice fills the store too (TRN-CARRY T26: the stored 40 at 3509),
-// and a guard house being upgraded counts as unfinished for its partner
-// (T44: at 5840 k = 1 is done, the cursor goes on to 90301).
+// AI-CON T36, T37, T40, TRN-CARRY T26 (AI-CON-8.3 c, TRN-CARRY-5.3a): the route
+// optimizer's task after every run from counter 993 to 6000 equals the
+// original's (the two-player recording's ai_route table: cursor, k, i, t, w and
+// X's count and last entry): the costs of c are stored costs, shared with the
+// ware order matching and kept until a ware renumbering (T37: r = 10 at 2140,
+// stored by the site's ware orders), the route variant's walk path counts with
+// its road length L (T36: L 20 >= r 14 at 1622, no road), the direct variant
+// keeps only its last Fn, and the route variant's flag list is searched from
+// S's flag (T40: at 2621 Fn (139, 48), X two entries), and the storage choice
+// fills the store too (TRN-CARRY T26: the stored 40 at 3509), and a guard house
+// being upgraded counts as unfinished for its partner (T44: at 5840 k = 1 is
+// done, the cursor goes on to 90301).
 // spec: AI-CON-8.3 (T36, T37, T40, T44), TRN-CARRY-5.3a (TRN-CARRY T26), ECO-REQ-5.3, ECO-REQ-5.5, TRN-CARRY-5.2
 #[test]
-fn t36_t37_t40_t44_the_route_task_equals_the_recording_to_6000() {
+fn the_route_task_equals_the_recording_to_6000() {
     let Some(text) = recording_table("original-dense-6000-ai_route.csv.gz") else {
         return;
     };
@@ -1329,10 +1329,9 @@ fn a_levelled_site_asks_for_its_builder_in_its_next_update() {
     assert_eq!(actions[&2351].1, Walk);
 }
 
-// ECO-FOOD-5.7 (d42bcd9): the rabbit 90092 (our animal 178, as in T43),
-// reserved by hunter 90379's hut in trace tick 2206 on its walk from
-// (139, 54) to (146, 61), finishes that walk and stands on (146, 61) from
-// 2348, with no wait.
+// ECO-FOOD-5.7: the rabbit 90092 (our animal 178, as in T43), reserved by
+// hunter 90379's hut in trace tick 2206 on its walk from (139, 54) to (146,
+// 61), finishes that walk and stands on (146, 61) from 2348, with no wait.
 // spec: ECO-FOOD-5.7
 #[test]
 fn a_reserved_animal_finishes_its_walk() {
@@ -1365,10 +1364,10 @@ fn a_reserved_animal_finishes_its_walk() {
     assert!(matches!(a.state, s2_sim::AnimalState::Hunted { .. }));
 }
 
-// ECO-HQ-4.7 (e9118a8), TRN-FREE-6.4a: builder 90292 at the sawmill
-// (138, 49): his step began in trace tick 2427, the building is complete in
-// 2480, he works on (WorkLoop0) in 2480 and 2481, to the end of the step's
-// 55-tick action, stands (going home) in 2482 and walks back from 2483.
+// ECO-HQ-4.7, TRN-FREE-6.4a: builder 90292 at the sawmill (138, 49): his step
+// began in trace tick 2427, the building is complete in 2480, he works on
+// (WorkLoop0) in 2480 and 2481, to the end of the step's 55-tick action, stands
+// (going home) in 2482 and walks back from 2483.
 // spec: ECO-HQ-4.7, TRN-FREE-6.4a
 #[test]
 fn the_builder_works_to_the_end_of_his_step() {
@@ -1399,14 +1398,14 @@ fn the_builder_works_to_the_end_of_his_step() {
     assert_eq!(action(&game), Some(Walk), "2483");
 }
 
-// TRN-CARRY-3.7 (e987c42): carrier 90282 brings a plank to (142, 55), its
-// place reserved at counter 2386 before the woodcutter's wood was there; it
-// arrives at 2501 and, as its put-down begins (counter 2502), claims the
-// wood ready for the way back, taking it in the same actions, and walks back
-// with it from trace tick 2511. TRN-CARRY-3.3a, ECO-WORK-3.8b: carrier 90260
-// bringing wood into the castle is on (139, 51)'s point in trace tick 2529,
-// on the door field in 2552, on (139, 51) again in 2576 and on the flag in
-// 2599 (each door step a walk of its own).
+// TRN-CARRY-3.7: carrier 90282 brings a plank to (142, 55), its place reserved
+// at counter 2386 before the woodcutter's wood was there; it arrives at 2501
+// and, as its put-down begins (counter 2502), claims the wood ready for the way
+// back, taking it in the same actions, and walks back with it from trace tick
+// 2511. TRN-CARRY-3.3a, ECO-WORK-3.8b: carrier 90260 bringing wood into the
+// castle is on (139, 51)'s point in trace tick 2529, on the door field in 2552,
+// on (139, 51) again in 2576 and on the flag in 2599 (each door step a walk of
+// its own).
 // spec: TRN-CARRY-3.7, TRN-CARRY-3.3a, ECO-WORK-3.8b
 #[test]
 fn a_reserved_carrier_takes_a_ware_back_and_steps_through_the_door() {
@@ -1459,7 +1458,7 @@ fn a_reserved_carrier_takes_a_ware_back_and_steps_through_the_door() {
         carrier(&game, 90282).task,
         CarrierTask::Carry { .. }
     ));
-    // The castle's door field (TRN-CARRY-3.3a, E-trace-005).
+    // The castle's door field (TRN-CARRY-3.3a).
     let (castle, door, flag) = ((139, 51), (139, 52), (140, 50));
     for (tick, at) in [(2529, castle), (2552, door), (2576, castle), (2599, flag)] {
         while game.world.tick() < tick {
@@ -1469,10 +1468,10 @@ fn a_reserved_carrier_takes_a_ware_back_and_steps_through_the_door() {
     }
 }
 
-// ECO-OUT-3.10 (4a5d991): an outdoor worker's next cycle starts in the tick
-// his rest is over, which is the first tick of the 51-tick wait: woodcutter
-// 90392 waits from trace tick 2643 and walks out in 2694; hunter 90379 waits
-// from 2613 and walks out in 2664.
+// ECO-OUT-3.10: an outdoor worker's next cycle starts in the tick his rest is
+// over, which is the first tick of the 51-tick wait: woodcutter 90392 waits
+// from trace tick 2643 and walks out in 2694; hunter 90379 waits from 2613 and
+// walks out in 2664.
 // spec: ECO-OUT-3.10, ECO-OUT-3.2
 #[test]
 fn the_wait_begins_in_the_tick_the_rest_is_over() {
@@ -1506,11 +1505,11 @@ fn the_wait_begins_in_the_tick_the_rest_is_over() {
     assert_eq!(seen[&("90392", "out")], 2694);
 }
 
-// TRN-CARRY-2.2 (corrected, 03543ac): carrier 90260 leaves the flag
-// (141, 48) after a put-down at counter 2684 and walks back to its idle field
-// (141, 49) without looking for work, though a stone is ready for its road at
-// the other flag from 2703; it stands on the idle field from 2707 and claims
-// the stone at 2720, the first tick of its 20-tick grid.
+// TRN-CARRY-2.2: carrier 90260 leaves the flag (141, 48) after a put-down at
+// counter 2684 and walks back to its idle field (141, 49) without looking for
+// work, though a stone is ready for its road at the other flag from 2703; it
+// stands on the idle field from 2707 and claims the stone at 2720, the first
+// tick of its 20-tick grid.
 // spec: TRN-CARRY-2.2, TRN-CARRY-2.1
 #[test]
 fn a_carrier_walking_back_to_its_idle_field_does_not_look() {
@@ -1552,12 +1551,11 @@ fn a_carrier_walking_back_to_its_idle_field_does_not_look() {
     );
 }
 
-// GFX-ANIM-3.1a, ECO-OUT-3.8, GFX-ANIM-3.8e (c1070f8): woodcutter 90392's
-// tree is next to his flag (142, 55): his walk to it has no field, yet he
-// walks on in trace tick 2717 (the clip running into the fine approach);
-// after the take he stands in 2826 and the fine walk back is ordered in 2827
-// (walking at its start point), one tick later than when the walk out had a
-// field.
+// GFX-ANIM-3.1a, ECO-OUT-3.8, GFX-ANIM-3.8e: woodcutter 90392's tree is next to
+// his flag (142, 55): his walk to it has no field, yet he walks on in trace
+// tick 2717 (the clip running into the fine approach); after the take he stands
+// in 2826 and the fine walk back is ordered in 2827 (walking at its start
+// point), one tick later than when the walk out had a field.
 // spec: GFX-ANIM-3.1a, ECO-OUT-3.8, GFX-ANIM-3.8e
 #[test]
 fn a_walk_out_without_a_field_still_walks_and_delays_the_way_back() {
@@ -1585,10 +1583,10 @@ fn a_walk_out_without_a_field_still_walks_and_delays_the_way_back() {
     assert_eq!(rows[&2827], ((142, 55), (573000, 221000), Walk));
 }
 
-// ECO-REQ-0.2, TRACE-4.4 (12860b3): the workers are updated before the road
-// carriers, so the sawmill's worker 90431 sees the wood carrier 90234 hands
-// over in counter 3167 only in 3168 and starts working then; his work inside
-// is recorded as WorkLoop0 from trace tick 3169.
+// ECO-REQ-0.2, TRACE-4.4: the workers are updated before the road carriers, so
+// the sawmill's worker 90431 sees the wood carrier 90234 hands over in counter
+// 3167 only in 3168 and starts working then; his work inside is recorded as
+// WorkLoop0 from trace tick 3169.
 // spec: ECO-REQ-0.2, TOOL-trace TRACE-4.4
 #[test]
 fn a_worker_sees_a_ware_handed_over_in_the_next_tick() {
@@ -1614,10 +1612,10 @@ fn a_worker_sees_a_ware_handed_over_in_the_next_tick() {
     assert_eq!(action, WorkLoop(0), "trace tick 3169");
 }
 
-// AI-CON-4.2 (Q-178): ties of the needs construction go to the first good
-// in id order read as a signed number: water (0xa9676263) before corn
-// (0x17626a03) at 346.5 for player 1 at counter 3208, so the well on
-// (136, 53) is placed at counter 3443, before the farm.
+// AI-CON-4.2: ties of the needs construction go to the first good in id order
+// read as a signed number: water (0xa9676263) before corn (0x17626a03) at 346.5
+// for player 1 at counter 3208, so the well on (136, 53) is placed at counter
+// 3443, before the farm.
 // spec: AI-CON-4.2
 #[test]
 fn the_well_comes_before_the_farm() {
@@ -1648,10 +1646,10 @@ fn the_well_comes_before_the_farm() {
     assert!(placed.iter().all(|&(_, t, _)| t != farm), "{placed:?}");
 }
 
-// ECO-WORK-3.4 (77ed505): the sawmill's worker 90431 ends his take at
-// counter 3508, stands in 3509 and 3510 and, with room at the flag, has the
-// plank's place granted and walks out in 3511. ECO-WORK-3.10: after his rest
-// he waits from trace tick 3624 and works from 3625.
+// ECO-WORK-3.4: the sawmill's worker 90431 ends his take at counter 3508,
+// stands in 3509 and 3510 and, with room at the flag, has the plank's place
+// granted and walks out in 3511. ECO-WORK-3.10: after his rest he waits from
+// trace tick 3624 and works from 3625.
 // spec: ECO-WORK-3.4, ECO-WORK-3.10
 #[test]
 fn a_workshop_worker_stands_two_ticks_before_walking_out() {
@@ -1682,10 +1680,10 @@ fn a_workshop_worker_stands_two_ticks_before_walking_out() {
     assert!(jobs[&3625].starts_with("Worker.Working"), "{jobs:?}");
 }
 
-// ECO-DIST-1.6 (9d69dd5, 8b639a2): the stone 90433, put down on (141, 48) at
-// counter 3019 with next flag (145, 46), is counted by the re-checks of 3021
-// to 3618 (1 to 200, the test before the rise) and computed again at 3621,
-// to (140, 46), its count starting at 0 (8 at 3647).
+// ECO-DIST-1.6: the stone 90433, put down on (141, 48) at counter 3019 with
+// next flag (145, 46), is counted by the re-checks of 3021 to 3618 (1 to 200,
+// the test before the rise) and computed again at 3621, to (140, 46), its count
+// starting at 0 (8 at 3647).
 // spec: ECO-DIST-1.6
 #[test]
 fn a_lying_wares_route_is_computed_again_after_201_checks() {
@@ -1722,13 +1720,13 @@ fn a_lying_wares_route_is_computed_again_after_201_checks() {
     );
 }
 
-// AI-CON T38 (AI-CON-6.3, 5cf438d): the farm order of counter 3695 in cell
-// (8, 3): (135, 57) has trees on three fields of its ring at distance 2
-// (9 x 0.4 = 3.6, score 2.925), (136, 58) none (12 x 0.4 = 4.8, score 3.9):
-// the farm is placed on (136, 58) in trace tick 3725.
-// spec: AI-CON-6.3 (T38), AI-CON-6.4
+// AI-CON T38 (AI-CON-6.3): the farm order of counter 3695 in cell (8, 3): (135,
+// 57) has trees on three fields of its ring at distance 2 (9 x 0.4 = 3.6, score
+// 2.925), (136, 58) none (12 x 0.4 = 4.8, score 3.9): the farm is placed on
+// (136, 58) in trace tick 3725.
+// spec: AI-CON-6.3 (AI-CON T38), AI-CON-6.4
 #[test]
-fn t38_the_farm_counts_the_ring_at_distance_two() {
+fn the_farm_counts_the_ring_at_distance_two() {
     let Some((mut game, names)) = recorded_game() else {
         return;
     };
@@ -1745,14 +1743,14 @@ fn t38_the_farm_counts_the_ring_at_distance_two() {
     assert!(game.world.building_at((135, 57)).is_none());
 }
 
-// AI-CON T39 (AI-CON-6.2, 6.4, 94d1a13): the brewery order of counter 3945 in
-// cell (8, 3): (136, 56) is 2 from the farm site (136, 58), so v = 0 (farm
-// sites count); (136, 51) has water 13 (the well site (136, 53)) + grain 8
-// (the farm site) = 21, route 4, score 15.75: the brewery is placed on
-// (136, 51) in trace tick 3987.
-// spec: AI-CON-6.2 (T39), AI-CON-6.4
+// AI-CON T39 (AI-CON-6.2, 6.4): the brewery order of counter 3945 in cell (8,
+// 3): (136, 56) is 2 from the farm site (136, 58), so v = 0 (farm sites count);
+// (136, 51) has water 13 (the well site (136, 53)) + grain 8 (the farm site) =
+// 21, route 4, score 15.75: the brewery is placed on (136, 51) in trace tick
+// 3987.
+// spec: AI-CON-6.2 (AI-CON T39), AI-CON-6.4
 #[test]
-fn t39_sites_count_in_the_supplier_value_and_the_farm_penalty() {
+fn sites_count_in_the_supplier_value_and_the_farm_penalty() {
     let Some((mut game, names)) = recorded_game() else {
         return;
     };
@@ -1769,12 +1767,12 @@ fn t39_sites_count_in_the_supplier_value_and_the_farm_penalty() {
     assert!(game.world.building_at((136, 56)).is_none());
 }
 
-// TRN-FREE T27 (TRN-FREE-5.6 step 3, afcf1a8): woodcutter 90478 (hut
-// (136, 47), flag (137, 46)) ends his approach on the point of (136, 45);
-// after the take (ending 4000) he stands in 4001 and, standing exactly on
-// that field's point, walks to the flag from that field: the free walk
-// ordered in 4002, first moving in 4003 to (546090, 180180), on the flag in
-// 4025 (not the 4 lattice steps of a fine walk back).
+// TRN-FREE T27 (TRN-FREE-5.6 step 3): woodcutter 90478 (hut (136, 47), flag
+// (137, 46)) ends his approach on the point of (136, 45); after the take
+// (ending 4000) he stands in 4001 and, standing exactly on that field's point,
+// walks to the flag from that field: the free walk ordered in 4002, first
+// moving in 4003 to (546090, 180180), on the flag in 4025 (not the 4 lattice
+// steps of a fine walk back).
 // spec: TRN-FREE-5.6 (TRN-FREE T27), ECO-OUT-3.8
 #[test]
 fn trn_free_t27_from_the_fields_point_straight_to_the_flag() {
@@ -1812,10 +1810,10 @@ fn trn_free_t27_from_the_fields_point_straight_to_the_flag() {
     assert_eq!(rows[&4025], ((137, 46), (548000, 184000), Stand));
 }
 
-// ECO-FOOD T45 (ECO-FOOD-5.16, 3ede553): the animal 90072 waits on
-// (136, 59) when the computer player places its farm site on (136, 58) at
-// counter 3724; (136, 59) is the large site's north-east field, so the animal
-// is removed in that counter: 275 animals before, 274 after.
+// ECO-FOOD T45 (ECO-FOOD-5.16): the animal 90072 waits on (136, 59) when the
+// computer player places its farm site on (136, 58) at counter 3724; (136, 59)
+// is the large site's north-east field, so the animal is removed in that
+// counter: 275 animals before, 274 after.
 // spec: ECO-FOOD-5.16 (ECO-FOOD T45)
 #[test]
 fn eco_food_t45_the_farm_site_removes_the_animal_under_it() {
@@ -1834,14 +1832,14 @@ fn eco_food_t45_the_farm_site_removes_the_animal_under_it() {
     assert!(game.world.building_at((136, 58)).is_some());
 }
 
-// TRN-ROAD T25 (TRN-ROAD-4.2, ware in transit; 82d505f): carrier 90282 of
-// road "142,55 142,54 141,53 141,52 140,51 140,50" carries a ware from
-// (140, 50) to (142, 55) when the computer player's building splits the road
-// with the flag (141, 52) at counter 4334, in his step (141, 53) ->
-// (142, 54). He gets the first half and walks on without a pause, his entry
-// check at (142, 55) going on where it was: (568154, 216308) at trace tick
-// 4335, walking on at 4336, on (142, 55) at 4356 (not stopped on (142, 54)
-// for a new entry check, not put back on its point).
+// TRN-ROAD T25 (TRN-ROAD-4.2, ware in transit): carrier 90282 of road "142,55
+// 142,54 141,53 141,52 140,51 140,50" carries a ware from (140, 50) to (142,
+// 55) when the computer player's building splits the road with the flag (141,
+// 52) at counter 4334, in his step (141, 53) -> (142, 54). He gets the first
+// half and walks on without a pause, his entry check at (142, 55) going on
+// where it was: (568154, 216308) at trace tick 4335, walking on at 4336, on
+// (142, 55) at 4356 (not stopped on (142, 54) for a new entry check, not put
+// back on its point).
 // spec: TRN-ROAD-4.2 (TRN-ROAD T25), TRN-CARRY-3.2
 #[test]
 fn trn_road_t25_a_carrier_with_a_ware_walks_on_through_the_split() {
@@ -1870,20 +1868,18 @@ fn trn_road_t25_a_carrier_with_a_ware_walks_on_through_the_split() {
     assert_eq!(row(&game).unwrap().0, (142, 55), "4356");
 }
 
-// SIM-START-4.2 to 4.4, ECO-OUT-3.6, MIL-CON-4.4, AI-CON-7.2 (8d46644,
-// 190c1e1, fed3ea5, 8309d7d): the object counter after every counter
-// equals the original's (E-trace-010's counter table) through counter 5999,
-// the table's end:
-// every object, record and number the game takes, including a smaller
-// stone pile's new deposit (89900 -> 90524 at counter 3589, its stone 90525
-// at 3593), the records of the computer player's own sites, numbered by the
-// placement (T13: building 90590, its records 90591 and 90592 at counter
-// 4334; before, they came one counter late at 818, 2703, 3198, 3443 and
-// 4334), the remains of the hut torn down at 4791 (plank 90644, ruin 90645)
-// and the next hunter's order (T42), the castle's helper and plank of 5225
-// (TRN-CARRY-4.2a), the soldier of 5502 and the guard house's upgrade
-// request and leveller of 5582 (AI-MIL-4.5a), the woodcutter's remains of
-// 5816 (AI-CON-9.2) and the guard house site of 5898 (Q-365).
+// SIM-START-4.2 to 4.4, ECO-OUT-3.6, MIL-CON-4.4, AI-CON-7.2: the object
+// counter after every counter equals the original's (the two-player recording's
+// counter table) through counter 5999, the table's end: every object, record
+// and number the game takes, including a smaller stone pile's new deposit
+// (89900 -> 90524 at counter 3589, its stone 90525 at 3593), the records of the
+// computer player's own sites, numbered by the placement (T13: building 90590,
+// its records 90591 and 90592 at counter 4334; before, they came one counter
+// late at 818, 2703, 3198, 3443 and 4334), the remains of the hut torn down at
+// 4791 (plank 90644, ruin 90645) and the next hunter's order (T42), the
+// castle's helper and plank of 5225 (TRN-CARRY-4.2a), the soldier of 5502 and
+// the guard house's upgrade request and leveller of 5582 (AI-MIL-4.5a), the
+// woodcutter's remains of 5816 (AI-CON-9.2) and the guard house site of 5898.
 // spec: SIM-START-4.2, SIM-START-4.4 (T13), ECO-OUT-3.6, MIL-CON-4.4, AI-CON-7.2, TRN-CARRY-4.2a, AI-MIL-4.5a, AI-CON-9.2, AI-CON-3.5
 #[test]
 fn the_object_numbers_follow_the_recording() {
@@ -2023,11 +2019,11 @@ fn eco_food_t46_a_released_animal_finishes_its_walk() {
     );
 }
 
-// TRN-CARRY T27 (3.3, 3.3a; 9d3c62b): carrier 90554 brings a ware into the
-// computer player's farm site (136, 58) (door field (135, 59)): on the
-// site's point in trace tick 4994 and walking on at once (the door step at
-// progress 0), on the door field (542000, 236000) in 5017, standing there in
-// 5017 only, walking back at progress 0 in 5018.
+// TRN-CARRY T27 (3.3, 3.3a): carrier 90554 brings a ware into the computer
+// player's farm site (136, 58) (door field (135, 59)): on the site's point in
+// trace tick 4994 and walking on at once (the door step at progress 0), on the
+// door field (542000, 236000) in 5017, standing there in 5017 only, walking
+// back at progress 0 in 5018.
 // spec: TRN-CARRY-3.3a (TRN-CARRY T27), TRN-CARRY-3.3, ECO-WORK-3.8b
 #[test]
 fn trn_carry_t27_into_a_site_with_a_door_on_to_its_door_field() {
@@ -2055,12 +2051,12 @@ fn trn_carry_t27_into_a_site_with_a_door_on_to_its_door_field() {
     assert_eq!(row(&game), ((542000, 236000), Walk), "5018");
 }
 
-// AI-CON T42 (7.2, Q-363): the hunter run counts a cell's animals by home
-// field, explored or not, so after the hut 90244 is torn down (4791) a
-// hunter order for cell (9, 2) fails with no site, the locksmithery's site
-// (135, 48) comes at trace tick 5082, the hunter's for cell (8, 2) at
-// (141, 46) in 5389 (not on the ruin's field (139, 47) in 5038) and the
-// sawmill's (136, 45) in 5435, as recorded.
+// AI-CON T42 (7.2): the hunter run counts a cell's animals by home field,
+// explored or not, so after the hut 90244 is torn down (4791) a hunter order
+// for cell (9, 2) fails with no site, the locksmithery's site (135, 48) comes
+// at trace tick 5082, the hunter's for cell (8, 2) at (141, 46) in 5389 (not on
+// the ruin's field (139, 47) in 5038) and the sawmill's (136, 45) in 5435, as
+// recorded.
 // spec: AI-CON-7.2 (AI-CON T42), ECO-FOOD-5.15
 #[test]
 fn ai_con_t42_the_next_hunter_after_the_tear_down() {
@@ -2230,8 +2226,8 @@ fn ai_mil_t15_the_guard_house_is_upgraded_in_5582() {
 // MIL-SOL-4.7a: soldier 90744, made at counter 5502 for the guard house
 // (138, 57), stands on the castle's door field point in trace tick 5503
 // and takes its first step in 5504; its road walk ends on the flag point of
-// (139, 56) in 5755, the step inside starts there at progress 0, and it
-// stands in the building from 5783 (E-trace-010).
+// (139, 56) in 5755, the step inside starts there at progress 0, and it stands
+// in the building from 5783.
 // spec: MIL-SOL-4.7a, MIL-SOL-4.7, ECO-WORK-3.8c
 #[test]
 fn mil_sol_the_soldier_stands_first_and_stops_on_the_flag() {
@@ -2360,13 +2356,13 @@ fn ai_con_t43_a_woodcutter_without_a_forester_is_torn_down() {
     );
 }
 
-// Q-365 (AI-CON-1.1c, 1.4, 2.5a, 3.2, 3.5; AI-MIL T16) and Q-278: the coal
-// need waits on its food input until the bakery is placed (bread supplies
-// the group good food; the hunters' huts have no productions), then waits
-// for expansion; the cell system's run of counter 4847 makes the coal
-// target (116, 48), as the heap dumps hold (the resource map counts
-// unexplored fields; the cell-coordinate entries, V by the coordinate's own
-// square), which stays in its slot until the expansion system takes it at
+// AI-CON-1.1c, 1.4, 2.5a, 3.2, 3.5 (AI-MIL T16): the coal need waits on its
+// food input until the bakery is placed (bread supplies the group good food;
+// the hunters' huts have no productions), then waits for expansion; the cell
+// system's run of counter 4847 makes the coal target (116, 48), as the heap
+// dumps hold (the resource map counts unexplored fields; the cell-coordinate
+// entries, V by the coordinate's own square), which stays in its slot until the
+// expansion system takes it at
 // 5330. The military run then orders a guard house whose site (131, 59) is
 // placed at counter 5898 (building 90785).
 // spec: AI-CON-1.1c, AI-CON-2.5a, AI-CON-3.2, AI-CON-3.5, AI-MIL-4.2 (AI-MIL T16)
@@ -2405,9 +2401,9 @@ fn q365_q278_the_coal_target_and_the_guard_house_of_5898() {
 
 // MIL-CON-4.1a: the ruin 90781 of the woodcutter's hut torn down at counter
 // 5816 burns on (136, 47) until 6149, its field Blocked; the computer
-// player's site search for a spring in cell (8, 2), taken at 6094, passes
-// over it and places the site (134, 45) at counter 6124 as E-trace-011
-// records (one counter later with the field free).
+// player's site search for a spring in cell (8, 2), taken at 6094, passes over
+// it and places the site (134, 45) at counter 6124 as recorded (one counter
+// later with the field free).
 // spec: MIL-CON-4.1a, ECO-PLACE-5.1
 #[test]
 fn mil_con_4_1a_the_burning_ruin_moves_the_springs_site() {
@@ -2433,9 +2429,9 @@ fn mil_con_4_1a_the_burning_ruin_moves_the_springs_site() {
 // TRN-FREE T29 (TRN-FREE-6.4b): the hunter's hut site 90716 on (141, 46) is
 // torn down at counter 6226 while its builder 90731 works on sample
 // (563, 181); T is the tick after the removal, and from T + 1 he fine-walks
-// to the point of the flag (141, 45), on which he stands in trace tick 6263
-// and walks home from 6264 (E-trace-011). In T (6228) his cut work action
-// still runs, WorkLoop0, and the walk ordered in T + 1 replaces it (Q-366 a).
+// to the point of the flag (141, 45), on which he stands in trace tick 6263 and
+// walks home from 6264. In T (6228) his cut work action still runs, WorkLoop0,
+// and the walk ordered in T + 1 replaces it.
 // spec: TRN-FREE-6.4b (TRN-FREE T29), TRN-FREE-6.4a
 #[test]
 fn trn_free_t29_the_builder_of_a_torn_down_site_walks_back_to_its_flag() {
@@ -2478,8 +2474,8 @@ fn trn_free_t29_the_builder_of_a_torn_down_site_walks_back_to_its_flag() {
 
 // MIL-UPG T6 (MIL-UPG-2.2, ECO-HQ-4.8a): the guard house 90300 on (138, 57),
 // height 7400 since its placement, is upgraded at counter 5582; the start of
-// the upgrade sets its field to the 19-field mean, 7467 (E-trace-011's heap
-// dump of 6000).
+// the upgrade sets its field to the 19-field mean, 7467 (the dense recording's
+// heap dump of 6000).
 // spec: MIL-UPG-2.2 (MIL-UPG T6), ECO-HQ-4.8a
 #[test]
 fn mil_upg_t6_the_upgrade_sets_the_guard_houses_height() {
@@ -2505,8 +2501,8 @@ fn mil_upg_t6_the_upgrade_sets_the_guard_houses_height() {
 // nearest), walks back to the flag's point (145, 46), arriving in 6482. His
 // home search on that flag orders a walk with no step: he stands in 6482
 // and 6483, steps in at progress 0 in 6484 and moves from 6485; the harbour's
-// door is its own field, so he stands on (144, 47) in 6507 and 6508 and is
-// gone in 6509 (E-trace-011).
+// door is its own field, so he stands on (144, 47) in 6507 and 6508 and is gone
+// in 6509.
 // spec: TRN-FREE-6.4c (TRN-FREE T30), TRN-FREE-6.4a, ECO-WORK-3.8b
 #[test]
 fn trn_free_t30_the_harbour_builder_takes_a_tick_for_each_no_step_walk() {
@@ -2541,11 +2537,11 @@ fn trn_free_t30_the_harbour_builder_takes_a_tick_for_each_no_step_walk() {
 
 // MIL T18 (MIL-SOL-4.2, 4.4 step 1, ECO-REQ-2.3a): the allocation pass of
 // counter 6320 cancels the upgrading guard house 90300's builder request
-// 90823 (wanted 1, its soldier 90744, R 1), the upgrade files 90824 in 6321
-// and builder 90825 comes at 6335, so the object counter equals
-// E-trace-011's after every counter it holds (was: one lower from 6321);
-// with the flag run's cursor of AI-CON T50 the lone flag (144, 57) goes in
-// counter 8104 as recorded (was 8105), and it equals it through 9946.
+// 90823 (wanted 1, its soldier 90744, R 1), the upgrade files 90824 in 6321 and
+// builder 90825 comes at 6335, so the object counter equals the dense
+// recording's after every counter it holds; with the flag run's cursor of
+// AI-CON T50 the lone flag (144, 57) goes in counter 8104 as recorded, and it
+// equals it through 9946.
 // spec: MIL-SOL-4.2, MIL-SOL-4.4, ECO-REQ-2.3a (MIL T18), SIM-START-4.2, AI-CON-9.5 (AI-CON T50)
 #[test]
 fn mil_t18_the_object_numbers_follow_the_recording_past_6000() {
@@ -2580,8 +2576,8 @@ fn mil_t18_the_object_numbers_follow_the_recording_past_6000() {
 // to a tower; its builder 90825 (made at counter 6335) works the first
 // unit at the guard house's four Roman positions, the flag's sample plus
 // (-1, 2), (-2, 1), (1, 2), (0, 2): (555, 226) from trace tick 7646,
-// (554, 225) from 7713, (557, 226) from 7802, (556, 226) from 7869
-// (E-trace-011; the tower's offsets would put the second at (557, 226)).
+// (554, 225) from 7713, (557, 226) from 7802, (556, 226) from 7869 (the dense
+// recording; the tower's offsets would put the second at (557, 226)).
 // spec: MIL-UPG-2.3a (MIL-UPG T7), TRN-FREE-5.5a, ECO-HQ-4.6a
 #[test]
 fn mil_upg_t7_the_upgrades_builder_works_at_the_guard_houses_positions() {
@@ -2608,20 +2604,20 @@ fn mil_upg_t7_the_upgrades_builder_works_at_the_guard_houses_positions() {
     }
 }
 
-// AI-CON T45 (AI-CON-8.3 b, AI-CON-1.2, Q-279): the harbour 90351 (144, 47)
-// is a depot by its type, so its route task takes the depot branch: S the
-// castle in the neighbouring cell (8, 3), number 2 (run of 6802), k = 3 in
-// 6987, done in 7024; then 90352 and 90436. AI-CON T46 (AI-CON-1.2, 8.3 a):
-// the farm 90538 has a product, so it is no planting building and not
-// skipped: cursor 90538 at 7875, B the farm at 7912 (w = 1, X [(136, 57)]).
-// AI-CON T51: the bakery 90650's partners with k >= 2 follow its own need
-// list [water, flour]: the spring first (9947 w 2 without a road builder
-// call, 9984 the call and k = 3). The route optimizer's task equals
-// E-trace-011's ai_route table after every run from 6000 to 10465 (cursor,
-// k, i, t, w and X's count and last entry).
-// spec: AI-CON-8.3 (T45, T46, T51), AI-CON-1.2
+// AI-CON T45 (AI-CON-8.3 b, AI-CON-1.2): the harbour 90351 (144, 47) is a depot
+// by its type, so its route task takes the depot branch: S the castle in the
+// neighbouring cell (8, 3), number 2 (run of 6802), k = 3 in 6987, done in
+// 7024; then 90352 and 90436. AI-CON T46 (AI-CON-1.2, 8.3 a): the farm 90538
+// has a product, so it is no planting building and not skipped: cursor 90538 at
+// 7875, B the farm at 7912 (w = 1, X [(136, 57)]). AI-CON T51: the bakery
+// 90650's partners with k >= 2 follow its own need list [water, flour]: the
+// spring first (9947 w 2 without a road builder call, 9984 the call and k = 3).
+// The route optimizer's task equals the dense recording's ai_route table after
+// every run from 6000 to 10465 (cursor, k, i, t, w and X's count and last
+// entry).
+// spec: AI-CON-8.3 (AI-CON T45, T46, T51), AI-CON-1.2
 #[test]
-fn t45_t46_the_route_task_equals_the_recording_past_6000() {
+fn the_route_task_equals_the_recording_past_6000() {
     let Some(text) = recording_table("original-dense-20000-ai_route.csv.gz") else {
         return;
     };
@@ -2673,8 +2669,8 @@ fn t45_t46_the_route_task_equals_the_recording_past_6000() {
 // (145, 55) when player 1's hunter's hut 90625 (144, 58) reserves it in
 // counter 7701 with 546 left; reserved, it keeps 546 (no countdown) until
 // the hut is torn down in counter 7948, shows 546 in that tick, and counts
-// down from its next update, 545 in counter 7949, 534 in 7960, with no new
-// wait and no choosing (E-trace-011).
+// down from its next update, 545 in counter 7949, 534 in 7960, with no new wait
+// and no choosing.
 // spec: ECO-FOOD-5.7 (ECO-FOOD T47)
 #[test]
 fn eco_food_t47_a_reserved_waiting_animal_keeps_its_counter() {
@@ -2714,8 +2710,8 @@ fn eco_food_t47_a_reserved_waiting_animal_keeps_its_counter() {
 // (136, 58) has its door north-west, (135, 59). Its first farmer 91017
 // ends his walk on the farm's field in trace tick 9904 and steps to the
 // door from progress 0, standing there from 9927; going out he steps back
-// onto the farm's field from progress 0 in 9979, arriving 10002, and walks
-// to the flag (136, 57) from progress 0, arriving 10025 (E-trace-011).
+// onto the farm's field from progress 0 in 9979, arriving 10002, and walks to
+// the flag (136, 57) from progress 0, arriving 10025.
 // spec: ECO-WORK-3.8 (ECO-WORK T-door-4), ECO-WORK-3.8a, ECO-WORK-3.8b
 #[test]
 fn eco_work_t_door_4_the_farmer_uses_the_farms_door() {
@@ -2754,9 +2750,9 @@ fn eco_work_t_door_4_the_farmer_uses_the_farms_door() {
 
 // AI-MIL T19 (AI-MIL-4.5): the guard house 90785 on (131, 59), finished at
 // counter 9943, is visited by the upgrade run at 9984, 10169, 10354, 10539
-// and 10724 with 5 or 4 planks in stock; the tower costs 3, and twice that
-// is needed, so it is not upgraded (E-trace-011: its first upgrade request
-// comes at 17533; with single costs it was upgraded at 9984).
+// and 10724 with 5 or 4 planks in stock; the tower costs 3, and twice that is
+// needed, so it is not upgraded (its first upgrade request comes at 17533; with
+// single costs it was upgraded at 9984).
 // spec: AI-MIL-4.5 (AI-MIL T19), MIL-UPG-1.4
 #[test]
 fn ai_mil_t19_the_upgrade_waits_for_twice_the_costs() {
@@ -2777,8 +2773,8 @@ fn ai_mil_t19_the_upgrade_waits_for_twice_the_costs() {
 
 // TRN-FREE T32 (TRN-FREE-6.4): the hunter 90379, its hut (140, 49) torn
 // down at counter 10162, free-walks to the castle's flag (140, 50); arriving
-// there in trace tick 10223 he has his way into the castle ordered in that
-// tick and moves from 10224, with no standing tick (E-trace-011).
+// there in trace tick 10223 he has his way into the castle ordered in that tick
+// and moves from 10224, with no standing tick.
 // spec: TRN-FREE-6.4 (TRN-FREE T32), TRN-FREE-6.4c
 #[test]
 fn trn_free_t32_the_way_in_is_ordered_in_the_arrival_tick() {
@@ -2812,8 +2808,8 @@ fn trn_free_t32_the_way_in_is_ordered_in_the_arrival_tick() {
 
 // MIL-UPG T8 (MIL-UPG-2.4, 1.2): the guard house 90300 on (138, 57)
 // upgrading to a tower: the main part is worked off at counter 10718, in
-// builder 90825's last step, who works on to 10725 and is released at
-// 10726; the type is tower from counter 10727 (E-trace-011).
+// builder 90825's last step, who works on to 10725 and is released at 10726;
+// the type is tower from counter 10727.
 // spec: MIL-UPG-2.4 (MIL-UPG T8), MIL-UPG-1.2, ECO-HQ-4.7
 #[test]
 fn mil_upg_t8_the_tower_comes_after_the_builders_release() {
@@ -2845,8 +2841,8 @@ fn mil_upg_t8_the_tower_comes_after_the_builders_release() {
 // torn down at counter 11064 while its builder walks his approach from the
 // flag (142, 57); he walks it to its end in the going-home state, out to
 // (571, 231) and back to the flag's point, which he reaches in trace tick
-// 11115, and walks home from 11116 (E-trace-011; our builder is 91178, one
-// object number off).
+// 11115, and walks home from 11116 (our builder is 91178, one object number
+// off).
 // spec: TRN-FREE-6.4b (TRN-FREE T33), ECO-HQ-4.6b
 #[test]
 fn trn_free_t33_the_approach_walk_is_walked_to_its_end() {
@@ -2878,12 +2874,12 @@ fn trn_free_t33_the_approach_walk_is_walked_to_its_end() {
 }
 
 // AI-CON T63 (AI-CON-8.3 c, TRN-CARRY-5.3a): the route task on the harbour
-// 90366 (k 2, its partner the castle) tries Fn = the flag (142, 47) in the
-// run of counter 7616 (E-trace-012's ai_route table: t 2, X two entries,
-// the last (142, 47)); its walk path to F0 does not count, so neither
-// stored cost is asked: the pair (142, 47) -> the castle's flag (140, 50)
-// is first stored by the storage run of 7780 (28, the castle's flag full
-// then), not at 7616 (14).
+// 90366 (k 2, its partner the castle) tries Fn = the flag (142, 47) in the run
+// of counter 7616 (the Hard recording's ai_route table: t 2, X two entries, the
+// last (142, 47)); its walk path to F0 does not count, so neither stored cost
+// is asked: the pair (142, 47) -> the castle's flag (140, 50) is first stored
+// by the storage run of 7780 (28, the castle's flag full then), not at 7616
+// (14).
 // spec: AI-CON-8.3 (T63), TRN-CARRY-5.3a
 #[test]
 fn ai_con_t63_a_try_whose_walk_path_does_not_count_stores_no_cost() {
@@ -2909,8 +2905,8 @@ fn ai_con_t63_a_try_whose_walk_path_does_not_count_stores_no_cost() {
 // tick 7622); the constructor 91022 of the site on (136, 61) starts his
 // step from (549, 243) to (549, 242) in the same tick. The constructors'
 // list is updated before the levellers' list, so his step is timed by the
-// heights before the levelling step: 0.072 a tick (0.09 with the new
-// heights), (549000, 242927) in 7623 and (549000, 242855) in 7624 (E-trace-012).
+// heights before the levelling step: 0.072 a tick (0.09 with the new heights),
+// (549000, 242927) in 7623 and (549000, 242855) in 7624.
 // spec: ECO-HQ-4.3 (ECO-HQ T25), ECO-REQ-0.2, TRN-MOVE-2.5
 #[test]
 fn eco_hq_t25_a_step_started_with_the_levelling_sees_the_old_heights() {
@@ -2940,8 +2936,8 @@ fn eco_hq_t25_a_step_started_with_the_levelling_sees_the_old_heights() {
 // builder 91166 walks the lattice step (569, 174) -> (568, 174) at 0.09 a
 // tick; he walks it to its end from the removal on, in the going-home state
 // from 8810: (568189, 174000) in trace tick 8810, (568099, 174000) in 8811,
-// (568009, 174000) in 8812 (E-trace-012 / 013), not back on (569, 174). The
-// rest of his walk is the next test's.
+// (568009, 174000) in 8812 (both recordings of the Hard game), not back on
+// (569, 174). The rest of his walk is the next test's.
 // spec: TRN-FREE-6.4b (TRN-FREE T34), ECO-HQ-4.6b, TRN-MOVE-2.5
 #[test]
 fn trn_free_t34_the_work_step_is_walked_to_its_end() {
@@ -2966,14 +2962,14 @@ fn trn_free_t34_the_work_step_is_walked_to_its_end() {
     }
 }
 
-// TRN-FREE T34 (TRN-FREE-6.4b, Q-286): builder 91166 of the removed hunter's
-// hut site walks his work walk on to the construction position it goes to,
-// position 1 (567, 173), each step at the rate of its start, the excess
-// carried within the walk: 0.08 into the step to (567, 173) in trace tick
+// TRN-FREE T34 (TRN-FREE-6.4b): builder 91166 of the removed hunter's hut site
+// walks his work walk on to the construction position it goes to, position 1
+// (567, 173), each step at the rate of its start, the excess carried within the
+// walk: 0.08 into the step to (567, 173) in trace tick
 // 8813. He reaches it in 8831 and the straight line to the flag's point is
 // ordered there at progress 0, the excess dropped: 0.09 in 8832, (568, 173)
-// with 0.08 carried in 8843, standing on the flag's point (570, 172) in
-// 8865, his walk home from 8866 (E-trace-012 / 013).
+// with 0.08 carried in 8843, standing on the flag's point (570, 172) in 8865,
+// his walk home from 8866 (both recordings of the Hard game).
 // spec: TRN-FREE-6.4b (TRN-FREE T34), TRN-FREE-5.1, TRN-FREE-5.3, TRN-MOVE-2.5
 #[test]
 fn trn_free_t34_the_work_walk_ends_on_its_position_then_the_line() {
@@ -3070,4 +3066,43 @@ fn stock2_counts_every_ware_object_of_the_player() {
     }
     assert!(helpers > 0, "a helper carried a ware out");
     assert!(putting_down > 0, "a worker put a product down");
+}
+
+// ECO-FOOD-5.15 (ECO-FOOD T69): the respawn check reads the computer players'
+// wood map; ours is a copy in the simulation with a refresh of its own
+// (AI-CON-1.1c, pinned without the game's files by the simulation's
+// `food_5_15_t69_the_map_is_refreshed_square_by_square`). In a game whose
+// computer players think from its first tick the two hold the same wood in
+// every cell coordinate at every tick, while trees are planted and felled.
+// spec: ECO-FOOD-5.15 (T69), AI-CON-1.1c
+#[test]
+fn the_simulations_wood_map_is_the_computer_players() {
+    let Some((_, config, mut world)) = game() else {
+        return;
+    };
+    let wood = config.names.wood;
+    let mut ai = AiSystem::new(config, &world);
+    ai.activate_all(&mut world, &[(P0, 3), (P1, 3)]);
+    let cells = (
+        world.terrain().width.div_ceil(s2_ai::cells::CELL),
+        world.terrain().height.div_ceil(s2_ai::cells::CELL),
+    );
+    let mut sums = std::collections::BTreeSet::new();
+    for _ in 0..10_000 {
+        ai.step(&mut world);
+        let resources = &ai.player(P0).expect("plays").resources;
+        for cell in (0..cells.1).flat_map(|y| (0..cells.0).map(move |x| (x, y))) {
+            let theirs: u32 = resources
+                .coordinate(cell)
+                .iter()
+                .filter(|e| e.good == wood && e.kind == s2_ai::resources::SURFACE)
+                .map(|e| e.amount)
+                .sum();
+            let ours = world.respawn_cell_wood(cell);
+            assert_eq!(ours, theirs, "cell {cell:?} at tick {}", world.tick());
+            sums.insert((cell, theirs));
+        }
+    }
+    let changed = sums.len() - (cells.0 * cells.1) as usize;
+    assert!(changed > 10, "trees came and went: {changed}");
 }

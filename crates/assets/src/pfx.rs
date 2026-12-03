@@ -15,7 +15,7 @@ impl fmt::Display for PfxError {
 
 impl std::error::Error for PfxError {}
 
-/// GFX-OBJ-8.3a: a curve over a particle's life, t = age / life in 0..1.
+/// A curve over a particle's life, t = age / life in 0..1 (GFX-OBJ-8.3a).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Curve {
     /// Type 0: c.
@@ -46,7 +46,7 @@ impl Curve {
     }
 }
 
-/// GFX-OBJ-8.3a: one effect.
+/// One effect (GFX-OBJ-8.3a).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Effect {
     pub version: String,

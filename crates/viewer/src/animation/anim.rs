@@ -125,8 +125,8 @@ impl Skeleton {
         world
     }
 
-    /// GFX-ANIM-8.2: the composite matrices (world times inverse rest
-    /// world) that move a bind-pose vertex with its bone.
+    /// The composite matrices (world times inverse rest world) that move a
+    /// bind-pose vertex with its bone (GFX-ANIM-8.2).
     pub fn composites(&self, world: &[Mat4]) -> Vec<Mat4> {
         world
             .iter()
@@ -182,7 +182,7 @@ impl Clip {
         })
     }
 
-    /// Hook W30: a clip of a project's model (`models3d::project`) from
+    /// A clip of a project's model (`models3d::project`) from
     /// each bone's position, orientation and scale/shear curves (laid out
     /// as Granny's; an empty curve keeps the rest value), `None` for a bone
     /// it does not move.
@@ -241,8 +241,8 @@ impl Clip {
         }
     }
 
-    /// GFX-ANIM-2.2: the time a clip shows after `elapsed` animation
-    /// seconds: wrapped when it loops, held at the end when it plays once.
+    /// The time a clip shows after `elapsed` animation seconds: wrapped when it
+    /// loops, held at the end when it plays once (GFX-ANIM-2.2).
     pub fn time_at(&self, elapsed: f32, looping: bool) -> f32 {
         if self.duration <= 0.0 {
             return 0.0;
@@ -268,9 +268,9 @@ pub fn rest_composites(skeleton: &Skeleton) -> Vec<Mat4> {
     skeleton.composites(&skeleton.world(&skeleton.rest))
 }
 
-/// GFX-ANIM-8.1, 8.2: a mesh's bone palette (the skeleton bones its
-/// vertices use, in skeleton order) and each vertex's four palette indices
-/// and weights.
+/// A mesh's bone palette (the skeleton bones its vertices use, in skeleton
+/// order) and each vertex's four palette indices and weights (GFX-ANIM-8.1,
+/// 8.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Palette {
     pub bones: Vec<usize>,
@@ -279,7 +279,7 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// GFX-ANIM-8.3: the palette fits the shader's matrix array.
+    /// The palette fits the shader's matrix array (GFX-ANIM-8.3).
     pub fn fits(&self) -> bool {
         self.bones.len() <= MAX_BONES
     }
@@ -411,7 +411,7 @@ struct PoseState {
     users: u32,
 }
 
-/// GFX-ANIM-2.4 (d): the sweep's period and the pool size it keeps.
+/// The sweep's period and the pool size it keeps (GFX-ANIM-2.4 d).
 pub const SWEEP_SECONDS: f32 = 10.0;
 pub const SWEEP_KEEP: usize = 5;
 
@@ -510,8 +510,8 @@ impl PosePool {
     }
 
     /// Advance every pose by `dt` seconds of the animation clock
-    /// (TOOL-1.2: the game time step; GFX-ANIM-5.1: an animal's run clip
-    /// too, nothing adapts it to the walk, Q-200 answered).
+    /// (TOOL-1.2: the game time step; GFX-ANIM-5.1: an animal's run clip too,
+    /// nothing adapts it to the walk).
     pub fn advance_poses(&mut self, dt: f32) {
         for p in self.poses.values_mut().filter(|p| p.users > 0) {
             p.clock += dt;
@@ -544,8 +544,8 @@ impl PosePool {
         }
     }
 
-    /// GFX-ANIM-2.1: the pose's animation time (game seconds x global
-    /// speed), `None` for a key no longer held.
+    /// The pose's animation time (game seconds x global speed), `None` for a
+    /// key no longer held (GFX-ANIM-2.1).
     pub fn elapsed(&self, key: &PoseKey) -> Option<f32> {
         self.get(key).map(|p| p.clock * GLOBAL_SPEED)
     }
@@ -662,10 +662,10 @@ mod tests {
         assert!(close(clip.time_at(1.25, false), 1.0));
     }
 
-    /// GFX-ANIM-6.1a, T21: a clip with a `GROUND` group first and the
-    /// `root` group second plays the `root` group on a skeleton named
-    /// `root` (the Roman huts' doors); a file with one group plays it.
-    // spec: GFX-ANIM-6.1a (T21)
+    /// GFX-ANIM-6.1a, GFX-ANIM T21: a clip with a `GROUND` group first and the
+    /// `root` group second plays the `root` group on a skeleton named `root`
+    /// (the Roman huts' doors); a file with one group plays it.
+    // spec: GFX-ANIM-6.1a (GFX-ANIM T21)
     #[test]
     fn the_group_named_as_the_skeleton_plays() {
         let s = chain();
@@ -695,11 +695,11 @@ mod tests {
         assert!(end.abs_diff_eq(Vec3::new(0.0, 2.0, 1.0), 1e-4), "{end}");
     }
 
-    /// GFX-ANIM-6.1a, T21 on the install: the doors of the Roman
-    /// woodcutter's hut, forester's hut and stone pit (a `GROUND` group
-    /// first) and of the sawmill (one group) turn their `door` bone over
-    /// `door_open`. Skipped without `S2_GAME_DIR`.
-    // spec: GFX-ANIM-6.1a (T21)
+    /// GFX-ANIM-6.1a, GFX-ANIM T21 on the install: the doors of the Roman
+    /// woodcutter's hut, forester's hut and stone pit (a `GROUND` group first)
+    /// and of the sawmill (one group) turn their `door` bone over `door_open`.
+    /// Skipped without `S2_GAME_DIR`.
+    // spec: GFX-ANIM-6.1a (GFX-ANIM T21)
     #[test]
     fn install_hut_doors_open() {
         let Ok(root) = std::env::var("S2_GAME_DIR") else {
@@ -826,9 +826,8 @@ mod tests {
             .abs_diff_eq(Quat::from_xyzw(0.0, 0.0, h, h), 1e-6));
     }
 
-    /// GFX-ANIM-2.1, 5.1 (Q-200 answered): every pose, an animal's run
-    /// clip too, runs at globalSpeed x the game step; a private looping
-    /// pose is never joined.
+    /// GFX-ANIM-2.1, 5.1: every pose, an animal's run clip too, runs at
+    /// globalSpeed x the game step; a private looping pose is never joined.
     // spec: GFX-ANIM-2.1, GFX-ANIM-5.1
     #[test]
     fn pose_rate() {
@@ -875,8 +874,8 @@ mod tests {
         PoseWant::new("constructor", "stand", true)
     }
 
-    /// GFX-ANIM-3.8f, T19a: a builder's next work step leaves the hammer
-    /// pose and takes one again, at time 0.
+    /// GFX-ANIM-3.8f, GFX-ANIM T19a: a builder's next work step leaves the
+    /// hammer pose and takes one again, at time 0.
     #[test]
     fn builder_step_restarts_the_hammer_pose() {
         let mut pool = PosePool::default();
@@ -893,7 +892,7 @@ mod tests {
     /// pose. A at 0, B 20 ticks (2.0 s) later, C when A's step ends: each
     /// starts at clip time 0 and runs in his own phase.
     #[test]
-    fn t19b_builders_hammer_in_their_own_phase() {
+    fn builders_hammer_in_their_own_phase() {
         let tick = 0.1;
         let mut pool = PosePool::default();
         let a = pool.acquire(&hammer());
@@ -915,7 +914,7 @@ mod tests {
     /// B's clip starts at time 0 in a pose of his own, here A's old one
     /// restarted.
     #[test]
-    fn t12_chop_starts_at_zero() {
+    fn chop_starts_at_zero() {
         let chop = PoseWant::new("settler", "workloop0axe", false);
         let mut pool = PosePool::default();
         let a = pool.acquire(&chop);
@@ -932,12 +931,12 @@ mod tests {
         assert_eq!(pool.elapsed(&c), Some(0.0));
     }
 
-    /// T19c: pool P1 (Stand, D), P2 (hammer, A), P3 (hammer, B). A's step
-    /// ends and A takes Stand, joining D's P1; then C starts a step and
+    /// GFX-ANIM T19c: pool P1 (Stand, D), P2 (hammer, A), P3 (hammer, B). A's
+    /// step ends and A takes Stand, joining D's P1; then C starts a step and
     /// gets P2 restarted at 0. Handled the other way round, C gets a new P4.
-    // spec: GFX-ANIM-2.4 (T19c)
+    // spec: GFX-ANIM-2.4 (GFX-ANIM T19c)
     #[test]
-    fn t19c_pool_order() {
+    fn pool_order() {
         let setup = || {
             let mut pool = PosePool::default();
             let d = pool.acquire(&stand());
@@ -966,12 +965,12 @@ mod tests {
         assert_ne!(c.instance, a.instance);
     }
 
-    /// T19d: Y starts standing while X has stood for 3 s: Y joins X's pose
-    /// in phase, unless a pose without a user comes first in the pool, which
-    /// Y restarts at 0.
-    // spec: GFX-ANIM-2.4 (T19d)
+    /// GFX-ANIM T19d: Y starts standing while X has stood for 3 s: Y joins X's
+    /// pose in phase, unless a pose without a user comes first in the pool,
+    /// which Y restarts at 0.
+    // spec: GFX-ANIM-2.4 (GFX-ANIM T19d)
     #[test]
-    fn t19d_stand_joins_or_restarts_an_earlier_free_pose() {
+    fn stand_joins_or_restarts_an_earlier_free_pose() {
         let mut pool = PosePool::default();
         let x = pool.acquire(&stand());
         pool.advance(3.0);

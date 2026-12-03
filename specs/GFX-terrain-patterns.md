@@ -58,7 +58,13 @@ fixed area of 1 / scale world units, independent of fields and triangles.
   Class rule (2026-10-24): the ground textures and normal maps of `data/map/textures/`
   are the files these entries name; the water frames are GFX-WATER-7.1's and the gate
   frames GFX-OBJ-1.2a's; `grass_normal.tga` is named by nothing (no table, model, script
-  or string of the executable) and is taken as unused (medium). Covers
+  or string of the executable) and is taken as unused (medium). **Also never drawn (2026-12-01,
+  E-gfx-081, data and the file-open trace):** `map/textures/grass.dds` (no table names it; the
+  meadows' grass blades use `grass_opacity.dds`), `map/transitions/transition.dds` (the transition list
+  of `graphics.xml`, GFX-PAT-5.4, names only `transition00` to `03` and `A` to `C`) and
+  `map/textures/waterground.dds`: it is the texture of the pattern `z_water_00`, but **no shipped map
+  has a single field of that pattern** (sea fields use the seaground patterns), so the game never
+  loads it although every map has water. Confidence: high. Covers
   (inventory): *texture* from `data/map/textures/*` except
   `data/map/textures/gate_water*`, `data/map/textures/grass_normal.tga`.
 - **GFX-PAT-2.2** An entry with `alias` has no texture of its own: it draws

@@ -1,9 +1,9 @@
-//! Hook W30 (S2N-003): a project's own building model, a binary glTF file
+//! A replaced model (`extend::models`): a project's binary glTF file
 //! (`.glb`, read by `s2_assets::glb`), drawn by the engine as it draws the
 //! original's houses. Not part of the original game; nothing here runs
-//! unless a project names a model (`extend::BuildingLook`).
+//! unless a project names a model (`extend::ReplacedBuilding`).
 //!
-//! How it is drawn (`docs/extending.md`, "A building's own model"):
+//! How it is drawn (`docs/extending.md`, "A building"):
 //! - Every node of the file becomes a bone of one skeleton, in the file's
 //!   tree; every mesh is bound rigidly to its own node's bone, so a clip
 //!   that turns or moves a node moves its object (glTF node animation, the
@@ -34,7 +34,7 @@ pub const DOOR_OPEN: &str = "DoorOpen";
 pub const DOOR_CLOSE: &str = "DoorClose";
 pub const WORKING: &str = "Working";
 
-/// Hook W30b (project buildings at night): the light map a project's
+/// A replaced tree (project buildings at night): the light map a project's
 /// building is darkened by at night, in place of the original houses' own
 /// (GFX-OBJ-2.1: theirs multiplies a face by saturate(1.5 - d), all of it
 /// at night): the median over the Roman houses of their light map's mean
@@ -44,7 +44,7 @@ pub const WORKING: &str = "Working";
 #[cfg(test)]
 pub const NIGHT_LIGHT_MAP: f32 = 0.533;
 
-/// Hook W30b: how much of the night a project's building is darkened by:
+/// How much of the night a project's building is darkened by:
 /// none while the light and ambient luminances add up to the day's
 /// (GFX-VIEW-2.3: 0.8964 + 0.5413 at noon), all of it at the night's
 /// (0.2617 + 0.3376, the shipped day cycle's hours 23 to 1), in between
@@ -54,7 +54,7 @@ pub fn night_amount(light_luminance: f32, ambient_luminance: f32) -> f32 {
     ((NIGHT_DAY - (light_luminance + ambient_luminance)) / (NIGHT_DAY - NIGHT_DARK)).clamp(0.0, 1.0)
 }
 
-/// Hook W30b: the light and ambient luminances added at noon and at night
+/// The light and ambient luminances added at noon and at night
 /// (`night_amount`).
 #[cfg(test)]
 pub const NIGHT_DAY: f32 = 1.4377;
@@ -63,7 +63,7 @@ pub const NIGHT_DARK: f32 = 0.5993;
 
 /// How a part of a project's model is shaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FacetKind {
+pub enum ReplacedKind {
     /// Opaque: palette x vertex colour.
     Solid,
     /// Opaque and tinted by the owner's colour.
@@ -74,28 +74,28 @@ pub enum FacetKind {
 
 /// What a part of a project's model has beyond an original's part.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Facet {
-    pub kind: FacetKind,
+pub struct ReplacedPart {
+    pub kind: ReplacedKind,
     /// A ground part's colour (with its alpha) per triangle of its decal.
     pub decal_colours: Vec<[f32; 4]>,
-    /// Hook W30d: a part of a figure's far version.
+    /// A part of a figure's far version.
     pub far: bool,
 }
 
 /// The look of a project model's part: the placed look (its owner's
 /// colour, the house's cut plane in `extra`) in the part's family; the
 /// part's own images (palette, roughness and metallic).
-pub fn facet_look(facet: &Facet, look: &Look) -> Look {
+pub fn replaced_look(facet: &ReplacedPart, look: &Look) -> Look {
     let mut out = look.clone();
     out.family = match facet.kind {
-        FacetKind::Ground => Family::FacetGround,
-        // Hook W30b: a project's tree keeps the tree family of its look.
-        _ if look.family == Family::FacetTree => Family::FacetTree,
-        // Hook W30c: a project's map object keeps its family too.
-        _ if look.family == Family::FacetObject => Family::FacetObject,
-        // Hook W30d: a project's figure keeps its family.
-        _ if look.family == Family::FacetFigure => Family::FacetFigure,
-        FacetKind::Solid | FacetKind::Team => Family::Facet,
+        ReplacedKind::Ground => Family::ReplacedGround,
+        // A project's tree keeps the tree family of its look.
+        _ if look.family == Family::ReplacedTree => Family::ReplacedTree,
+        // A project's map object keeps its family too.
+        _ if look.family == Family::ReplacedObject => Family::ReplacedObject,
+        // A project's figure keeps its family.
+        _ if look.family == Family::ReplacedFigure => Family::ReplacedFigure,
+        ReplacedKind::Solid | ReplacedKind::Team => Family::Replaced,
     };
     out.base = None;
     out.second = None;
@@ -110,8 +110,8 @@ pub fn facet_look(facet: &Facet, look: &Look) -> Look {
 /// The shader's owner-colour weight of a part (`mode.z`): 1 for a
 /// project model's `teamcolour` part, else 0.
 pub fn team_weight(part: &LoadedPart) -> f32 {
-    match part.facet.as_ref().map(|f| f.kind) {
-        Some(FacetKind::Team) => 1.0,
+    match part.replaced.as_ref().map(|f| f.kind) {
+        Some(ReplacedKind::Team) => 1.0,
         _ => 0.0,
     }
 }
@@ -177,7 +177,7 @@ pub fn skeleton(glb: &Glb) -> (anim::Skeleton, Vec<usize>) {
 pub struct PartData {
     pub node: String,
     pub bone: usize,
-    pub kind: FacetKind,
+    pub kind: ReplacedKind,
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
@@ -205,11 +205,11 @@ pub fn parts(glb: &Glb, skeleton: &anim::Skeleton, bone_of: &[usize]) -> Vec<Par
                 .map(|m| m.name.to_ascii_lowercase())
                 .unwrap_or_default();
             let kind = if node.name == GROUND_NODE || material_name.ends_with("_ground") {
-                FacetKind::Ground
+                ReplacedKind::Ground
             } else if node.name == TEAM_NODE {
-                FacetKind::Team
+                ReplacedKind::Team
             } else {
-                FacetKind::Solid
+                ReplacedKind::Solid
             };
             let normals = if p.normals.len() == p.positions.len() {
                 p.normals
@@ -350,11 +350,36 @@ pub fn decode_png(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
 /// An image of a project's model as the 3D view's textures are: display
 /// values (the palette's sRGB bytes as they are), with mips, clamped at
 /// the edges and filtered to the nearest texel at close range (a facet's
-/// one swatch).
-pub fn image(bytes: &[u8]) -> Option<Image> {
+/// one swatch). `keep_size` ([`crate::extend::ModelReplacement::keep_image_size`]):
+/// the image at its own size, without mips, read to the nearest texel (a
+/// palette whose cells lie a whole number of texels apart: rounded up to
+/// powers of two they no longer do).
+pub fn image(bytes: &[u8], keep_size: bool) -> Option<Image> {
     let (width, height, rgba) = decode_png(bytes)
         .map_err(|e| eprintln!("model image: {e}"))
         .ok()?;
+    if keep_size {
+        let mut image = Image::new(
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            rgba,
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+            address_mode_u: ImageAddressMode::ClampToEdge,
+            address_mode_v: ImageAddressMode::ClampToEdge,
+            mag_filter: ImageFilterMode::Nearest,
+            min_filter: ImageFilterMode::Nearest,
+            mipmap_filter: ImageFilterMode::Nearest,
+            ..default()
+        });
+        return Some(image);
+    }
     let texture = s2_assets::dds::Texture {
         width,
         height,
@@ -434,18 +459,18 @@ pub fn ground_mesh(
     mesh
 }
 
-/// Hook W30: the graphics name the 3D view gives a building type with a
-/// project's look (`Lookup`), in place of its own: no install entry has
+/// The graphics name the 3D view gives a building type with a
+/// replaced model (`Lookup`), in place of its own: no install entry has
 /// one like it.
 pub fn look_gfx(building: &str) -> String {
     format!("look:{building}")
 }
 
-/// Hook W30: the graphics names of the building types with a project's
-/// look, by type id: a type named as a look's `building`.
+/// The graphics names of the building types with a project's
+/// model, by type id: a type named as a replacement's `building`.
 pub fn look_gfx_names<'a>(
     types: impl IntoIterator<Item = (u32, Option<&'a str>)>,
-    looks: &[crate::extend::BuildingLook],
+    looks: &[crate::extend::ReplacedBuilding],
 ) -> Vec<(u32, String)> {
     types
         .into_iter()
@@ -459,13 +484,13 @@ pub fn look_gfx_names<'a>(
         .collect()
 }
 
-/// Hook W30: the building entries of the projects' looks, one per tribe
+/// The building entries of the replaced models, one per tribe
 /// (`<tribe>_look:<type>`, as `buildings.xml` names its entries,
 /// GFX-OBJ-1.1, with [`look_gfx`]): the model as its mesh, its `DoorOpen`,
 /// `DoorClose` and `Working` clips, the site model of the type named by
 /// `site_of` (of the same tribe), the smoke as a `Particle` event of its
 /// Working clip at the point `anchor_smoke`, the loader's heading.
-pub fn add_building_looks(tables: &mut ModelTables, looks: &[crate::extend::BuildingLook]) {
+pub fn add_replaced_buildings(tables: &mut ModelTables, looks: &[crate::extend::ReplacedBuilding]) {
     use s2_assets::model_tables::{BuildingClip, BuildingModel, DEFAULT_BUILDING_HEADING};
     for look in looks {
         for tribe in 0..TRIBE_NAMES.len() as u8 {
@@ -520,11 +545,15 @@ pub type MaterialImages = (Option<Handle<Image>>, Option<Handle<Image>>);
 
 /// The palette and roughness images of each material of a file, added to
 /// `images` (none where a material has no image).
-pub fn material_images(glb: &Glb, images: &mut Assets<Image>) -> Vec<MaterialImages> {
+pub fn material_images(
+    glb: &Glb,
+    keep_size: bool,
+    images: &mut Assets<Image>,
+) -> Vec<MaterialImages> {
     let handles: Vec<Option<Handle<Image>>> = glb
         .images
         .iter()
-        .map(|i| image(&i.bytes).map(|i| images.add(i)))
+        .map(|i| image(&i.bytes, keep_size).map(|i| images.add(i)))
         .collect();
     let of = |index: Option<usize>| index.and_then(|i| handles.get(i)?.clone());
     glb.materials
@@ -534,7 +563,7 @@ pub fn material_images(glb: &Glb, images: &mut Assets<Image>) -> Vec<MaterialIma
 }
 
 /// A part of a project's model with its images, ready to be made a mesh;
-/// `far`: a part of a figure's far version (hook W30d).
+/// `far`: a part of a figure's far version.
 pub struct TexturedPart {
     pub part: PartData,
     pub texture: Option<Handle<Image>>,
@@ -576,7 +605,7 @@ pub fn build_model(
 ) -> LoadedModel {
     let body = || {
         data.iter()
-            .filter(|p| p.part.kind != FacetKind::Ground && !p.far)
+            .filter(|p| p.part.kind != ReplacedKind::Ground && !p.far)
             .flat_map(|p| &p.part.positions)
     };
     let mut lo = [f32::MAX; 3];
@@ -602,7 +631,7 @@ pub fn build_model(
             light,
             far,
         } = textured;
-        let (decal, decal_colours) = if part.kind == FacetKind::Ground {
+        let (decal, decal_colours) = if part.kind == ReplacedKind::Ground {
             ground_triangles(&part)
         } else {
             (Vec::new(), Vec::new())
@@ -630,7 +659,7 @@ pub fn build_model(
             decal,
             piece: group,
             group,
-            facet: Some(Facet {
+            replaced: Some(ReplacedPart {
                 kind: part.kind,
                 decal_colours,
                 far,
@@ -650,7 +679,7 @@ pub fn build_model(
 }
 
 impl ModelLibrary {
-    /// Hook W30: a project's model loaded as an original's is: its parts
+    /// A project's model loaded as an original's is: its parts
     /// with their meshes and images, its skeleton of nodes.
     pub(crate) fn load_project_model(
         &mut self,
@@ -668,7 +697,7 @@ impl ModelLibrary {
             );
             return None;
         }
-        let material_images = material_images(&glb, images);
+        let material_images = material_images(&glb, crate::extend::keeps_images(file), images);
         let data = textured_parts(parts(&glb, &skeleton, &bone_of), &material_images, false);
         Some(build_model(data, skeleton, file, Mat4::IDENTITY, meshes))
     }
@@ -680,16 +709,21 @@ impl ModelLibrary {
         let path = crate::extend::find(root, file)
             .map_err(|e| eprintln!("model {e}"))
             .ok()?;
-        read(&path)
+        let mut glb = read(&path)?;
+        // A figure's file as its look makes it ready.
+        if let Some(look) = crate::extend::replaced_figure_of_model(file) {
+            super::figure::prepare(&mut glb, look);
+        }
+        Some(glb)
     }
 
-    /// Hook W30: a clip of a project's model (`<model>#<clip>`), bound to
+    /// A clip of a project's model (`<model>#<clip>`), bound to
     /// the skeleton of its nodes.
     pub(crate) fn project_clip(&self, file: &str) -> Option<anim::Clip> {
         let (model, name) = split_clip(file)?;
         let glb = self.read_project_model(model)?;
         let (skeleton, bone_of) = skeleton(&glb);
-        // Hook W30d: a figure's clip, in real seconds or at one phase.
+        // A figure's clip, in real seconds or at one phase.
         if let Some((name, phase)) = super::figure::parse_clip(name) {
             return super::figure::clip(&glb, name, phase, &skeleton, &bone_of);
         }
@@ -706,7 +740,7 @@ mod tests {
         glb::load(&std::fs::read(path).expect("tests/models/facets.glb")).expect("loads")
     }
 
-    // spec: none (hook W30: every node a bone, parents first; the rest pose the nodes' transforms)
+    // spec: none (a replaced model: every node a bone, parents first; the rest pose the nodes' transforms)
     #[test]
     fn the_nodes_are_the_skeleton() {
         let glb = fixture();
@@ -724,21 +758,21 @@ mod tests {
         assert!(skeleton.find(SMOKE_ANCHOR).is_some());
     }
 
-    // spec: none (hook W30: parts in the rest pose, flat normals kept, kinds by name)
+    // spec: none (a replaced model: parts in the rest pose, flat normals kept, kinds by name)
     #[test]
     fn parts_keep_their_faces() {
         let glb = fixture();
         let (skeleton, bone_of) = skeleton(&glb);
         let parts = parts(&glb, &skeleton, &bone_of);
-        let kinds: Vec<(&str, FacetKind)> =
+        let kinds: Vec<(&str, ReplacedKind)> =
             parts.iter().map(|p| (p.node.as_str(), p.kind)).collect();
         assert_eq!(
             kinds,
             [
-                ("hut", FacetKind::Solid),
-                ("door", FacetKind::Solid),
-                ("teamcolour", FacetKind::Team),
-                ("ground", FacetKind::Ground),
+                ("hut", ReplacedKind::Solid),
+                ("door", ReplacedKind::Solid),
+                ("teamcolour", ReplacedKind::Team),
+                ("ground", ReplacedKind::Ground),
             ]
         );
         let door = &parts[1];
@@ -763,7 +797,7 @@ mod tests {
         assert!(colours.iter().any(|c| c[3] < 0.3));
     }
 
-    // spec: none (hook W30: DoorOpen turns the door about its hinge; Working moves only its node)
+    // spec: none (a replaced model: DoorOpen turns the door about its hinge; Working moves only its node)
     #[test]
     fn clips_move_whole_objects() {
         let glb = fixture();
@@ -800,7 +834,7 @@ mod tests {
         assert!(clip(&glb, "NoSuchClip", &skeleton, &bone_of).is_none());
     }
 
-    // spec: none (hook W30: the embedded palette image, RGB widened to RGBA)
+    // spec: none (a replaced model: the embedded palette image, RGB widened to RGBA)
     #[test]
     fn reads_the_palette_image() {
         let glb = fixture();
@@ -808,11 +842,11 @@ mod tests {
         assert_eq!((w, h, rgba.len()), (4, 4, 64));
         // Texel (1, 0): the roof's swatch.
         assert_eq!(&rgba[4..8], &[150, 70, 50, 255]);
-        assert!(image(&glb.images[1].bytes).is_some());
+        assert!(image(&glb.images[1].bytes, false).is_some());
         assert!(decode_png(b"not a png").is_err());
     }
 
-    // spec: none (hook W30: a look adds one entry per tribe with the model, its clips, a borrowed site, its smoke)
+    // spec: none (a replaced model: a look adds one entry per tribe with the model, its clips, a borrowed site, its smoke)
     #[test]
     fn a_look_adds_its_entries() {
         let mut tables = ModelTables::default();
@@ -821,12 +855,12 @@ mod tests {
                <Building name="Roman_Forester" mesh="f.gr2"/></Buildings>"#,
         );
         let before = tables.clone();
-        add_building_looks(&mut tables, &[]);
+        add_replaced_buildings(&mut tables, &[]);
         assert_eq!(tables, before, "no look: the tables as read");
-        let mut look = crate::extend::BuildingLook::new("ForesterHouse", "data/x/burner.glb");
+        let mut look = crate::extend::ReplacedBuilding::new("ForesterHouse", "data/x/burner.glb");
         look.site_of = Some("Lumberjack".into());
         look.smoke = Some("Smoke".into());
-        add_building_looks(&mut tables, &[look]);
+        add_replaced_buildings(&mut tables, &[look]);
         let e = tables.building("Roman_look:ForesterHouse").expect("entry");
         assert_eq!(e.mesh.as_deref(), Some("data/x/burner.glb"));
         assert_eq!(e.frame.as_deref(), Some("site.gr2"));
@@ -865,37 +899,40 @@ mod tests {
                 (8, Some("WoodcutterHut")),
                 (9, None),
             ],
-            &[crate::extend::BuildingLook::new("ForesterHouse", "b.glb")],
+            &[crate::extend::ReplacedBuilding::new(
+                "ForesterHouse",
+                "b.glb",
+            )],
         );
         assert_eq!(names, [(7, "look:ForesterHouse".to_owned())]);
         assert!(look_gfx_names([(7, Some("ForesterHouse"))], &[]).is_empty());
         assert!(split_clip("data/a.gr2#x").is_none());
     }
 
-    // spec: none (hook W30: the families: opaque and cut like a house, the ground blended as the decal)
+    // spec: none (a replaced model: the families: opaque and cut like a house, the ground blended as the decal)
     #[test]
     fn the_families_of_a_project_model() {
         let look = Look::family(Family::House, [0.2, 0.4, 0.6]);
-        let solid = Facet {
-            kind: FacetKind::Solid,
+        let solid = ReplacedPart {
+            kind: ReplacedKind::Solid,
             decal_colours: Vec::new(),
             far: false,
         };
-        let ground = Facet {
-            kind: FacetKind::Ground,
+        let ground = ReplacedPart {
+            kind: ReplacedKind::Ground,
             decal_colours: Vec::new(),
             far: false,
         };
         let mut house = look.clone();
         house.extra = [3.0, 1.5, 1.0, 0.0];
-        let f = facet_look(&solid, &house);
-        assert_eq!(f.family, Family::Facet);
+        let f = replaced_look(&solid, &house);
+        assert_eq!(f.family, Family::Replaced);
         // The cut plane stays; no colour map column, no frame pass.
         assert_eq!(f.extra, [0.0, 1.5, 1.0, 0.0]);
         assert_eq!(f.player, look.player);
-        assert_eq!(facet_look(&ground, &look).family, Family::FacetGround);
+        assert_eq!(replaced_look(&ground, &look).family, Family::ReplacedGround);
         assert_eq!(
-            ground_layer_bias(Family::FacetGround as u32 as f32),
+            ground_layer_bias(Family::ReplacedGround as u32 as f32),
             ground_layer_bias(Family::Decal as u32 as f32)
         );
     }
@@ -908,7 +945,7 @@ mod tests {
         glb::load(&std::fs::read(&path).expect("tests/models")).expect("loads")
     }
 
-    // spec: none (hook W30b: a tree file: one solid part at its foot, flat faces; the far version lighter, the same height)
+    // spec: none (a replaced tree: a tree file: one solid part at its foot, flat faces; the far version lighter, the same height)
     #[test]
     fn a_tree_file_and_its_far_version() {
         let triangles = |glb: &Glb| {
@@ -916,7 +953,7 @@ mod tests {
             let parts = parts(glb, &skeleton, &bone_of);
             assert_eq!(parts.len(), 1);
             let part = &parts[0];
-            assert_eq!(part.kind, FacetKind::Solid);
+            assert_eq!(part.kind, ReplacedKind::Solid);
             for t in part.indices.as_chunks::<3>().0.iter() {
                 let n: Vec<[f32; 3]> = t.iter().map(|&i| part.normals[i as usize]).collect();
                 assert!(n[0] == n[1] && n[1] == n[2]);
@@ -938,22 +975,22 @@ mod tests {
         }
         // A tree's look keeps the tree family on its parts (never the
         // house's cut), its ground part stays a ground.
-        let look = Look::family(Family::FacetTree, [0.0; 3]);
-        let solid = Facet {
-            kind: FacetKind::Solid,
+        let look = Look::family(Family::ReplacedTree, [0.0; 3]);
+        let solid = ReplacedPart {
+            kind: ReplacedKind::Solid,
             decal_colours: Vec::new(),
             far: false,
         };
-        assert_eq!(facet_look(&solid, &look).family, Family::FacetTree);
-        let ground = Facet {
-            kind: FacetKind::Ground,
+        assert_eq!(replaced_look(&solid, &look).family, Family::ReplacedTree);
+        let ground = ReplacedPart {
+            kind: ReplacedKind::Ground,
             decal_colours: Vec::new(),
             far: false,
         };
-        assert_eq!(facet_look(&ground, &look).family, Family::FacetGround);
+        assert_eq!(replaced_look(&ground, &look).family, Family::ReplacedGround);
     }
 
-    // spec: none (hook W30c: a map object's file: one solid part at its place, flat faces, on a square palette; its look keeps the object family)
+    // spec: none (a replaced map object: a map object's file: one solid part at its place, flat faces, on a square palette; its look keeps the object family)
     #[test]
     fn a_map_objects_file() {
         for name in [
@@ -967,7 +1004,7 @@ mod tests {
             let (skeleton, bone_of) = skeleton(&glb);
             let parts = parts(&glb, &skeleton, &bone_of);
             assert_eq!(parts.len(), 1, "{name}");
-            assert_eq!(parts[0].kind, FacetKind::Solid);
+            assert_eq!(parts[0].kind, ReplacedKind::Solid);
             for t in parts[0].indices.as_chunks::<3>().0.iter() {
                 let n: Vec<[f32; 3]> = t.iter().map(|&i| parts[0].normals[i as usize]).collect();
                 assert!(n[0] == n[1] && n[1] == n[2], "{name}");
@@ -976,36 +1013,34 @@ mod tests {
             let (w, h, _) = decode_png(&glb.images[0].bytes).expect("png");
             assert_eq!((w, h), (16, 16), "{name}: a square palette");
         }
-        let look = Look::family(Family::FacetObject, [0.0; 3]);
-        let solid = Facet {
-            kind: FacetKind::Solid,
+        let look = Look::family(Family::ReplacedObject, [0.0; 3]);
+        let solid = ReplacedPart {
+            kind: ReplacedKind::Solid,
             decal_colours: Vec::new(),
             far: false,
         };
-        assert_eq!(facet_look(&solid, &look).family, Family::FacetObject);
+        assert_eq!(replaced_look(&solid, &look).family, Family::ReplacedObject);
     }
 
-    // spec: GFX-OBJ-3.3 (hook W30d: a project's figure in the settlers' light: its own family, the shader's number, the luminances untinted on a ramp with a dark end)
+    // spec: GFX-OBJ-3.3 (a project's figure in the settlers' light: its own family, the shader's number, the luminances untinted on a ramp with a dark end)
     #[test]
     fn a_figure_keeps_the_figure_family_and_the_settlers_light() {
-        let look = Look::family(Family::FacetFigure, [0.0; 3]);
-        for kind in [FacetKind::Solid, FacetKind::Team] {
-            let facet = Facet {
+        let look = Look::family(Family::ReplacedFigure, [0.0; 3]);
+        for kind in [ReplacedKind::Solid, ReplacedKind::Team] {
+            let facet = ReplacedPart {
                 kind,
                 decal_colours: Vec::new(),
                 far: false,
             };
-            assert_eq!(facet_look(&facet, &look).family, Family::FacetFigure);
+            assert_eq!(replaced_look(&facet, &look).family, Family::ReplacedFigure);
         }
         let src = include_str!("../shaders/object.wesl");
         assert!(src.contains(&format!(
-            "const FACET_FIGURE: u32 = {}u;",
-            Family::FacetFigure as u32
+            "const REPLACED_FIGURE: u32 = {}u;",
+            Family::ReplacedFigure as u32
         )));
         assert!(src.contains("const FIGURE_FLOOR: f32 = 0.24;"));
-        assert!(src.contains(
-            "let ds = lambert * light.light_color.w * shadow + light.ambient.w * occlusion;"
-        ));
+        assert!(src.contains("let ds = lambert * light.light_color.w * shadow + light.ambient.w;"));
     }
 
     /// An RGB PNG of `width` x `height`: its upper half red, its lower half
@@ -1031,7 +1066,7 @@ mod tests {
         out
     }
 
-    // spec: none (hook W30c: the palette image 512 x 512 as the map objects' and 512 x 320 as the trees': a swatch keeps its place by uv)
+    // spec: none (a replaced map object: the palette image 512 x 512 as the map objects' and 512 x 320 as the trees': a swatch keeps its place by uv)
     #[test]
     fn a_palette_of_either_size() {
         for (w, h) in [(512, 512), (512, 320)] {
@@ -1039,7 +1074,7 @@ mod tests {
             assert_eq!((width, height), (w, h));
             // The image is drawn at power-of-two sides (512 x 320 stretched
             // to 512 x 512): a uv finds the same swatch.
-            let image = image(&two_swatch_png(w, h)).expect("an image");
+            let image = image(&two_swatch_png(w, h), false).expect("an image");
             let size = image.size();
             assert_eq!(size, bevy::math::UVec2::new(512, 512));
             let data = image.data.as_ref().expect("pixels");
@@ -1053,7 +1088,7 @@ mod tests {
         }
     }
 
-    // spec: none (hook W30c: a look's file that cannot be drawn is an error starting with its name)
+    // spec: none (a replaced map object: a file that cannot be drawn is an error starting with its name)
     #[test]
     fn a_missing_object_model_is_an_error() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1070,66 +1105,17 @@ mod tests {
         assert_eq!(crate::extend::unusable_model(&folders, &root, []), Ok(()));
     }
 
-    // spec: none (hook W30c: --object-model)
+    // spec: none (an image kept at its size, and the image as ever: its
+    // sides rounded up to powers of two)
     #[test]
-    fn the_object_model_option() {
-        use crate::app::options::object_look;
-        assert_eq!(
-            object_look("Coal (few)=data/signs/coal_s.glb").expect("parses"),
-            crate::extend::ObjectLook::new("Coal (few)", "data/signs/coal_s.glb")
-        );
-        assert_eq!(
-            object_look("StoneResourceA01=s.glb")
-                .expect("parses")
-                .object,
-            "StoneResourceA01"
-        );
-        assert!(object_look("Field01").is_err());
-        assert!(object_look("=f.glb").is_err());
-        assert!(object_look("Field01=").is_err());
-    }
-
-    // spec: none (hook W30b: --tree-model)
-    #[test]
-    fn the_tree_model_option() {
-        use crate::app::options::tree_look;
-        let look =
-            tree_look("BirchA=data/t/birch.glb,far=data/t/birch_far.glb,far-below=0.2,growth=root")
-                .expect("parses");
-        assert_eq!(look.tree, "BirchA");
-        assert_eq!(look.model, "data/t/birch.glb");
-        assert_eq!(look.far.as_deref(), Some("data/t/birch_far.glb"));
-        assert_eq!(look.far_below, 0.2);
-        assert_eq!(look.growth, crate::extend::TreeGrowth::RootWidth);
-        assert_eq!(
-            tree_look("FirA=f.glb").expect("parses"),
-            crate::extend::TreeLook::new("FirA", "f.glb")
-        );
-        assert_eq!(
-            crate::extend::TreeLook::new("FirA", "f.glb").far_below,
-            crate::extend::TREE_FAR_BELOW
-        );
-        assert!(tree_look("FirA").is_err());
-        assert!(tree_look("FirA=f.glb,far-below=-1").is_err());
-        assert!(tree_look("FirA=f.glb,growth=fast").is_err());
-        assert!(tree_look("FirA=f.glb,colour=red").is_err());
-    }
-
-    // spec: none (hook W30: --building-model)
-    #[test]
-    fn the_building_model_option() {
-        let look =
-            crate::app::options::building_look("Spring=data/b.glb,site=Lumberjack,smoke=Smoke")
-                .expect("parses");
-        assert_eq!(look.building, "Spring");
-        assert_eq!(look.model, "data/b.glb");
-        assert_eq!(look.site_of.as_deref(), Some("Lumberjack"));
-        assert_eq!(look.smoke.as_deref(), Some("Smoke"));
-        assert_eq!(
-            crate::app::options::building_look("Well=w.glb").expect("parses"),
-            crate::extend::BuildingLook::new("Well", "w.glb")
-        );
-        assert!(crate::app::options::building_look("Well").is_err());
-        assert!(crate::app::options::building_look("Well=w.glb,colour=red").is_err());
+    fn an_image_keeps_its_size_when_asked() {
+        let png = two_swatch_png(48, 236);
+        let kept = image(&png, true).expect("an image");
+        assert_eq!(kept.texture_descriptor.size.width, 48);
+        assert_eq!(kept.texture_descriptor.size.height, 236);
+        assert_eq!(kept.texture_descriptor.mip_level_count, 1);
+        let plain = image(&png, false).expect("an image");
+        assert_eq!(plain.texture_descriptor.size.width, 64);
+        assert_eq!(plain.texture_descriptor.size.height, 256);
     }
 }

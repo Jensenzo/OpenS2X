@@ -1,14 +1,14 @@
-//! GFX-VIEW-1.5 (Q-202 a, Q-1067): the terrain sectors, the list of them a
-//! drawn frame makes (a quadtree walked nearest child first) and the pick of
-//! the field under a ray over the field-point surface, sector by sector in
-//! that list's order, the first triangle hit ending the search.
+//! GFX-VIEW-1.5 (Q-202 a): the terrain sectors, the list of them a drawn frame
+//! makes (a quadtree walked nearest child first) and the pick of the field
+//! under a ray over the field-point surface, sector by sector in that list's
+//! order, the first triangle hit ending the search.
 
 use super::{ray_triangle, Heights};
 
-/// GFX-VIEW-2.1: a sector is a terrain cell of 4 x 4 fields.
+/// A sector is a terrain cell of 4 x 4 fields (GFX-VIEW-2.1).
 pub const SECTOR: u32 = 4;
 
-/// GFX-VIEW-1.5: the ray's length.
+/// The ray's length (GFX-VIEW-1.5).
 pub const REACH: f32 = 1000.0;
 
 /// The sectors across and down a map of `width` x `height` fields.
@@ -16,9 +16,9 @@ pub fn sector_count(width: u32, height: u32) -> (u32, u32) {
     (width.div_ceil(SECTOR), height.div_ceil(SECTOR))
 }
 
-/// GFX-VIEW-1.5 (Q-1067): sector `(sx, sy)`'s field range, both ends
-/// included: x from 4 sx to min(4 sx + 4, width - 1), y the same way, so
-/// neighbouring sectors share a column and a row of fields.
+/// Sector `(sx, sy)`'s field range, both ends included: x from 4 sx to min(4
+/// sx + 4, width - 1), y the same way, so neighbouring sectors share a column and
+/// a row of fields (GFX-VIEW-1.5).
 pub fn sector_fields(sx: u32, sy: u32, width: u32, height: u32) -> ([u32; 2], [u32; 2]) {
     let x0 = SECTOR * sx;
     let y0 = SECTOR * sy;
@@ -30,11 +30,10 @@ pub fn sector_fields(sx: u32, sy: u32, width: u32, height: u32) -> ([u32; 2], [u
 
 /// The world position of field `(x, y)`'s point (game frame): its own
 /// sample (column 4x on even rows, 4x + 2 on odd ones, row 4y) at its drawn
-/// height (Q-202 a). A point one past the map's last column or row (a pick
-/// cell on the map's edge, Q-1069, medium) is read from the fine samples
-/// without a wrap: a column past the row's end runs on into the next
-/// sample row (on an odd row x = width gives sample (1, 4y + 1)); past the
-/// last sample row, the last one.
+/// height (Q-202 a). A point one past the map's last column or row (a pick cell
+/// on the map's edge, medium) is read from the fine samples without a wrap: a
+/// column past the row's end runs on into the next sample row (on an odd row x
+/// = width gives sample (1, 4y + 1)); past the last sample row, the last one.
 pub fn field_point(heights: &impl Heights, x: u32, y: u32) -> [f32; 3] {
     let frame = heights.frame();
     let (columns, rows) = (i64::from(frame.columns), i64::from(frame.rows));
@@ -141,8 +140,8 @@ struct Node {
     kept: usize,
 }
 
-/// GFX-VIEW-1.5 (Q-1067): the quadtree over a map's sector grid, with each
-/// node's kept nearest child.
+/// The quadtree over a map's sector grid, with each node's kept nearest child
+/// (GFX-VIEW-1.5).
 #[derive(Debug, Clone)]
 pub struct SectorTree {
     width: u32,
@@ -230,17 +229,17 @@ impl SectorTree {
         }
     }
 
-    /// GFX-VIEW-1.5 (Q-1067): one drawn frame's list of sectors, from the
-    /// root, with P = eye + 0.7 (target - eye), the view's far distance and
-    /// where a box lies against the view's planes. A node outside a plane is
-    /// skipped (1), so is one too far away: P outside its box and the
-    /// squared distance from P to its centre above (far + its longest
-    /// side)^2 (2). An inner node then takes its nearest child (the smallest
-    /// squared distance from P to the child's box centre, a later child
-    /// only when strictly smaller) and keeps it (3). A leaf is appended; an
-    /// inner node wholly in view appends its whole subtree, each node below
-    /// in the order of the child it kept (5); one across a plane visits its
-    /// children (4), both in the order [`ORDER`] of the nearest child.
+    /// GFX-VIEW-1.5: one drawn frame's list of sectors, from the root, with P =
+    /// eye + 0.7 (target - eye), the view's far distance and where a box lies
+    /// against the view's planes. A node outside a plane is skipped (1), so is
+    /// one too far away: P outside its box and the squared distance from P to
+    /// its centre above (far + its longest side)^2 (2). An inner node then
+    /// takes its nearest child (the smallest squared distance from P to the
+    /// child's box centre, a later child only when strictly smaller) and keeps
+    /// it (3). A leaf is appended; an inner node wholly in view appends its
+    /// whole subtree, each node below in the order of the child it kept (5);
+    /// one across a plane visits its children (4), both in the order [`ORDER`]
+    /// of the nearest child.
     pub fn walk(
         &mut self,
         p: [f32; 3],
@@ -332,15 +331,15 @@ impl SectorTree {
     /// second. An even row's cell (x, y) has the triangles (x, y) (x + 1, y)
     /// (x, y + 1) and (x + 1, y) (x + 1, y + 1) (x, y + 1); an odd row's (x,
     /// y) (x + 1, y + 1) (x, y + 1) and (x, y) (x + 1, y) (x + 1, y + 1),
-    /// over the field points. The cells are those whose top-left point lies
-    /// in the sector's inclusive range and on the map (Q-1069), so a cell
-    /// starting on a shared column or row is tested in both sectors, and a
-    /// cell on the map's last column or row has corners past the map
-    /// ([`field_point`]). The first triangle hit ends the search; the
-    /// field is its corner nearest the hit point (the first when strictly
-    /// nearer than both others, else the second when strictly nearer than
-    /// both others, else the third); a corner past the map picks nothing
-    /// (ours: the spec names no field there). None when nothing is hit.
+    /// over the field points. The cells are those whose top-left point lies in
+    /// the sector's inclusive range and on the map, so a cell starting on a
+    /// shared column or row is tested in both sectors, and a cell on the map's
+    /// last column or row has corners past the map ([`field_point`]). The first
+    /// triangle hit ends the search; the field is its corner nearest the hit
+    /// point (the first when strictly nearer than both others, else the second
+    /// when strictly nearer than both others, else the third); a corner past
+    /// the map picks nothing (ours: the spec names no field there). None when
+    /// nothing is hit.
     pub fn pick(
         &self,
         heights: &impl Heights,

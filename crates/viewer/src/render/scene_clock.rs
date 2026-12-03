@@ -1,10 +1,9 @@
-//! TRACE-5.2, GFX-OBJ-2.9 (Q-313), GFX-WATER-2.4 (Q-055 answered): the shaders' clock is the world's game
-//! time, so flag cloth, tree sway, water and terrain wobble stop while the
-//! game is paused and run 2 and 3 times as fast at speeds 2 and 3. The
-//! shaders read Bevy's `globals.time`, which Bevy fills from the render
-//! world's `Time`; this plugin sets that `Time` to the game time of
-//! [`GameClock`] before the globals are written. The main world's `Time`
-//! (frame time: camera, messages, tooltips) is not touched.
+//! TRACE-5.2, GFX-OBJ-2.9, GFX-WATER-2.4 (Q-055): the shaders' clock is the world's game time, so
+//! flag cloth, tree sway, water and terrain wobble stop while the game is paused and run 2 and 3
+//! times as fast at speeds 2 and 3. The shaders read Bevy's `globals.time`, which Bevy fills from
+//! the render world's `Time`; this plugin sets that `Time` to the game time of [`GameClock`] before
+//! the globals are written. The main world's `Time` (frame time: camera, messages, tooltips) is not
+//! touched.
 
 use crate::game::GameClock;
 use bevy::prelude::*;

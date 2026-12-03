@@ -17,7 +17,7 @@
 # invariant after every tick (`s2-viewer --free-game ... --bench-seconds`).
 # LONG_PLAY_SECONDS shortens it (a try, not the release's run).
 # LONG_PLAY_MAP plays another free game map, LONG_PLAY_ARGS adds viewer
-# arguments (Windows paths; e.g. a project's --assets and --tree-model) and
+# arguments (Windows paths; e.g. a project's --assets and --replace-model) and
 # LONG_PLAY_OUT writes elsewhere: a measurement, not the release's run.
 # LONG_PLAY_EXE runs another build of the viewer (NO_BUILD=1 with it).
 # PROBE_WINDOW=1 opens a second, tiny window of ours beside the game (the
@@ -379,6 +379,7 @@ if [[ "${1:-}" == "--check" ]]; then
 fi
 
 source scripts/recording-guard.sh
+source scripts/plain-game.sh
 refuse_while_recording
 source scripts/player-files-guard.sh
 source scripts/own-input.sh

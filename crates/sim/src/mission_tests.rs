@@ -39,10 +39,10 @@ fn alone(target: u8, triggers: Vec<Trigger>) -> World {
     world
 }
 
-// spec: CAM-2.1, CAM-2.2, CAM-2.3 (T2)
+// spec: CAM-2.1, CAM-2.2, CAM-2.3 (CAM T2)
 #[test]
 fn territory_trigger_fires_at_the_five_second_evaluation() {
-    // T2: the field is the player's land; the evaluation comes after 5 s.
+    // CAM T2: the field is the player's land; the evaluation comes after 5 s.
     let mut world = alone(
         target::ENDLESS,
         vec![trigger(TriggerKind::Territory, (12, 10), "Region_K")],
@@ -94,10 +94,10 @@ fn trigger_outside_the_land_stays_off_and_list_order_decides() {
     assert!(m.triggers[2].active);
 }
 
-// spec: CAM-3.1, CAM-3.3 (T3)
+// spec: CAM-3.1, CAM-3.3 (CAM T3)
 #[test]
 fn victory_region_completes_the_map_with_value_4() {
-    // T3
+    // CAM T3
     let mut world = alone(
         target::PORTAL,
         vec![trigger(TriggerKind::Victory, (11, 10), "RegionVictory__0")],
@@ -111,10 +111,10 @@ fn victory_region_completes_the_map_with_value_4() {
     assert!(world.mission_events().is_empty());
 }
 
-// spec: CAM-3.3, CAM-3.4 (T4)
+// spec: CAM-3.3, CAM-3.4 (CAM T4)
 #[test]
 fn conquering_three_quarters_wins_and_the_rest_lose() {
-    // T4: P0's land covers more than 74 % of a small map; P1 elsewhere.
+    // CAM T4: P0's land covers more than 74 % of a small map; P1 elsewhere.
     let mut world = game(14, 14, &[(P0, (6, 6)), (P1, (60, 60))]);
     world.set_mission(Mission::new(target::CONQUER, Vec::new()));
     world.step();
@@ -132,11 +132,11 @@ fn conquering_three_quarters_wins_and_the_rest_lose() {
     assert_eq!(world.mission().unwrap().completed, Some(target::CONQUER));
 }
 
-// T5, T21: the coins target counts the coins the team's mints have made
+// CAM T5, T21: the coins target counts the coins the team's mints have made
 // (the statistics' running total), not the stock: 106 coins put into the
-// headquarters win nothing; the 100th coin made wins at the next test, and
-// the other team loses with the mission not completed.
-// spec: CAM-3.3, CAM-3.4 (T5, T21)
+// headquarters win nothing; the 100th coin made wins at the next test, and the
+// other team loses with the mission not completed.
+// spec: CAM-3.3, CAM-3.4 (CAM T5, T21)
 #[test]
 fn the_other_team_loses_with_mission_not_completed() {
     let mut world = game(60, 30, &[(P0, (10, 10)), (P1, (45, 15))]);
@@ -172,11 +172,11 @@ fn the_other_team_loses_with_mission_not_completed() {
         .contains(&MissionEvent::Won { player: P0 }));
 }
 
-// T21 (c): two allies whose mints made 60 and 40 win together; a lone
+// CAM T21 (c): two allies whose mints made 60 and 40 win together; a lone
 // enemy's coins are not theirs.
-// spec: CAM-3.3 (T21)
+// spec: CAM-3.3 (CAM T21)
 #[test]
-fn t21_a_team_sums_the_coins_its_players_made() {
+fn a_team_sums_the_coins_its_players_made() {
     let setup = crate::GameSetup {
         players: vec![(P0, (10, 10)), (P1, (45, 15)), (PlayerId(2), (10, 25))],
         local_player: P0,
@@ -203,10 +203,10 @@ fn t21_a_team_sums_the_coins_its_players_made() {
     assert_eq!(world.coins_produced(PlayerId(2)), 40);
 }
 
-// spec: CAM-3.2, CAM-3.3 (T6, T7)
+// spec: CAM-3.2, CAM-3.3 (CAM T6, T7)
 #[test]
 fn destroying_all_enemies_wins_and_a_lost_castle_loses() {
-    // T6, T7: P1's headquarters goes; P1 is lost, then P0 has won.
+    // CAM T6, T7: P1's headquarters goes; P1 is lost, then P0 has won.
     let mut world = game(60, 30, &[(P0, (10, 10)), (P1, (45, 15))]);
     world.set_mission(Mission::new(target::DESTROY_ENEMIES, Vec::new()));
     world.step();
@@ -237,10 +237,10 @@ fn no_mission_no_results() {
     assert!(world.mission_events().is_empty());
 }
 
-// spec: CAM-1.3 (T1)
+// spec: CAM-1.3 (CAM T1)
 #[test]
 fn locked_buildings_cannot_be_placed() {
-    // T1 (the locks): the type is refused for that player only.
+    // CAM T1 (the locks): the type is refused for that player only.
     let mut world = alone(target::ENDLESS, Vec::new());
     let lock = Command::LockBuilding {
         player: P0,
@@ -257,10 +257,10 @@ fn locked_buildings_cannot_be_placed() {
     assert_eq!(apply(&mut world, place), Err(Rejection::BuildingLocked));
 }
 
-// spec: CAM-1.3 (T1)
+// spec: CAM-1.3 (CAM T1)
 #[test]
 fn script_stock_commands() {
-    // T1: 40 soldiers of rank 0 into the headquarters; clearResources.
+    // CAM T1: 40 soldiers of rank 0 into the headquarters; clearResources.
     let mut world = alone(target::ENDLESS, Vec::new());
     let soldiers = world.stock_soldiers(HQ0)[0];
     let add = |good| Command::AddGoods {
@@ -376,10 +376,10 @@ fn missions_are_deterministic() {
     let _ = rules();
 }
 
-// CAM-3.1b (Q-1003, T15): at a campaign game's set-up a victory region's 19
-// fields within distance 2 start explored for its player; an explored or a
-// territory trigger's field does not, nor any field beyond the ring 2.
-// spec: CAM-3.1b (T15)
+// CAM-3.1b (CAM T15): at a campaign game's set-up a victory region's 19 fields
+// within distance 2 start explored for its player; an explored or a territory
+// trigger's field does not, nor any field beyond the ring 2.
+// spec: CAM-3.1b (CAM T15)
 #[test]
 fn a_victory_regions_surroundings_start_explored() {
     let gate = (30, 30);
@@ -422,7 +422,7 @@ fn has_road(ends: &[(Point, Point)], a: Point, b: Point) -> bool {
 /// ending on a field of another road without a flag places a flag there,
 /// which splits that road, and builds its road to it (tutorial03's two
 /// calls, on the synthetic map).
-// spec: CAM-1.3b (T16)
+// spec: CAM-1.3b (CAM T16)
 #[test]
 fn create_street_joins_flags_and_splits_a_road_it_ends_on() {
     let mut world = alone(target::ENDLESS, Vec::new());
@@ -471,7 +471,7 @@ fn create_street_joins_flags_and_splits_a_road_it_ends_on() {
 /// CAM-1.3b T17: an end on a free field that is on no road gets neither a
 /// flag nor a road; and without the player's flag at the start nothing is
 /// built at all.
-// spec: CAM-1.3b (T17)
+// spec: CAM-1.3b (CAM T17)
 #[test]
 fn create_street_to_a_free_field_or_from_no_flag_builds_nothing() {
     let mut world = alone(target::ENDLESS, Vec::new());

@@ -6,8 +6,8 @@ use bevy::prelude::*;
 /// Ticks between two redraws of growing trees.
 pub(crate) const GROWTH_REDRAW_TICKS: u64 = 20;
 
-/// Redraw trees and stone piles when one appeared, changed or went, and
-/// every few ticks while trees grow; not while the 3D view is on (F51).
+/// Redraw trees and stone piles when one appeared, changed or went, and every
+/// few ticks while trees grow; not while the 3D view is on.
 pub(crate) fn draw_deposits(
     mut commands: Commands,
     viewer: Res<Viewer>,
@@ -45,8 +45,8 @@ pub(crate) fn draw_deposits(
     ));
 }
 
-/// Redraw carriers and wares after the simulation advanced; while the 3D
-/// view is on, once it is off again (F51).
+/// Redraw carriers and wares after the simulation advanced; while the 3D view
+/// is on, once it is off again.
 pub(crate) fn draw_moving(
     mut commands: Commands,
     mut viewer: ResMut<Viewer>,
@@ -92,8 +92,8 @@ pub(crate) fn draw_world(
     view: Res<crate::render::view3d::View3d>,
     mut stale: Local<bool>,
 ) {
-    // The 3D view has read the change (`update_scene`); the 2D layers are
-    // drawn once the 2D view is on again (F51).
+    // The 3D view has read the change (`update_scene`); the 2D layers are drawn
+    // once the 2D view is on again.
     if view.active {
         *stale |= std::mem::take(&mut viewer.world_changed);
         return;

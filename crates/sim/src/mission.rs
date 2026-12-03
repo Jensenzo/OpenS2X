@@ -15,11 +15,11 @@ use crate::{PlayerId, Rejection, Settler, SettlerJob, World};
 /// CAM-2.2: a trigger is evaluated once per 5 s of game time (50 ticks).
 pub const TRIGGER_PERIOD: u32 = 50;
 
-/// CAM-3.1b: the radius explored around a victory region at a campaign
-/// game's set-up.
+/// The radius explored around a victory region at a campaign game's set-up
+/// (CAM-3.1b).
 const VICTORY_EXPLORE_RADIUS: u32 = 2;
 
-/// CAM-3.1: the mission targets of the map header's first closing value.
+/// The mission targets of the map header's first closing value (CAM-3.1).
 pub mod target {
     pub const ENDLESS: u8 = 0;
     pub const DESTROY_ENEMIES: u8 = 1;
@@ -28,7 +28,7 @@ pub mod target {
     pub const PORTAL: u8 = 4;
 }
 
-/// CAM-2.1: what a trigger tests.
+/// What a trigger tests (CAM-2.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TriggerKind {
     /// 1: the player has explored the field.
@@ -50,7 +50,7 @@ impl TriggerKind {
     }
 }
 
-/// CAM-2.1: a trigger of the map.
+/// A trigger of the map (CAM-2.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trigger {
     pub kind: TriggerKind,
@@ -63,7 +63,7 @@ pub struct Trigger {
     pub timer: u32,
 }
 
-/// CAM-3.2, 3.4: why a player has lost.
+/// Why a player has lost (CAM-3.2, 3.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LossReason {
     /// "Castle destroyed".
@@ -72,7 +72,7 @@ pub enum LossReason {
     MissionNotCompleted,
 }
 
-/// CAM-3.2, 3.4: a player's result, with the tick it came.
+/// A player's result, with the tick it came (CAM-3.2, 3.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Won { tick: u64 },
@@ -89,13 +89,13 @@ pub enum MissionEvent {
     Won {
         player: PlayerId,
     },
-    /// CAM-3.5: the map was marked completed with this value (1 to 4).
+    /// The map was marked completed with this value (CAM-3.5, 1 to 4).
     Completed {
         value: u8,
     },
 }
 
-/// CAM-3.7: the cheats typed in the game that change it.
+/// The cheats typed in the game that change it (CAM-3.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cheat {
     /// `INeedSomeHelp`: the map is completed with the current target.
@@ -116,7 +116,7 @@ pub struct Mission {
     pub outcomes: BTreeMap<PlayerId, Outcome>,
     /// CAM-1.3 `lockBuilding`: (player, building type).
     pub locks: BTreeSet<(PlayerId, u32)>,
-    /// CAM-3.5: the value the map was marked completed with.
+    /// The value the map was marked completed with (CAM-3.5).
     pub completed: Option<u8>,
 }
 
@@ -145,13 +145,12 @@ impl World {
         &self.mission_events
     }
 
-    /// CAM-3.1b (Q-1003 answered 2026-11-09): at a campaign game's set-up,
-    /// in the step of CAM-3.1a, the surroundings of every victory region
-    /// (trigger kind 3) start explored for its player: the fields within
-    /// distance 2 of its field (19, the explore of ECO-HQ-3.3). Kind 1 and 2
-    /// triggers are not explored. The game draws no symbol for the gate; the
-    /// minimap shows this patch. Called for a new campaign game only (a
-    /// loaded one has its exploration from the save).
+    /// CAM-3.1b: at a campaign game's set-up, in the step of CAM-3.1a, the
+    /// surroundings of every victory region (trigger kind 3) start explored for
+    /// its player: the fields within distance 2 of its field (19, the explore
+    /// of ECO-HQ-3.3). Kind 1 and 2 triggers are not explored. The game draws
+    /// no symbol for the gate; the minimap shows this patch. Called for a new
+    /// campaign game only (a loaded one has its exploration from the save).
     pub fn explore_victory_regions(&mut self) {
         let Some(mission) = self.mission.as_ref() else {
             return;
@@ -169,7 +168,7 @@ impl World {
         }
     }
 
-    /// CAM-2.3: the first trigger (list order) whose flag is set.
+    /// The first trigger (list order) whose flag is set (CAM-2.3).
     pub fn active_trigger(&self) -> Option<&str> {
         self.mission
             .as_ref()?
@@ -231,7 +230,7 @@ impl World {
         }
     }
 
-    /// CAM-3.5: the map is completed with `value`.
+    /// The map is completed with `value` (CAM-3.5).
     fn mark_completed(&mut self, mission: &mut Mission, value: u8) {
         if mission.completed.is_none() {
             mission.completed = Some(value);
@@ -239,7 +238,7 @@ impl World {
         }
     }
 
-    /// CAM-3.2: a player without a headquarters has lost.
+    /// A player without a headquarters has lost (CAM-3.2).
     fn update_defeat(&mut self, mission: &mut Mission) {
         let Some(hq) = self.headquarters else {
             return;
@@ -306,9 +305,9 @@ impl World {
                         .count() as u64;
                     total > 0 && owned * 100 > 74 * total
                 }
-                // CAM-3.3 target 3 (Q-1063): the coins the team's players
-                // have made so far (UI-GAME-8.5e's running total; never the
-                // stock, start, cheat or conquered coins; spent ones stay).
+                // CAM-3.3 target 3: the coins the team's players have made so
+                // far (UI-GAME-8.5e's running total; never the stock, start,
+                // cheat or conquered coins; spent ones stay).
                 target::COINS => {
                     let coins: u64 = team
                         .iter()

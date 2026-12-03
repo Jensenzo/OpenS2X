@@ -7,14 +7,14 @@
 //! render frame), so it costs a few system calls a mark and nothing in the
 //! log of a smooth run.
 //!
-//! What it is for (2026-11-24): a cluster of frames of 150..280 ms, almost
-//! all "render prepare", about 0.26 s after Windows' licence service starts.
-//! The four readings tell apart: memory taken away from us (page faults in
-//! the slow step, the working set smaller before it), the graphics stack
-//! stalling (the time in submit or present, or in a step that calls the
-//! driver, with little CPU of our own), a call of ours that blocks (kernel
-//! time or a wait inside one step), and our thread not running at all (wall
-//! time far above the thread's CPU time, no faults).
+//! What it is for: a cluster of frames of 150..280 ms, almost all "render
+//! prepare", about 0.26 s after Windows' licence service starts. The four
+//! readings tell apart: memory taken away from us (page faults in the slow
+//! step, the working set smaller before it), the graphics stack stalling (the
+//! time in submit or present, or in a step that calls the driver, with little
+//! CPU of our own), a call of ours that blocks (kernel time or a wait inside
+//! one step), and our thread not running at all (wall time far above the
+//! thread's CPU time, no faults).
 
 use std::collections::VecDeque;
 use std::time::Instant;

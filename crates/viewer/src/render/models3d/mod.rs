@@ -58,12 +58,11 @@ pub fn converted_parts(model: &Gr2, basis: Basis) -> Vec<crate::tools::model::Pa
 }
 
 /// The three tribes as `buildings.xml` and `ships.xml` name them, by the
-/// simulation's tribe index (TRN-FREE-5.5b: 0 Romans, 1 Africans, 2
-/// Chinese). Q-174.
+/// simulation's tribe index (TRN-FREE-5.5b: 0 Romans, 1 Africans, 2 Chinese).
 pub const TRIBE_NAMES: [&str; 3] = ["Roman", "African", "Chinese"];
 
-/// GFX-OBJ-1.1 (Q-174): the `buildings.xml` entry of a building type: the
-/// tribe's name, `_` and the type's graphics name (`bp_setGfxName`).
+/// GFX-OBJ-1.1: the `buildings.xml` entry of a building type: the tribe's name,
+/// `_` and the type's graphics name (`bp_setGfxName`).
 pub fn building_entry(tribe: u8, gfx_name: &str) -> String {
     format!(
         "{}_{gfx_name}",
@@ -71,11 +70,11 @@ pub fn building_entry(tribe: u8, gfx_name: &str) -> String {
     )
 }
 
-/// GFX-OBJ-1.3 (Q-174): the model file of a deposit's graphics name
-/// (`dp_setGfxName`), the shipped table of landscape elements: the trees,
-/// the test deposits, and the stone piles by their number; the wheat field
-/// is the element `Wheatfield`, `LO_Wheat` (GFX-GR2-5.1, Q-1029: the
-/// leftover `RS_Wheatfield01` is never read). Used only without the table.
+/// GFX-OBJ-1.3: the model file of a deposit's graphics name (`dp_setGfxName`),
+/// the shipped table of landscape elements: the trees, the test deposits, and
+/// the stone piles by their number; the wheat field is the element
+/// `Wheatfield`, `LO_Wheat` (GFX-GR2-5.1, the leftover `RS_Wheatfield01` is
+/// never read). Used only without the table.
 pub fn deposit_model(gfx_name: &str) -> Option<String> {
     const TREES: [(&str, &str); 19] = [
         ("tree_01", "RS_TreeBirch01"),
@@ -112,10 +111,10 @@ pub fn deposit_model(gfx_name: &str) -> Option<String> {
     None
 }
 
-/// TER-7.1: the border markers, a stone on land and a buoy on water.
+/// The border markers, a stone on land and a buoy on water (TER-7.1).
 pub const BORDER_STONE: &str = "data/map/objects/limes.GR2";
 pub const BORDER_BUOY: &str = "data/map/objects/buoy.GR2";
-/// GFX-OBJ-6.1: a waterway's buoy.
+/// A waterway's buoy (GFX-OBJ-6.1).
 pub const STREET_BUOY: &str = "data/map/objects/street_buoy.GR2";
 /// GFX-OBJ-1.5: the road flag's model, the mesh of the landscape element
 /// `z_flag_00`. The element's own entry is used when the landscape table is
@@ -148,8 +147,8 @@ pub fn colour_index(player: s2_sim::PlayerId) -> u8 {
     COLOUR_OF[usize::from(player.0) % COLOUR_OF.len()].load(Ordering::Relaxed)
 }
 
-/// GFX-OBJ-2.11: the eight player colours of `scripts/menu.cfg`, which
-/// flags, border markers, ships and settlers take.
+/// The eight player colours of `scripts/menu.cfg`, which flags, border markers,
+/// ships and settlers take (GFX-OBJ-2.11).
 pub fn player_colour(player: s2_sim::PlayerId) -> [f32; 3] {
     const COLOURS: [[f32; 3]; 8] = [
         [0.01, 0.10, 0.60],
@@ -164,8 +163,8 @@ pub fn player_colour(player: s2_sim::PlayerId) -> [f32; 3] {
     COLOURS[usize::from(colour_index(player)) % COLOURS.len()]
 }
 
-/// GFX-VIEW-1.3: kinds without a scale setting (buildings, items, trees)
-/// are drawn at 1 unit per metre.
+/// Kinds without a scale setting (buildings, items, trees) are drawn at 1 unit
+/// per metre (GFX-VIEW-1.3).
 pub const DEFAULT_SCALE: f32 = 1.0;
 
 /// The model tables of the install, read once.
@@ -183,8 +182,8 @@ pub fn read_tables(root: &Path) -> ModelTables {
     if let Some(text) = read("data/settings/buildings.xml") {
         tables.read_buildings(&text);
     }
-    // Hook W30: the projects' own building models.
-    project::add_building_looks(&mut tables, crate::extend::building_looks());
+    // The projects' own building models.
+    project::add_replaced_buildings(&mut tables, crate::extend::replaced_buildings());
     if let Some(text) = read("data/settings/items.xml") {
         tables.read_items(&text);
     }
@@ -218,56 +217,56 @@ pub struct ObjectParams {
 pub enum Family {
     /// Lit texture, alpha test (items, GFX-OBJ-2.8).
     Plain = 0,
-    /// GFX-OBJ-3.3: the colour-index map through the palette atlas.
+    /// The colour-index map through the palette atlas (GFX-OBJ-3.3).
     Settler = 1,
-    /// GFX-OBJ-2.1: colour x colour map, light map in the dark.
+    /// Colour x colour map, light map in the dark (GFX-OBJ-2.1).
     House = 2,
-    /// GFX-OBJ-2.4: swaying, vertex colour.
+    /// Swaying, vertex colour (GFX-OBJ-2.4).
     Tree = 3,
-    /// GFX-OBJ-2.5: plain lit texture with alpha test.
+    /// Plain lit texture with alpha test (GFX-OBJ-2.5).
     Doodad = 4,
-    /// GFX-OBJ-2.5: rocks and signs, with the underwater haze.
+    /// Rocks and signs, with the underwater haze (GFX-OBJ-2.5).
     Haze = 5,
-    /// GFX-OBJ-2.6: per-pixel light and gloss, no alpha test.
+    /// Per-pixel light and gloss, no alpha test (GFX-OBJ-2.6).
     Stone = 6,
-    /// GFX-OBJ-2.7: the wheat field, green while young.
+    /// The wheat field, green while young (GFX-OBJ-2.7).
     Wheat = 7,
-    /// GFX-OBJ-2.8: the player colour where the texture's alpha is.
+    /// The player colour where the texture's alpha is (GFX-OBJ-2.8).
     Ship = 8,
-    /// GFX-OBJ-2.9: waving cloth, the owner's colour where transparent.
+    /// Waving cloth, the owner's colour where transparent (GFX-OBJ-2.9).
     Flag = 9,
-    /// GFX-OBJ-2.10: the owner's colour where transparent, alpha test.
+    /// The owner's colour where transparent, alpha test (GFX-OBJ-2.10).
     Border = 10,
-    /// GFX-OBJ-2.8: animals, no alpha test.
+    /// Animals, no alpha test (GFX-OBJ-2.8).
     Animal = 11,
-    /// GFX-OBJ-6.3: streets, normal-mapped, alpha-blended.
+    /// Streets, normal-mapped, alpha-blended (GFX-OBJ-6.3).
     Road = 12,
-    /// GFX-OBJ-2.3: a building's ground decal, lit, alpha-blended.
+    /// A building's ground decal, lit, alpha-blended (GFX-OBJ-2.3).
     Decal = 13,
-    /// GFX-VIEW-6.3 (T44): the sky cap: vertex colour x lerp(T0, T1, b),
-    /// unlit, alpha-blended.
+    /// The sky cap: vertex colour x lerp(T0, T1, b), unlit, alpha-blended
+    /// (GFX-VIEW-6.3).
     Sky = 14,
-    /// Hook W30: a project's model (`project`): palette x vertex colour,
+    /// A project's model (`project`): palette x vertex colour,
     /// roughness and metallic from the second image, the house's cut
     /// plane; the owner's colour on its `teamcolour` part.
-    Facet = 15,
-    /// Hook W30: a project model's ground, laid on the terrain as the
+    Replaced = 15,
+    /// A project model's ground, laid on the terrain as the
     /// decal (GFX-OBJ-2.3), blended by its vertex alpha.
-    FacetGround = 16,
-    /// Hook W30b: a project's tree (`project`): palette x vertex colour,
+    ReplacedGround = 16,
+    /// A project's tree (`project`): palette x vertex colour,
     /// swaying as the original's trees (GFX-OBJ-2.4), each face lit by the
     /// normal of the face as it moves.
-    FacetTree = 17,
-    /// Hook W30c: a project's map object (a stone pile, a grain field, a
+    ReplacedTree = 17,
+    /// A project's map object (a stone pile, a grain field, a
     /// decoration, a sign; `project`): a project's tree without the sway.
-    FacetObject = 18,
-    /// Hook W30d: a project's figure: a map object's look in the settlers'
+    ReplacedObject = 18,
+    /// A project's figure: a map object's look in the settlers'
     /// light (the luminances untinted, on a ramp with a dark end).
-    FacetFigure = 19,
+    ReplacedFigure = 19,
 }
 
 impl Family {
-    /// GFX-OBJ-1.2: the family of a landscape element's `shader`.
+    /// The family of a landscape element's `shader` (GFX-OBJ-1.2).
     pub fn of_shader(shader: &str) -> Self {
         match shader.to_ascii_lowercase().trim_end_matches(".fx") {
             "tree_shader" => Self::Tree,
@@ -281,9 +280,9 @@ impl Family {
     }
 }
 
-/// GFX-OBJ-3: what paints a settler: its character's colour-index map
-/// and colour map and the player colour (the ramp rows are drawn when its
-/// figure is made, GFX-OBJ-3.2 (3)).
+/// What paints a settler: its character's colour-index map and colour map and
+/// the player colour (the ramp rows are drawn when its figure is made,
+/// GFX-OBJ-3.2 (3)) (GFX-OBJ-3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Paint {
     pub color: String,
@@ -338,8 +337,8 @@ impl Look {
         }
     }
 
-    /// GFX-OBJ-2.6a, 2.6b: a house whose look holds a site's progress (the
-    /// rising plane's height or the frame's pieces), new at every step of the work.
+    /// A house whose look holds a site's progress (the rising plane's height or the
+    /// frame's pieces), new at every step of the work (GFX-OBJ-2.6a, 2.6b).
     pub fn of_a_site_at_work(&self) -> bool {
         self.family == Family::House && (self.extra[1] != 0.0 || self.extra[3] != 0.0)
     }
@@ -414,20 +413,19 @@ pub struct ObjectMaterial {
     #[texture(8)]
     #[sampler(9)]
     pub third: Handle<Image>,
-    /// GFX-VIEW-2.3, 2.3c: the day light, one buffer every object reads
-    /// ([`scene_light`]), so the clock's light changes it alone (F51).
+    /// The day light, one buffer every object reads ([`scene_light`]), so the
+    /// clock's light changes it alone (GFX-VIEW-2.3, 2.3c).
     #[storage(10, read_only)]
     pub light: Handle<ShaderBuffer>,
 }
 
-/// GFX-ANIM-8.2 (F51): the bone palettes of all object materials in one
-/// buffer the object shaders read, each material's `MAX_BONES` matrices
-/// from its offset (`params.mode.y`). Writing a pose's palette then
-/// changes the buffer alone, not the material, so the render world
-/// prepares no material again. Slot 0 is the identity palette of the
-/// rigid parts. The buffer grows by doubling (a new size makes a new GPU
-/// buffer; the same size is written in place). A slot given back is used again
-/// (long play, F55): the whole buffer goes to the graphics card every frame, so a
+/// GFX-ANIM-8.2: the bone palettes of all object materials in one buffer the
+/// object shaders read, each material's `MAX_BONES` matrices from its offset
+/// (`params.mode.y`). Writing a pose's palette then changes the buffer alone, not
+/// the material, so the render world prepares no material again. Slot 0 is the
+/// identity palette of the rigid parts. The buffer grows by doubling (a new size
+/// makes a new GPU buffer; the same size is written in place). A slot given back
+/// is used again: the whole buffer goes to the graphics card every frame, so a
 /// buffer that only grew made frames of 400 ms after half an hour.
 #[derive(Debug, Default)]
 pub struct Palettes {
@@ -484,8 +482,8 @@ impl Palettes {
         self.capacity
     }
 
-    /// F55: the slots taken (the identity slot 0 not counted) and the slots
-    /// given back, free for the next [`Self::alloc`] (`--bench`, tests).
+    /// The slots taken (the identity slot 0 not counted) and the slots given
+    /// back, free for the next [`Self::alloc`] (`--bench`, tests).
     pub fn slots(&self) -> (usize, usize) {
         let free = self.free.len() + self.freed.len();
         let made = self.used / anim::MAX_BONES;
@@ -524,8 +522,8 @@ impl Palettes {
     }
 }
 
-/// F51: this frame's palette writes to the render world, after the poses
-/// and the buildings' clips.
+/// This frame's palette writes to the render world, after the poses and the
+/// buildings' clips.
 pub fn flush_palettes(
     mut library: ResMut<ModelLibrary>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
@@ -549,11 +547,11 @@ pub fn scene_light(direction: Vec4, color: Vec4, ambient: Vec4) -> ShaderBuffer 
 
 pub const OBJECT_SHADER: Handle<bevy::shader::Shader> =
     bevy::asset::uuid_handle!("8e4a1c3d-6b72-4f19-a0d5-3c9e7b2f1a64");
-/// GFX-VIEW-2.5a: the objects' shadow-map pass.
+/// The objects' shadow-map pass (GFX-VIEW-2.5a).
 pub const OBJECT_SHADOW_SHADER: Handle<bevy::shader::Shader> =
     bevy::asset::uuid_handle!("3f9d2b61-0c4e-4a87-b5e2-7d1a9c6e4b30");
 
-/// GFX-ANIM-8.1: a vertex's four palette indices and weights.
+/// A vertex's four palette indices and weights (GFX-ANIM-8.1).
 pub const ATTRIBUTE_BONE_INDEX: MeshVertexAttribute =
     MeshVertexAttribute::new("S2BoneIndex", 0x5332_424f_4e49, VertexFormat::Uint32x4);
 pub const ATTRIBUTE_BONE_WEIGHT: MeshVertexAttribute =
@@ -573,7 +571,7 @@ impl Material for ObjectMaterial {
     fn alpha_mode(&self) -> AlphaMode {
         let family = self.params.mode.x;
         let is = |f: Family| family == f as u32 as f32;
-        if is(Family::Road) || is(Family::Decal) || is(Family::Sky) || is(Family::FacetGround) {
+        if is(Family::Road) || is(Family::Decal) || is(Family::Sky) || is(Family::ReplacedGround) {
             AlphaMode::Blend
         } else if [
             Family::Plain,
@@ -582,7 +580,7 @@ impl Material for ObjectMaterial {
             Family::Doodad,
             Family::Haze,
             Family::Wheat,
-            Family::Facet,
+            Family::Replaced,
         ]
         .into_iter()
         .any(is)
@@ -592,7 +590,7 @@ impl Material for ObjectMaterial {
             AlphaMode::Opaque
         }
     }
-    /// GFX-VIEW-2.7: the see-through ground layers in their fixed order.
+    /// The see-through ground layers in their fixed order (GFX-VIEW-2.7).
     fn depth_bias(&self) -> f32 {
         ground_layer_bias(self.params.mode.x)
             + street_part_bias(self.params.mode.x, self.params.extra.w)
@@ -600,13 +598,13 @@ impl Material for ObjectMaterial {
     fn fragment_shader() -> ShaderRef {
         ShaderRef::Handle(OBJECT_SHADER)
     }
-    /// Hook W17b: the depth and normal prepass of a map camera with a
-    /// project's ambient occlusion (the shadow shader, writing normals
-    /// there); no camera of the original's look has a prepass.
+    /// The depth and normal prepass of a map camera a project has given one
+    /// (the shadow shader, writing normals there); no camera of the game's
+    /// has a prepass.
     fn enable_prepass() -> bool {
         true
     }
-    /// GFX-VIEW-2.5a: objects cast shadows with their own shape.
+    /// Objects cast shadows with their own shape (GFX-VIEW-2.5a).
     fn enable_shadows() -> bool {
         true
     }
@@ -634,26 +632,29 @@ impl Material for ObjectMaterial {
         ])?;
         descriptor.vertex.buffers = vec![vertex_layout];
         descriptor.primitive.cull_mode = None;
-        // A development switch: the look study's looks of the materials.
-        crate::render::look_materials::add_defs(descriptor);
+        crate::extend::drawing::specialized(
+            crate::extend::Surface::Object,
+            &OBJECT_SHADER,
+            descriptor,
+        );
         Ok(())
     }
 }
 
-/// GFX-VIEW-2.7, T27: the sort bias of a material family among the blended
-/// draws, which are sorted far to near by view depth plus this bias. The
-/// street pass (roads, crossings, flag-to-door strips) comes first, then
-/// the ground decals, then everything else that is see-through (water,
-/// marks, icons) by its distance; each bias is far beyond any depth in the
-/// view (`world3d::FAR`), so a decal is blended over a road under it from
-/// any camera. Borders and buildings are opaque and write depth; drawn
-/// before or after the two layers they look the same.
+/// GFX-VIEW-2.7, GFX-VIEW T27: the sort bias of a material family among the
+/// blended draws, which are sorted far to near by view depth plus this bias.
+/// The street pass (roads, crossings, flag-to-door strips) comes first, then
+/// the ground decals, then everything else that is see-through (water, marks,
+/// icons) by its distance; each bias is far beyond any depth in the view
+/// (`world3d::FAR`), so a decal is blended over a road under it from any
+/// camera. Borders and buildings are opaque and write depth; drawn before or
+/// after the two layers they look the same.
 pub fn ground_layer_bias(family: f32) -> f32 {
     let is = |f: Family| family == f as u32 as f32;
     if is(Family::Road) {
         -2.0e6
-    } else if is(Family::Decal) || is(Family::FacetGround) {
-        // Hook W30: a project model's ground is a building's decal.
+    } else if is(Family::Decal) || is(Family::ReplacedGround) {
+        // A project model's ground is a building's decal.
         -1.0e6
     } else {
         0.0
@@ -662,8 +663,8 @@ pub fn ground_layer_bias(family: f32) -> f32 {
 
 /// GFX-OBJ-6.2: within the street pass, by the part (`extra.w`): the donkey
 /// roads first, then the other roads, then the crossings of each texture, also
-/// now that each part is many meshes (F55). As [`ground_layer_bias`], each step
-/// is beyond any depth in the view.
+/// now that each part is many meshes. As [`ground_layer_bias`], each step is
+/// beyond any depth in the view.
 pub fn street_part_bias(family: f32, part: f32) -> f32 {
     if family == Family::Road as u32 as f32 {
         part * 1.0e5
@@ -695,9 +696,9 @@ pub struct LoadedPart {
     /// GFX-OBJ-2.8a: the part's triangle group among its mesh's, in the
     /// file's order (a ship's part number: 0 the hull, 1 the sails).
     pub group: usize,
-    /// Hook W30: a part of a project's model (`project`): how it is
+    /// A part of a project's model (`project`): how it is
     /// shaded; none for the original's models.
-    pub facet: Option<project::Facet>,
+    pub replaced: Option<project::ReplacedPart>,
 }
 
 /// GFX-OBJ-2.3: the nearest texel of a `w` x `h` texture at `uv` with wrap
@@ -721,8 +722,8 @@ pub fn lod_file(file: &str, n: u32) -> Option<String> {
     (!is_level).then(|| format!("{stem}LOD{n}{ext}"))
 }
 
-/// GFX-OBJ-2.6a: the piece order of a model's meshes by their names: in
-/// numeric order when every name is a number, else in file order.
+/// The piece order of a model's meshes by their names: in numeric order when
+/// every name is a number, else in file order (GFX-OBJ-2.6a).
 pub fn piece_order(names: &[&str]) -> Vec<usize> {
     let numbers: Option<Vec<u64>> = names.iter().map(|n| n.trim().parse().ok()).collect();
     match numbers {
@@ -1027,13 +1028,12 @@ mod install_tests {
         }
     }
 
-    // GFX-OBJ T3h, 2.3a d (Run D): the decal is lit with the GROUND
-    // mesh's own normal turned with the building (straight up), not the
-    // terrain's: laid on a slope, every vertex of its mesh still has the
-    // up normal, so its colour is (ambient + N.L x light) x texture
-    // whatever the slope.
+    // GFX-OBJ T3h, 2.3a d: the decal is lit with the GROUND mesh's own normal
+    // turned with the building (straight up), not the terrain's: laid on a
+    // slope, every vertex of its mesh still has the up normal, so its colour is
+    // (ambient + N.L x light) x texture whatever the slope.
     #[test]
-    fn t3h_decal_lit_as_level() {
+    fn decal_lit_as_level() {
         let slope = crate::render::world3d::Drape {
             positions: vec![[0.0, 0.0, 0.0], [1.0, 0.5, 0.0], [0.0, 0.2, 1.0]],
             normals: vec![[-0.44, 0.88, -0.18]; 3],
@@ -1059,7 +1059,7 @@ mod install_tests {
     /// The woodcutter's GROUND alpha at game-frame (x, z): `house_decal.dds`
     /// (DXT3, alpha nibble x 17) sampled bilinearly on mip 0 with wrap at
     /// the mesh's uvs. `None` without `S2_GAME_DIR`.
-    #[allow(clippy::type_complexity)]
+    #[expect(clippy::type_complexity)]
     fn woodcutter_ground_alpha() -> Option<Box<dyn Fn(f32, f32) -> Option<f32>>> {
         let house = load("PB_R_WoodcutterHut01.GR2")?;
         let g = parts(&house)
@@ -1116,11 +1116,11 @@ mod install_tests {
         Some(Box::new(move |x, z| uv_at(x, z).map(&alpha)))
     }
 
-    // GFX-OBJ T3h, 2.3a b (2026-10-18): the border's alpha falls in DXT3
-    // steps of 17 every about 0.05 units, softened only by the bilinear
-    // filter: no extra smoothing, curve or dithering.
+    // GFX-OBJ T3h, 2.3a b: the border's alpha falls in DXT3 steps of 17 every
+    // about 0.05 units, softened only by the bilinear filter: no extra
+    // smoothing, curve or dithering.
     #[test]
-    fn t3h_decal_border_dxt3_steps() {
+    fn decal_border_dxt3_steps() {
         let Some(alpha_at) = woodcutter_ground_alpha() else {
             s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;
@@ -1155,12 +1155,12 @@ mod install_tests {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
-    // GFX-OBJ T3g, 2.3a b (Run D): the woodcutter's GROUND alpha, sampled
-    // bilinearly on mip 0 at the mesh's uvs, falls linearly over its
-    // borders: along model x at z = -0.4 and along z at x = 0 (game frame;
-    // the mesh's normals point straight up, 2.3a d).
+    // GFX-OBJ T3g, 2.3a b: the woodcutter's GROUND alpha, sampled bilinearly on
+    // mip 0 at the mesh's uvs, falls linearly over its borders: along model x
+    // at z = -0.4 and along z at x = 0 (game frame; the mesh's normals point
+    // straight up, 2.3a d).
     #[test]
-    fn t3g_decal_border_fade() {
+    fn decal_border_fade() {
         let Some(alpha_at) = woodcutter_ground_alpha() else {
             s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;

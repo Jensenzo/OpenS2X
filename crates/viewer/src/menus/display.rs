@@ -2,20 +2,23 @@
 //! window that follows them.
 //!
 //! The original lists the display device's modes and switches the device
-//! between full screen and a window. Ours never changes the display's mode:
-//! full screen is a borderless window of the monitor's size, windowed is a
-//! window of a size from the device's list that fits the monitor (a
-//! stand-in, Q-1097; `docs/stand-ins.md`). Both choices take effect at once
-//! (ours: the spec does not say when the original applies them, Q-1097 a).
+//! between full screen and a window. Ours never changes the display's mode
+//! (ours, kept): full screen is a borderless window of the monitor's size,
+//! windowed is a window of a size from the device's list that fits the
+//! monitor. Both choices take effect at once, as the original's (SET-5.2a).
 
 use bevy::prelude::*;
 use bevy::window::{MonitorSelection, OnMonitor, PrimaryMonitor, PrimaryWindow, WindowMode};
 
 use super::menu::MenuState;
 
-/// SET-5.2: the list holds at most this many device modes, one more with
-/// the window's own size added.
-pub(crate) const MAX_MODES: usize = 24;
+/// The list shows the first this many device modes while the game runs in a
+/// window (24 full screen, where ours lists the monitor's size alone), one more
+/// with the window's own size added (SET-5.2a).
+pub(crate) const MAX_MODES: usize = 25;
+
+/// Only sizes of at least this many pixels are listed (SET-5.2a).
+pub(crate) const SMALLEST_MODE: (u32, u32) = (800, 600);
 
 /// The smallest window ours opens (the size kept before a profile names
 /// one, Q-188 e).
@@ -35,28 +38,25 @@ pub struct Display {
     pub modes: Vec<(u32, u32)>,
 }
 
-/// SET-5.2: the `RESOLUTION` list: full screen, the monitor's size alone
-/// (ours never changes the display's mode); windowed, the device's modes
-/// as `<w> x <h>`, each size once in the device's order, those that fit the
-/// monitor, at most [`MAX_MODES`] (ours: the largest when there are more,
-/// Q-1097 b), with the window's own size added when it is not one of them.
+/// SET-5.2a: the `RESOLUTION` list: full screen, the monitor's size alone (ours
+/// never changes the display's mode); windowed, the device's modes as `<w> x
+/// <h>` of at least 800 x 600, each size once in the device's order (one entry
+/// for several refresh rates), the **first** [`MAX_MODES`]; ours lists only
+/// those that fit the monitor. The window's own size is added at the end when
+/// it is not one of them.
 pub(crate) fn resolutions(display: &Display, fullscreen: bool) -> Vec<(u32, u32)> {
     if fullscreen {
         return vec![display.monitor.unwrap_or(display.window)];
     }
     let fits = |&(w, h): &(u32, u32)| display.monitor.is_none_or(|(mw, mh)| w <= mw && h <= mh);
+    let big = |&(w, h): &(u32, u32)| w >= SMALLEST_MODE.0 && h >= SMALLEST_MODE.1;
     let mut sizes: Vec<(u32, u32)> = Vec::new();
-    for m in display.modes.iter().filter(|m| fits(m)) {
+    for m in display.modes.iter().filter(|m| fits(m) && big(m)) {
         if !sizes.contains(m) {
             sizes.push(*m);
         }
     }
-    if sizes.len() > MAX_MODES {
-        let mut by_area = sizes.clone();
-        by_area.sort_by_key(|&(w, h)| std::cmp::Reverse(u64::from(w) * u64::from(h)));
-        let keep = &by_area[..MAX_MODES];
-        sizes.retain(|m| keep.contains(m));
-    }
+    sizes.truncate(MAX_MODES);
     if !sizes.contains(&display.window) {
         sizes.push(display.window);
     }
@@ -69,9 +69,9 @@ pub(crate) fn mode_text((w, h): (u32, u32)) -> String {
 }
 
 /// The windowed size to open with or go back to: the profile's (SET-4
-/// fields 5 and 6; at least [`MIN_SIZE`], as before the page existed) when
-/// it fits the monitor; else (ours, Q-1097 c: a monitor that changed) the
-/// largest of the device's modes that fits, or the monitor's own size.
+/// fields 5 and 6; at least [`MIN_SIZE`], as before the page existed) when it
+/// fits the monitor; else (ours, a monitor that changed) the largest of the
+/// device's modes that fits, or the monitor's own size.
 pub(crate) fn windowed_size(saved: (u32, u32), display: &Display) -> (u32, u32) {
     let unset = saved.0 == 0 || saved.1 == 0 || saved.0 == u32::MAX || saved.1 == u32::MAX;
     let want = if unset {
@@ -230,18 +230,27 @@ mod tests {
         assert_eq!(mode_text((1280, 720)), "1280 x 720");
     }
 
-    /// SET-5.2: at most 24 modes, 25 with the window's size added; ours
-    /// keeps the largest 24 in the device's order (Q-1097 b).
-    // spec: SET-5.2
+    /// SET-5.2a (SET T8): in a window the first 25 modes of at least 800 x 600
+    /// in the device's order (the smallest, not the largest), each size once,
+    /// then the window's own size as one more entry.
+    // spec: SET-5.2a (SET T8)
     #[test]
-    fn at_most_twenty_four_modes() {
-        let modes: Vec<(u32, u32)> = (0..30).map(|i| (640 + 32 * i, 480 + 18 * i)).collect();
+    fn the_first_twenty_five_modes() {
+        let modes: Vec<(u32, u32)> = (0..40).map(|i| (640 + 32 * i, 480 + 18 * i)).collect();
         let d = display((801, 601), (4000, 3000), &modes);
         let list = resolutions(&d, false);
-        assert_eq!(list.len(), MAX_MODES + 1);
-        assert_eq!(list[0], modes[6]);
-        assert_eq!(list[MAX_MODES - 1], modes[29]);
-        assert_eq!(list[MAX_MODES], (801, 601));
+        assert_eq!(list.len(), 26);
+        // 640 + 32 i >= 800 and 480 + 18 i >= 600 from i = 7.
+        assert_eq!(list[0], modes[7]);
+        assert_eq!(list[24], modes[31]);
+        assert_eq!(list[25], (801, 601));
+        // Below 800 x 600 nothing is listed; a size twice is one entry.
+        let d = display(
+            (1024, 768),
+            (4000, 3000),
+            &[(640, 480), (1024, 768), (1024, 768)],
+        );
+        assert_eq!(resolutions(&d, false), vec![(1024, 768)]);
     }
 
     /// SET-5.2, ours: full screen is the monitor's size, the one entry
@@ -259,8 +268,8 @@ mod tests {
     }
 
     /// SET-4 fields 5, 6 give the windowed size; unset (-1, Q-188 e) or too
-    /// small, at least 800 x 600; ours, a size that no longer fits the
-    /// monitor (Q-1097 c): the largest mode that fits.
+    /// small, at least 800 x 600; ours, a size that no longer fits the monitor:
+    /// the largest mode that fits.
     // spec: SET-4, SET-5.2
     #[test]
     fn the_windowed_size_fits_the_monitor() {

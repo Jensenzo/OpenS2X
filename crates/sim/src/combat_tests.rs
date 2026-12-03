@@ -85,8 +85,7 @@ pub(crate) fn standard(attackers: usize, defenders: usize) -> World {
     world
 }
 
-// T1
-// spec: MIL-ATK-1.1, MIL-ATK-1.2 (T1)
+// spec: MIL-ATK-1.1, MIL-ATK-1.2 (MIL-ATK T1)
 #[test]
 fn atk_t1_available_attackers() {
     let world = standard(3, 1);
@@ -95,14 +94,13 @@ fn atk_t1_available_attackers() {
     assert_eq!(world.attack_available(P1, TARGET), 0);
 }
 
-// T23 (MIL-ATK-1.1 item 7, corrected 2026-11-17 day, E-mil-020): a
-// building's share is trunc((n - 1) x attackStrength x f(d)), f(d) =
-// min(36 - d, 24) / 24: full up to 12 fields, 1/24 less per field beyond.
-// R6's first attack: d 12 with 2 soldiers -> 1, d 17 with 6 -> trunc(5 x
-// 19/24) = 3, d 22 with 3 -> trunc(2 x 14/24) = 1: 5 available, 5 sent by
-// distance (MIL-ATK-2.1), five records and five draws (8 without the
-// factor).
-// spec: MIL-ATK-1.1 (T23), MIL-ATK-1.2, MIL-ATK-2.1, MIL-ATK-2.3
+// MIL-ATK T23 (MIL-ATK-1.1 item 7): a building's share is trunc((n - 1) x
+// attackStrength x f(d)), f(d) = min(36 - d, 24) / 24: full up to 12 fields,
+// 1/24 less per field beyond. R6's first attack: d 12 with 2 soldiers -> 1, d
+// 17 with 6 -> trunc(5 x 19/24) = 3, d 22 with 3 -> trunc(2 x 14/24) = 1: 5
+// available, 5 sent by distance (MIL-ATK-2.1), five records and five draws (8
+// without the factor).
+// spec: MIL-ATK-1.1 (MIL-ATK T23), MIL-ATK-1.2, MIL-ATK-2.1, MIL-ATK-2.3
 #[test]
 fn atk_t23_the_share_falls_with_the_distance() {
     let mut world = scene();
@@ -132,9 +130,9 @@ fn atk_t23_the_share_falls_with_the_distance() {
     }
 }
 
-// T1 (ring): without a field of ours on the ring around the target nothing
-// can be sent, however close the building.
-// spec: MIL-ATK-1.2 (T1)
+// MIL-ATK T1 (ring): without a field of ours on the ring around the target
+// nothing can be sent, however close the building.
+// spec: MIL-ATK-1.2 (MIL-ATK T1)
 #[test]
 fn atk_1_2_needs_a_field_on_the_ring() {
     let mut world = scene();
@@ -150,7 +148,6 @@ fn atk_1_2_needs_a_field_on_the_ring() {
     assert_eq!(world.attack_available(P0, TARGET), 0);
 }
 
-// T2
 // spec: MIL-ATK-1.2, MIL-SOL-7.1 (T2)
 #[test]
 fn atk_t2_weak_attack_strength_sends_nobody() {
@@ -184,8 +181,7 @@ fn atk_1_1_who_cannot_send() {
     assert_eq!(world.attack_available(P0, TARGET), 1);
 }
 
-// T3
-// spec: MIL-ATK-1.4 (T3)
+// spec: MIL-ATK-1.4 (MIL-ATK T3)
 #[test]
 fn atk_t3_dialog_counts() {
     let counts = crate::combat::COUNT_FRACTIONS.map(|s| dialog_count(7, s));
@@ -196,8 +192,7 @@ fn atk_t3_dialog_counts() {
     assert_eq!(world.attack_counts(P0, TARGET), [1, 2, 2, 2]);
 }
 
-// T4
-// spec: MIL-ATK-2.1 (T4)
+// spec: MIL-ATK-2.1 (MIL-ATK T4)
 #[test]
 fn atk_t4_buildings_by_distance_then_list_order() {
     let mut world = scene();
@@ -218,8 +213,7 @@ fn fortress_world(soldiers: &[(usize, u32)]) -> World {
     world
 }
 
-// T5
-// spec: MIL-ATK-2.2 (T5)
+// spec: MIL-ATK-2.2 (MIL-ATK T5)
 #[test]
 fn atk_t5_weak_first() {
     let mut world = fortress_world(&[(0, 3), (2, 5), (2, 2), (4, 7), (0, 1)]);
@@ -228,8 +222,7 @@ fn atk_t5_weak_first() {
     assert_eq!(sent, vec![(0, 3), (0, 1), (2, 5)]);
 }
 
-// T6
-// spec: MIL-ATK-2.2 (T6)
+// spec: MIL-ATK-2.2 (MIL-ATK T6)
 #[test]
 fn atk_t6_strong_first() {
     let mut world = fortress_world(&[(0, 3), (2, 5), (2, 2), (4, 7), (0, 1)]);
@@ -238,9 +231,9 @@ fn atk_t6_strong_first() {
     assert_eq!(sent, vec![(4, 7), (2, 5), (2, 2)]);
 }
 
-// MIL-ATK-2.3 (corrected 2026-11-17 night, Q-1070): the soldier sent stays
-// on his home building's soldier list, where he counts but is not present
-// (MIL-SOL-2.4), and one random number per record is drawn.
+// MIL-ATK-2.3: the soldier sent stays on his home building's soldier list,
+// where he counts but is not present (MIL-SOL-2.4), and one random number per
+// record is drawn.
 // spec: MIL-ATK-2.3, MIL-SOL-2.4
 #[test]
 fn atk_2_3_sending_keeps_him_on_his_homes_list_and_draws_once() {
@@ -284,9 +277,8 @@ fn listed(world: &World, at: Point, id: usize) -> bool {
         .is_some_and(|m| m.soldiers.contains(&id))
 }
 
-// MIL-SOL-4.2 with MIL-ATK-2.3: the attackers out still count in S, so
-// their home asks for no replacement while they are away (was: unlinked at
-// the sending, a request in each pass).
+// MIL-SOL-4.2 with MIL-ATK-2.3: the attackers out still count in S, so their
+// home asks for no replacement while they are away.
 // spec: MIL-SOL-4.2, MIL-SOL-4.3, MIL-ATK-2.3
 #[test]
 fn sol_4_2_attackers_out_count_and_bring_no_replacement() {
@@ -300,12 +292,12 @@ fn sol_4_2_attackers_out_count_and_bring_no_replacement() {
     assert_eq!(military_requests(&world), 0);
 }
 
-// MIL-SOL-4.4 step 2 (Q-142, Q-1070; E-mil-018): a building with one
-// soldier too many releases a soldier that is not present first, in list
-// order, so an attacker out goes before anyone inside. He keeps his errand;
-// when it ends (here: his target gone) he has no home and goes to a
-// warehouse (MIL-ATK-4.4, TRN-FREE-6.4). The one still kept walks back and
-// is present again on arrival, with no test of the wanted number.
+// MIL-SOL-4.4 step 2: a building with one soldier too many releases a soldier
+// that is not present first, in list order, so an attacker out goes before
+// anyone inside. He keeps his errand; when it ends (here: his target gone) he
+// has no home and goes to a warehouse (MIL-ATK-4.4, TRN-FREE-6.4). The one
+// still kept walks back and is present again on arrival, with no test of the
+// wanted number.
 // spec: MIL-SOL-4.4, MIL-ATK-2.3, MIL-ATK-4.4, MIL-SOL-2.4
 #[test]
 fn sol_4_4_an_attacker_out_is_released_and_goes_to_a_warehouse() {
@@ -375,9 +367,9 @@ fn sol_4_4_an_attacker_out_is_released_and_goes_to_a_warehouse() {
     assert!(!listed(&world, home, first_out));
 }
 
-// MIL-SOL-4.4 step 2 (Q-1070 c): a defender out in a fight is not present
-// either: released, he fights on, and when his fight ends he goes to a
-// warehouse instead of back to the building.
+// MIL-SOL-4.4 step 2: a defender out in a fight is not present either:
+// released, he fights on, and when his fight ends he goes to a warehouse
+// instead of back to the building.
 // spec: MIL-SOL-4.4, MIL-SOL-2.4, MIL-ATK-6.6
 #[test]
 fn sol_4_4_a_released_defender_fights_on_then_goes_to_a_warehouse() {
@@ -424,9 +416,9 @@ fn sol_4_4_a_released_defender_fights_on_then_goes_to_a_warehouse() {
     assert!(!listed(&world, TARGET, defender));
 }
 
-// MIL-ATK-2.3 (Q-1070), docs/snapshot.md: a game saved before format 84
-// had its attackers out off their homes' lists; loaded, each is put back at
-// the end of its list, so his home counts him and he comes back to it.
+// MIL-ATK-2.3, docs/snapshot.md: a game saved before format 84 had its
+// attackers out off their homes' lists; loaded, each is put back at the end of
+// its list, so his home counts him and he comes back to it.
 // spec: MIL-ATK-2.3, MIL-SOL-4.2
 #[test]
 fn atk_2_3_an_older_games_attackers_go_back_on_their_lists() {
@@ -451,9 +443,9 @@ fn atk_2_3_an_older_games_attackers_go_back_on_their_lists() {
     );
 }
 
-// MIL-SOL-4.4 (Q-1071 b; E-mil-019): an attacker released while still
-// inside, waiting to walk out, no longer waits for his home's release
-// cooldown: he walks out in his next update and sets none.
+// MIL-SOL-4.4: an attacker released while still inside, waiting to walk out, no
+// longer waits for his home's release cooldown: he walks out in his next update
+// and sets none.
 // spec: MIL-SOL-4.4, MIL-ATK-4.1
 #[test]
 fn sol_4_4_released_inside_he_walks_out_without_the_cooldown() {
@@ -498,11 +490,10 @@ fn sol_4_4_released_inside_he_walks_out_without_the_cooldown() {
     );
 }
 
-// MIL-SOL-4.4 (Q-1071 c; E-mil-019): when a soldier's home building goes,
-// an interceptor in a fight loses only his home link: he fights on, and
-// when his fight is over and the building he defends has no attackers left
-// he goes to a warehouse (was: sent home at once).
-// spec: MIL-SOL-4.4, MIL-ATK-4.4, MIL-ATK-3.4 (T49)
+// MIL-SOL-4.4: when a soldier's home building goes, an interceptor in a fight
+// loses only his home link: he fights on, and when his fight is over and the
+// building he defends has no attackers left he goes to a warehouse.
+// spec: MIL-SOL-4.4, MIL-ATK-4.4, MIL-ATK-3.4 (MIL-ATK T49)
 #[test]
 fn sol_4_4_a_defender_whose_home_goes_fights_on() {
     let (mut world, attacker, defender, _) = pair_on_field(0, 1, 4, 7);
@@ -598,8 +589,7 @@ fn atk_2_3_a_fallen_attacker_leaves_his_homes_list() {
     assert_eq!(world.military_at((40, 20)).unwrap().soldiers.len(), 2);
 }
 
-// T7
-// spec: MIL-ATK-3.1, MIL-ATK-3.2 (T7)
+// spec: MIL-ATK-3.1, MIL-ATK-3.2 (MIL-ATK T7)
 #[test]
 fn atk_t7_interceptors_need_an_attacker_to_pair() {
     let mut world = standard(3, 4);
@@ -627,8 +617,7 @@ fn atk_t7_interceptors_need_an_attacker_to_pair() {
     assert_eq!(world.present_soldiers(TARGET), 2);
 }
 
-// T39
-// spec: MIL-ATK-3.1 (T39)
+// spec: MIL-ATK-3.1 (MIL-ATK T39)
 #[test]
 fn atk_t39_the_interceptors_fall_with_the_distance() {
     use crate::combat::interceptor_count;
@@ -693,10 +682,10 @@ fn atk_3_1_other_buildings_intercept() {
     assert_eq!(interceptors(&world).len(), out);
 }
 
-// T44 (MIL-ATK-3.1 "already out", E-mil-039): a building subtracts the
-// interceptors out defending it, not those sent from it. The target last in
-// the list after another building sent two for this attack sends none.
-// spec: MIL-ATK-3.1 (T44), MIL-ATK-3.2
+// MIL-ATK T44 (MIL-ATK-3.1 "already out"): a building subtracts the
+// interceptors out defending it, not those sent from it. The target last in the
+// list after another building sent two for this attack sends none.
+// spec: MIL-ATK-3.1 (MIL-ATK T44), MIL-ATK-3.2
 #[test]
 fn atk_t44_already_out_counts_those_defending_the_building() {
     let mut world = scene();
@@ -724,10 +713,10 @@ fn atk_t44_already_out_counts_those_defending_the_building() {
     assert_eq!(world.interceptors_defending((60, 20)), 0);
 }
 
-// T45 (MIL-ATK-1.1 item 3, corrected, Q-1083, E-mil-040): a building that
-// is itself the target of an attack sends no attackers; one whose own
-// soldiers are out intercepting still sends.
-// spec: MIL-ATK-1.1 (T45), MIL-ATK-3.1
+// MIL-ATK T45 (MIL-ATK-1.1 item 3): a building that is itself the target of an
+// attack sends no attackers; one whose own soldiers are out intercepting still
+// sends.
+// spec: MIL-ATK-1.1 (MIL-ATK T45), MIL-ATK-3.1
 #[test]
 fn atk_t45_a_building_under_attack_sends_none() {
     let mut world = scene();
@@ -769,13 +758,13 @@ fn atk_t45_a_building_under_attack_sends_none() {
     assert_eq!(homes, vec![tower; 4]);
 }
 
-// T46 (MIL-ATK-3.3 "where the first search stops", E-mil-041): the meeting
-// search judges each field when it reaches it and ends at the first field
-// 20 or more from D. With a wall between D and the target the search
-// touches the ring 20 on the open side before it gets round the wall, so
-// the best field stays in front of the wall (searching every field under 20
-// would find the target's neighbour behind it).
-// spec: MIL-ATK-3.3 (T46), MIL-ATK-4.3
+// MIL-ATK T46 (MIL-ATK-3.3 "where the first search stops"): the meeting search
+// judges each field when it reaches it and ends at the first field 20 or more
+// from D. With a wall between D and the target the search touches the ring 20
+// on the open side before it gets round the wall, so the best field stays in
+// front of the wall (searching every field under 20 would find the target's
+// neighbour behind it).
+// spec: MIL-ATK-3.3 (MIL-ATK T46), MIL-ATK-4.3
 #[test]
 fn atk_t46_the_meeting_search_stops_at_the_ring_20() {
     let mut world = scene();
@@ -795,8 +784,8 @@ fn atk_t46_the_meeting_search_stops_at_the_ring_20() {
     assert_eq!(crate::grid::distance(field, target), 1, "{field:?}");
 }
 
-// T13: one soldier leaves a building per 40 ticks.
-// spec: MIL-ATK-4.1 (T13)
+// MIL-ATK T13: one soldier leaves a building per 40 ticks.
+// spec: MIL-ATK-4.1 (MIL-ATK T13)
 #[test]
 fn atk_t13_departures_every_40_ticks() {
     let mut world = standard(4, 1);
@@ -836,12 +825,12 @@ fn atk_t13_departures_every_40_ticks() {
     assert_eq!(left, vec![1, 41, 81]);
 }
 
-// T24 (MIL-ATK-4.1a, E-mil-021): attackers and interceptors walk out
-// through their own building's flag: one step from the building's field to
-// the flag at progress 0 in the tick they leave; on its point, in that
-// arrival tick, the next walk starts from the flag (the attacker towards the
-// target or his meeting field, the interceptor to his meeting field).
-// spec: MIL-ATK-4.1a (T24), MIL-ATK-4.1, MIL-ATK-4.2, MIL-ATK-3.3
+// MIL-ATK T24 (MIL-ATK-4.1a): attackers and interceptors walk out through their
+// own building's flag: one step from the building's field to the flag at
+// progress 0 in the tick they leave; on its point, in that arrival tick, the
+// next walk starts from the flag (the attacker towards the target or his
+// meeting field, the interceptor to his meeting field).
+// spec: MIL-ATK-4.1a (MIL-ATK T24), MIL-ATK-4.1, MIL-ATK-4.2, MIL-ATK-3.3
 #[test]
 fn atk_t24_out_through_the_own_flag() {
     let mut world = standard(3, 4);
@@ -878,12 +867,12 @@ fn atk_t24_out_through_the_own_flag() {
     assert_eq!(seen, [(true, true); 2]);
 }
 
-// T25 (MIL-ATK-3.3, 4.3, E-mil-022): both searches test their start field
-// first, then first in, first out, a field's neighbours in the ring order of
+// MIL-ATK T25 (MIL-ATK-3.3, 4.3): both searches test their start field first,
+// then first in, first out, a field's neighbours in the ring order of
 // MAP-GRID-3.2 (directions 5, 0, 1, 2, 3, 4). A target that defends itself
-// meets its first attacker on its direction-5 neighbour when that is free
-// (in the order 0 .. 5 it would be the direction-0 neighbour); the next pair
-// gets the first free field from there, in the same order.
+// meets its first attacker on its direction-5 neighbour when that is free (in
+// the order 0 .. 5 it would be the direction-0 neighbour); the next pair gets
+// the first free field from there, in the same order.
 // spec: MIL-ATK-3.3 (T25), MIL-ATK-4.3, MAP-GRID-3.2
 #[test]
 fn atk_t25_the_searches_go_in_ring_order() {
@@ -909,11 +898,11 @@ fn atk_t25_the_searches_go_in_ring_order() {
     assert_eq!(fields[1], next);
 }
 
-// T27 (MIL-ATK-4.1a, 5.3): the target's own defender, paired with an
-// attacker at its door, leaves through his building's flag as well: one
-// step to the flag at progress 0, and on its point, in that tick, his walk
-// to the attacker's waiting field from there.
-// spec: MIL-ATK-4.1a (T27), MIL-ATK-5.3
+// MIL-ATK T27 (MIL-ATK-4.1a, 5.3): the target's own defender, paired with an
+// attacker at its door, leaves through his building's flag as well: one step to
+// the flag at progress 0, and on its point, in that tick, his walk to the
+// attacker's waiting field from there.
+// spec: MIL-ATK-4.1a (MIL-ATK T27), MIL-ATK-5.3
 #[test]
 fn atk_t27_the_targets_defender_out_through_his_flag() {
     let mut world = standard(3, 2);
@@ -961,10 +950,115 @@ fn atk_t27_the_targets_defender_out_through_his_flag() {
     assert_eq!(seen, (true, true));
 }
 
-// T28 (MIL-ATK-5.3, 6.1, E-mil-025): a defender's walk ends on the waiting
-// field's point in one update (A); his arrival (the pair fighting) counts in
-// his next update (A + 1), when his job sees the movement stopped.
-// spec: MIL-ATK-5.3 (T28), MIL-ATK-6.1
+// MIL-ATK T51 (MIL-ATK-4.1a): a castle's soldier stands on its door field and
+// goes out to a fight in two walks, each from progress 0: the door field to the
+// castle's field, then to the flag; on the flag's point, in that update, his
+// errand's walk.
+// spec: MIL-ATK-4.1a (MIL-ATK T51), MIL-SOL-6.5
+#[test]
+fn atk_t51_out_of_a_castle_by_its_door() {
+    let hq = (85, 20);
+    let mut world = scene();
+    let kind = world.building_at(hq).unwrap().building_type;
+    world.building_types.get_mut(&kind).unwrap().doors = [Some(4); 3];
+    let door = world.door_field(hq);
+    assert_ne!(door, hq);
+    fill(&mut world, P0, GUARD, (75, 20), &privates(3));
+    let id = garrison(&mut world, hq, 0, 3);
+    world.set_castle_soldiers(P1, hq, 0, 1).unwrap();
+    let s = world.settlers[id].as_mut().unwrap();
+    s.walker = Walker::new(door);
+    world.submit(Command::Attack {
+        player: P0,
+        target: hq,
+        count: 1,
+        strong_first: false,
+    });
+    world.step();
+    assert_eq!(world.last_results()[0].outcome, Ok(()));
+    let flag = world.flag_of(hq);
+    // The walks he starts, as (from, to), each at progress 0.
+    let mut walks: Vec<(Point, Point)> = Vec::new();
+    let mut last = None;
+    for _ in 0..900 {
+        world.step();
+        // The castle's reserve brings out more than one: whoever is sent.
+        let Some((_, s)) = world
+            .settlers()
+            .find(|(_, s)| matches!(s.job, SettlerJob::Defend { .. }))
+        else {
+            continue;
+        };
+        let k = &s.walker;
+        if k.is_walking() && k.progress() == 0.0 && last != Some(k.at) {
+            walks.push((k.at, k.destination()));
+            last = Some(k.at);
+        }
+        if walks.len() == 3 {
+            break;
+        }
+    }
+    assert_eq!(walks.len(), 3, "{walks:?}");
+    assert_eq!(walks[..2], [(door, hq), (hq, flag)]);
+    assert_eq!(walks[2].0, flag, "his errand's walk from the flag");
+}
+
+// MIL-ATK T52 (MIL-ATK-4.4): an attacker whose target is gone walks home to his
+// building's flag, in that update at progress 0, and steps in from there: not a
+// free walk to the building's own field.
+// spec: MIL-ATK-4.4 (MIL-ATK T52)
+#[test]
+fn atk_t52_home_by_the_flag_when_the_target_is_gone() {
+    let mut world = standard(3, 1);
+    // Another enemy near: the guard house keeps wanting its soldiers.
+    fill(&mut world, P1, GUARD, (56, 20), &privates(1));
+    world.submit(Command::MilitaryDefenders {
+        player: P1,
+        thousandths: 0,
+    });
+    world.step();
+    attack(&mut world, 1, false);
+    let id = world.attack_records()[0].soldier;
+    let home = (40, 20);
+    let flag = world.flag_of(home);
+    while world.settlers[id].as_ref().unwrap().walker.at.0 < 44 {
+        world.step();
+        assert!(world.tick() < 900);
+    }
+    world.remove_building(P1, TARGET).unwrap();
+    let mut stepped_in = false;
+    let mut homeward = false;
+    for _ in 0..600 {
+        world.step();
+        let s = world.settlers[id].as_ref().unwrap();
+        if !matches!(
+            s.job,
+            SettlerJob::Attack {
+                step: AttackStep::Home,
+                ..
+            }
+        ) {
+            if homeward {
+                break;
+            }
+            continue;
+        }
+        homeward = true;
+        let k = &s.walker;
+        if k.is_walking() && k.destination() == home {
+            assert!([flag, home].contains(&k.at), "in from the flag only");
+            stepped_in = true;
+        } else if k.is_walking() {
+            assert_eq!(k.destination(), flag, "home to the flag");
+        }
+    }
+    assert!(homeward && stepped_in);
+}
+
+// MIL-ATK T28 (MIL-ATK-5.3, 6.1): a defender's walk ends on the waiting field's
+// point in one update (A); his arrival (the pair fighting) counts in his next
+// update (A + 1), when his job sees the movement stopped.
+// spec: MIL-ATK-5.3 (MIL-ATK T28), MIL-ATK-6.1
 #[test]
 fn atk_t28_the_defenders_arrival_counts_in_his_next_update() {
     let mut world = standard(3, 2);
@@ -1016,10 +1110,9 @@ fn atk_t28_the_defenders_arrival_counts_in_his_next_update() {
     assert_eq!(step(&world, id), DefendStep::Waiting, "A + 1: arrived");
 }
 
-// T29 (MIL-ATK-6.1a, E-mil-025): during his step off the waiting field's
-// point the attacker's field (as the views show it) stays the waiting
-// field; from the update the step ends it is the field his sample
-// truncates to.
+// MIL-ATK T29 (MIL-ATK-6.1a): during his step off the waiting field's point the
+// attacker's field (as the views show it) stays the waiting field; from the
+// update the step ends it is the field his sample truncates to.
 // spec: MIL-ATK-6.1a (T29), MAP-GRID-4.3
 #[test]
 fn atk_t29_the_attackers_field_after_his_step() {
@@ -1053,10 +1146,10 @@ fn atk_t29_the_attackers_field_after_his_step() {
     panic!("no step off the point seen (during: {during})");
 }
 
-// T30 (MIL-ATK-3.4, E-mil-025): an attacker pairing with a waiting
-// interceptor only links the two; the interceptor's walk to the attacker's
-// field starts in the interceptor's own update, not inside the attacker's.
-// spec: MIL-ATK-3.4 (T30), MIL-ATK-5.1
+// MIL-ATK T30 (MIL-ATK-3.4): an attacker pairing with a waiting interceptor
+// only links the two; the interceptor's walk to the attacker's field starts in
+// the interceptor's own update, not inside the attacker's.
+// spec: MIL-ATK-3.4 (MIL-ATK T30), MIL-ATK-5.1
 #[test]
 fn atk_t30_the_pairing_only_links_the_waiting_interceptor() {
     let mut world = scene();
@@ -1122,13 +1215,12 @@ fn atk_t30_the_pairing_only_links_the_waiting_interceptor() {
     assert_eq!(k.destination(), field);
 }
 
-// T40 (MIL-ATK-5.1 which interceptor, E-mil-034): an attacker starting to
-// wait at the target takes the first waiting interceptor that defends it,
-// though he came out of another building, while that interceptor's partner
-// from the pairing still walks to the meeting field; once the partner has
-// arrived there he holds him, and the attacker takes the target's own
-// soldier instead.
-// spec: MIL-ATK-5.1 (T40)
+// MIL-ATK T40 (MIL-ATK-5.1 which interceptor): an attacker starting to wait at
+// the target takes the first waiting interceptor that defends it, though he
+// came out of another building, while that interceptor's partner from the
+// pairing still walks to the meeting field; once the partner has arrived there
+// he holds him, and the attacker takes the target's own soldier instead.
+// spec: MIL-ATK-5.1 (MIL-ATK T40)
 #[test]
 fn atk_t40_which_interceptor() {
     for partner_step in [AttackStep::Meeting, AttackStep::Arrived] {
@@ -1215,17 +1307,18 @@ fn atk_t40_which_interceptor() {
     }
 }
 
-// T47 (MIL-ATK-3.2 "the pairing gives no hold", 5.1, E-mil-042): an
-// attacker arriving on his meeting field looks for his opponent by 5.1: the
-// first interceptor in the order they were sent that defends the target and
-// that no attacker holds, still walking or not. (a) The interceptor sent
-// first, waiting, his own partner still walking to the meeting field: the
-// arriving attacker takes him, and his own partner (sent second, still
-// walking out) is unlinked, his meeting field kept. (b) The interceptor sent
-// first held by an attacker who waits: the arriving one keeps his partner.
-// (c) The send order, not the settler order, decides.
-// spec: MIL-ATK-3.2 (T47), MIL-ATK-5.1
+// MIL-ATK T47 (MIL-ATK-3.2 "the pairing gives no hold", 5.1): an attacker
+// arriving on his meeting field looks for his opponent by 5.1: the first
+// interceptor in the order they were sent that defends the target and that no
+// attacker holds, still walking or not. (a) The interceptor sent first,
+// waiting, his own partner still walking to the meeting field: the arriving
+// attacker takes him, and his own partner (sent second, still walking out) is
+// unlinked, his meeting field kept. (b) The interceptor sent first held by an
+// attacker who waits: the arriving one keeps his partner. (c) The send order,
+// not the settler order, decides.
+// spec: MIL-ATK-3.2 (MIL-ATK T47), MIL-ATK-5.1
 #[test]
+#[expect(clippy::too_many_lines)]
 fn atk_t47_the_pairing_gives_no_hold() {
     for case in ['a', 'b', 'c'] {
         let mut world = scene();
@@ -1345,13 +1438,13 @@ fn atk_t47_the_pairing_gives_no_hold() {
     }
 }
 
-// T41 (MIL-ATK-4.3 whose fields, 4.4, E-mil-035): an attacker standing on
-// the meeting field M an interception gave him is paired by the checks of
-// 4.4 (with the target's own soldier: his interceptor has been taken by
-// another attacker). His wait job's search starts on M, which the
-// interceptor's record still keeps as its meeting field: M is taken, and he
-// walks to another field. Without that meeting field kept he stays on M.
-// spec: MIL-ATK-4.3 (T41), MIL-ATK-4.4
+// MIL-ATK T41 (MIL-ATK-4.3 whose fields, 4.4): an attacker standing on the
+// meeting field M an interception gave him is paired by the checks of 4.4 (with
+// the target's own soldier: his interceptor has been taken by another
+// attacker). His wait job's search starts on M, which the interceptor's record
+// still keeps as its meeting field: M is taken, and he walks to another field.
+// Without that meeting field kept he stays on M.
+// spec: MIL-ATK-4.3 (MIL-ATK T41), MIL-ATK-4.4
 #[test]
 fn atk_t41_the_search_at_the_wait_start_counts_meeting_fields() {
     for kept in [true, false] {
@@ -1434,13 +1527,13 @@ fn atk_t41_the_search_at_the_wait_start_counts_meeting_fields() {
     }
 }
 
-// T42 (MIL-ATK-5.3 an interceptor's first walk, E-mil-036): an
-// interceptor's walk to his meeting field M ends in update U: he turns to
-// defense wait and nothing more. With M his attacker's waiting field, his
-// Defend job starts in U + 1 (a walk of no length), its end is seen in U + 2
-// and his arrival (the pair fighting) counts in U + 3. With another waiting
-// field he walks on from M in U + 1.
-// spec: MIL-ATK-5.3 (T42)
+// MIL-ATK T42 (MIL-ATK-5.3 an interceptor's first walk): an interceptor's walk
+// to his meeting field M ends in update U: he turns to defense wait and nothing
+// more. With M his attacker's waiting field, his Defend job starts in U + 1 (a
+// walk of no length), its end is seen in U + 2 and his arrival (the pair
+// fighting) counts in U + 3. With another waiting field he walks on from M in U
+// + 1.
+// spec: MIL-ATK-5.3 (MIL-ATK T42)
 #[test]
 fn atk_t42_an_interceptors_first_walk() {
     for same in [true, false] {
@@ -1525,12 +1618,12 @@ fn atk_t42_an_interceptors_first_walk() {
     }
 }
 
-// T48 (MIL-ATK-3.4 "the arrival update", E-mil-042): an interceptor taken
-// by an arriving attacker while still walking to his own meeting field
-// (MIL-ATK-3.2, T47) walks on to it; in the update his walk ends there he
-// only stands (defense wait), and he starts towards the attacker's waiting
-// field in his next update.
-// spec: MIL-ATK-3.4 (T48), MIL-ATK-3.2, MIL-ATK-5.1
+// MIL-ATK T48 (MIL-ATK-3.4 "the arrival update"): an interceptor taken by an
+// arriving attacker while still walking to his own meeting field (MIL-ATK-3.2,
+// MIL-ATK T47) walks on to it; in the update his walk ends there he only stands
+// (defense wait), and he starts towards the attacker's waiting field in his
+// next update.
+// spec: MIL-ATK-3.4 (MIL-ATK T48), MIL-ATK-3.2, MIL-ATK-5.1
 #[test]
 fn atk_t48_the_interceptor_stands_the_update_he_reaches_his_meeting_field() {
     let mut world = scene();
@@ -1668,11 +1761,11 @@ fn t43_scene() -> (World, usize, usize) {
     (world, attacker, interceptor)
 }
 
-// T43 (MIL-ATK-5.1 read from the records, E-mil-037): the opponent search
-// reads only the interceptors' records: one whose fight job has just ended
-// counts as unpaired in that very update, and the attacker waiting for the
-// same target takes him (not the target's own soldier).
-// spec: MIL-ATK-5.1 (T43)
+// MIL-ATK T43 (MIL-ATK-5.1 read from the records): the opponent search reads
+// only the interceptors' records: one whose fight job has just ended counts as
+// unpaired in that very update, and the attacker waiting for the same target
+// takes him (not the target's own soldier).
+// spec: MIL-ATK-5.1 (MIL-ATK T43)
 #[test]
 fn atk_t43_an_interceptor_whose_duel_just_ended_is_unpaired() {
     let (mut world, _, interceptor) = t43_scene();
@@ -1680,11 +1773,10 @@ fn atk_t43_an_interceptor_whose_duel_just_ended_is_unpaired() {
     assert_eq!(world.attack_records()[0].opponent, Some(interceptor));
 }
 
-// T49 (MIL-ATK-3.4 "the turn into defense wait", E-mil-044): an
-// interceptor whose duel has ended, no attacker left for the building he
-// defends: the update he turns to defense wait he only stands; he starts
-// home in his next update.
-// spec: MIL-ATK-3.4 (T49), MIL-ATK-6.6
+// MIL-ATK T49 (MIL-ATK-3.4 "the turn into defense wait"): an interceptor whose
+// duel has ended, no attacker left for the building he defends: the update he
+// turns to defense wait he only stands; he starts home in his next update.
+// spec: MIL-ATK-3.4 (MIL-ATK T49), MIL-ATK-6.6
 #[test]
 fn atk_t49_the_turn_into_defense_wait_only_stands() {
     let (mut world, attacker, interceptor) = t43_scene();
@@ -1706,12 +1798,12 @@ fn atk_t49_the_turn_into_defense_wait_only_stands() {
     assert_eq!(state(&world), (DefendStep::Back, true), "home in the next");
 }
 
-// T26 (MIL-ATK-6.1a, E-mil-024): an attacker walking to the meeting field
-// an interception gave him is not in his wait job: arriving (A) he only
-// becomes waiting (no step); in A + 1 the checks of MIL-ATK-4.4 pair him
-// (his wait job starts); in A + 2 the draw and his step off the point. (One
-// paired at the door steps on arrival, T19.)
-// spec: MIL-ATK-6.1a (T26), MIL-ATK-4.4, MIL-ATK-3.3
+// MIL-ATK T26 (MIL-ATK-6.1a): an attacker walking to the meeting field an
+// interception gave him is not in his wait job: arriving (A) he only becomes
+// waiting (no step); in A + 1 the checks of MIL-ATK-4.4 pair him (his wait job
+// starts); in A + 2 the draw and his step off the point. (One paired at the
+// door steps on arrival, T19.)
+// spec: MIL-ATK-6.1a (MIL-ATK T26), MIL-ATK-4.4, MIL-ATK-3.3
 #[test]
 fn atk_t26_the_interceptions_attacker_steps_two_updates_after_arriving() {
     let mut world = standard(3, 4);
@@ -1807,7 +1899,7 @@ fn pair_on_field(ra: usize, ha: u32, rd: usize, hd: u32) -> (World, usize, usize
     (world, attacker, defender, field)
 }
 
-/// MIL-ATK-6.6 (T31): the soldier fell: dying on his spot, or gone.
+/// MIL-ATK-6.6 (MIL-ATK T31): the soldier fell: dying on his spot, or gone.
 pub(crate) fn fallen(world: &World, id: usize) -> bool {
     world.settlers[id]
         .as_ref()
@@ -1821,8 +1913,8 @@ fn health(world: &World, id: usize) -> Option<u32> {
     }
 }
 
-// T8: rounds are 17 ticks apart, the first by the record's counter.
-// spec: MIL-ATK-6.2, MIL-ATK-6.4 (T8)
+// MIL-ATK T8: rounds are 17 ticks apart, the first by the record's counter.
+// spec: MIL-ATK-6.2, MIL-ATK-6.4 (MIL-ATK T8)
 #[test]
 fn atk_t8_rounds_every_17_ticks() {
     // Generals with 7 health cannot die within 100 ticks.
@@ -1844,9 +1936,9 @@ fn atk_t8_rounds_every_17_ticks() {
     }
 }
 
-// GFX-ANIM-3.8 (Q-087 answered): in each round's fight animation the
-// soldier who struck plays WorkLoop0, the other Hit when the round's hit
-// test scored, else WorkLoop1, both for the fighting time.
+// GFX-ANIM-3.8 (Q-087): in each round's fight animation the soldier who struck
+// plays WorkLoop0, the other Hit when the round's hit test scored, else
+// WorkLoop1, both for the fighting time.
 // spec: GFX-ANIM-3.8, GFX-ANIM-3.4, MIL-ATK-6.3
 #[test]
 fn a_rounds_clips_go_to_the_striker_and_the_struck() {
@@ -1906,7 +1998,7 @@ fn atk_6_3_the_hit_lands_on_the_next_striker() {
 }
 
 // T11: a killing hit ends the round; the soldier dies in its next update.
-// spec: MIL-ATK-6.6 (T11)
+// spec: MIL-ATK-6.6 (MIL-ATK T11)
 #[test]
 fn atk_t11_death_comes_one_tick_after_the_hit() {
     let (mut world, attacker, defender, _) = pair_on_field(0, 3, 0, 1);
@@ -1933,12 +2025,12 @@ fn atk_t11_death_comes_one_tick_after_the_hit() {
     assert!(health(&world, attacker).is_some());
 }
 
-// T31 (MIL-ATK-6.6, E-mil-025): a soldier killed in a duel dies as every
-// settler (TRN-CARRY-7.1): from his update that sees his health at 0 (tick
-// t) he stands dying where he is, an attacker on his offset sample (his
-// field the one it truncates to), for the 28 ticks of the dying and one
-// more update: present in t .. t + 28, gone from t + 29. Meanwhile he is in
-// no pair and on no soldier list.
+// MIL-ATK T31 (MIL-ATK-6.6): a soldier killed in a duel dies as every settler
+// (TRN-CARRY-7.1): from his update that sees his health at 0 (tick t) he stands
+// dying where he is, an attacker on his offset sample (his field the one it
+// truncates to), for the 28 ticks of the dying and one more update: present in
+// t .. t + 28, gone from t + 29. Meanwhile he is in no pair and on no soldier
+// list.
 // spec: MIL-ATK-6.6 (T31), TRN-CARRY-7.1, MIL-ATK-6.1a
 #[test]
 fn atk_t31_the_dead_soldier_dies_on_his_spot() {
@@ -1980,12 +2072,14 @@ fn atk_t31_the_dead_soldier_dies_on_his_spot() {
     assert_eq!(last, t + 28, "28 ticks of dying and one more update");
 }
 
-// T31a (MIL-ATK-6.6, TRN-CARRY-7.1 corrected, E-mil-027): 14 ticks into a
-// dying (dying from t, in t + 14) the skeleton doodad the config names is
-// put on the dying settler's sample (an attacker's offset sample, a
-// defender's field point) and takes the next object number; none when a
-// doodad already stands on that sample, none when the config names none.
-// spec: MIL-ATK-6.6 (T31a), TRN-CARRY-7.1 (TRN-CARRY T62), SIM-START-4.2
+// MIL-ATK T31a (MIL-ATK-6.6, TRN-CARRY-7.1): 14 ticks into a dying (dying from
+// t, in t
+// + 14) the skeleton doodad the config names is put on the dying settler's
+// sample (an attacker's offset sample, a defender's field point) and takes the
+// next object number; none when a doodad already stands on that sample, none
+// when the config names none.
+// spec: MIL-ATK-6.6 (MIL-ATK T31a), TRN-CARRY-7.1 (TRN-CARRY T62),
+// SIM-START-4.2
 #[test]
 fn atk_t31a_the_skeleton_doodad_fourteen_ticks_into_the_dying() {
     const SKULL: u32 = 77;
@@ -2059,7 +2153,7 @@ fn atk_t31a_the_skeleton_doodad_fourteen_ticks_into_the_dying() {
 // T31a: the number is the counter's value at that moment, as any object
 // made then (SIM-START-4.2); a defender dying on the field's point lays it
 // on that point.
-// spec: MIL-ATK-6.6 (T31a), TRN-CARRY-7.1, SIM-START-4.2
+// spec: MIL-ATK-6.6 (MIL-ATK T31a), TRN-CARRY-7.1, SIM-START-4.2
 #[test]
 fn atk_t31a_the_skeleton_takes_the_counters_number() {
     let (mut world, _, defender, field) = pair_on_field(0, 3, 0, 1);
@@ -2106,14 +2200,43 @@ fn a_skeleton_goes_with_a_road_on_its_field() {
     assert_eq!(world.skeletons().count(), 0);
 }
 
-// T32 (MIL-ATK-6.6 as corrected, E-mil-025, E-mil-026): the target's
-// defender whose attacker dies in tick t (the dead one's update) notices it
-// in his first update after the dead one's and starts home in his update
-// after that: t + 1 when he comes after the dead one in the settlers'
-// order, t + 2 when before. His way home is the walk home of 4.4: a free
-// walk to his building's flag, on its point in one update, and in that
-// update the step into the building.
-// spec: MIL-ATK-6.6 (T32), MIL-ATK-4.4
+// GFX-OBJ T51 (1.4a (iii)): a deposit made on exactly a skeleton's own sample
+// removes it (a later death there lays a new one); a deposit of the same field
+// on another sample leaves it.
+// spec: GFX-OBJ-1.4a (GFX-OBJ T51)
+#[test]
+fn gfx_obj_t51_a_deposit_on_the_skeletons_sample_removes_it() {
+    let (mut world, ..) = pair_on_field(0, 3, 0, 3);
+    let field = (30, 10);
+    let sample = crate::grid::field_sample(field);
+    world.skeletons.insert(
+        sample,
+        crate::Skeleton {
+            doodad: 5,
+            number: 1,
+            field,
+        },
+    );
+    let deposit = |position| crate::Deposit {
+        kind: 1,
+        position,
+        state: crate::DepositState::Sapling,
+        reserved_by: None,
+        life_left: None,
+    };
+    world.add_deposit(field, deposit((sample.0 + 1, sample.1)));
+    assert_eq!(world.skeletons().count(), 1, "beside it");
+    world.add_deposit(field, deposit(sample));
+    assert_eq!(world.skeletons().count(), 0, "on it");
+}
+
+// MIL-ATK T32 (MIL-ATK-6.6): the target's defender whose attacker dies in tick
+// t (the dead one's update) notices it in his first update after the dead one's
+// and starts home in his update after that: t + 1 when he comes after the dead
+// one in the settlers' order, t + 2 when before. His way home is the walk home
+// of 4.4: a free walk to his building's flag, on its point in one update, and
+// in that update the step into the building.
+// spec: MIL-ATK-6.6 (MIL-ATK T32), MIL-ATK-4.4
 #[test]
 fn atk_t32_the_survivor_acts_two_updates_after_the_death_counted_from_his_own() {
     let run = |attacker_first: bool| {
@@ -2182,16 +2305,17 @@ fn atk_t32_the_survivor_acts_two_updates_after_the_death_counted_from_his_own() 
     assert!(on_flag.is_some(), "he passed his flag");
 }
 
-// T34 (MIL-ATK-5.3, E-mil-026): the target's own soldier paired with an
-// attacker stays idle inside (with his opponent, no candidate any more)
-// until, in one of his updates, his attacker stands on the target's flag
-// field or has arrived (the end of his offset step, 6.1a); he turns to
-// wait-for-leave in that update and leaves in his next (under the
-// cooldown, through his flag). (a) Paired by an attacker waiting on his
-// field: held through the attacker's step, wait-for-leave in his first
-// update after it ended. (b) Paired by an attacker at the door: at once.
-// spec: MIL-ATK-5.3 (T34), MIL-ATK-6.1a, MIL-ATK-4.1
+// MIL-ATK T34 (MIL-ATK-5.3): the target's own soldier paired with an attacker
+// stays idle inside (with his opponent, no candidate any more) until, in one of
+// his updates, his attacker stands on the target's flag field or has arrived
+// (the end of his offset step, 6.1a); he turns to wait-for-leave in that update
+// and leaves in his next (under the cooldown, through his flag). (a) Paired by
+// an attacker waiting on his field: held through the attacker's step,
+// wait-for-leave in his first update after it ended. (b) Paired by an attacker
+// at the door: at once.
+// spec: MIL-ATK-5.3 (MIL-ATK T34), MIL-ATK-6.1a, MIL-ATK-4.1
 #[test]
+#[expect(clippy::too_many_lines)]
 fn atk_t34_the_targets_defender_is_held_until_his_attacker_is_there() {
     let job = |w: &World, id: usize| w.settlers[id].as_ref().unwrap().job.clone();
     let left = |w: &World, id: usize| {
@@ -2331,13 +2455,13 @@ fn atk_t34_the_targets_defender_is_held_until_his_attacker_is_there() {
     assert!(left(&world, defender), "out in the next update");
 }
 
-// T33, T33a (MIL-ATK-4.4, E-mil-025, E-mil-026): a soldier walking home
-// ends the walk with the step into the building in one update U; at a
-// building that is no warehouse his return ends in his next update, and
-// only then is he idle (a candidate). At a castle (a warehouse, its
-// soldiers on its door field) the walk on to the door field is ordered in
-// U itself (no standing tick), and he is idle in the update it ends.
-// spec: MIL-ATK-4.4 (T33, T33a), MIL-SOL-6.5
+// MIL-ATK T33, T33a (MIL-ATK-4.4): a soldier walking home ends the walk with
+// the step into the building in one update U; at a building that is no
+// warehouse his return ends in his next update, and only then is he idle (a
+// candidate). At a castle (a warehouse, its soldiers on its door field) the
+// walk on to the door field is ordered in U itself (no standing tick), and he
+// is idle in the update it ends.
+// spec: MIL-ATK-4.4 (MIL-ATK T33, T33a), MIL-SOL-6.5
 #[test]
 fn atk_t33_home_one_update_after_the_step_in_but_not_at_a_castle() {
     let walking_in = |world: &mut World, at: Point| {
@@ -2428,11 +2552,11 @@ fn atk_t33_home_one_update_after_the_step_in_but_not_at_a_castle() {
     assert!(on_castle.is_some());
 }
 
-// T35 (MIL-ATK-5.1 corrected, E-mil-029): a reinforcement walking in from a
-// warehouse ends his step onto the building's field in update U, standing
-// there still walking in: no candidate of 5.1 in U; he is one from his next
-// update (so an attacker updated before him pairs with him in U + 2).
-// spec: MIL-ATK-5.1 (T35), MIL-ATK-5.2
+// MIL-ATK T35 (MIL-ATK-5.1): a reinforcement walking in from a warehouse ends
+// his step onto the building's field in update U, standing there still walking
+// in: no candidate of 5.1 in U; he is one from his next update (so an attacker
+// updated before him pairs with him in U + 2).
+// spec: MIL-ATK-5.1 (MIL-ATK T35), MIL-ATK-5.2
 #[test]
 fn atk_t35_a_reinforcement_is_a_candidate_one_update_after_his_step_in() {
     let mut world = scene();
@@ -2478,8 +2602,8 @@ fn atk_t35_a_reinforcement_is_a_candidate_one_update_after_his_step_in() {
     panic!("he never stepped in");
 }
 
-// T9, T10: hit chances.
-// spec: MIL-ATK-6.5 (T9, T10)
+// MIL-ATK T9, T10: hit chances.
+// spec: MIL-ATK-6.5 (MIL-ATK T9, T10)
 #[test]
 fn atk_t9_t10_hit_chances() {
     let duel_hit_outcomes = |s, o| {
@@ -2614,7 +2738,7 @@ fn atk_full_duel_with_message() {
 // least 540 of its 600 units (at most 3600 ticks old) resets it to 600;
 // later a second message is added and the first left as it is.
 #[test]
-fn t36a_under_attack_refresh_in_timer_units() {
+fn under_attack_refresh_in_timer_units() {
     let alerts = |w: &World| -> Vec<(u64, u64)> {
         w.messages()
             .iter()
@@ -2691,8 +2815,7 @@ fn atk_5_2_defender_choice() {
     }
 }
 
-// MIL-ATK-4.3 (corrected): a waiting field is no road field and no flag
-// field.
+// MIL-ATK-4.3: a waiting field is no road field and no flag field.
 #[test]
 fn atk_4_3_free_field_avoids_flags_and_roads() {
     let mut world = standard(2, 1);
@@ -2803,6 +2926,7 @@ fn atk_runs_are_deterministic() {
 // strikes and the pending hit costs him his point first (MIL-ATK-6.3 step 1).
 // spec: FMT-SAV-3.7a (T17), MIL-ATK-6.2, MIL-ATK-6.3, MIL-ATK-2.3
 #[test]
+#[expect(clippy::too_many_lines)]
 fn a_saves_fights_go_on_where_they_stood() {
     let mut world = standard(2, 2);
     let home = (40, 20);
@@ -2896,7 +3020,7 @@ fn a_saves_fights_go_on_where_they_stood() {
             (b, TARGET, 9, Some(waiting), None, false),
         ]
     );
-    // MIL-ATK-2.3 (Q-1070): the attackers stay on their home's list.
+    // MIL-ATK-2.3: the attackers stay on their home's list.
     assert!(world.military[&home].soldiers.contains(&a));
     assert!(world.military[&home].soldiers.contains(&b));
     assert!(world.military[&TARGET].soldiers.contains(&d));
@@ -2959,11 +3083,11 @@ fn a_saves_fights_go_on_where_they_stood() {
     ));
 }
 
-// T19 (MIL-ATK-6.1a): attacker A paired and on his waiting field W, the
+// MIL-ATK T19 (MIL-ATK-6.1a): attacker A paired and on his waiting field W, the
 // defender on W's point: A takes the next draw r and walks one lattice step
-// from W's point in lattice direction r mod 6, 12 ticks on level ground;
-// the defender makes no step and no draw; the first round comes when A's
-// step has ended.
+// from W's point in lattice direction r mod 6, 12 ticks on level ground; the
+// defender makes no step and no draw; the first round comes when A's step has
+// ended.
 // spec: MIL-ATK-6.1a (T19), MIL-ATK-6.1, TRN-FREE-5.3, TRN-FREE-5.4
 #[test]
 fn atk_t19_the_attacker_steps_off_the_point_and_arrives_after_it() {
@@ -3007,12 +3131,11 @@ fn atk_t19_the_attacker_steps_off_the_point_and_arrives_after_it() {
     assert!(world.fine_position(def).is_none());
 }
 
-// T21 (MIL-ATK-6.1a, Q-1050): attacker A waits on his field W unpaired:
-// on W's point, no draw; paired with defender D at tick t, one draw and
-// the step at t + 1; after D's death A walks the step back to W's point
-// (12 ticks, no draw) and only then starts for the door of the target,
-// which can now be taken.
-// spec: MIL-ATK-6.1a (T21), MIL-ATK-4.4, MIL-ATK-5.1
+// MIL-ATK T21 (MIL-ATK-6.1a): attacker A waits on his field W unpaired: on W's
+// point, no draw; paired with defender D at tick t, one draw and the step at t
+// + 1; after D's death A walks the step back to W's point (12 ticks, no draw)
+// and only then starts for the door of the target, which can now be taken.
+// spec: MIL-ATK-6.1a (MIL-ATK T21), MIL-ATK-4.4, MIL-ATK-5.1
 #[test]
 fn atk_t21_unpaired_no_step_and_back_to_the_point_before_the_door() {
     let mut world = scene();
@@ -3093,7 +3216,7 @@ fn atk_t21_unpaired_no_step_and_back_to_the_point_before_the_door() {
                 assert_eq!(r.field, None, "for the door");
                 return;
             }
-            // T36: on the point (no offset) in the step's end update.
+            // MIL-ATK T36: on the point (no offset) in the step's end update.
             (Some(_), o) => assert!(o.is_none_or(|o| o.back), "nothing before the point"),
             _ => {}
         }
@@ -3101,11 +3224,11 @@ fn atk_t21_unpaired_no_step_and_back_to_the_point_before_the_door() {
     panic!("never started for the door");
 }
 
-// T36 (MIL-ATK-6.1a (b), E-mil-030): in the update the step back ends the
-// attacker only becomes a waiting attacker on the field's point; his
-// choice (here the door of the target, which can be taken) comes in his
-// next update, the door walk at progress 0 there.
-// spec: MIL-ATK-6.1a (T36), MIL-ATK-4.4
+// MIL-ATK T36 (MIL-ATK-6.1a (b)): in the update the step back ends the attacker
+// only becomes a waiting attacker on the field's point; his choice (here the
+// door of the target, which can be taken) comes in his next update, the door
+// walk at progress 0 there.
+// spec: MIL-ATK-6.1a (MIL-ATK T36), MIL-ATK-4.4
 #[test]
 fn atk_t36_the_step_backs_end_does_nothing_more() {
     let mut world = scene();
@@ -3171,11 +3294,11 @@ fn atk_t36_the_step_backs_end_does_nothing_more() {
     panic!("no step back seen");
 }
 
-// T37 (MIL-ATK-6.1a, E-mil-030): during the step back to the waiting
-// field's point the attacker's field (as the views show it) is the field
-// his offset sample truncates to, the sample the step started from; from
-// the update the step ends it is the waiting field.
-// spec: MIL-ATK-6.1a (T37), MAP-GRID-4.3
+// MIL-ATK T37 (MIL-ATK-6.1a): during the step back to the waiting field's point
+// the attacker's field (as the views show it) is the field his offset sample
+// truncates to, the sample the step started from; from the update the step ends
+// it is the waiting field.
+// spec: MIL-ATK-6.1a (MIL-ATK T37), MAP-GRID-4.3
 #[test]
 fn atk_t37_the_field_during_the_step_back() {
     let mut world = scene();
@@ -3245,13 +3368,13 @@ fn atk_t37_the_field_during_the_step_back() {
     panic!("no step back seen (seen: {seen_back})");
 }
 
-// T20, T17 (MIL-ATK-6.1a, 3.4, 5.1): interceptor I of the target wins his
-// duel against A1 on his meeting field M; the target still has attacker
-// A2 waiting on W != M, whom no idle soldier can meet: I waits where he
-// stands (defense wait), is A2's opponent (5.1: the target's waiting
-// interceptor first), walks to W's point and fights there; once the target
-// has no attackers left he walks home.
-// spec: MIL-ATK-6.1a (T20), MIL-ATK-3.4, MIL-ATK-5.1 (T17)
+// MIL-ATK T20, T17 (MIL-ATK-6.1a, 3.4, 5.1): interceptor I of the target wins
+// his duel against A1 on his meeting field M; the target still has attacker A2
+// waiting on W != M, whom no idle soldier can meet: I waits where he stands
+// (defense wait), is A2's opponent (5.1: the target's waiting interceptor
+// first), walks to W's point and fights there; once the target has no attackers
+// left he walks home.
+// spec: MIL-ATK-6.1a (MIL-ATK T20), MIL-ATK-3.4, MIL-ATK-5.1 (MIL-ATK T17)
 #[test]
 fn atk_t20_the_interceptor_waits_and_fights_on_the_next_attackers_field() {
     let mut world = scene();
@@ -3349,11 +3472,11 @@ fn atk_t20_the_interceptor_waits_and_fights_on_the_next_attackers_field() {
     );
 }
 
-// T22 (MIL-ATK-4.2, 4.3; Q-1051): an attacker without a meeting field walks
-// to the target's flag, the door; there he gets his waiting field from the
-// search started on the flag (not free), which never enters a building's
-// footprint (MovementBlocked) nor takes a road or flag field.
-// spec: MIL-ATK-4.2 (T22), MIL-ATK-4.3
+// MIL-ATK T22 (MIL-ATK-4.2, 4.3): an attacker without a meeting field walks to
+// the target's flag, the door; there he gets his waiting field from the search
+// started on the flag (not free), which never enters a building's footprint
+// (MovementBlocked) nor takes a road or flag field.
+// spec: MIL-ATK-4.2 (MIL-ATK T22), MIL-ATK-4.3
 #[test]
 fn atk_t22_the_door_is_the_flag_and_no_building_field_is_a_waiting_field() {
     let mut world = standard(2, 1);
@@ -3384,11 +3507,11 @@ fn atk_t22_the_door_is_the_flag_and_no_building_field_is_a_waiting_field() {
 }
 
 // MIL-ATK T38 (MIL-ATK-6.3b): two pairs fight a round in one tick; the
-// pair made earlier runs its round first and takes the first two draws,
+// pair complete earlier (T53) runs its round first and takes the first two draws,
 // whatever the records' order (the second record here was paired first).
 // spec: MIL-ATK-6.3b (MIL-ATK T38), MIL-ATK-6.3
 #[test]
-fn atk_t38_rounds_in_the_order_the_pairs_were_made() {
+fn atk_t38_rounds_in_the_order_of_the_pairs() {
     let (mut world, a1, _, field) = pair_on_field(0, 3, 0, 3);
     // A second pair on the field next to it, the same ranks.
     let field2 = (49, 22);
@@ -3416,7 +3539,7 @@ fn atk_t38_rounds_in_the_order_the_pairs_were_made() {
         meeting: None,
         sent: 0,
     };
-    // The second record's pair was made first.
+    // The second record's pair was complete first.
     world.attackers[0].paired = 2;
     world.attackers[1].paired = 1;
     let _ = field;
@@ -3428,7 +3551,7 @@ fn atk_t38_rounds_in_the_order_the_pairs_were_made() {
         let d: Vec<u32> = (0..4).map(|_| probe.draw()).collect();
         if hit(d[0], d[1]) != hit(d[2], d[3]) {
             world.fight_rounds();
-            assert_eq!(world.attackers[1].hit, hit(d[0], d[1]), "paired first");
+            assert_eq!(world.attackers[1].hit, hit(d[0], d[1]), "complete first");
             assert_eq!(world.attackers[0].hit, hit(d[2], d[3]));
             assert_eq!(world.attackers[0].counter, 1);
             assert_eq!(world.attackers[1].counter, 1);
@@ -3438,29 +3561,124 @@ fn atk_t38_rounds_in_the_order_the_pairs_were_made() {
     }
 }
 
-// MIL-ATK-6.3b: pairing marks each new pair newer than every pair there is.
-// spec: MIL-ATK-6.3b
+// MIL-ATK T53 (6.3b): the rounds go in the order the pairs became complete, not
+// in the order they were made. The first pair's defender is still on his way
+// when the second, made later, is complete.
+// spec: MIL-ATK-6.3b (MIL-ATK T53)
 #[test]
-fn atk_6_3b_a_new_pair_is_the_newest() {
-    let (mut world, ..) = pair_on_field(0, 3, 0, 3);
-    world.attackers[0].paired = 5;
-    let mut record = world.attackers[0].clone();
-    record.opponent = None;
-    record.paired = 0;
-    world.attackers.push(record);
-    let defender = garrison(&mut world, TARGET, 0, 3);
+fn atk_t53_the_pair_complete_first_strikes_first() {
+    let (mut world, a1, d1, field) = pair_on_field(0, 3, 0, 3);
+    let field2 = (49, 22);
     let home = world.target_of(TARGET).unwrap();
-    world.pair(1, defender, home, false, None);
-    assert_eq!(world.attackers[1].paired, 6);
+    let d2 = garrison(&mut world, TARGET, 0, 3);
+    let a2 = world.add_settler(Settler {
+        number: 1,
+        walker: Walker::new(field2),
+        ..world.settlers[a1].clone().unwrap()
+    });
+    world.military.get_mut(&(40, 20)).unwrap().soldiers.push(a2);
+    let mut record = world.attackers[0].clone();
+    record.soldier = a2;
+    record.field = Some(field2);
+    record.offset = Some(crate::combat::OffsetStep {
+        walk: crate::movement::LatticeWalk::standing(crate::grid::field_sample(field2)),
+        back: false,
+    });
+    world.attackers.push(record);
+    // Both pairs made, the first record's first.
+    world.pair(0, d1, home, false, None);
+    world.pair(1, d2, home, false, None);
+    for (d, a, from, to, step) in [
+        (d1, a1, (50, 20), field, DefendStep::Out),
+        (d2, a2, field2, field2, DefendStep::Waiting),
+    ] {
+        let s = world.settlers[d].as_mut().unwrap();
+        s.walker = Walker::new(from);
+        if from != to {
+            s.walker.walk([to]);
+        }
+        s.job = SettlerJob::Defend {
+            home,
+            health: 3,
+            step,
+            opponent: Some(a),
+            intercept: false,
+            defends: None,
+            meeting: None,
+            sent: 0,
+        };
+    }
+    let counters = |w: &World| {
+        let of = |a| w.attackers.iter().find(|r| r.soldier == a).unwrap().counter;
+        (of(a1), of(a2))
+    };
+    for _ in 0..60 {
+        world.step();
+        if counters(&world).0 == 1 {
+            break;
+        }
+    }
+    assert!(
+        counters(&world).1 >= 1,
+        "the second fights before the first"
+    );
+    let mark = |a| {
+        world
+            .attackers
+            .iter()
+            .find(|r| r.soldier == a)
+            .unwrap()
+            .paired
+    };
+    assert!(
+        0 < mark(a2) && mark(a2) < mark(a1),
+        "{} before {}",
+        mark(a2),
+        mark(a1)
+    );
 }
 
-// T43 (MIL-ATK-6.6 an interceptor paired in the update his fight job ends,
-// E-mil-037): taken in that update, he still runs through the end of his
-// fight job: his next update is defense wait and nothing more, and his walk
-// to the new attacker's field starts (progress 0) in the update after. One
-// paired while already in defense wait starts that walk in his first update
-// after the pairing.
-// spec: MIL-ATK-6.6 (T43), MIL-ATK-5.1
+// MIL-ATK T54 (4.3): an interception pairs nobody. An attacker standing on a
+// field is paired with an interceptor who was sent for another attacker, still
+// walking to the meeting field: that attacker's record is no part of his pair,
+// so the field it holds is taken, and he goes elsewhere.
+// spec: MIL-ATK-4.3 (MIL-ATK T54)
+#[test]
+fn atk_t54_an_interceptions_field_stays_taken() {
+    let (mut world, a1, d1, _) = pair_on_field(0, 3, 0, 3);
+    let meeting = (52, 20);
+    // The other attacker, on his way to the meeting field of d1.
+    let mut walker = Walker::new((47, 20));
+    walker.walk([(48, 20)]);
+    let mut other = world.settlers[a1].clone().unwrap();
+    other.walker = walker;
+    if let SettlerJob::Attack { step, .. } = &mut other.job {
+        *step = AttackStep::Meeting;
+    }
+    let other = world.add_settler(other);
+    let mut record = world.attackers[0].clone();
+    record.soldier = other;
+    record.field = Some(meeting);
+    record.opponent = Some(d1);
+    record.offset = None;
+    world.attackers.push(record);
+    assert_ne!(world.free_field(meeting, Some(a1)), Some(meeting), "taken");
+    // Named by a pairing (he stands on it) it is the pair's own record.
+    if let Some(SettlerJob::Attack { step, .. }) =
+        world.settlers[other].as_mut().map(|s| &mut s.job)
+    {
+        *step = AttackStep::Waiting;
+    }
+    assert_eq!(world.free_field(meeting, Some(a1)), Some(meeting));
+}
+
+// MIL-ATK T43 (MIL-ATK-6.6 an interceptor paired in the update his fight job
+// ends): taken in that update, he still runs through the end of his fight job:
+// his next update is defense wait and nothing more, and his walk to the new
+// attacker's field starts (progress 0) in the update after. One paired while
+// already in defense wait starts that walk in his first update after the
+// pairing.
+// spec: MIL-ATK-6.6 (MIL-ATK T43), MIL-ATK-5.1
 #[test]
 fn atk_t43_paired_as_his_fight_job_ends_he_walks_one_update_later() {
     for ended in [true, false] {
@@ -3491,13 +3709,118 @@ fn atk_t43_paired_as_his_fight_job_ends_he_walks_one_update_later() {
     }
 }
 
-// MIL-ATK-5.1 "one search everywhere" (E-mil-045): the waiting check, the
-// pairing after it and the take-over test (MIL-CON-1.1 condition 2) run the
-// arrival's search (T47): the interceptors in the order they were sent, one
-// still walking out counting while no attacker holds him. Here the
-// interceptor sent first is still walking to his meeting field and the one
-// sent second (earlier in the settler order) waits: the first is found, and
-// while only the walking one is left the building cannot be taken.
+// MIL-ATK T50 (MIL-ATK-5.1 'the pair is gone in the dead one's own update'): an
+// interceptor I fights attacker D on D's field; D is at 0 health and dies in
+// his own update; attacker W waits unpaired for the same target. Settlers'
+// order I, D, W. In tick T: I's fight job still holds D (D's record is there),
+// D dies (his record goes), W's search reads the records and takes I at once. I
+// still runs through his fight job: its end in T + 1, defense wait in T + 2,
+// his walk to W's field at progress 0 in T + 3. W's draw and offset step come
+// in T + 1.
+// spec: MIL-ATK-5.1 (MIL-ATK T50), MIL-ATK-6.6, MIL-ATK-6.1a
+#[test]
+fn atk_t50_the_pair_is_gone_in_the_dead_ones_own_update() {
+    let mut world = scene();
+    fill(&mut world, P1, BARRACKS, TARGET, &[(0, 3)]);
+    fill(&mut world, P1, BARRACKS, (60, 20), &[(0, 3)]);
+    fill(&mut world, P0, GUARD, (40, 20), &[(0, 3), (0, 3)]);
+    let target = world.target_of(TARGET).unwrap();
+    let other = world.target_of((60, 20)).unwrap();
+    let home = world.target_of((40, 20)).unwrap();
+    let interceptor = garrison(&mut world, (60, 20), 0, 3);
+    let (fight, wait) = ((52, 21), (53, 22));
+    let attacker = |world: &mut World, at: Point, health: u32, opponent: Option<usize>| {
+        let id = world.add_settler(Settler {
+            number: 0,
+            player: P0,
+            profession: crate::military_tests::RANK[0],
+            list: crate::SettlerList::Soldiers,
+            walker: Walker::new(at),
+            job: SettlerJob::Attack {
+                home,
+                health,
+                step: AttackStep::Waiting,
+            },
+            timer: 0,
+            carrying: None,
+        });
+        world.military.get_mut(&(40, 20)).unwrap().soldiers.push(id);
+        world.attackers.push(crate::AttackRecord {
+            soldier: id,
+            target,
+            counter: 0,
+            field: Some(at),
+            opponent,
+            hit: false,
+            offset: None,
+            paired: 0,
+        });
+        id
+    };
+    let dead = attacker(&mut world, fight, 0, Some(interceptor));
+    let waiter = attacker(&mut world, wait, 3, None);
+    assert!(
+        interceptor < dead && dead < waiter,
+        "the settlers' order I, D, W"
+    );
+    {
+        let s = world.settlers[interceptor].as_mut().unwrap();
+        s.walker = Walker::new(fight);
+        s.job = SettlerJob::Defend {
+            home: other,
+            health: 3,
+            step: DefendStep::Waiting,
+            opponent: Some(dead),
+            intercept: true,
+            defends: Some(target),
+            meeting: Some((52, 21)),
+            sent: 0,
+        };
+    }
+    let record = |w: &World| {
+        w.attack_records()
+            .iter()
+            .find(|r| r.soldier == waiter)
+            .unwrap()
+            .clone()
+    };
+    let walking = |w: &World| {
+        let s = w.settlers[interceptor].as_ref().unwrap();
+        s.walker.is_walking() && s.walker.destination() == wait
+    };
+    // T
+    world.step();
+    assert!(
+        matches!(
+            world.settlers[dead].as_ref().unwrap().job,
+            SettlerJob::Dying { .. }
+        ),
+        "D died in his update"
+    );
+    assert_eq!(record(&world).opponent, Some(interceptor), "T: W takes I");
+    assert!(record(&world).offset.is_none(), "no step yet");
+    assert!(!walking(&world));
+    // T + 1: I's fight job ends; W's draw and offset step.
+    world.step();
+    assert!(record(&world).offset.is_some(), "T + 1: W's offset step");
+    assert!(!walking(&world), "T + 1: the fight job's end");
+    // T + 2: defense wait.
+    world.step();
+    assert!(!walking(&world), "T + 2: defense wait");
+    // T + 3: the walk at progress 0.
+    world.step();
+    assert!(walking(&world), "T + 3: the walk");
+    let s = world.settlers[interceptor].as_ref().unwrap();
+    assert_eq!(s.walker.progress_bits, 0, "at progress 0");
+}
+
+// MIL-ATK-5.1 "one search everywhere": the waiting check, the pairing after it
+// and the take-over test (MIL-CON-1.1 condition 2) run the arrival's search
+// (T47): the interceptors in the order they were sent, one still walking out
+// counting while no attacker holds him. Here the interceptor sent first is
+// still walking to his meeting field and the one sent second (earlier in the
+// settler order) waits: the first is found, and while only the walking one is
+// left the building cannot be taken.
 // spec: MIL-ATK-5.1 (MIL-ATK T47), MIL-CON-1.1
 #[test]
 fn atk_5_1_one_search_everywhere() {

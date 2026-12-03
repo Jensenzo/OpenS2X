@@ -4,75 +4,130 @@
 //! which applies queued [`Command`]s and advances one fixed tick. No I/O, no
 //! wall-clock time; floats in state only as single-precision bits stored
 //! through [`float::Bits`] (ECO-TIME-5.1).
+//!
+//! # Which module does what
+//!
+//! Most modules are an `impl World` block with the rules of one part of the
+//! game and the types that part keeps in the world.
+//!
+//! | Part of the game | Module | Rules |
+//! |---|---|---|
+//! | Commands, what becomes of them | `command` | `docs/api.md` |
+//! | Fields, distances, directions; heights and terrain | [`grid`], [`map`] | MAP-GRID |
+//! | The rule set, from the property scripts | `rules` | LUA-PROP |
+//! | Game start, borders, exploration | `territory` | ECO-HQ-1 to 3, TER |
+//! | Where buildings and flags may stand | `placement` | ECO-PLACE |
+//! | Building sites, builders and levellers | `construction` | ECO-HQ-4 |
+//! | Roads, the road being drawn | `roads`, `route` | TRN-ROAD |
+//! | Carriers, donkeys, wares on the roads | [`transport`] | TRN-CARRY |
+//! | Walking: a settler's steps and free ways | [`movement`] | TRN-MOVE, TRN-FREE |
+//! | Settlers on their way, at work, going home | `settlers` | ECO-REQ-3.6, TRN-FREE |
+//! | Requests for settlers, orders for wares, warehouses | `requests` | ECO-REQ |
+//! | Distribution and transport priorities, stop and take-out | `distribution` | ECO-DIST |
+//! | Workers outdoors and in workshops, deposits, trees | `production` | ECO-OUT, ECO-WORK |
+//! | Workshops and mines: on and off, products, tools | `workshop` | ECO-PROD |
+//! | Ore fields, hunting, animals, fishing spots | `hunting` | ECO-FOOD |
+//! | Geologists and scouts | `specialists` | ECO-SPC |
+//! | Soldiers, military buildings, promotion | `military` | MIL-SOL, MIL-PROM |
+//! | Attacks and duels | `combat` | MIL-ATK |
+//! | Conquest and the catapult | `conquest` | MIL-CON |
+//! | Upgrading a military building | `upgrade` | MIL-UPG |
+//! | Ships, harbours, expeditions | [`navy`] | SHIP |
+//! | Missions: triggers, victory and defeat | [`mission`] | CAM-2, CAM-3 |
+//! | Statistics | [`statistics`] | UI-GAME-8.5 |
+//! | The random number generator | [`rng`] | SIM-RNG |
+//! | What a view reads of the world | [`view`] | `docs/api.md` |
+//! | Saves of ours; a save of the original | [`snap`], `validate`; `restore` | `docs/snapshot.md`, FMT-SAV-3 |
+//! | Checks and records for the tools | [`invariants`], [`ledger`], [`trace`] | `docs/test-coverage.md` |
+//!
+//! # One tick
+//!
+//! The order of the updates is part of the rules (ECO-REQ-0.2). `World::update`
+//! is the list; in short:
+//!
+//! 1. the submitted commands, then the roads being drawn;
+//! 2. the buildings in the order of their object numbers, with the request
+//!    queue after them;
+//! 3. the roads;
+//! 4. the settlers in six lists: workers, builders, carriers and helpers,
+//!    levellers, soldiers, specialists;
+//! 5. the transport jobs: matching orders with wares, storing, taking out;
+//! 6. the deposits and animals, then the military, the navy, the
+//!    mission and the statistics;
+//! 7. the computer players, whose commands take effect in the same tick
+//!    ([`World::step_then`], AI-2.7).
+//!
+//! What draws from the generator first, or is updated first, changes the game.
+//! The golden state hashes and `s2-app fidelity` show it
+//! (`docs/test-coverage.md`).
 
-#[cfg(test)]
-mod animal_tests;
-#[cfg(test)]
-mod clearance_tests;
 mod combat;
-#[cfg(test)]
-mod combat_tests;
 mod command;
 mod conquest;
-#[cfg(test)]
-mod conquest_tests;
 mod construction;
-mod deepening;
 mod distribution;
-#[cfg(test)]
-mod distribution_tests;
 pub mod float;
-#[cfg(test)]
-mod food_tests;
 pub mod grid;
 mod hunting;
 pub mod invariants;
 pub mod ledger;
 pub mod map;
 mod military;
-#[cfg(test)]
-mod military_tests;
 pub mod mission;
-#[cfg(test)]
-mod mission_tests;
 pub mod movement;
 pub mod navy;
-#[cfg(test)]
-mod navy_tests;
-mod paving;
 mod placement;
 mod production;
-#[cfg(test)]
-mod prof_tests;
 mod requests;
 mod restore;
-#[cfg(test)]
-mod restore_tests;
 pub mod rng;
 mod roads;
 mod route;
-#[cfg(test)]
-mod route_tests;
 mod rules;
 mod settlers;
 pub mod snap;
-#[cfg(test)]
-mod specialist_tests;
 mod specialists;
-#[cfg(test)]
-mod start_tests;
 pub mod statistics;
 mod territory;
 pub mod trace;
 pub mod transport;
 mod upgrade;
-#[cfg(test)]
-mod upgrade_tests;
 mod validate;
 pub mod view;
+mod workshop;
+
+#[cfg(test)]
+mod animal_tests;
+#[cfg(test)]
+mod clearance_tests;
+#[cfg(test)]
+mod combat_tests;
+#[cfg(test)]
+mod conquest_tests;
+#[cfg(test)]
+mod distribution_tests;
+#[cfg(test)]
+mod food_tests;
+#[cfg(test)]
+mod military_tests;
+#[cfg(test)]
+mod mission_tests;
+#[cfg(test)]
+mod navy_tests;
+#[cfg(test)]
+mod prof_tests;
+#[cfg(test)]
+mod restore_tests;
+#[cfg(test)]
+mod route_tests;
+#[cfg(test)]
+mod specialist_tests;
+#[cfg(test)]
+mod start_tests;
+#[cfg(test)]
+mod upgrade_tests;
 #[cfg(test)]
 mod waterway_tests;
-mod workshop;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -85,7 +140,6 @@ pub use conquest::{turn_steps, Catapult, CatapultPhase, Ruin};
 pub use construction::{
     remaining_work, Approach, Builder, BuilderPose, ConstructionSite, Leveller,
 };
-pub use deepening::{Deepening, MineDeepening};
 pub use distribution::{DistEntry, DistTable, DistributionRules, GoodFlags, MIN_WEIGHT};
 pub use hunting::{Animal, AnimalKind, AnimalState, Respawn, Ship};
 pub use military::{MilitaryBuilding, MilitaryRules, MilitarySettings, SoldierView, SOLDIER_RANKS};
@@ -94,7 +148,6 @@ pub use navy::{
     Cargo, Dock, ExpeditionGood, ExpeditionState, Harbour, Landing, Need, ShipState, Transfer,
     Vessel,
 };
-pub use paving::{PavingRule, PavingWork};
 pub use placement::{BuildingSize, BuildingType, Placement, MILITARY_CLEARANCE};
 pub use production::{
     Deposit, DepositKind, DepositState, FinePosition, Ground, Work, WorkCycle, FALL_AFTER_WORK,
@@ -102,12 +155,13 @@ pub use production::{
 pub use requests::{Message, Order, Request, Requester, Target, Warehouse};
 pub use restore::{
     Restore, RestoreReport, RestoredBuilding, RestoredFight, RestoredFineWalk,
-    RestoredFinishedShip, RestoredOpponent, RestoredOutdoor, RestoredRoad, RestoredRoughWalk,
-    RestoredSettler, RestoredShip, RestoredSoldier, RestoredWaiting, RestoredWare,
+    RestoredFinishedShip, RestoredMilitarySettings, RestoredOpponent, RestoredOutdoor,
+    RestoredRequest, RestoredRequester, RestoredRoad, RestoredRoughWalk, RestoredSettler,
+    RestoredShip, RestoredSoldier, RestoredStep, RestoredWaiting, RestoredWare,
 };
 pub use rng::Rng;
 pub use route::Route;
-pub use rules::{GoodKind, GoodRules, Recipe, Roles, Rules, Settings, ShipRules};
+pub use rules::{GoodKind, GoodRules, Roles, Rules, Settings, ShipRules};
 pub use settlers::{LeavingStep, ReleasedStep, Settler, SettlerJob, SettlerList};
 pub use specialists::{Sign, SignRule, SpecialistRules, SpecialistStep};
 pub use territory::{start_multiplier, GameSetup, MapAnimal, MapDeposit};
@@ -139,22 +193,21 @@ pub struct Building {
     /// on the same field, orders warehouses by creation (ECO-REQ-3.2) and
     /// phases its coin check (MIL-PROM-3.1).
     pub serial: u32,
-    /// ECO-REQ-1.4: workers sent to it or inside.
+    /// Workers sent to it or inside (ECO-REQ-1.4).
     pub workers: u32,
-    /// ECO-REQ-1.4, ECO-FOOD-2.2: the 101-tick timer, 0 to 100.
+    /// The 101-tick timer, 0 to 100 (ECO-REQ-1.4, ECO-FOOD-2.2).
     pub timer: u32,
     /// Its worker has arrived (or it needs none): it works.
     pub active: bool,
-    /// ECO-OUT-3.11: productivity in hundredths: 50 from the site's
-    /// placement for a type with a product (T26), else -100 until it first
-    /// produces.
+    /// Productivity in hundredths: 50 from the site's placement for a type with
+    /// a product (T26), else -100 until it first produces (ECO-OUT-3.11).
     pub productivity: i32,
     /// ECO-OUT-3.11 (AI-MIL T24): the same statistics value as a float32
     /// (its bits), each step a float32 operation: what the computer player
     /// and the "No resources found." test read (0.0999998 after falls to
     /// "0.1"); -1.0 without a value.
     pub productivity_bits: u32,
-    /// ECO-PROD-1.1: switches and product counter.
+    /// Switches and product counter (ECO-PROD-1.1).
     pub production: Production,
 }
 
@@ -165,24 +218,24 @@ pub struct Building {
 pub struct Road {
     pub owner: PlayerId,
     /// SIM-START-4.2: its object number, taken when it was made (each half
-    /// of a split road takes a new one); so a flag's roads in number order
-    /// are its link list, new roads appended (TRN-FREE-6.1, Q-280).
+    /// of a split road takes a new one); so a flag's roads in number order are
+    /// its link list, new roads appended (TRN-FREE-6.1).
     pub number: u32,
     pub path: Vec<Point>,
     /// The carrier working it.
     pub carrier: Option<usize>,
-    /// TRN-CARRY-1.2: the second carrier place, filled by a donkey.
+    /// The second carrier place, filled by a donkey (TRN-CARRY-1.2).
     pub donkey: Option<usize>,
-    /// TRN-CARRY-5.2: length for ware routing.
+    /// Length for ware routing (TRN-CARRY-5.2).
     pub length: u32,
     pub traffic: Traffic,
-    /// TRN-ROAD-7: a waterway, worked by a boat carrier.
+    /// A waterway, worked by a boat carrier (TRN-ROAD-7).
     pub water: bool,
 }
 
-/// SIM-START-4.1, 4.2: the world's object counter as it is lent to the
-/// computer players ([`World::step_then`], [`World::lend`]): their own
-/// records (needs, production records, cells) take their numbers from it.
+/// The world's object counter as it is lent to the computer players
+/// ([`World::step_then`], [`World::lend`]): their own records (needs,
+/// production records, cells) take their numbers from it (SIM-START-4.1, 4.2).
 #[derive(Debug)]
 pub struct Numbers(u32);
 
@@ -209,9 +262,9 @@ pub struct World {
     terrain: Terrain,
     /// The player whose placement classes are kept (ECO-PLACE-4.1).
     local_player: PlayerId,
-    /// ECO-HQ-3.1: owner of each field.
+    /// Owner of each field (ECO-HQ-3.1).
     owners: Vec<Option<PlayerId>>,
-    /// ECO-HQ-3.3: bit `p` set when player `p` has explored the field.
+    /// Bit `p` set when player `p` has explored the field (ECO-HQ-3.3).
     explored: Vec<u8>,
     building_types: BTreeMap<u32, BuildingType>,
     /// Owner of the flag on each field.
@@ -225,42 +278,40 @@ pub struct World {
     streets: Vec<Option<usize>>,
     /// Roads by id; removed roads leave `None`.
     roads: Vec<Option<Road>>,
-    /// ECO-PLACE-4.1: best placement per field for `owner`.
+    /// Best placement per field for `owner` (ECO-PLACE-4.1).
     placement: Vec<Placement>,
     /// Results of the commands applied in the last step.
     results: Vec<CommandResult>,
-    /// AI-2.1a: the results of the commands of the last tick's late part
-    /// (the computer players), kept until the next late part has run.
+    /// The results of the commands of the last tick's late part (the computer
+    /// players), kept until the next late part has run (AI-2.1a).
     late: Vec<CommandResult>,
     settings: Settings,
     priorities: BTreeMap<u32, i64>,
     /// ECO-DIST-4: each player's changed transport ranks; absent is the
     /// default `priorities`.
     ranks: BTreeMap<PlayerId, BTreeMap<u32, i64>>,
-    /// ECO-DIST-2: the tables' defaults and each player's changed tables.
+    /// The tables' defaults and each player's changed tables (ECO-DIST-2).
     distribution: Vec<DistributionRules>,
     tables: BTreeMap<PlayerId, Vec<DistTable>>,
-    /// ECO-DIST-2.1: the key of a building under construction.
+    /// The key of a building under construction (ECO-DIST-2.1).
     construction: Option<u32>,
     /// Wares by id; delivered wares leave `None`.
     wares: Vec<Option<Ware>>,
     /// Wares lying at each flag, in the order they joined its list
     /// (TRN-CARRY-2.4a: when their place was granted).
     flag_wares: BTreeMap<Point, Vec<usize>>,
-    /// TRN-CARRY-2.4a: the key the next ware joining a flag's list takes.
+    /// The key the next ware joining a flag's list takes (TRN-CARRY-2.4a).
     next_join: u64,
-    /// ECO-REQ-5.4a: the place the next ware appended to a free-ware list
-    /// takes.
+    /// The place the next ware appended to a free-ware list takes
+    /// (ECO-REQ-5.4a).
     next_free: u64,
-    /// TRN-CARRY-5.3a: the players' stored route costs.
+    /// The players' stored route costs (TRN-CARRY-5.3a).
     route_store: transport::RouteStore,
-    /// TRN-CARRY-2.4a: the join keys of wares still in a helper's or
-    /// worker's hand whose place at the flag was granted, by the settler's
-    /// number.
+    /// The join keys of wares still in a helper's or worker's hand whose place
+    /// at the flag was granted, by the settler's number (TRN-CARRY-2.4a).
     held_joins: BTreeMap<u32, u64>,
-    /// ECO-REQ-4.2 (T25): buildings whose worker arrived in the settlers'
-    /// part: their input orders are filed by their own update in the next
-    /// tick.
+    /// Buildings whose worker arrived in the settlers' part: their input orders
+    /// are filed by their own update in the next tick (ECO-REQ-4.2).
     orders_due: Vec<Target>,
     /// TRN-CARRY-4.3: places at each flag held for wares whose carrier,
     /// worker or helper is cleared to bring them. Rebuilt from the settlers
@@ -272,70 +323,45 @@ pub struct World {
     players: Vec<PlayerId>,
     /// Carriers by number.
     carriers: Vec<Carrier>,
-    /// ECO-HQ-2, ECO-REQ-3: warehouses by building field.
+    /// Warehouses by building field (ECO-HQ-2, ECO-REQ-3).
     warehouses: BTreeMap<Point, Warehouse>,
-    /// ECO-HQ-4: construction sites by building field.
+    /// Construction sites by building field (ECO-HQ-4).
     sites: BTreeMap<Point, ConstructionSite>,
     /// MIL-UPG-2: buildings being upgraded, with the type they become. Each
     /// has a site (the target type's construction) beside its finished
     /// state.
     upgrades: BTreeMap<Point, u32>,
-    /// MIL-UPG-1.2, 2.4 (T8): a finished construction still linked to its
-    /// builder, until the tick of his release (his link dropped in that
-    /// tick's settlers' part).
+    /// MIL-UPG-1.2, 2.4: a finished construction still linked to its builder,
+    /// until the tick of his release (his link dropped in that tick's settlers'
+    /// part).
     builder_links: BTreeMap<Point, Tick>,
     headquarters: Option<u32>,
     start_stock: Vec<(u32, u32)>,
     plank: Option<u32>,
     stone: Option<u32>,
     goods: BTreeMap<u32, GoodRules>,
-    /// H6: a project's recipes by building type ([`Rules::recipes`]); empty
+    /// A project's recipes by building type ([`Rules::recipes`]); empty
     /// in the original's game, and then not in the state's `Debug` form, so
     /// its state hashes are as without the hook.
     recipes: BTreeMap<u32, Vec<(u32, u32)>>,
-    /// W20: a project's recipe sets by building type
-    /// ([`Rules::recipe_sets`]) and the recipe each building works (by its
-    /// field; absent is the first). Both empty in the original's game, and
-    /// then not in the state's `Debug` form.
-    recipe_sets: BTreeMap<u32, Vec<rules::Recipe>>,
-    chosen_recipes: BTreeMap<Point, u32>,
-    /// W15: a project's mine deepenings by type ([`Rules::deepenings`]),
-    /// each field's first resource (kept from its first dig on, only in a
-    /// game with deepenings) and each mine's deepenings. All empty in the
-    /// original's game, and then not in the state's `Debug` form.
-    deepenings: BTreeMap<u32, Deepening>,
-    first_resources: deepening::FirstResources,
-    mine_deepenings: BTreeMap<Point, MineDeepening>,
-    /// W16: a project's recipe groups ([`Rules::recipe_groups`]) and the
-    /// stock each player keeps back from them ([`Rules::recipe_keep`]).
-    /// Both empty in the original's game, and then not in the state's
-    /// `Debug` form.
-    recipe_groups: BTreeMap<u32, Vec<u32>>,
-    recipe_keep: BTreeMap<u32, u32>,
-    /// W19: a project's paving rule ([`Rules::paving`]), the pavements under
-    /// way and the paved roads, by road number. None and empty in the
-    /// original's game, and then not in the state's `Debug` form.
-    paving_rule: Option<PavingRule>,
-    pavings: BTreeMap<u32, PavingWork>,
-    paved: BTreeSet<u32>,
     roles: Roles,
     /// TRN-FREE-5.5b: each player's tribe; absent is Romans.
     tribes: BTreeMap<PlayerId, u8>,
-    /// SIM-START-4.1: the one object counter (its low 32 bits): the number
-    /// the next object made takes.
+    /// The one object counter (its low 32 bits): the number the next object
+    /// made takes (SIM-START-4.1).
     next_object: u32,
     /// Settlers that are not road carriers, by id; gone ones leave `None`.
     settlers: Vec<Option<Settler>>,
-    /// ECO-REQ-2.1 (T39): the one request queue of all players, in filing
-    /// order, and its cursor (2.2).
+    /// The one request queue of all players, in filing order, and its cursor
+    /// (ECO-REQ-2.1, 2.2).
     queue: Vec<Request>,
     queue_cursor: usize,
-    /// ECO-REQ-4: open ware orders, in the order they were filed.
+    /// Open ware orders, in the order they were filed (ECO-REQ-4).
     orders: Vec<Order>,
     /// ECO-REQ-5.3f: the orders made so far (the next order's `made`).
     orders_made: u64,
-    /// ECO-DIST-3.1a (T30): per player the goods in the order of their
-    /// groups in the order list, each placed at its first order and kept.
+    /// Per player the goods in the order of their groups in the order list,
+    /// each placed at its first order and kept (ECO-DIST-3.1a).
     order_groups: BTreeMap<PlayerId, Vec<u32>>,
     /// Messages to the players, oldest first.
     messages: Vec<Message>,
@@ -344,116 +370,118 @@ pub struct World {
     deposit_kinds: BTreeMap<u32, DepositKind>,
     tree_families: Vec<Vec<u32>>,
     default_tree: Option<u32>,
-    /// ECO-PROD-2.2, 5.4, 7: the foods a mine eats in order, the tool of
-    /// each priority slot and the tool group.
+    /// The foods a mine eats in order, the tool of each priority slot and the
+    /// tool group (ECO-PROD-2.2, 5.4, 7).
     mine_food: Vec<u32>,
     tool_slots: Vec<u32>,
     tools_group: Option<u32>,
     /// ECO-PROD-7: each player's tool priorities; absent is the default.
     tool_priorities: BTreeMap<PlayerId, ToolPriorities>,
-    /// FMT-S2M-4.5: the resource of each field, or empty for none.
+    /// The resource of each field, or empty for none (FMT-S2M-4.5).
     resources: Vec<Option<FieldResource>>,
-    /// ECO-PROD-3.3: the ore field each mine works at the moment.
+    /// The ore field each mine works at the moment (ECO-PROD-3.3).
     ore_fields: BTreeMap<Point, Point>,
-    /// ECO-OUT-4.3: per field, empty in test worlds.
+    /// Per field, empty in test worlds (ECO-OUT-4.3).
     ground: Vec<Ground>,
-    /// ECO-OUT-2.6: the deposit each building has reserved.
+    /// The deposit each building has reserved (ECO-OUT-2.6).
     targets: BTreeMap<Point, Point>,
-    /// GFX-ANIM-3.8 (Run D): trees whose removal starts in this tick unless
-    /// they were harvested before (the woodcutter's work arms it).
+    /// GFX-ANIM-3.8: trees whose removal starts in this tick unless they were
+    /// harvested before (the woodcutter's work arms it).
     removal_timers: BTreeMap<Point, Tick>,
-    /// ECO-PLACE-5.3 (T16): the fields whose map decorations a site has
-    /// removed from the world, for good.
+    /// The fields whose map decorations a site has removed from the world, for
+    /// good (ECO-PLACE-5.3).
     decorations_cleared: BTreeSet<Point>,
     /// GFX-OBJ-1.4a: the fields whose map doodads a road, flag or building
     /// has removed for good ([`DOODADS_BY_STREET`], [`DOODADS_ALL`]).
     doodads_removed: BTreeMap<Point, u8>,
-    /// TRN-FREE-6.3a: the soldiers, builders and levellers (by number)
-    /// going home after a short walk, still linked to the military
-    /// building or site that sent for them until their object goes.
+    /// The soldiers, builders and levellers (by number) going home after a
+    /// short walk, still linked to the military building or site that sent for
+    /// them until their object goes (TRN-FREE-6.3a).
     linked_home: BTreeMap<u32, requests::Target>,
-    /// TRN-FREE-6.4 step 1, SHIP-5.2 (T23): the settlers (by number) going
-    /// home with a home warehouse assigned: an expedition's builder, his
-    /// home the harbour that asked for him.
+    /// TRN-FREE-6.4 step 1, SHIP-5.2: the settlers (by number) going home with
+    /// a home warehouse assigned: an expedition's builder, his home the harbour
+    /// that asked for him.
     home_warehouse: BTreeMap<u32, requests::Target>,
-    /// AI-CON-8.1e (T95): each field's settler mark, the number of the
-    /// settler or carrier that came to stand on it; any settler leaving the
-    /// field clears it.
+    /// AI-CON-8.1e: each field's settler mark, the number of the settler or
+    /// carrier that came to stand on it; any settler leaving the field clears
+    /// it.
     field_marks: BTreeMap<Point, u32>,
     /// T95: each settler's and carrier's field and walking state as the
     /// last tick left them, by number.
     mark_movers: BTreeMap<u32, (Point, bool)>,
-    /// ECO-REQ-4.2: each workshop's input stock.
+    /// Each workshop's input stock (ECO-REQ-4.2).
     inputs: BTreeMap<Point, Vec<(u32, u32)>>,
     deposit_version: u64,
-    /// MIL-SOL-2, TER-2.1: the state of every building with a territory
-    /// range or an explore radius, by building field.
+    /// The state of every building with a territory range or an explore radius,
+    /// by building field (MIL-SOL-2, TER-2.1).
     military: BTreeMap<Point, MilitaryBuilding>,
     military_rules: MilitaryRules,
-    /// MIL-SOL-3 to 5, MIL-PROM-4: the global military counters.
+    /// The global military counters (MIL-SOL-3 to 5, MIL-PROM-4).
     military_timers: military::Timers,
     /// MIL-SOL-7: each player's settings; absent is the defaults.
     military_settings: BTreeMap<PlayerId, MilitarySettings>,
-    /// MIL-CON-4.1: ruins that burn.
+    /// Ruins that burn (MIL-CON-4.1).
     ruins: Vec<Ruin>,
-    /// MIL-CON-5: the state of each catapult, by building field.
+    /// The state of each catapult, by building field (MIL-CON-5).
     catapults: BTreeMap<Point, Catapult>,
-    /// MIL-CON-5.5: soldiers each player has killed with catapults.
+    /// Soldiers each player has killed with catapults (MIL-CON-5.5).
     kills: BTreeMap<PlayerId, u32>,
-    /// MIL-ATK-2.3: one record per soldier sent to attack, in sending order.
+    /// One record per soldier sent to attack, in sending order (MIL-ATK-2.3).
     attackers: Vec<AttackRecord>,
     /// UI-SETUP: each player's team; absent or -1 is no team.
     teams: BTreeMap<PlayerId, i8>,
-    /// TER-5.4: pairs of players (lower first) whose land has touched.
+    /// Pairs of players (lower first) whose land has touched (TER-5.4).
     contacts: std::collections::BTreeSet<(u8, u8)>,
     /// The fields of all flags in the order they were placed (TER-6.3).
     flag_order: Vec<Point>,
-    /// TRN-ROAD-8: the road each player is building.
+    /// The road each player is building (TRN-ROAD-8).
     routes: BTreeMap<PlayerId, route::Route>,
     /// ECO-FOOD-5: game animals by id; killed ones leave `None`.
     animals: Vec<Option<Animal>>,
-    /// ECO-FOOD-5.7: the kinds, by id.
+    /// The kinds, by id (ECO-FOOD-5.7).
     animal_kinds: BTreeMap<u32, AnimalKind>,
-    /// ECO-FOOD-5.9: the highest ticket that has chosen.
+    /// The highest ticket that has chosen (ECO-FOOD-5.9).
     animal_top: i32,
-    /// ECO-FOOD-5.15: the respawn record's accumulator, rate and cursor.
+    /// The respawn record's accumulator, rate and cursor (ECO-FOOD-5.15).
     respawn: Respawn,
-    /// ECO-FOOD-5.11: the game time in seconds, a 32-bit float as bits.
+    /// The computer players' wood map the check reads (ECO-FOOD-5.15).
+    respawn_wood: hunting::WoodMap,
+    /// The game time in seconds, a 32-bit float as bits (ECO-FOOD-5.11).
     game_time: u32,
-    /// ECO-FOOD-5.1: the animal each hunter's hut has reserved.
+    /// The animal each hunter's hut has reserved (ECO-FOOD-5.1).
     hunted: BTreeMap<Point, usize>,
-    /// ECO-FOOD-5.1, ECO-OUT-2.1: the search counter of each hunter's hut,
-    /// gatherer and farm.
+    /// The search counter of each hunter's hut, gatherer and farm
+    /// (ECO-FOOD-5.1, ECO-OUT-2.1).
     search_timers: BTreeMap<Point, u32>,
-    /// ECO-FOOD-4.3: the fish field of each fisherman's hut.
+    /// The fish field of each fisherman's hut (ECO-FOOD-4.3).
     fish_fields: BTreeMap<Point, Point>,
-    /// ECO-FOOD-7: ships under construction and finished.
+    /// Ships under construction and finished (ECO-FOOD-7).
     ships: Vec<Ship>,
-    /// SHIP-1: the finished harbours in creation order.
+    /// The finished harbours in creation order (SHIP-1).
     harbours: Vec<navy::Harbour>,
-    /// SHIP-1.1, 6.1: the map's harbour spots, in map order.
+    /// The map's harbour spots, in map order (SHIP-1.1, 6.1).
     harbour_spots: Vec<Point>,
     /// SHIP-3.1, 6.1: the sea or continent of each field (0: blocked water).
     regions: Vec<u32>,
-    /// FMT-S2M-4.8, 4.9: the map's stored continent index of each field
-    /// (-1: none), used as loaded.
+    /// The map's stored continent index of each field (-1: none), used as
+    /// loaded (FMT-S2M-4.8, 4.9).
     continents: Vec<i32>,
-    /// FMT-S2M-4.9: the positions (field cursors) of each land continent
-    /// object, by its index.
+    /// The positions (field cursors) of each land continent object, by its
+    /// index (FMT-S2M-4.9).
     land_spots: BTreeMap<i32, Vec<Point>>,
     ship_rules: ShipRules,
     /// ECO-FOOD-4.2
     fishing_distance: u32,
     /// ECO-SPC
     specialist_rules: SpecialistRules,
-    /// ECO-SPC-1.2: the number of the next specialist order.
+    /// The number of the next specialist order (ECO-SPC-1.2).
     next_order: u32,
-    /// ECO-SPC-3.2: the geologists' signs.
+    /// The geologists' signs (ECO-SPC-3.2).
     signs: BTreeMap<Point, Sign>,
-    /// TRN-CARRY-7.1 (T31a): the skeleton doodads dying settlers left, by
-    /// the height sample they lie on.
+    /// The skeleton doodads dying settlers left, by the height sample they lie
+    /// on (TRN-CARRY-7.1).
     pub(crate) skeletons: BTreeMap<Point, Skeleton>,
-    /// UI-GAME-8.5: each player's statistics series.
+    /// Each player's statistics series (UI-GAME-8.5).
     statistics: BTreeMap<PlayerId, statistics::PlayerStatistics>,
     /// CAM: the game's mission, if it has one.
     mission: Option<mission::Mission>,
@@ -491,6 +519,7 @@ pub struct HeightChanges(pub u64);
 /// topology, which is derived from the roads. The pattern names
 /// every field, so a new one cannot be left out by mistake.
 impl std::fmt::Debug for World {
+    #[expect(clippy::too_many_lines)]
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let Self {
             tick,
@@ -536,16 +565,6 @@ impl std::fmt::Debug for World {
             stone,
             goods,
             recipes,
-            recipe_sets,
-            chosen_recipes,
-            deepenings,
-            first_resources,
-            mine_deepenings,
-            recipe_groups,
-            recipe_keep,
-            paving_rule,
-            pavings,
-            paved,
             roles,
             tribes,
             next_object,
@@ -593,6 +612,7 @@ impl std::fmt::Debug for World {
             animal_kinds,
             animal_top,
             respawn,
+            respawn_wood,
             game_time,
             hunted,
             search_timers,
@@ -709,6 +729,7 @@ impl std::fmt::Debug for World {
             .field("animal_kinds", animal_kinds)
             .field("animal_top", animal_top)
             .field("respawn", respawn)
+            .field("respawn_wood", respawn_wood)
             .field("game_time", game_time)
             .field("hunted", hunted)
             .field("search_timers", search_timers)
@@ -728,43 +749,9 @@ impl std::fmt::Debug for World {
             .field("statistics", statistics)
             .field("mission", mission)
             .field("mission_events", mission_events);
-        // H6: only a project's game has recipes.
+        // Only a project's game has recipes.
         if !recipes.is_empty() {
             d.field("recipes", recipes);
-        }
-        // W20: only a project's game has recipe sets and choices.
-        if !recipe_sets.is_empty() {
-            d.field("recipe_sets", recipe_sets);
-        }
-        if !chosen_recipes.is_empty() {
-            d.field("chosen_recipes", chosen_recipes);
-        }
-        // W15: only a project's game has deepenings.
-        if !deepenings.is_empty() {
-            d.field("deepenings", deepenings);
-        }
-        if !first_resources.is_empty() {
-            d.field("first_resources", first_resources);
-        }
-        if !mine_deepenings.is_empty() {
-            d.field("mine_deepenings", mine_deepenings);
-        }
-        // W16: only a project's game has recipe groups.
-        if !recipe_groups.is_empty() {
-            d.field("recipe_groups", recipe_groups);
-        }
-        if !recipe_keep.is_empty() {
-            d.field("recipe_keep", recipe_keep);
-        }
-        // W19: only a project's game paves.
-        if paving_rule.is_some() {
-            d.field("paving_rule", paving_rule);
-        }
-        if !pavings.is_empty() {
-            d.field("pavings", pavings);
-        }
-        if !paved.is_empty() {
-            d.field("paved", paved);
         }
         // FMT-SAV-3.11: only a loaded original save has phases.
         if *sample_phase != 0 || *productivity_phase != 0 {
@@ -793,6 +780,7 @@ impl World {
     }
 
     /// A world on `terrain` in which no one owns or has explored anything.
+    #[expect(clippy::too_many_lines)]
     fn empty(seed: u64, terrain: Terrain, rules: Rules, local_player: PlayerId) -> Self {
         let fields = terrain.len();
         let regions = navy::compute_regions(&terrain);
@@ -847,16 +835,6 @@ impl World {
             stone: rules.stone,
             goods: rules.goods,
             recipes: rules.recipes,
-            recipe_sets: rules.recipe_sets,
-            chosen_recipes: BTreeMap::new(),
-            deepenings: rules.deepenings,
-            first_resources: BTreeMap::new(),
-            mine_deepenings: BTreeMap::new(),
-            recipe_groups: rules.recipe_groups,
-            recipe_keep: rules.recipe_keep,
-            paving_rule: rules.paving,
-            pavings: BTreeMap::new(),
-            paved: BTreeSet::new(),
             roles: rules.roles,
             tribes: BTreeMap::new(),
             next_object: 0,
@@ -904,6 +882,7 @@ impl World {
             animal_kinds: rules.animals.into_iter().map(|k| (k.id, k)).collect(),
             animal_top: 0,
             respawn: Respawn::default(),
+            respawn_wood: hunting::WoodMap::default(),
             game_time: 0,
             hunted: BTreeMap::new(),
             search_timers: BTreeMap::new(),
@@ -936,7 +915,7 @@ impl World {
         self.tick
     }
 
-    /// SIM-START-4.1: the number the next object made will take.
+    /// The number the next object made will take (SIM-START-4.1).
     pub fn next_object(&self) -> u32 {
         self.next_object
     }
@@ -959,8 +938,8 @@ impl World {
         out
     }
 
-    /// SIM-START-4.1, 4.2: a new object's number, the counter's value, which
-    /// then rises by one.
+    /// A new object's number, the counter's value, which then rises by one
+    /// (SIM-START-4.1, 4.2).
     pub(crate) fn new_number(&mut self) -> u32 {
         let number = self.next_object;
         self.next_object = number.wrapping_add(1);
@@ -1013,6 +992,7 @@ impl World {
     /// numbers, settlers, wares, buildings, flags, roads, players and land.
     /// Together the parts cover the dynamic state; the static rules are only
     /// in the full hash.
+    #[expect(clippy::too_many_lines)]
     pub fn state_hashes(&self) -> [(&'static str, u64); 8] {
         fn fnv(value: &dyn std::fmt::Debug) -> u64 {
             let text = format!("{value:?}");
@@ -1193,7 +1173,11 @@ impl World {
         last: impl FnOnce(&World, &mut Rng, &mut Numbers, &mut RouteStore) -> Vec<Command>,
     ) {
         self.update();
+        let before = self.ware_renumberings();
         let commands = self.lend(last);
+        // TRN-CARRY-5.3a: what the think asked after its own commands emptied
+        // the stores stays stored.
+        let aside = self.route_store.set_aside(&before);
         self.late.clear();
         for cmd in commands {
             let outcome = self.apply(&cmd);
@@ -1202,7 +1186,11 @@ impl World {
                 outcome,
             });
         }
+        self.route_store.put_back(aside);
         self.results.extend(self.late.iter().cloned());
+        // AI-CON-1.1c, ECO-FOOD-5.15: the resource map's wood is refreshed
+        // after the computer players' think, the tick's count c = tick + 1.
+        self.refresh_wood_map(self.tick + 1);
         self.tick += 1;
     }
 
@@ -1212,8 +1200,8 @@ impl World {
         self.results.clear();
         // Before the commands: CAM-3.7's cheat completes the map by a command.
         self.mission_events.clear();
-        // ECO-PLACE-5.3 (T17): the start castles' first update, before any
-        // command places a site.
+        // ECO-PLACE-5.3: the start castles' first update, before any command
+        // places a site.
         if self.tick == 0 {
             self.clear_start_decorations();
         }
@@ -1227,8 +1215,8 @@ impl World {
         // TRN-ROAD-8.3: the routes being built, once a tick.
         self.update_routes();
         self.rebuild_reservations();
-        // ECO-REQ-4.2 (T25): the input orders of buildings whose worker
-        // arrived last tick, in the buildings' part.
+        // ECO-REQ-4.2: the input orders of buildings whose worker arrived last
+        // tick, in the buildings' part.
         for target in std::mem::take(&mut self.orders_due) {
             if self.target_building(target).is_some() {
                 self.file_input_orders(target.at);
@@ -1240,10 +1228,7 @@ impl World {
         self.update_players();
         self.update_roads();
         self.update_settler_lists();
-        // MIL-UPG-1.2 (Q-367): a released builder drops his link to the
-        // construction in the settlers' part of his release tick.
-        let now = self.tick;
-        self.builder_links.retain(|_, release| *release > now);
+        self.drop_builder_links();
         self.transport_jobs();
         self.update_deposits();
         // ECO-FOOD-5.7: the animals' update is part of the resource update,
@@ -1251,7 +1236,7 @@ impl World {
         self.update_animals();
         self.update_respawn();
         // LUA-PROP-9: signs with a lifetime (their place in the tick is not
-        // traced, Q-197 d).
+        // traced).
         self.update_signs();
         // ECO-REQ-0.2: the military update after the resources.
         self.update_military();
@@ -1259,19 +1244,19 @@ impl World {
         self.update_navy();
         // CAM-2.2, 3.2, 3.3: once per logic tick.
         self.update_mission();
-        // UI-GAME-8.5: the statistics samples (their place in the tick is
-        // not traced, Q-198 d).
+        // UI-GAME-8.5: the statistics samples (their place in the tick is not
+        // traced).
         self.update_statistics();
-        // AI-CON-8.1e (T95): the fields' settler marks, once per tick.
+        // AI-CON-8.1e: the fields' settler marks, once per tick.
         self.update_field_marks();
     }
 
-    /// AI-CON-8.1e (T95): a settler that comes to stand on a field marks it;
-    /// any settler leaving a field clears its mark, whoever set it. Taken
-    /// once per tick from every settler's and carrier's field and walking
-    /// state: a new field clears the old one's mark, then marks the new one
-    /// when it stands there (clears it when it walks on); standing still and
-    /// starting to walk clears the field's mark.
+    /// AI-CON-8.1e: a settler that comes to stand on a field marks it; any
+    /// settler leaving a field clears its mark, whoever set it. Taken once per
+    /// tick from every settler's and carrier's field and walking state: a new
+    /// field clears the old one's mark, then marks the new one when it stands
+    /// there (clears it when it walks on); standing still and starting to walk
+    /// clears the field's mark.
     pub(crate) fn update_field_marks(&mut self) {
         let movers: Vec<(u32, Point, bool)> = self
             .carriers
@@ -1326,8 +1311,8 @@ impl World {
         }
     }
 
-    /// AI-CON-8.1e (T95): the number of the settler or carrier holding the
-    /// settler mark of `field`, if any.
+    /// The number of the settler or carrier holding the settler mark of
+    /// `field`, if any (AI-CON-8.1e).
     pub fn field_mark(&self, field: Point) -> Option<u32> {
         self.field_marks.get(&field).copied()
     }
@@ -1344,6 +1329,7 @@ impl World {
         &self.late
     }
 
+    #[expect(clippy::too_many_lines)]
     fn apply(&mut self, cmd: &Command) -> Result<(), Rejection> {
         // Every handler below may index per-player state by the id; a
         // player not in the game gets none made for it. (A test world made
@@ -1378,8 +1364,9 @@ impl World {
                 at,
                 records,
             } => self.place_building(player, building, at, records),
-            Command::RemoveBuilding { player, at } => self.remove_building(player, at),
-            Command::TearDown { player, at } => self.tear_down(player, at),
+            Command::RemoveBuilding { player, at } | Command::TearDown { player, at } => {
+                self.remove_building(player, at)
+            }
             Command::UpgradeBuilding { player, at } => self.upgrade_building(player, at),
             Command::RemoveRoad { player, at } => self.remove_road_command(player, at),
             Command::RemoveFlag { player, at } => self.remove_flag_command(player, at),
@@ -1402,9 +1389,6 @@ impl World {
             Command::OrderGeologist { player, at } => self.order_specialist(player, at, false),
             Command::OrderScout { player, at } => self.order_specialist(player, at, true),
             Command::ProductionSwitch { player, at } => self.toggle_switch(player, at),
-            Command::ChooseRecipe { player, at, index } => self.choose_recipe(player, at, index),
-            Command::DeepenMine { player, at } => self.deepen_mine(player, at),
-            Command::PaveRoad { player, at } => self.pave_road(player, at),
             Command::ToolWeight {
                 player,
                 slot,
@@ -1616,7 +1600,7 @@ impl World {
         self.roads[id].as_ref()
     }
 
-    /// ECO-PLACE-4.1: the best thing the owner can place on `field`.
+    /// The best thing the owner can place on `field` (ECO-PLACE-4.1).
     pub fn placement_at(&self, field: Point) -> Placement {
         if !self.terrain.contains(field) {
             return Placement::Nothing;
@@ -1633,26 +1617,11 @@ impl World {
         self.headquarters
     }
 
-    /// H6: a project's recipe for building type `id` (`Rules::recipes`):
+    /// A project's recipe for building type `id` (`Rules::recipes`):
     /// what one product consumes in place of its product's cost list. None
     /// in the original's game.
     pub fn recipe(&self, id: u32) -> Option<&[(u32, u32)]> {
         self.recipes.get(&id).map(Vec::as_slice)
-    }
-
-    /// W20: a project's recipes building type `id` chooses between
-    /// (`Rules::recipe_sets`), in order. None in the original's game.
-    pub fn recipe_set(&self, id: u32) -> Option<&[rules::Recipe]> {
-        self.recipe_sets.get(&id).map(Vec::as_slice)
-    }
-
-    /// W20: the index of the recipe the building on `at` works, if its type
-    /// has a recipe set (0 until a `Command::ChooseRecipe`).
-    pub fn chosen_recipe(&self, at: Point) -> Option<u32> {
-        let building = self.building_at(at)?;
-        self.recipe_sets
-            .contains_key(&building.building_type)
-            .then(|| self.chosen_recipes.get(&at).copied().unwrap_or(0))
     }
 
     /// TRN-ROAD-1.3, ECO-HQ-3.3
@@ -1662,7 +1631,7 @@ impl World {
             && self.explored[self.terrain.index(field)] & territory::player_bit(player) != 0
     }
 
-    /// ECO-HQ-3.1: the player who owns `field`.
+    /// The player who owns `field` (ECO-HQ-3.1).
     pub fn field_owner(&self, field: Point) -> Option<PlayerId> {
         if !self.terrain.contains(field) {
             return None;
@@ -1670,7 +1639,7 @@ impl World {
         self.owners[self.terrain.index(field)]
     }
 
-    /// ECO-HQ-3.3: whether `player` has explored `field`.
+    /// Whether `player` has explored `field` (ECO-HQ-3.3).
     pub fn is_explored(&self, player: PlayerId, field: Point) -> bool {
         self.explored(player, field)
     }
@@ -1683,9 +1652,9 @@ impl World {
         self.explorations
     }
 
-    /// GFX-VIEW-5.4 (f): how many height samples have been set since the
-    /// world was made or loaded (roads, levelling): a view that built
-    /// something from the heights sees by it whether the ground moved.
+    /// How many height samples have been set since the world was made or loaded
+    /// (roads, levelling): a view that built something from the heights sees by
+    /// it whether the ground moved (GFX-VIEW-5.4 f).
     pub fn height_changes(&self) -> u64 {
         self.height_changes.0
     }
@@ -1721,8 +1690,8 @@ impl World {
         self.skeletons.retain(|_, s| s.field != field);
     }
 
-    /// TRN-CARRY-7.1 (T31a): the skeleton doodads on the map, by the height
-    /// sample each lies on.
+    /// The skeleton doodads on the map, by the height sample each lies on
+    /// (TRN-CARRY-7.1).
     pub fn skeletons(&self) -> impl Iterator<Item = (Point, &Skeleton)> {
         self.skeletons.iter().map(|(&at, s)| (at, s))
     }
@@ -1766,8 +1735,8 @@ impl World {
     }
 }
 
-/// TRN-CARRY-7.1 (T31a, E-mil-027): the skeleton doodad a dying settler
-/// leaves (`cfg_setSettlerSkeletonDoodad`).
+/// TRN-CARRY-7.1: the skeleton doodad a dying settler leaves
+/// (`cfg_setSettlerSkeletonDoodad`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Skeleton {
     /// Its doodad type.
@@ -1775,12 +1744,12 @@ pub struct Skeleton {
     /// Its object number (SIM-START-4.2).
     pub number: u32,
     /// The field he lay on (the field the views show him on): its own field,
-    /// whose road, flag or building removes it (GFX-OBJ-1.4a; ours the field
-    /// his sample truncates to until Q-1072 is answered).
+    /// whose road, flag or building removes it (GFX-OBJ-1.4a; the field his
+    /// sample truncates to is a stand-in, Q-1072).
     pub field: Point,
 }
 
-/// GFX-OBJ-1.4a (i): a field's doodads whose type deletes by street are gone.
+/// A field's doodads whose type deletes by street are gone (GFX-OBJ-1.4a i).
 pub const DOODADS_BY_STREET: u8 = 1;
 /// GFX-OBJ-1.4a (ii), (iv): every doodad of the field is gone.
 pub const DOODADS_ALL: u8 = 2;

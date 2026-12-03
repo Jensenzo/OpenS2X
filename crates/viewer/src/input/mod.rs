@@ -62,7 +62,7 @@ pub(crate) fn hovered_field(
 }
 
 /// WASD / arrows and mouse drag pan; the wheel zooms around the cursor.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn camera_controls(
     viewer: Res<Viewer>,
     view: Res<crate::render::view3d::View3d>,

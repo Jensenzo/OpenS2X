@@ -26,15 +26,6 @@ struct WaterParams {
     // GFX-WATER-2.6, 4.3: x 1 while the mirror image is bound, y the
     // reflection factor, z and w the reflection noise.
     mirror: vec4<f32>,
-    // Hook W18 (a project's, not the original's): the shore foam's colour
-    // and strength (w, 0 none), and its reach (x of foam_reach).
-    foam: vec4<f32>,
-    foam_reach: vec4<f32>,
-    // The ground study (a development switch, `ground_study.rs`): x 1 when
-    // on, y the lightness step, z the variant; the shallow, middle and deep
-    // colours.
-    study: vec4<f32>,
-    study_water: array<vec4<f32>, 3>,
 };
 
 @group(3) @binding(0) var<uniform> params: WaterParams;
@@ -148,137 +139,9 @@ fn shadow_lit(world_position: vec3<f32>) -> f32 {
     return select(0.0, 1.0, local.z >= stored);
 }
 
-// The ground study: the water as flat facets of the sample lattice (as
-// the terrain's), each one colour by the depth at its middle (shallow,
-// middle, deep), stepped by its place, under the sun and sky; opaque but for
-// the fog of war.
-const STUDY_STEP: f32 = 1.5;
-const STUDY_ROW_STEP: f32 = 1.2990375;
-
-fn study_water(g: vec3<f32>) -> vec4<f32> {
-    let rect = params.world_rect;
-    // The facet: the lattice row and column, and which half of the cell.
-    let row = floor((g.z - rect.y) / STUDY_ROW_STEP);
-    let shift = select(0.0, STUDY_STEP / 2.0, (i32(row) & 1) == 1);
-    let u = (g.x - rect.x - shift) / STUDY_STEP;
-    let v = (g.z - rect.y) / STUDY_ROW_STEP - row;
-    let column = floor(u);
-    let upper = select(0u, 1u, fract(u) + v > 1.0);
-    let middle_x = rect.x + shift + (column + select(0.33, 0.67, upper == 1u)) * STUDY_STEP;
-    let middle_z = rect.y + (row + select(0.33, 0.67, upper == 1u)) * STUDY_ROW_STEP;
-    let middle_uv = (vec2<f32>(middle_x, middle_z) - rect.xy) / (rect.zw - rect.xy);
-    let depth = textureSampleLevel(world, world_sampler, middle_uv, 0.0).g;
-    // The depth term is 1 at the waterline, 0 deep (GFX-WATER-4.4).
-    var colour = params.study_water[2].rgb;
-    if depth > 0.7 {
-        colour = params.study_water[0].rgb;
-    } else if depth > 0.3 {
-        colour = params.study_water[1].rgb;
-    }
-    var h = (u32(i32(column) + 65536) * 73856093u) ^ (u32(i32(row) + 65536) * 19349663u)
-        ^ ((upper + 1u) * 83492791u);
-    h = (h ^ (h >> 13u)) * 1274126177u;
-    h = h ^ (h >> 16u);
-    colour *= 1.0 + params.study.y * (f32(h % 3u) - 1.0);
-    let to_light = -params.light_dir.xyz;
-    let d = params.light_color.rgb * saturate(to_light.y) + params.ambient.rgb;
-    let uv = (vec2<f32>(g.x, g.z) - rect.xy) / (rect.zw - rect.xy);
-    let visible = textureSampleLevel(world, world_sampler, uv, 0.0).r;
-    return vec4<f32>(saturate(d * colour * visible), 1.0);
-}
-
-// The ground study, round 2 (variants 4 to 6, study.z): the water one flat
-// surface over the ground (drawn under it in its own colour), its colour
-// pale to deep and its opacity from see-through to whole by the depth under
-// it, so that the shore is the line where the surface cuts the land; under
-// the sun and sky, no waves, no mirror, no highlight.
-fn study_surface(g: vec3<f32>) -> vec4<f32> {
-    let rect = params.world_rect;
-    let uv = (vec2<f32>(g.x, g.z) - rect.xy) / (rect.zw - rect.xy);
-    let texel = textureSampleLevel(world, world_sampler, uv, 0.0);
-    // The depth term: 1 at the waterline, 0 deep (GFX-WATER-4.4).
-    let deep = saturate(1.0 - texel.g);
-    var colour = mix(params.study_water[0].rgb, params.study_water[1].rgb, saturate(deep * 2.0));
-    colour = mix(colour, params.study_water[2].rgb, saturate(deep * 2.0 - 1.0));
-    // Half see-through at the waterline, so the line where the surface
-    // cuts the land shows; opaque only over the deepest ground.
-    var alpha = mix(0.5, 1.0, smoothstep(0.0, 1.0, deep));
-    if params.study.z > 6.5 {
-        // Round 3 (the hybrids): see-through further from the shore (the
-        // opacity rises slowly at first). The pale edge where the surface
-        // meets the land is drawn on the ground (terrain.wesl).
-        alpha = mix(0.3, 1.0, pow(smoothstep(0.0, 1.0, deep), 1.8));
-    }
-    let d = params.light_color.rgb * saturate(-params.light_dir.y) + params.ambient.rgb;
-    let visible = texel.r;
-    return vec4<f32>(saturate(d * colour * visible), saturate(alpha + 1.0 - visible));
-}
-
-// A development switch, not a hook: the look study's looks of the
-// materials (`look_materials.rs`; shader defs LOOK_TOY, LOOK_CEL). origtoy:
-// a glossy toy blue with the waves' ripples and a sharp highlight; cel2:
-// two flat blues by the depth and drawn foam: a band along the shore and a
-// thin line further out, both breathing in and out.
-fn look_water(in: VertexOutput, g: vec3<f32>) -> vec4<f32> {
-    let rect = params.world_rect;
-    let uv = (vec2<f32>(g.x, g.z) - rect.xy) / (rect.zw - rect.xy);
-    let texel = textureSampleLevel(world, world_sampler, uv, 0.0);
-    let deep = saturate(1.0 - texel.g);
-    let visible = texel.r;
-    let time = globals.time;
-    let day = (params.light_color.rgb + params.ambient.rgb) / vec3<f32>(1.54, 1.40, 1.38);
-    var colour = vec3<f32>(0.0);
-    var alpha = 1.0;
-    @if(LOOK_TOY) {
-        let st0 = rotate(vec2<f32>(g.x * 0.19, g.z * 0.17) * 0.3, params.rotation.x)
-            + params.drift.xy * time;
-        let st1 = rotate(vec2<f32>(g.z * 0.23, g.x * 0.19) * 0.3, params.rotation.y)
-            + params.drift.zw * time;
-        let n = normalize(0.5 * (wave_normal(textureSample(wave0, wave0_sampler, st0).rgb)
-            + wave_normal(textureSample(wave1, wave1_sampler, st1).rgb)) + vec3<f32>(0.0, 1.5, 0.0));
-        var base = mix(vec3<f32>(0.42, 0.78, 0.86), vec3<f32>(0.18, 0.62, 0.77), saturate(deep * 3.0));
-        base = mix(base, vec3<f32>(0.12, 0.49, 0.66), saturate(deep * 2.0 - 0.6));
-        let v = normalize(view.world_position.xyz - in.world_position);
-        let to_light = -params.light_dir.xyz;
-        let h = normalize(to_light + v);
-        let spec = pow(saturate(dot(h, n)), 90.0) * 0.9 + pow(saturate(dot(h, n)), 14.0) * 0.08;
-        colour = base * day * (0.85 + 0.15 * saturate(dot(n, to_light))) + params.light_color.rgb * spec;
-        alpha = mix(0.6, 0.97, saturate(deep * 4.0));
-    }
-    @if(LOOK_CEL) {
-        colour = select(vec3<f32>(0.227, 0.635, 0.910), vec3<f32>(0.165, 0.525, 0.800), deep > 0.45);
-        colour = select(vec3<f32>(0.45, 0.80, 0.95), colour, deep > 0.06);
-        let breathe = sin(time * 1.1 + (g.x + g.z) * 0.15);
-        let shore = deep < 0.03 + 0.012 * breathe;
-        let line = abs(deep - (0.12 + 0.02 * sin(time * 0.8 + g.x * 0.21))) < 0.008;
-        if shore || line {
-            colour = vec3<f32>(1.0);
-        }
-        colour *= day;
-        alpha = select(0.85, 1.0, deep > 0.06);
-    }
-    return vec4<f32>(saturate(colour * visible), saturate(alpha + 1.0 - visible));
-}
-
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let g = vec3<f32>(in.world_position.x, in.world_position.y, -in.world_position.z);
-    @if(LOOK_TOY) {
-        if params.mirror.x < 1.5 {
-            return look_water(in, g);
-        }
-    }
-    @if(LOOK_CEL) {
-        if params.mirror.x < 1.5 {
-            return look_water(in, g);
-        }
-    }
-    if params.study.x > 0.5 && params.mirror.x < 1.5 {
-        if params.study.z > 3.5 {
-            return study_surface(g);
-        }
-        return study_water(g);
-    }
     let time = globals.time;
     // GFX-WATER-4.2: two maps, each scaled from the world position, rotated
     // and shifted by its drift times the render time.
@@ -343,16 +206,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let s = saturate(pow(max(dot(h, n), 0.0), 16.0));
     colour += s * (1.0 - colour);
     alpha += 0.35 * s;
-
-    // Hook W18: a project's shore foam where the ground lies less than
-    // the reach below the water level (the depth term: 1 at the waterline,
-    // 0 about 2900 raw units down); none by default (strength 0).
-    if params.foam.w > 0.0 {
-        let below = (1.0 - depth) * 2900.0;
-        let f = saturate(1.0 - below / params.foam_reach.x) * params.foam.w;
-        colour = mix(colour, params.foam.rgb, f);
-        alpha = max(alpha, f);
-    }
 
     // GFX-WATER-4.6: fog of war.
     let visible = texel.r;

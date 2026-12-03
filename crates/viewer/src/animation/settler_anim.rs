@@ -16,12 +16,12 @@ pub const PICKUP: usize = 7;
 pub const PUT_DOWN: usize = 8;
 pub const HIT: usize = 9;
 
-/// GFX-ANIM-3.7: world units a dying settler sinks per second.
+/// World units a dying settler sinks per second (GFX-ANIM-3.7).
 pub const DYING_SINK: f32 = 0.35;
 
 /// GFX-ANIM-3.1: an action the logic requests, by its number (2 PutDown,
-/// 3 Pickup, 4..6 WorkLoop0..2, 7 Hit: the struck soldier of a duel round
-/// that scored, GFX-ANIM-3.8, Q-087 answered).
+/// 3 Pickup, 4..6 WorkLoop0..2, 7 Hit: the struck soldier of a duel round that
+/// scored, GFX-ANIM-3.8, Q-087).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
     PutDown,
@@ -53,8 +53,8 @@ pub struct SettlerState {
     pub under: bool,
     /// The dying state (6): the clip is kept.
     pub dying: bool,
-    /// GFX-ANIM-3.4: the base index the kind overrides (a rowing
-    /// carrier's), played looping.
+    /// The base index the kind overrides (a rowing carrier's), played looping
+    /// (GFX-ANIM-3.4).
     pub override_base: Option<usize>,
     /// The tick the request was set. A new request is a new choice, so its
     /// play-once clip starts again even when the view never saw the Stand
@@ -113,8 +113,8 @@ pub fn resolve<'a>(
 }
 
 /// GFX-ANIM-1.4: the integer weight of each probability:
-/// trunc(p x q + 0.5) with q = 1 / p_min as a 32-bit float (truncated
-/// toward zero; Q-088 answered).
+/// trunc(p x q + 0.5) with q = 1 / p_min as a 32-bit float (truncated toward
+/// zero; Q-088).
 pub fn weights(probabilities: &[f32]) -> Vec<u32> {
     let min = probabilities
         .iter()
@@ -163,8 +163,8 @@ impl Rng {
     }
 }
 
-/// GFX-ANIM-1.4, 3.3: a settler's random idle set: the bag of clip
-/// indices, the place in it and the wait before the next clip.
+/// A settler's random idle set: the bag of clip indices, the place in it and
+/// the wait before the next clip (GFX-ANIM-1.4, 3.3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RandomIdle {
     pub set: usize,
@@ -238,7 +238,7 @@ impl RandomIdle {
         Some(clip)
     }
 
-    /// GFX-ANIM-3.3: the next wait also covers the clip just chosen.
+    /// The next wait also covers the clip just chosen (GFX-ANIM-3.3).
     pub fn add_clip_time(&mut self, seconds: f32) {
         self.wait += seconds;
     }
@@ -249,15 +249,15 @@ fn delay(set: &RandomSet, rng: &mut Rng) -> f32 {
     set.min_delay + rng.unit() * (set.max_delay - set.min_delay)
 }
 
-/// GFX-ANIM-1.4, 3.3: the random set of a settler carrying `good`: the
-/// good's own set if there is one, else the one without an item.
+/// The random set of a settler carrying `good`: the good's own set if there is
+/// one, else the one without an item (GFX-ANIM-1.4, 3.3).
 pub fn random_set(sets: &[RandomSet], good: Option<&str>) -> Option<usize> {
     good.and_then(|g| sets.iter().position(|s| s.item.as_deref() == Some(g)))
         .or_else(|| sets.iter().position(|s| s.item.is_none()))
 }
 
-/// GFX-ANIM-3.2: what decides a clip change: the base index, the loop
-/// flag, good, profession and tribe.
+/// What decides a clip change: the base index, the loop flag, good, profession
+/// and tribe (GFX-ANIM-3.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClipChoice {
     pub base: usize,
@@ -280,7 +280,7 @@ pub struct SettlerVisual {
     /// the forester's `work_shovel`).
     pub entry: Option<String>,
     pub random: Option<RandomIdle>,
-    /// GFX-ANIM-3.7: metres sunk so far while dying.
+    /// Metres sunk so far while dying (GFX-ANIM-3.7).
     pub sunk: f32,
 }
 
@@ -388,11 +388,11 @@ mod tests {
         assert_eq!(v.clip.as_ref().map(|c| c.0.as_str()), Some("shovel"));
     }
 
-    /// GFX-ANIM-3.8f a, T19a: each of a builder's work steps is a request
-    /// of its own. When frames span several ticks and the one Stand tick
-    /// between two steps is not seen, the next step is still a new choice,
-    /// so the play-once hammer clip starts again instead of holding its
-    /// last frame for 55 ticks (play test 10, F8).
+    /// GFX-ANIM-3.8f a, GFX-ANIM T19a: each of a builder's work steps is a
+    /// request of its own. When frames span several ticks and the one Stand
+    /// tick between two steps is not seen, the next step is still a new choice,
+    /// so the play-once hammer clip starts again instead of holding its last
+    /// frame for 55 ticks.
     #[test]
     fn next_work_step_restarts_without_the_stand_tick() {
         let t = SettlerAnimations::read(
@@ -452,9 +452,9 @@ mod tests {
 
     /// GFX-ANIM T1: the Roman smith works with WorkLoop0Smith (mask 5); the
     /// African smith's mask excludes it and falls to WorkLoop0.
-    // spec: GFX-ANIM-1.2, GFX-ANIM-1.3 (T1)
+    // spec: GFX-ANIM-1.2, GFX-ANIM-1.3 (GFX-ANIM T1)
     #[test]
-    fn t1_profession_by_tribe() {
+    fn profession_by_tribe() {
         let t = table();
         let e = &t.entries;
         assert_eq!(
@@ -471,12 +471,12 @@ mod tests {
         );
     }
 
-    /// GFX-ANIM T2: a carrier with Wood walks WalkWood, stands StandWood,
-    /// hits with Hit (no HitWood). GFX-ANIM-1.2 (corrected): Bread has no
-    /// Stand entry, but WalkBread makes a list, so it walks WalkBread and
-    /// stands with the base clip.
+    /// GFX-ANIM T2: a carrier with Wood walks WalkWood, stands StandWood, hits
+    /// with Hit (no HitWood). GFX-ANIM-1.2: Bread has no Stand entry, but
+    /// WalkBread makes a list, so it walks WalkBread and stands with the base
+    /// clip.
     #[test]
-    fn t2_carried_good() {
+    fn carried_good() {
         let t = table();
         let e = &t.entries;
         assert_eq!(file(resolve(e, WALK, Some("Wood"), None, 0)), "walk_log");
@@ -496,10 +496,11 @@ mod tests {
         );
     }
 
-    /// GFX-ANIM-3.4, T15: a rowing carrier's override plays WorkLoop1Boat
-    /// moving and WorkLoop0Boat standing, looping, whatever the request.
+    /// GFX-ANIM-3.4, GFX-ANIM T15: a rowing carrier's override plays
+    /// WorkLoop1Boat moving and WorkLoop0Boat standing, looping, whatever the
+    /// request.
     #[test]
-    fn t15_boat_override_loops() {
+    fn boat_override_loops() {
         let t = SettlerAnimations::read(
             r#"<a><Animations>
             <Animation name="Walk" filename="walk"/>
@@ -567,13 +568,13 @@ mod tests {
         assert_eq!(base_index(&s(None, false, true, false, true)), None);
     }
 
-    /// GFX-ANIM-1.4 (Q-088 answered), T5's bag: the shipped set's weights
-    /// 1, 20, 10 (0.01, 0.2, 0.1 with q = 100: 0.2 x 100 + 0.5 truncates
-    /// to 20), a bag of 3 x 1 + 4 x 20 + 4 x 10 = 123 with clip 2 (index
-    /// 1) 20 times, reshuffled after 123 picks.
-    // spec: GFX-ANIM-1.4, GFX-ANIM-3.3 (T5)
+    /// GFX-ANIM-1.4 (Q-088), T5's bag: the shipped set's weights 1, 20, 10
+    /// (0.01, 0.2, 0.1 with q = 100: 0.2 x 100 + 0.5 truncates to 20), a bag of
+    /// 3 x 1 + 4 x 20 + 4 x 10 = 123 with clip 2 (index 1) 20 times, reshuffled
+    /// after 123 picks.
+    // spec: GFX-ANIM-1.4, GFX-ANIM-3.3 (GFX-ANIM T5)
     #[test]
-    fn t5_random_bag() {
+    fn random_bag() {
         let t = table();
         let set = &t.random[0];
         let w = weights(&set.clips.iter().map(|c| c.1).collect::<Vec<_>>());

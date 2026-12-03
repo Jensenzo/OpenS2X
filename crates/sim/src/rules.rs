@@ -11,28 +11,27 @@ use crate::{
 /// Global settings the simulation uses, in its own units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
-    /// TRN-MOVE-1.1: walking progress per tick, in millionths of a step.
+    /// Walking progress per tick, in millionths of a step (TRN-MOVE-1.1).
     pub settler_speed: u32,
     /// Ticks of the pickup-time and drop-time actions (TRN-CARRY intro:
     /// timed actions last `ceil(duration)` ticks).
     pub pickup_ticks: u32,
     pub drop_ticks: u32,
-    /// TRN-ROAD-5.2: wares one flag holds.
+    /// Wares one flag holds (TRN-ROAD-5.2).
     pub flag_package_limit: u32,
-    /// ECO-HQ-4.3, 4.6: ticks of the bulldoze-time and construct-time
-    /// actions.
+    /// Ticks of the bulldoze-time and construct-time actions (ECO-HQ-4.3, 4.6).
     pub bulldoze_ticks: u32,
     pub construct_ticks: u32,
-    /// ECO-FOOD-4.2: `cfg_setFishingDistance`, fields around a fishing spot
-    /// that may hold the fish.
+    /// `cfg_setFishingDistance`, fields around a fishing spot that may hold the
+    /// fish (ECO-FOOD-4.2).
     pub fishing_distance: u32,
     /// MIL-CON-5.4: ticks per turn step of a catapult (plus one), and per
     /// field of a stone's flight (`cfg_setCatapultRotationTimeFactor`,
     /// `cfg_setCatapultFlightTimeFactor`).
     pub catapult_turn_ticks: u32,
     pub catapult_flight_ticks: u32,
-    /// TRN-CARRY-7.1 (T31a): the doodad a dying settler leaves
-    /// (`cfg_setSettlerSkeletonDoodad`), if any.
+    /// The doodad a dying settler leaves (`cfg_setSettlerSkeletonDoodad`), if
+    /// any (TRN-CARRY-7.1).
     pub skeleton_doodad: Option<u32>,
 }
 
@@ -67,10 +66,10 @@ pub struct Rules {
     pub settings: Settings,
     /// ECO-HQ-1.1: the building type every player starts with (`castle`).
     pub headquarters: Option<u32>,
-    /// ECO-HQ-2.1: the headquarters' base stock, (good, count) in order.
+    /// The headquarters' base stock, (good, count) in order (ECO-HQ-2.1).
     pub start_stock: Vec<(u32, u32)>,
-    /// ECO-HQ-4.5: the goods plank and stone, which the main part of a
-    /// construction site takes in this order.
+    /// The goods plank and stone, which the main part of a construction site
+    /// takes in this order (ECO-HQ-4.5).
     pub plank: Option<u32>,
     pub stone: Option<u32>,
     /// What the scripts say about each good, by id.
@@ -78,61 +77,34 @@ pub struct Rules {
     pub roles: Roles,
     /// Deposit types (`deposits.lua`).
     pub deposit_kinds: Vec<DepositKind>,
-    /// ECO-OUT-4.5: the tree kinds of tree types 0 to 3, and the kind for
-    /// any other type.
+    /// The tree kinds of tree types 0 to 3, and the kind for any other type
+    /// (ECO-OUT-4.5).
     pub tree_families: Vec<Vec<u32>>,
     pub default_tree: Option<u32>,
     /// ECO-PROD: goods by role in the production rules.
     pub production: ProductionRules,
-    /// ECO-FOOD-7.4: the ship record of the scripts.
+    /// The ship record of the scripts (ECO-FOOD-7.4).
     pub ship: ShipRules,
-    /// ECO-DIST-2.1: the six distribution tables with their defaults.
+    /// The six distribution tables with their defaults (ECO-DIST-2.1).
     pub distribution: Vec<DistributionRules>,
     /// ECO-DIST-2.1: the key of every building under construction
     /// (`construction`).
     pub construction: Option<u32>,
-    /// MIL-SOL-1.1: the five soldier ranks.
+    /// The five soldier ranks (MIL-SOL-1.1).
     pub military: MilitaryRules,
-    /// ECO-FOOD-5.7: the animal kinds.
+    /// The animal kinds (ECO-FOOD-5.7).
     pub animals: Vec<AnimalKind>,
     /// ECO-SPC: geologists and scouts.
     pub specialists: SpecialistRules,
-    /// A project's recipe for a building type (hook H6, `docs/extending.md`
+    /// A project's recipe for a building type (`docs/extending.md`
     /// "New building types"): what one product of the type consumes, (good,
     /// count) in order, in place of its product's cost list (ECO-PROD-2.1).
     /// Empty in the original's rules.
     pub recipes: BTreeMap<u32, Vec<(u32, u32)>>,
-    /// A project's recipes a player chooses between per building (hook W20,
-    /// `docs/extending.md` "Recipes a player chooses"): by building type, in
-    /// the order the overlay added them. Empty in the original's rules.
-    pub recipe_sets: BTreeMap<u32, Vec<Recipe>>,
-    /// A project's deepening of a mine type (hook W15, `docs/extending.md`
-    /// "Deepening a mine"), by building type. Empty in the original's rules.
-    pub deepenings: BTreeMap<u32, crate::Deepening>,
-    /// A project's group goods in recipes (hook W16, `docs/extending.md`
-    /// "A group good in a recipe"): each group a recipe takes, with its
-    /// member goods in good order. An order of such a group is served by
-    /// any member a warehouse holds. Empty in the original's rules.
-    pub recipe_groups: BTreeMap<u32, Vec<u32>>,
-    /// Hook W16: how many of each good a player keeps back from the orders
-    /// of a recipe group (by member good). Empty in the original's rules.
-    pub recipe_keep: BTreeMap<u32, u32>,
-    /// A project's paving rule (hook W19, `docs/extending.md` "Paved
-    /// roads"). None in the original's rules.
-    pub paving: Option<crate::PavingRule>,
 }
 
-/// Hook W20: one recipe of a type's set: the product one cycle makes and
-/// what it consumes, (good, count) in order (in place of the product's
-/// cost list, ECO-PROD-2.1). Not part of the original game.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Recipe {
-    pub product: u32,
-    pub inputs: Vec<(u32, u32)>,
-}
-
-/// ECO-FOOD-7.4: what the ship record (`ship.lua`) gives the shipyard's
-/// work: one trip per plank of a part.
+/// What the ship record (`ship.lua`) gives the shipyard's work: one trip per
+/// plank of a part (ECO-FOOD-7.4).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ShipRules {
     /// `sh_setSpeed` in millionths of a step per tick (SHIP-3.1), 180 000
@@ -222,11 +194,6 @@ impl Rules {
             animals: Vec::new(),
             specialists: SpecialistRules::default(),
             recipes: BTreeMap::new(),
-            recipe_sets: BTreeMap::new(),
-            deepenings: BTreeMap::new(),
-            recipe_groups: BTreeMap::new(),
-            recipe_keep: BTreeMap::new(),
-            paving: None,
         }
     }
 }

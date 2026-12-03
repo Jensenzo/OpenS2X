@@ -1,12 +1,11 @@
 //! `s2-app look-measure DIR [--masks MASKS]`: the look comparison's measure
-//! (F53, `scripts/look-compare.sh`): for every pair `DIR/original/<stem>.png`
-//! and `DIR/ours/<stem>.png`, the mean colour of the scene's regions and,
-//! where the depth-bin mask `MASKS/mask-<stem>.png` exists, of the water by
-//! the depth of the ground under it (`GFX-water.md` GFX-WATER-2.6c, T20),
-//! the original's against ours. Prints a Markdown table with the ratio
-//! original / ours and two pass columns: every channel within 3 %, and the
-//! same with a dark channel (the original's mean below 30 levels) passing
-//! within 1 level.
+//! (`scripts/look-compare.sh`): for every pair `DIR/original/<stem>.png` and
+//! `DIR/ours/<stem>.png`, the mean colour of the scene's regions and, where the
+//! depth-bin mask `MASKS/mask-<stem>.png` exists, of the water by the depth of
+//! the ground under it (`GFX-water.md` GFX-WATER-2.6c), the original's against
+//! ours. Prints a Markdown table with the ratio original / ours and two pass
+//! columns: every channel within 3 %, and the same with a dark channel (the
+//! original's mean below 30 levels) passing within 1 level.
 //!
 //! Every region and every water sample is clear of the original's
 //! interface (2.6c): a region that is not is refused, so no measure takes
@@ -24,7 +23,7 @@ pub type Regions = &'static [(&'static str, [u32; 4])];
 /// The scene's regions, by the camera's name (the stem's last part): x, y,
 /// w, h in a 2560 x 1440 picture. The single "water" box of cell63 is
 /// replaced by the depth bins (T20); the farm's "dirt" box is dropped (it
-/// measured the doodads' poses and a building, 2026-11-11).
+/// measured the doodads' poses and a building).
 pub const SCENES: [(&str, Regions); 3] = [
     (
         "cell63",
@@ -72,11 +71,11 @@ const MASK_STEP: u32 = 4;
 /// Fewer samples than this in a bin: shown, not judged (T20: "too few").
 const FEW: u64 = 50;
 
-/// GFX-WATER-2.6c (E-gfx-049): the original's interface in a picture of
-/// `width` x `height` (measured at 2560 x 1440): a frame of 12 pixels on
-/// every side, the ornaments' boxes in the two bottom corners (80 wide, 160
-/// high) and the button bar's box at the bottom centre (560 wide, 120
-/// high), as x0, y0, x1, y1 (end exclusive).
+/// GFX-WATER-2.6c: the original's interface in a picture of `width` x `height`
+/// (measured at 2560 x 1440): a frame of 12 pixels on every side, the
+/// ornaments' boxes in the two bottom corners (80 wide, 160 high) and the
+/// button bar's box at the bottom centre (560 wide, 120 high), as x0, y0, x1,
+/// y1 (end exclusive).
 pub fn interface(width: u32, height: u32) -> [[u32; 4]; 7] {
     let (w, h) = (width, height);
     let (cx, frame) = (w / 2, 12);
@@ -134,8 +133,8 @@ pub fn within_3(original: [f64; 3], ours: [f64; 3]) -> bool {
     (0..3).all(|c| (0.97..=1.03).contains(&(original[c] / ours[c].max(1e-9))))
 }
 
-/// [`within_3`], except that a channel whose original mean is below 30
-/// levels passes within 1 level (2026-11-10, T20).
+/// [`within_3`], except that a channel whose original mean is below 30 levels
+/// passes within 1 level (T20).
 pub fn within_3_or_level(original: [f64; 3], ours: [f64; 3]) -> bool {
     (0..3).all(|c| {
         if original[c] < 30.0 {
@@ -156,6 +155,7 @@ struct Row {
 }
 
 /// The table of every pair of `dir` (and `masks`, if given).
+#[expect(clippy::too_many_lines)]
 pub fn measure(dir: &str, masks: Option<&str>) -> Result<String, String> {
     let mut stems: Vec<String> = std::fs::read_dir(format!("{dir}/original"))
         .map_err(|e| format!("{dir}/original: {e}"))?
@@ -315,10 +315,10 @@ mod tests {
         }
     }
 
-    // GFX-WATER-2.6c (E-gfx-049): no region touches the original's
-    // interface in the 2560 x 1440 pictures: the 12-pixel frame, the bottom
-    // corner boxes (0 .. 80 and 2480 .. 2560 x 1280 .. 1440) and the bar's
-    // box (1000 .. 1560 x 1320 .. 1440). The farm has no dirt box any more.
+    // GFX-WATER-2.6c: no region touches the original's interface in the 2560 x
+    // 1440 pictures: the 12-pixel frame, the bottom corner boxes (0 .. 80 and
+    // 2480 .. 2560 x 1280 .. 1440) and the bar's box (1000 .. 1560 x 1320 ..
+    // 1440). The farm has no dirt box any more.
     // spec: GFX-WATER-2.6c
     #[test]
     fn every_region_is_clear_of_the_interface() {
@@ -338,10 +338,10 @@ mod tests {
         assert!(!on_interface([100, 1150, 500, 120], 2560, 1440));
     }
 
-    // T20: a bin's samples are the picture's pixels (4i, 4j) where the mask
-    // holds its number; 0, 1 and 2 are no water bin; a sample on the
+    // GFX-WATER T20: a bin's samples are the picture's pixels (4i, 4j) where
+    // the mask holds its number; 0, 1 and 2 are no water bin; a sample on the
     // interface is left out.
-    // spec: GFX-WATER-2.6c (T20)
+    // spec: GFX-WATER-2.6c (GFX-WATER T20)
     #[test]
     fn the_water_is_measured_by_depth_bin() {
         // 400 x 400: the frame, the corner boxes (y from 240) and the bar
@@ -367,7 +367,7 @@ mod tests {
 
     // The two pass columns: every channel within 3 %, and with a dark
     // channel (the original below 30 levels) passing within 1 level.
-    // spec: GFX-WATER-2.6c (T20)
+    // spec: GFX-WATER-2.6c (GFX-WATER T20)
     #[test]
     fn a_dark_channel_passes_within_a_level() {
         assert!(within_3([100.0, 50.0, 40.0], [98.0, 51.0, 39.5]));

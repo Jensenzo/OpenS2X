@@ -140,9 +140,8 @@ refused; it changes nothing then.
 | `garrison(f)`, `military_at(f)`, `duels()`, `catapult_at(f)` | the military (MIL) |
 | `statistics(p)`, `tribe(p)`, `soldier_rank(good)` | per player |
 | `players()`, `team_of(p)` | the players of the game in player order; a player's team (its index, none for a player without one) (CAM-3.6a, CAM-4.3a) |
-| `recipe(type)`, `recipe_set(type)`, `chosen_recipe(f)` | a project's recipe of a type (H6), its recipe set and the recipe a building works (W20); none in the original's game |
-| `deepening(type)`, `mine_deepening(f)`, `can_deepen(p, f)` | a project's mine deepening (W15) |
-| `paving_rule()`, `is_paved(n)`, `paving_work(n)`, `can_pave(p, f)` | a project's paving rule and paved roads, by the road's object number (W19) |
+| `recipe(type)` | a project's recipe of a type; none in the original's game |
+| `upgrade_target(p, f)`, `upgrading(f)` | the type a building can be upgraded to now, or why not, and the one it is being upgraded to (MIL-UPG-1.2; a project's workshops and mines: `docs/extending.md`, "Upgrading a building") |
 
 The records these return (`Building`, `ConstructionSite`, `Road`, `Ware`,
 `Deposit`, `Animal`, `Ship`, `Vessel`, `Harbour`, ...) are spec objects; their

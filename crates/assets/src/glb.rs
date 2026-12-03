@@ -1,4 +1,4 @@
-//! A project's own model as binary glTF 2.0 (`.glb`), hook W30: its node
+//! A project's own model as binary glTF 2.0 (`.glb`): its node
 //! tree, the triangles of each mesh with their normals, texture
 //! coordinates and vertex colours, the embedded images and the node
 //! animations (translation, rotation, scale). Not an original file format:
@@ -8,8 +8,11 @@
 //!
 //! Read as the glTF 2.0 specification lays it out: a 12-byte header, a JSON
 //! chunk and one binary chunk; accessors of floats or of (normalized)
-//! integers; no sparse accessors, no external buffers, no skins or morph
-//! targets (a skin is ignored; the engine moves whole objects).
+//! integers; no sparse accessors, no external buffers, no morph targets.
+//! A skin is read (its joints and inverse bind matrices, each vertex's
+//! joint of most weight) but drawn only as rigid parts: a figure's file
+//! whose every vertex follows one joint is cut into one part per joint
+//! ([`Glb::rigid_skins`]); the engine moves whole objects.
 
 use crate::json::{self, Value};
 
@@ -19,6 +22,8 @@ pub struct Node {
     pub name: String,
     pub parent: Option<usize>,
     pub mesh: Option<usize>,
+    /// The skin its mesh is bound to (glTF `skin`).
+    pub skin: Option<usize>,
     pub translation: [f32; 3],
     /// x, y, z, w.
     pub rotation: [f32; 4],
@@ -35,6 +40,18 @@ pub struct Primitive {
     pub colours: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub material: Option<usize>,
+    /// Per vertex the slot in its skin's joints (`JOINTS_0`) of the most
+    /// weight (`WEIGHTS_0`); empty without a skin.
+    pub joints: Vec<u32>,
+}
+
+/// A skin: its joints (nodes) and per joint the inverse bind matrix
+/// (column major, from the mesh's frame to the joint's).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skin {
+    pub name: String,
+    pub joints: Vec<usize>,
+    pub inverse_bind: Vec<[f32; 16]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,9 +122,117 @@ pub struct Glb {
     pub materials: Vec<Material>,
     pub images: Vec<Image>,
     pub animations: Vec<Animation>,
+    pub skins: Vec<Skin>,
+}
+
+/// A point times a column-major matrix.
+fn transform(m: &[f32; 16], p: [f32; 3], w: f32) -> [f32; 3] {
+    [0, 1, 2].map(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * w)
 }
 
 impl Glb {
+    /// A skinned mesh whose every triangle follows one joint (a
+    /// figure of rigid parts made as one skinned mesh) cut into one part
+    /// per joint: a new node under the joint (no own move) holds that
+    /// joint's triangles in the joint's frame (the inverse bind matrix
+    /// applied), and the skinned node keeps no mesh. A triangle's joint is
+    /// its first corner's. Returns the parts made (0: nothing skinned).
+    pub fn rigid_skins(&mut self) -> usize {
+        let mut made = 0;
+        for n in 0..self.nodes.len() {
+            let (Some(mesh), Some(skin)) = (self.nodes[n].mesh, self.nodes[n].skin) else {
+                continue;
+            };
+            let Some(skin) = self.skins.get(skin).cloned() else {
+                continue;
+            };
+            let Some(source) = self.meshes.get(mesh).cloned() else {
+                continue;
+            };
+            if source
+                .primitives
+                .iter()
+                .any(|p| p.joints.len() != p.positions.len())
+            {
+                continue;
+            }
+            for (slot, &joint) in skin.joints.iter().enumerate() {
+                let Some(m) = skin.inverse_bind.get(slot) else {
+                    continue;
+                };
+                let mut primitives = Vec::new();
+                for p in &source.primitives {
+                    let mut out = Primitive {
+                        material: p.material,
+                        ..Primitive::default()
+                    };
+                    let mut map = std::collections::HashMap::new();
+                    for tri in p.indices.as_chunks::<3>().0 {
+                        if p.joints[tri[0] as usize] as usize != slot {
+                            continue;
+                        }
+                        for &i in tri {
+                            let i = i as usize;
+                            let k = *map.entry(i).or_insert_with(|| {
+                                out.positions.push(transform(m, p.positions[i], 1.0));
+                                if let Some(nv) = p.normals.get(i) {
+                                    let t = transform(m, *nv, 0.0);
+                                    let l = (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt();
+                                    out.normals.push(t.map(|c| c / l.max(1e-12)));
+                                }
+                                out.uvs.push(p.uvs.get(i).copied().unwrap_or([0.0; 2]));
+                                out.colours
+                                    .push(p.colours.get(i).copied().unwrap_or([1.0; 4]));
+                                out.positions.len() as u32 - 1
+                            });
+                            out.indices.push(k);
+                        }
+                    }
+                    if !out.indices.is_empty() {
+                        primitives.push(out);
+                    }
+                }
+                if primitives.is_empty() || joint >= self.nodes.len() {
+                    continue;
+                }
+                self.meshes.push(Mesh {
+                    name: format!("{}@{}", source.name, self.nodes[joint].name),
+                    primitives,
+                });
+                self.nodes.push(Node {
+                    name: format!("{}_part", self.nodes[joint].name),
+                    parent: Some(joint),
+                    mesh: Some(self.meshes.len() - 1),
+                    skin: None,
+                    translation: [0.0; 3],
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: [1.0; 3],
+                });
+                made += 1;
+            }
+            self.nodes[n].mesh = None;
+            self.nodes[n].skin = None;
+        }
+        made
+    }
+
+    /// A copy of the clip `from` named `to` (one of the engine's
+    /// motions played by a clip of the file's own name; `from` stays, and a
+    /// clip `to` the file had is replaced); false when the file has no clip
+    /// `from`.
+    pub fn alias_animation(&mut self, from: &str, to: &str) -> bool {
+        match self.animations.iter().position(|a| a.name == from) {
+            Some(i) => {
+                let mut a = self.animations[i].clone();
+                a.name = to.to_owned();
+                self.animations.retain(|x| x.name != to);
+                self.animations.push(a);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// The nodes with parents before their children (depth first, roots in
     /// file order).
     pub fn ordered_nodes(&self) -> Vec<usize> {
@@ -202,6 +327,7 @@ fn fixed<const N: usize>(v: Option<&Value>, default: [f32; N]) -> Result<[f32; N
 }
 
 impl Reader<'_> {
+    #[expect(clippy::too_many_lines)]
     fn read(&self) -> Result<Glb, String> {
         let mut nodes = Vec::new();
         for v in list(self.root, "nodes") {
@@ -215,6 +341,7 @@ impl Reader<'_> {
                 name: name_of(v),
                 parent: None,
                 mesh: v.get("mesh").and_then(Value::as_usize),
+                skin: v.get("skin").and_then(Value::as_usize),
                 translation: fixed(v.get("translation"), [0.0; 3])?,
                 rotation: fixed(v.get("rotation"), [0.0, 0.0, 0.0, 1.0])?,
                 scale: fixed(v.get("scale"), [1.0; 3])?,
@@ -239,6 +366,7 @@ impl Reader<'_> {
             materials: Vec::new(),
             images: Vec::new(),
             animations: Vec::new(),
+            skins: Vec::new(),
         };
         if glb_nodes.ordered_nodes().len() != nodes.len() {
             return Err("the node tree has a cycle".into());
@@ -350,12 +478,43 @@ impl Reader<'_> {
                 channels,
             });
         }
+        let mut skins = Vec::new();
+        for v in list(self.root, "skins") {
+            let joints: Vec<usize> = list(v, "joints")
+                .iter()
+                .map(|j| j.as_usize().filter(|&j| j < nodes.len()))
+                .collect::<Option<_>>()
+                .ok_or("a skin with a bad joint")?;
+            let identity = {
+                let mut m = [0.0; 16];
+                for i in 0..4 {
+                    m[5 * i] = 1.0;
+                }
+                m
+            };
+            let inverse_bind = match v.get("inverseBindMatrices").and_then(Value::as_usize) {
+                Some(a) => {
+                    let (f, n) = self.floats(Some(a))?;
+                    if n != 16 || f.len() != joints.len() * 16 {
+                        return Err(format!("skin {}: bad inverse bind matrices", name_of(v)));
+                    }
+                    f.as_chunks::<16>().0.to_vec()
+                }
+                None => vec![identity; joints.len()],
+            };
+            skins.push(Skin {
+                name: name_of(v),
+                joints,
+                inverse_bind,
+            });
+        }
         Ok(Glb {
             nodes,
             meshes,
             materials,
             images,
             animations,
+            skins,
         })
     }
 
@@ -399,6 +558,7 @@ impl Reader<'_> {
             Some("VEC2") => 2,
             Some("VEC3") => 3,
             Some("VEC4") => 4,
+            Some("MAT4") => 16,
             other => return Err(format!("accessor type {other:?}")),
         };
         let kind = a
@@ -532,12 +692,36 @@ impl Reader<'_> {
             }
             None => vec![[1.0; 4]; count],
         };
+        // The joint of most weight per vertex (a rigid part: weight 1 on
+        // one joint).
+        let joints = match (attribute("JOINTS_0"), attribute("WEIGHTS_0")) {
+            (Some(j), w) => {
+                let (_, n, ints) = self.accessor(j)?;
+                let weights = match w {
+                    Some(w) => self.floats(Some(w))?.0,
+                    None => vec![1.0; ints.len()],
+                };
+                if n != 4 || weights.len() != ints.len() {
+                    return Err("JOINTS_0 and WEIGHTS_0 do not match".into());
+                }
+                ints.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(weights.as_chunks::<4>().0)
+                    .map(|(j, w)| {
+                        let best = (0..4).fold(0, |b, k| if w[k] > w[b] { k } else { b });
+                        j[best]
+                    })
+                    .collect()
+            }
+            (None, _) => Vec::new(),
+        };
         let indices = match p.get("indices").and_then(Value::as_usize) {
             Some(i) => self.accessor(i)?.2,
             None => (0..count as u32).collect(),
         };
         if indices.iter().any(|&i| i as usize >= count)
-            || [normals.len(), uvs.len(), colours.len()]
+            || [normals.len(), uvs.len(), colours.len(), joints.len()]
                 .iter()
                 .any(|&l| l != count && l != 0)
         {
@@ -550,6 +734,7 @@ impl Reader<'_> {
             colours,
             indices,
             material: p.get("material").and_then(Value::as_usize),
+            joints,
         })
     }
 }
@@ -565,7 +750,7 @@ mod tests {
         std::fs::read(path).expect("tests/models/facets.glb")
     }
 
-    // spec: none (hook W30: a project's .glb: nodes, meshes, vertex colours, images, node clips)
+    // spec: none (a replaced model: a project's .glb: nodes, meshes, vertex colours, images, node clips)
     #[test]
     fn reads_the_test_model() {
         let glb = load(&fixture()).expect("loads");
@@ -602,7 +787,90 @@ mod tests {
         assert!(glb.animation("Working").is_some());
     }
 
-    // spec: none (hook W30: a broken file is refused, not drawn)
+    // spec: none (a replaced figure: a skinned figure of rigid parts is cut into one
+    // part per joint, in the joint's frame; clips can be renamed)
+    #[test]
+    fn a_rigid_skin_becomes_parts() {
+        let node = |name: &str, parent, mesh, skin| Node {
+            name: name.into(),
+            parent,
+            mesh,
+            skin,
+            translation: [0.0; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+        };
+        // The inverse bind matrix of a joint standing at y = 2: a move by -2.
+        let mut at2 = [0.0; 16];
+        for i in 0..4 {
+            at2[5 * i] = 1.0;
+        }
+        at2[13] = -2.0;
+        let identity = {
+            let mut m = [0.0; 16];
+            for i in 0..4 {
+                m[5 * i] = 1.0;
+            }
+            m
+        };
+        let mut glb = Glb {
+            nodes: vec![
+                node("root", None, None, None),
+                node("arm", Some(0), None, None),
+                node("body", None, Some(0), Some(0)),
+            ],
+            meshes: vec![Mesh {
+                name: "figure".into(),
+                primitives: vec![Primitive {
+                    positions: vec![
+                        [0.0, 0.0, 0.0],
+                        [1.0, 0.0, 0.0],
+                        [0.0, 1.0, 0.0],
+                        [0.0, 2.0, 0.0],
+                        [1.0, 2.0, 0.0],
+                        [0.0, 3.0, 0.0],
+                    ],
+                    normals: vec![[0.0, 0.0, 1.0]; 6],
+                    uvs: vec![[0.1, 0.2]; 6],
+                    colours: vec![[1.0; 4]; 6],
+                    indices: vec![0, 1, 2, 3, 4, 5],
+                    material: Some(0),
+                    joints: vec![0, 0, 0, 1, 1, 1],
+                }],
+            }],
+            materials: Vec::new(),
+            images: Vec::new(),
+            animations: vec![Animation {
+                name: "carrier_carry".into(),
+                channels: Vec::new(),
+            }],
+            skins: vec![Skin {
+                name: "s".into(),
+                joints: vec![0, 1],
+                inverse_bind: vec![identity, at2],
+            }],
+        };
+        assert_eq!(glb.rigid_skins(), 2);
+        // The skinned node keeps no mesh; each joint has a part under it.
+        assert_eq!(glb.nodes[2].mesh, None);
+        let arm_part = glb.node("arm_part").expect("arm's part");
+        assert_eq!(glb.nodes[arm_part].parent, Some(1));
+        let p = &glb.meshes[glb.nodes[arm_part].mesh.unwrap()].primitives[0];
+        // In the arm's frame: moved down by 2.
+        assert_eq!(
+            p.positions,
+            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+        );
+        assert_eq!(p.uvs[0], [0.1, 0.2]);
+        assert_eq!(p.material, Some(0));
+        // A file without a skin: nothing to do.
+        assert_eq!(glb.rigid_skins(), 0);
+        assert!(glb.alias_animation("carrier_carry", "WalkCarry"));
+        assert!(glb.animation("WalkCarry").is_some());
+        assert!(!glb.alias_animation("missing", "Walk"));
+    }
+
+    // spec: none (a replaced model: a broken file is refused, not drawn)
     #[test]
     fn refuses_what_is_not_a_glb() {
         assert!(load(b"").is_err());

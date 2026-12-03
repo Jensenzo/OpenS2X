@@ -5,6 +5,7 @@
 //! the command log (`specs/TER-territory.md`, `MIL-soldiers.md` show up
 //! once the two sides' land meets).
 
+use s2_sim::grid::direction::FLAG_DIRECTION;
 use s2_sim::grid::{self, Point};
 use s2_sim::{BuildingSize, Command, PlayerId, World};
 
@@ -19,8 +20,6 @@ const ROAD_TRIES: usize = 6;
 /// The names the scripts give the military building types, in the order the
 /// scenario builds them: a guard house, a tower after every third one.
 const BUILDINGS: [&str; 2] = ["GuardHouse", "Tower"];
-/// MAP-GRID-1.6: the flag of a building is its neighbour in this direction.
-const FLAG_DIRECTION: u8 = 1;
 
 /// What a run did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -121,6 +120,9 @@ fn expand_once(
         })
         .filter(|f| !report.unreachable.contains(f))
         .filter(|&f| world.check_building(player, f, size).is_ok())
+        // A player picks another field than one the build menu greys for a
+        // military building near it (ECO-PLACE-6.3).
+        .filter(|&f| !(world.counts_as_military(id) && world.military_near(f)))
         .min_by_key(|&f| (grid::distance(f, enemy), f))?;
     let outcome = step_with(
         world,
@@ -295,7 +297,7 @@ const HUMAN_SITES: usize = 4;
 const HUMAN_ROAD_TRIES: u32 = 4;
 
 /// A scripted player that builds like a person at the screen would: the
-/// [`HUMAN_ORDER`] near the headquarters (military buildings at the edge of
+/// `HUMAN_ORDER` near the headquarters (military buildings at the edge of
 /// its land), each joined by a road from its flag to a flag of the network
 /// or into the middle of a road (which splits it), and flags set on every
 /// other field of each new road. Only commands a player can give, through

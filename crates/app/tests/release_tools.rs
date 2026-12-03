@@ -50,6 +50,18 @@ fn the_notes_are_the_preface_and_the_section() {
     let out = script("changelog.py", &["--notes", "0.9.5", "--file", path]);
     let check_new = script("changelog.py", &["--check", "0.9.6", "--file", path]);
     let check_missing = script("changelog.py", &["--check", "0.9.7", "--file", path]);
+    // The breaking changes of a release must be named in its section; a line
+    // "none: ..." asks for nothing.
+    let breaking = dir.join("breaking.txt");
+    let named = |lines: &str| {
+        std::fs::write(&breaking, lines).unwrap();
+        let list = breaking.to_str().unwrap();
+        let args = ["--check", "0.9.5", "--file", path, "--breaking", list];
+        script("changelog.py", &args).status.code()
+    };
+    assert_eq!(named("0.9.5 | none: the `docs` only\n"), Some(0));
+    assert_eq!(named("0.9.5 | the `view` draws differently\n"), Some(0));
+    assert_eq!(named("0.9.5 | `World::other` is gone\n"), Some(1));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
         out.status.success(),

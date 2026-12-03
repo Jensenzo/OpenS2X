@@ -1,21 +1,29 @@
 //! Where buildings and flags may be placed (`specs/ECO-building-placement.md`).
 
+#![warn(missing_docs)]
+
 use crate::float::Bits;
+use crate::grid::direction::{FLAG_DIRECTION, NORTH_EAST, NORTH_WEST, WEST};
 use crate::grid::{self, Point};
 use crate::map::state;
 use crate::{Building, PlayerId, Rejection, World, NOT_GENERAL};
 
-/// ECO-PLACE-6.2: the military clearance, in fields: no military type
-/// within this distance of another military building or site.
+/// The military clearance, in fields: no military type within this distance of
+/// another military building or site (ECO-PLACE-6.2).
 pub const MILITARY_CLEARANCE: u32 = 4;
 
 /// Plot size class of a building type (`bp_setSize`, ECO-PLACE rules intro).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuildingSize {
+    /// Fits on a small plot.
     Small,
+    /// Needs a medium plot.
     Medium,
+    /// Needs a large plot.
     Large,
+    /// Stands on a mine plot in the mountains.
     Mine,
+    /// Needs a harbour plot.
     Harbor,
 }
 
@@ -24,35 +32,39 @@ pub enum BuildingSize {
 pub struct BuildingType {
     /// The script id (`bp_create`).
     pub id: u32,
+    /// The plot it needs.
     pub size: BuildingSize,
-    /// ECO-HQ-4.1: frame materials (`bp_addFrameCost`) and main materials
-    /// (`bp_addCost`), as (good, count) in script order.
+    /// The frame materials (`bp_addFrameCost`), as (good, count) in script order
+    /// (ECO-HQ-4.1).
     pub frame_costs: Vec<(u32, u32)>,
+    /// The main materials (`bp_addCost`), as [`BuildingType::frame_costs`].
     pub costs: Vec<(u32, u32)>,
-    /// ECO-HQ-3.1, 3.3: fields claimed and uncovered; 0 for none.
+    /// The radius in fields it claims; 0 for none (ECO-HQ-3.1, 3.3).
     pub territory_range: u32,
+    /// The radius in fields it uncovers; 0 for none.
     pub explore_radius: u32,
     /// MIL-SOL-2.3: `bp_setSoldierLimit`, the most soldiers it asks for; 0
     /// for none.
     pub soldier_limit: u32,
-    /// ECO-REQ-1.4: the worker profession (`bp_setWorker`) and how many
-    /// (`bp_setWorkerLimit`).
+    /// The worker's profession (`bp_setWorker`, ECO-REQ-1.4).
     pub worker: Option<u32>,
+    /// How many workers it asks for (`bp_setWorkerLimit`).
     pub worker_limit: u32,
     /// ECO-REQ-3.2: a warehouse once finished (`bp_setDepot`).
     pub warehouse: bool,
-    /// ECO-REQ-4.1: construction time 0 or less, finished at once.
+    /// Construction time 0 or less, finished at once (ECO-REQ-4.1).
     pub instant: bool,
     /// `bp_setGoods`: the product.
     pub product: Option<u32>,
-    /// ECO-WORK-3.2, ECO-OUT-3.5: ticks of the work action.
+    /// Ticks of the work action (ECO-WORK-3.2, ECO-OUT-3.5).
     pub production_ticks: u32,
-    /// ECO-REQ-4.2: `bp_setStockLimit`, unset for none.
+    /// `bp_setStockLimit`, unset for none (ECO-REQ-4.2).
     pub stock_limit: Option<u32>,
-    /// ECO-OUT-1.1: `bp_setWorkingRadius`, default 4.
+    /// `bp_setWorkingRadius`, default 4 (ECO-OUT-1.1).
     pub working_radius: u32,
+    /// What its worker does.
     pub cycle: crate::WorkCycle,
-    /// ECO-PROD-5.1: `bp_setSecondGoods`, the product of slot 1.
+    /// `bp_setSecondGoods`, the product of slot 1 (ECO-PROD-5.1).
     pub second_product: Option<u32>,
     /// `bp_setSwitchableProduction` (ECO-PROD-1.3: only the shipyard).
     pub switchable: bool,
@@ -63,9 +75,9 @@ pub struct BuildingType {
     pub planting_good: Option<u32>,
     /// `bp_setSpawn`: a warehouse that makes new helpers (ECO-PROF-3.1).
     pub spawn: bool,
-    /// TRN-FREE-5.5a: `bp_setConstructionPosition` offsets per tribe
-    /// (Romans, Africans, Chinese) and position index, in height samples
-    /// from the building's flag field, already truncated to whole numbers.
+    /// `bp_setConstructionPosition` offsets per tribe (Romans, Africans,
+    /// Chinese) and position index, in height samples from the building's flag
+    /// field, already truncated to whole numbers (TRN-FREE-5.5a).
     pub construction_positions: [[(i32, i32); 4]; 3],
     /// MIL-UPG-1.1: the next type of the upgrade chain (`mi_addBuildingUpgrade`).
     pub upgrade_to: Option<u32>,
@@ -111,16 +123,23 @@ impl BuildingType {
 /// are those the spec's test cases use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Placement {
+    /// Nothing can be placed.
     Nothing = 0,
+    /// Only a flag.
     Flag = 1,
+    /// A small building.
     Small = 2,
+    /// A medium building.
     Medium = 3,
+    /// A large building.
     Large = 4,
+    /// A mine.
     Mine = 5,
+    /// A harbour.
     Harbor = 6,
 }
 
-/// ECO-PLACE-4.1: the order in which sizes are tried.
+/// The order in which sizes are tried (ECO-PLACE-4.1).
 const CLASS_ORDER: [(BuildingSize, Placement); 5] = [
     (BuildingSize::Harbor, Placement::Harbor),
     (BuildingSize::Large, Placement::Large),
@@ -129,18 +148,18 @@ const CLASS_ORDER: [(BuildingSize, Placement); 5] = [
     (BuildingSize::Mine, Placement::Mine),
 ];
 
-/// MAP-GRID-1.6 direction numbers used here.
-const SOUTH_EAST: u8 = 1;
-const LARGE_FOOTPRINT: [u8; 3] = [3, 4, 5];
+/// The neighbours of its own field that a large building or a harbour stands on
+/// too (ECO-PLACE-3.6).
+const LARGE_FOOTPRINT: [u8; 3] = [WEST, NORTH_WEST, NORTH_EAST];
 
-/// ECO-PLACE-3.4, 3.10: the largest allowed height class to the mean.
+/// The largest allowed height class to the mean (ECO-PLACE-3.4, 3.10).
 const MAX_SLOPE_CLASS: i8 = 3;
 
 /// ECO-PLACE-3.8
 const HARBOR_WATER_DISTANCE: u32 = 3;
 const HARBOR_WATER_FIELDS: usize = 3;
 
-/// ECO-PLACE-3.9, 3.10: radius 2 has 1 + 6 + 12 fields.
+/// Radius 2 has 1 + 6 + 12 fields (ECO-PLACE-3.9, 3.10).
 const RADIUS_2_FIELDS: usize = 19;
 
 /// ECO-PLACE-4.2: a change on a field can alter the class of fields up to this
@@ -253,15 +272,15 @@ impl World {
         self.check_building_in(player, at, size, false, None)
     }
 
-    /// SHIP-6.1: whether a harbour could be built on `at` by `player` if
-    /// the land around it were unowned or his.
+    /// Whether a harbour could be built on `at` by `player` if the land around
+    /// it were unowned or his (SHIP-6.1).
     pub fn harbour_site_for(&self, player: PlayerId, at: Point) -> bool {
         self.check_building_in(player, at, BuildingSize::Harbor, true, None)
             .is_ok()
     }
 
-    /// MIL-UPG-1.2: whether a building of `size` would fit on `at` with the
-    /// building standing there ignored.
+    /// Whether a building of `size` would fit on `at` with the building
+    /// standing there ignored (MIL-UPG-1.2).
     pub(crate) fn check_building_replacing(
         &self,
         player: PlayerId,
@@ -273,6 +292,7 @@ impl World {
 
     /// `ignore`: a building's own field, whose Blocked bit, building and
     /// General-site bits are not held against it (MIL-UPG-1.2).
+    #[expect(clippy::too_many_lines)]
     fn check_building_in(
         &self,
         player: PlayerId,
@@ -291,7 +311,7 @@ impl World {
         }
         // 3.2
         let flag = terrain
-            .neighbour(at, SOUTH_EAST)
+            .neighbour(at, FLAG_DIRECTION)
             .ok_or(Rejection::FlagFieldUnusable)?;
         let ground = if size == BuildingSize::Mine {
             state::FOR_MINING
@@ -433,7 +453,7 @@ impl World {
         self.placement = classes;
     }
 
-    /// ECO-PLACE-4.2: recompute the classes around changed fields.
+    /// Recompute the classes around changed fields (ECO-PLACE-4.2).
     pub(crate) fn changed(&mut self, fields: &[Point]) {
         let (width, height) = (self.terrain.width, self.terrain.height);
         let mut around: Vec<Point> = fields
@@ -483,7 +503,7 @@ impl World {
     /// when there is none yet.
     pub(crate) fn new_flag_of(&self, at: Point) -> Option<Point> {
         self.terrain
-            .neighbour(at, SOUTH_EAST)
+            .neighbour(at, FLAG_DIRECTION)
             .filter(|&f| self.flag_at(f).is_none())
     }
 
@@ -567,8 +587,8 @@ impl World {
         if let Err(i) = self.building_index.binary_search(&(index as u32)) {
             self.building_index.insert(i, index as u32);
         }
-        // ECO-OUT-3.11 (T26): a type with a product has its value, 0.5,
-        // from its site's placement on; any other none (-1) yet.
+        // ECO-OUT-3.11: a type with a product has its value, 0.5, from its
+        // site's placement on; any other none (-1) yet.
         let productivity = match self.building_types.get(&building_type) {
             Some(t) if t.product.is_some() => crate::production::PRODUCTIVITY_FIRST,
             _ => -100,
@@ -591,10 +611,10 @@ impl World {
             },
             production: crate::Production::new(),
         });
-        // ECO-FOOD-5.16 (3ede553): the animals registered on the footprint
-        // (the building's field, then for a large building or a harbour its
-        // west, north-west and north-east neighbours) are removed, without a
-        // draw; the flag's field is not part of it.
+        // ECO-FOOD-5.16: the animals registered on the footprint (the
+        // building's field, then for a large building or a harbour its west,
+        // north-west and north-east neighbours) are removed, without a draw;
+        // the flag's field is not part of it.
         for &field in &footprint {
             let under: Vec<usize> = self
                 .animals()
@@ -606,7 +626,7 @@ impl World {
             }
         }
         let mut touched = footprint;
-        if let Some(flag) = self.terrain.neighbour(at, SOUTH_EAST) {
+        if let Some(flag) = self.terrain.neighbour(at, FLAG_DIRECTION) {
             if self.flag_at(flag).is_none() {
                 self.put_flag(player, flag);
             }
@@ -615,26 +635,16 @@ impl World {
         touched
     }
 
-    /// ECO-PLACE-5.1: removing a building clears Blocked and MovementBlocked
-    /// again. Blocked returns to the terrain's value, which was clear: a
-    /// building can only be placed on a field that is not Blocked
-    /// (ECO-PLACE-3.3). The flag stays. With remains (MIL-CON-4.1b: the
-    /// player's demolish too) a finished building's ruin marks its field
-    /// while it burns (MIL-CON-4.1a).
+    /// The player demolishes the building on `at`, or a computer player tears
+    /// his down (AI-CON-9.3); the two are the same.
+    ///
+    /// The field is no longer Blocked or MovementBlocked. Blocked returns to the
+    /// terrain's value, which was clear, since a building can only be placed on
+    /// a field that is not Blocked (ECO-PLACE-3.3, 5.1). The building leaves
+    /// remains: its material on the flag (MIL-CON-4.4) and, if it was finished,
+    /// a ruin that marks the field while it burns (MIL-CON-4.1a, 4.1b). The flag
+    /// stays.
     pub(crate) fn remove_building(&mut self, player: PlayerId, at: Point) -> Result<(), Rejection> {
-        self.building_at(at)
-            .filter(|b| b.owner == player)
-            .ok_or(Rejection::NoBuilding)?;
-        // MIL-CON-4.1b (Q-150, T17a): the player's demolish removes with
-        // remains, as the computer player's tear-down: material on the
-        // flag (4.4), a ruin for a finished building; the flag stays.
-        self.remove_with_remains(at);
-        Ok(())
-    }
-
-    /// AI-CON-9.3, MIL-CON-4.1 (T17): the computer player's demolish
-    /// removes its building with remains.
-    pub(crate) fn tear_down(&mut self, player: PlayerId, at: Point) -> Result<(), Rejection> {
         self.building_at(at)
             .filter(|b| b.owner == player)
             .ok_or(Rejection::NoBuilding)?;
@@ -651,7 +661,7 @@ impl World {
     }
 
     /// [`World::delete_building`]; `lost_land`: for land lost (TER-6.2, 6.3),
-    /// before the settlers' part of the tick (TRN-FREE-6.4a, T49).
+    /// before the settlers' part of the tick (TRN-FREE-6.4a).
     pub(crate) fn delete_building_as(&mut self, at: Point, lost_land: bool) {
         let building = *self.building_at(at).expect("a building to delete");
         // What lies in it is lost with it: its stock, its inputs, the
@@ -679,20 +689,7 @@ impl World {
             self.set_bits(field, state::MOVEMENT_BLOCKED, false);
         }
         let index = self.terrain.index(at);
-        // TRN-FREE-6.4b: where a removed site's builder stands, and the
-        // ticks his work action has left (it runs on into T).
-        let builder_pose = self.builder_pose(at);
-        let builder_stand = builder_pose.map(|pose| pose.sample());
-        // T33: an approach walk under way is walked to its end.
-        let builder_approach = self.approach_left(at);
-        // T34 (Q-286): a work walk under way is walked on to its position.
-        let builder_walk = self.work_walk_left(at);
-        let builder_work = match builder_pose {
-            Some(crate::construction::BuilderPose::Working { since, .. }) => {
-                self.settings.construct_ticks.saturating_sub(since)
-            }
-            _ => 0,
-        };
+        let builder = self.interrupted_builder(at);
         self.buildings[index] = None;
         if let Ok(i) = self.building_index.binary_search(&(index as u32)) {
             self.building_index.remove(i);
@@ -701,6 +698,34 @@ impl World {
         self.upgrades.remove(&at);
         self.builder_links.remove(&at);
         self.warehouses.remove(&at);
+        // ECO-REQ-5.5 'the order on the free-ware list': the wares lying at a
+        // flag for it join the free-ware list now, at the removal (they are
+        // freed of their destination at the next transport step, T42); one in a
+        // carrier's hands joins only when he puts it down, after them.
+        let lying: Vec<usize> = self
+            .wares()
+            .filter(|(_, w)| {
+                matches!(w.location, crate::transport::WareLocation::Flag(_))
+                    && w.target
+                        .is_some_and(|t| !t.storage && t.at == at && t.serial == building.serial)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for id in lying {
+            self.join_free_list(id);
+        }
+        // ECO-REQ-5.5 'a ware in a carrier's hand' (T49): the removal takes its
+        // destination too; put down, it lies without destination and next flag,
+        // unclaimed, and joins the free-ware list then, after the wares above
+        // (its stale target is dropped by the next transport step's free run).
+        for w in self.wares.iter_mut().flatten() {
+            if matches!(w.location, crate::transport::WareLocation::Carried(_))
+                && w.target
+                    .is_some_and(|t| !t.storage && t.at == at && t.serial == building.serial)
+            {
+                w.destination = None;
+            }
+        }
         // SHIP-4.1 (Q-063 end (2)): its open orders are cancelled and leave
         // their harbours' needs at once (the pass drops them).
         let attached: Vec<crate::Order> = self
@@ -717,20 +742,8 @@ impl World {
         self.harbour_removed(at);
         // Its leveller, builder, workers and soldiers go home (ECO-HQ-5.1);
         // its reservation ends (ECO-OUT-2.6).
-        self.evict(
-            &building,
-            site.as_ref(),
-            builder_stand,
-            builder_work,
-            builder_approach,
-            builder_walk,
-            lost_land,
-        );
+        self.evict(&building, site.as_ref(), builder, lost_land);
         self.release_target(at);
-        // W20: a later building on the field starts with the first recipe.
-        self.chosen_recipes.remove(&at);
-        // W15: a later mine on the field starts undeepened.
-        self.mine_deepenings.remove(&at);
         if let Some(military) = self.military.remove(&at) {
             // Coins in its store are gone with it (MIL-PROM-3).
             self.inputs.remove(&at);
@@ -744,9 +757,9 @@ impl World {
 }
 
 impl World {
-    /// ECO-WORK-3.8a, MIL-SOL-6.5: the door field of the building on `at`:
-    /// its field stepped once in its door offset direction (ECO-CAT-2.4,
-    /// by the owner's tribe), or its own field when it has none.
+    /// The door field of the building on `at`: its field stepped once in its
+    /// door offset direction (ECO-CAT-2.4, by the owner's tribe), or its own
+    /// field when it has none (ECO-WORK-3.8a, MIL-SOL-6.5).
     pub(crate) fn door_field(&self, at: Point) -> Point {
         let Some(building) = self.building_at(at) else {
             return at;

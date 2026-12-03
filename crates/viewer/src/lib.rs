@@ -51,8 +51,8 @@ pub mod paths {
 /// The engine the viewer draws with, for [`Extensions::plugins`].
 pub use bevy;
 pub use extend::{
-    BuildingLook, ButtonPicture, ButtonPictures, CameraFollow, Captions, EffectRule, Extensions,
-    FigureLook, MapHit, MapThing, MapThings, MusicSlot, ObjectLook, ProjectEvent, RenderOptions,
-    SettingsOptions, ShadowFilter, ShoreFoam, StreetLook, TreeGrowth, TreeLook, FIGURE_FAR_BELOW,
-    MAX_SHADOW_MAP, TREE_FAR_BELOW,
+    CameraFollow, Captions, DayLight, DayLightHook, EffectRule, Extensions, MapBuilding, MapCamera,
+    MapFrame, MapFrameSet, MapHit, MapSun, MapThing, MapThings, ModelOptions, ModelReplacement,
+    ModelTarget, MusicSlot, RenderOptions, SceneValues, SettingsOptions, ShadowFilter, Surface,
+    SurfacePipeline, TreeGrowth, FIGURE_FAR_BELOW, MAX_SHADOW_MAP, TREE_FAR_BELOW,
 };

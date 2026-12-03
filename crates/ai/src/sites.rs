@@ -10,7 +10,7 @@ use crate::cells::{centre, origin, CellPos, CELL};
 use crate::config::AiConfig;
 use crate::view::{area, dist};
 
-/// AI-CON-5.4: the fields one step of the search tests at most.
+/// The fields one step of the search tests at most (AI-CON-5.4).
 pub const FIELDS_PER_TICK: usize = 10;
 
 /// What the site value looks at.
@@ -37,10 +37,10 @@ impl SiteEnv<'_> {
         fields.map(|f| dist(at, f)).min()
     }
 
-    /// AI-CON-6.2 (T81): the number of trees or rocks of `good` standing
-    /// within `radius` of `at`, counted over a flood from `at`: it steps to
-    /// a neighbour within the radius that holds a deposit or is walkable, so
-    /// a deposit no such chain reaches (beyond water) does not count.
+    /// The number of trees or rocks of `good` standing within `radius` of `at`,
+    /// counted over a flood from `at`: it steps to a neighbour within the
+    /// radius that holds a deposit or is walkable, so a deposit no such chain
+    /// reaches (beyond water) does not count (AI-CON-6.2).
     pub fn deposits_of(&self, at: Point, radius: u32, good: u32) -> u32 {
         let world = self.world;
         let terrain = world.terrain();
@@ -69,8 +69,8 @@ impl SiteEnv<'_> {
         count
     }
 
-    /// AI-CON-6.2 (T72): the sum of the resource amounts of `good` on the
-    /// fields within `radius` of `at`, explored or not.
+    /// The sum of the resource amounts of `good` on the fields within `radius`
+    /// of `at`, explored or not (AI-CON-6.2).
     pub fn resource_fields(&self, at: Point, radius: u32, good: u32) -> u32 {
         let world = self.world;
         area(world, at, radius)
@@ -83,8 +83,8 @@ impl SiteEnv<'_> {
 
     /// Whether game animals live within `radius` of `at`.
     pub fn animals_near(&self, at: Point, radius: u32) -> bool {
-        // AI-CON-6.3 (T41): the hunter's own search's animals (ECO-FOOD-5.2):
-        // one no hut has reserved, explored at its walk's end (T50).
+        // AI-CON-6.3: the hunter's own search's animals (ECO-FOOD-5.2): one no
+        // hut has reserved, explored at its walk's end (T50).
         self.world.animals().any(|(_, a)| {
             a.hunted_by.is_none()
                 && dist(at, a.at) <= radius
@@ -92,11 +92,11 @@ impl SiteEnv<'_> {
         })
     }
 
-    /// AI-CON-6.2 (94d1a13) supplier value of good `g` seen from `at`:
-    /// max(1, 15 - d) with d the distance to the nearest own building, in
-    /// any state (sites included), of a type that produces it (a group good:
-    /// any of its members), 0.1 if none within 1000; only when no type
-    /// produces it, the nearest own finished warehouse on `at`'s landmass.
+    /// AI-CON-6.2 supplier value of good `g` seen from `at`: max(1, 15 - d)
+    /// with d the distance to the nearest own building, in any state (sites
+    /// included), of a type that produces it (a group good: any of its
+    /// members), 0.1 if none within 1000; only when no type produces it, the
+    /// nearest own finished warehouse on `at`'s landmass.
     fn supplier_value(&self, at: Point, good: u32) -> f32 {
         let world = self.world;
         let members = self.config.group_members(good);
@@ -125,182 +125,156 @@ impl SiteEnv<'_> {
         }
     }
 
-    /// AI-CON-6: the value of a building of type `t` on `at`; 0 means
-    /// unusable.
-    pub fn value(&self, t: &BuildingType, at: Point) -> f32 {
+    /// The distance from `at` to the nearest own building, in any state, whose
+    /// type passes `f`.
+    fn nearest_own(&self, at: Point, f: impl Fn(&BuildingType) -> bool) -> Option<u32> {
         let world = self.world;
-        let cfg = self.config;
-        let names = &cfg.names;
-        let terrain = world.terrain();
-        let mut v = 1.0f32;
+        self.nearest(
+            at,
+            self.own
+                .iter()
+                .filter(|b| world.building_type(b.building_type).is_some_and(&f))
+                .map(|b| b.at),
+        )
+    }
+
+    /// The value of a building of type `t` on `at`; 0 means unusable (AI-CON-6).
+    pub fn value(&self, t: &BuildingType, at: Point) -> f32 {
+        if t.size != BuildingSize::Harbor && self.takes_harbour_room(t, at) {
+            return 0.0;
+        }
+        let base = self.base_value(t, at);
+        let Some(value) = self.special_value(t, at, base) else {
+            return 0.0;
+        };
+        self.with_penalties(t, at, value)
+    }
+
+    /// The first harbour-pavement field in the rings outward from `at` has no own
+    /// harbour near it. Every building whose type is a harbour counts, in any
+    /// state (a site too); no other does (AI-CON-6.1).
+    fn takes_harbour_room(&self, t: &BuildingType, at: Point) -> bool {
         let large = t.size == BuildingSize::Large;
+        let r = if large { 2 } else { 1 };
+        let reach = if large { 4 } else { 3 };
+        let pavement = area(self.world, at, r)
+            .into_iter()
+            .find(|&f| self.world.terrain().has(f, state::FOR_HARBOR));
+        pavement.is_some_and(|f| {
+            self.nearest_own(f, |o| o.size == BuildingSize::Harbor)
+                .is_none_or(|d| d > reach)
+        })
+    }
+
+    /// The base value, by what the type makes or plants (AI-CON-6.2).
+    fn base_value(&self, t: &BuildingType, at: Point) -> f32 {
+        let cfg = self.config;
+        let Some(g) = t.product else {
+            // The supplier value of the planted good (a woodcutter in any state
+            // for a forester's wood).
+            return t
+                .planting_good
+                .map_or(1.0, |planted| self.supplier_value(at, planted));
+        };
+        if t.id == cfg.names.shipyard || t.id == cfg.names.hunter {
+            return 1.0;
+        }
+        // A type with a project's recipe makes its product from that, not from
+        // the map: rated by its inputs' suppliers.
+        let own = cfg.sim.recipes.contains_key(&t.id);
         let mine = t.size == BuildingSize::Mine;
+        if !own && cfg.deposits_goods.contains(&g) && !mine {
+            return self.deposits_of(at, t.working_radius, g) as f32;
+        }
+        if !own && cfg.fields_goods.contains(&g) {
+            return self.resource_fields(at, t.working_radius, g) as f32;
+        }
+        let inputs = cfg.type_inputs(t.id, g);
+        if inputs.is_empty() {
+            return 1.0;
+        }
+        inputs
+            .iter()
+            .map(|&(i, _)| self.supplier_value(at, i))
+            .sum()
+    }
+
+    /// The value `v` as the special types change it; none where the type cannot
+    /// stand at all (AI-CON-6.3).
+    fn special_value(&self, t: &BuildingType, at: Point, mut v: f32) -> Option<f32> {
+        let world = self.world;
+        let names = &self.config.names;
         let harbour = t.size == BuildingSize::Harbor;
-        let military = t.territory_range > 0 && t.soldier_limit > 0;
-        // AI-CON-6.1 (Q-075): the first harbour-pavement field in the rings
-        // outward from p needs an own harbour near it. T103 (Q-082): the
-        // game's harbour list, every building whose type is a harbour, in
-        // any state (a site counts); no other building counts.
-        if !harbour {
-            let r = if large { 2 } else { 1 };
-            let reach = if large { 4 } else { 3 };
-            let pavement = area(world, at, r)
-                .into_iter()
-                .find(|&f| terrain.has(f, state::FOR_HARBOR));
-            if let Some(f) = pavement {
-                let near = self.own.iter().any(|b| {
-                    dist(b.at, f) <= reach
-                        && world
-                            .building_type(b.building_type)
-                            .is_some_and(|k| k.size == BuildingSize::Harbor)
-                });
-                if !near {
-                    return 0.0;
-                }
-            }
-        }
-        // AI-CON-6.2 base value.
-        let special = t.id == names.shipyard || t.id == names.hunter;
-        match t.product {
-            None => {
-                if let Some(planted) = t.planting_good {
-                    // The supplier value of the planted good (a woodcutter
-                    // in any state for a forester's wood; 94d1a13).
-                    v = self.supplier_value(at, planted);
-                }
-            }
-            Some(_) if special => {}
-            Some(g) => {
-                // H6: a type with a project's recipe makes its product from
-                // that, not from the map: rated by its inputs' suppliers.
-                let own =
-                    cfg.sim.recipes.contains_key(&t.id) || cfg.sim.recipe_sets.contains_key(&t.id);
-                if !own && cfg.deposits_goods.contains(&g) && !mine {
-                    v = self.deposits_of(at, t.working_radius, g) as f32;
-                } else if !own && cfg.fields_goods.contains(&g) {
-                    v = self.resource_fields(at, t.working_radius, g) as f32;
-                } else {
-                    let inputs = cfg.type_inputs(t.id, g);
-                    if !inputs.is_empty() {
-                        v = inputs
-                            .iter()
-                            .map(|&(i, _)| self.supplier_value(at, i))
-                            .sum();
-                    }
-                }
-            }
-        }
-        // AI-CON-6.3 special types.
+        let usable = |yes: bool| if yes { 1.0 } else { 0.0 };
         if t.id == names.shipyard {
-            let d = self.nearest(
-                at,
-                self.own
-                    .iter()
-                    .filter(|b| {
-                        world
-                            .building_type(b.building_type)
-                            .is_some_and(|o| o.size == BuildingSize::Harbor)
-                    })
-                    .map(|b| b.at),
-            );
-            v = match d {
-                Some(d) => (100 / d.max(1)).max(1) as f32,
-                None => 1.0,
-            };
+            let d = self.nearest_own(at, |o| o.size == BuildingSize::Harbor);
+            v = d.map_or(1.0, |d| (100 / d.max(1)).max(1) as f32);
         }
         if t.id == names.hunter {
-            v = if self.animals_near(at, t.working_radius) {
-                1.0
-            } else {
-                0.0
-            };
+            v = usable(self.animals_near(at, t.working_radius));
         }
         if t.id == names.farm {
             // The 12 fields of the ring at distance exactly 2 that pass the
-            // grain planting test (ECO-OUT-4.3; T38).
-            let plantable = grid::ring(at, 2, terrain.width, terrain.height)
+            // grain planting test (ECO-OUT-4.3).
+            let plantable = grid::ring(at, 2, world.terrain().width, world.terrain().height)
                 .into_iter()
                 .filter(|&f| world.grain_plantable(f))
                 .count();
             v += plantable as f32;
         }
-        if military {
-            let own_military = || {
-                self.own
-                    .iter()
-                    .filter(|b| {
-                        world
-                            .building_type(b.building_type)
-                            .is_some_and(|o| o.territory_range > 0)
-                    })
-                    .map(|b| b.at)
-            };
-            let nearest = self.nearest(at, own_military());
-            if nearest.is_some_and(|d| d < 5) {
-                return 0.0;
-            }
-            // The landmass is the map's stored continent index, compared
-            // for equality (FMT-S2M-4.9).
-            let continent = world.continent_of(at);
-            let free = area(world, at, t.territory_range)
-                .into_iter()
-                .filter(|&f| {
-                    world.continent_of(f) == continent && world.field_owner(f) != Some(self.player)
-                })
-                .count();
-            if free == 0 {
-                return 0.0;
-            }
-            v = free as f32 + nearest.map_or(100, |d| d.min(100)) as f32;
+        if is_military(t) {
+            v = self.military_value(t, at)?;
         }
         if harbour {
-            let near = self.nearest(
-                at,
-                self.own
-                    .iter()
-                    .filter(|b| {
-                        world
-                            .building_type(b.building_type)
-                            .is_some_and(|o| o.size == BuildingSize::Harbor)
-                    })
-                    .map(|b| b.at),
-            );
-            v = if near.is_some_and(|d| d < 5) {
-                0.0
-            } else {
-                1.0
-            };
+            let near = self.nearest_own(at, |o| o.size == BuildingSize::Harbor);
+            v = usable(near.is_none_or(|d| d >= 5));
         }
-        // AI-CON-6.3 (T105): the depot test walks the game's warehouse list,
-        // filled when a building is placed: an own warehouse in any state
-        // within 10 (a storehouse's or harbour's site included) gives 0.
+        // The depot test walks the game's warehouse list, filled when a building
+        // is placed: an own warehouse in any state within 10 (a storehouse's or
+        // harbour's site included) gives 0.
         if t.warehouse && !harbour {
-            let near = self.nearest(
-                at,
-                self.own
-                    .iter()
-                    .filter(|b| {
-                        world
-                            .building_type(b.building_type)
-                            .is_some_and(|o| o.warehouse)
-                    })
-                    .map(|b| b.at),
-            );
-            v = if near.is_some_and(|d| d < 11) {
-                0.0
-            } else {
-                1.0
-            };
+            let near = self.nearest_own(at, |o| o.warehouse);
+            v = usable(near.is_none_or(|d| d >= 11));
         }
-        // AI-CON-6.4 penalties: an own farm in any state (its site
-        // included, 94d1a13).
-        if !mine && !harbour {
-            let reach = if t.id == names.farm { 3 } else { 4 };
+        Some(v)
+    }
+
+    /// A military building's value: the land it would win, and its distance from
+    /// the own ones. None too near to one of them, or with no land to win
+    /// (AI-CON-6.3).
+    fn military_value(&self, t: &BuildingType, at: Point) -> Option<f32> {
+        let world = self.world;
+        let nearest = self.nearest_own(at, |o| o.territory_range > 0);
+        if nearest.is_some_and(|d| d < 5) {
+            return None;
+        }
+        // The landmass is the map's stored continent index, compared for equality
+        // (FMT-S2M-4.9).
+        let continent = world.continent_of(at);
+        let free = area(world, at, t.territory_range)
+            .into_iter()
+            .filter(|&f| {
+                world.continent_of(f) == continent && world.field_owner(f) != Some(self.player)
+            })
+            .count();
+        (free > 0).then(|| free as f32 + nearest.map_or(100, |d| d.min(100)) as f32)
+    }
+
+    /// The value `v` less the penalties for an own farm near, the border near and
+    /// a field with room for a larger building (AI-CON-6.4).
+    fn with_penalties(&self, t: &BuildingType, at: Point, mut v: f32) -> f32 {
+        let world = self.world;
+        let terrain = world.terrain();
+        let military = is_military(t);
+        let on_land = !matches!(t.size, BuildingSize::Mine | BuildingSize::Harbor);
+        if on_land {
+            // An own farm in any state (its site included).
+            let farm = self.config.names.farm;
+            let reach = if t.id == farm { 3 } else { 4 };
             let farm_near = self
                 .own
                 .iter()
-                .filter(|b| b.building_type == names.farm)
-                .any(|b| dist(at, b.at) <= reach);
+                .any(|b| b.building_type == farm && dist(at, b.at) <= reach);
             if farm_near {
                 if military {
                     v *= 0.5;
@@ -309,10 +283,10 @@ impl SiteEnv<'_> {
                 }
             }
         }
-        // A Border field on the ring at distance exactly 2 (its 12 fields,
-        // those outside the map skipped); p, its neighbours and farther
-        // fields are not looked at.
-        if !military && !mine && !harbour {
+        if on_land && !military {
+            // A Border field on the ring at distance exactly 2 (its 12 fields,
+            // those outside the map skipped); `at`, its neighbours and farther
+            // fields are not looked at.
             let border = grid::ring(at, 2, terrain.width, terrain.height)
                 .into_iter()
                 .any(|f| terrain.has(f, state::BORDER));
@@ -321,12 +295,12 @@ impl SiteEnv<'_> {
             }
         }
         if v > 0.0 {
-            let class = world.compute_placement(self.player, at);
-            let small = t.size == BuildingSize::Small;
-            let medium = t.size == BuildingSize::Medium;
-            if (small && class == Placement::Medium)
-                || ((small || medium) && class == Placement::Large)
-            {
+            let larger = match world.compute_placement(self.player, at) {
+                Placement::Medium => t.size == BuildingSize::Small,
+                Placement::Large => matches!(t.size, BuildingSize::Small | BuildingSize::Medium),
+                _ => false,
+            };
+            if larger {
                 v *= 0.5;
             }
         }
@@ -334,8 +308,13 @@ impl SiteEnv<'_> {
     }
 }
 
-/// AI-CON-5.4a: the distance within which a building with a territory
-/// range keeps a new military site away.
+/// A type that claims land and holds soldiers.
+fn is_military(t: &BuildingType) -> bool {
+    t.territory_range > 0 && t.soldier_limit > 0
+}
+
+/// The distance within which a building with a territory range keeps a new
+/// military site away (AI-CON-5.4a).
 pub const MILITARY_CLEARANCE: u32 = s2_sim::MILITARY_CLEARANCE;
 
 /// AI-CON-5.4a, the military clause of the size test: a building or
@@ -347,7 +326,7 @@ pub fn military_near(world: &World, at: Point) -> bool {
     world.military_near(at)
 }
 
-/// AI-CON-5.4a: what makes a field unfit for the flag test.
+/// What makes a field unfit for the flag test (AI-CON-5.4a).
 const FLAG_BLOCKING: u32 = state::BORDER
     | state::WATER
     | state::ELEVATION_BLOCKED
@@ -452,9 +431,9 @@ pub fn route_length(world: &World, start: Point, to: Point) -> Option<u32> {
         .map(|route| route.fields.len() as u32)
 }
 
-/// AI-CON-5.4b: a candidate's score, ((limit - len) / limit) x value in
-/// single precision, divided first: with a limit that is no power of two
-/// (2R in point mode) the order can decide a near tie.
+/// A candidate's score, ((limit - len) / limit) x value in single precision,
+/// divided first: with a limit that is no power of two (2R in point mode) the
+/// order can decide a near tie (AI-CON-5.4b).
 pub fn score(value: f32, len: u32, limit: u32) -> f32 {
     (limit - len) as f32 / limit as f32 * value
 }
@@ -569,10 +548,10 @@ s2_sim::snap_struct!(Scan {
     best
 });
 
-/// AI-CON-6.2 (T90): whether a deposit counts in a site value's flood: the
-/// test looks only at its good and its removal mark, never at its growth,
-/// so a sapling counts from the moment the forester makes it (ECO-OUT-4.5);
-/// a deposit being removed does not.
+/// AI-CON-6.2: whether a deposit counts in a site value's flood: the test looks
+/// only at its good and its removal mark, never at its growth, so a sapling
+/// counts from the moment the forester makes it (ECO-OUT-4.5); a deposit being
+/// removed does not.
 pub(crate) fn counts_for_site(state: &DepositState) -> bool {
     !matches!(state, DepositState::Removing { .. })
 }

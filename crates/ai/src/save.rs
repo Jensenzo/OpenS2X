@@ -116,8 +116,8 @@ pub struct Header {
     pub mark: SaveMark,
 }
 
-/// The program a save was written by, beyond its version (W11 b of the
-/// hooks, `docs/extending.md` "Saves"): a project built on
+/// The program a save was written by, beyond its version
+/// (`docs/extending.md`, "Saves"): a project built on
 /// s2-reborn and the rules overlays it played with, each by its name and
 /// [`text_hash`] of its code, in the order they ran. A game is only loaded
 /// by a program of the same mark ([`read_as`]): with other overlays it would
@@ -126,7 +126,8 @@ pub struct Header {
 pub struct SaveMark {
     /// The project's name; empty for s2-reborn.
     pub project: String,
-    /// The rules overlays: (name, [`text_hash`] of the code).
+    /// The rules overlays: (name, [`text_hash`] of the code); then the
+    /// scripts of the project's folders ([`with_scripts`](Self::with_scripts)).
     pub overlays: Vec<(String, u64)>,
 }
 
@@ -141,6 +142,32 @@ impl SaveMark {
                 .map(|o| (o.name.clone(), text_hash(&o.code)))
                 .collect(),
         }
+    }
+
+    /// The mark with the scripts of `dir`'s folders of a project
+    /// ([`s2_assets::GameDir::project_folders`]: the content set and the
+    /// asset folders): every `.lua` file there takes the place of the
+    /// install's of the same path, so it is part of the rules a game is
+    /// played with. Each as `script <path>` (below its folder, `/`, small
+    /// letters) and [`text_hash`] of the file, the folders in the order they
+    /// are laid, the files by path. An install alone adds nothing.
+    pub fn with_scripts(mut self, dir: &s2_assets::GameDir) -> Self {
+        for folder in dir.project_folders().iter().rev() {
+            let mut scripts: Vec<(String, u64)> = s2_assets::files_below(folder, "lua")
+                .iter()
+                .filter_map(|file| {
+                    let below = file.strip_prefix(folder).ok()?;
+                    let parts: Vec<_> = below.iter().map(|p| p.to_string_lossy()).collect();
+                    let name = format!("script {}", parts.join("/").to_ascii_lowercase());
+                    // One that cannot be read is not the one that could.
+                    let hash = std::fs::read(file).map_or(0, |text| text_hash(&text));
+                    Some((name, hash))
+                })
+                .collect();
+            scripts.sort();
+            self.overlays.extend(scripts);
+        }
+        self
     }
 
     /// s2-reborn's own mark: no project, no overlays.
@@ -189,7 +216,7 @@ pub struct SavedMission {
     pub debriefing: Vec<String>,
     pub extro: Vec<String>,
     pub letters: Vec<String>,
-    /// FMT-SAV-3.12: the script's variables.
+    /// The script's variables (FMT-SAV-3.12).
     pub script_variables: Vec<(String, u32)>,
 }
 
@@ -222,7 +249,7 @@ pub enum LoadError {
     /// Cut short or damaged, or no rules for its computer players.
     Broken(String),
     /// Written by another program or with other rules overlays than the
-    /// program reading it (`running`): another version too (W11 b).
+    /// program reading it (`running`): another version too.
     OtherMark { saved: SaveMark, running: SaveMark },
 }
 
@@ -465,9 +492,9 @@ mod tests {
     }
 
     /// The mark of a project's program with one rules overlay.
-    fn frontier(code: &[u8]) -> SaveMark {
+    fn my_mod(code: &[u8]) -> SaveMark {
         SaveMark::of(
-            Some("s2-frontier"),
+            Some("my-mod"),
             &[s2_rules::Overlay {
                 name: "charcoal".into(),
                 code: code.to_vec(),
@@ -475,7 +502,7 @@ mod tests {
         )
     }
 
-    // spec: none (hook W11 b, docs/extending.md "Saves": s2-reborn writes an empty mark; the hash of an overlay's text is FNV-1a 64)
+    // spec: none (a save's mark, docs/extending.md "Saves": s2-reborn writes an empty mark; the hash of an overlay's text is FNV-1a 64)
     #[test]
     fn s2_reborn_marks_its_saves_empty_and_a_text_hash_never_changes() {
         let reborn = SaveMark::of(None, &[]);
@@ -487,7 +514,7 @@ mod tests {
         assert_eq!(text_hash(b""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(text_hash(b"a"), 0xaf63_dc4c_8601_ec8c);
         assert_eq!(text_hash(b"foobar"), 0x85944171f73967e8);
-        let mark = frontier(b"properties.bp_addCost(woodCutter, stone, 1)");
+        let mark = my_mod(b"properties.bp_addCost(woodCutter, stone, 1)");
         assert!(!mark.is_empty());
         assert_eq!(
             mark.overlays,
@@ -498,15 +525,57 @@ mod tests {
         );
         assert!(mark
             .to_string()
-            .starts_with("s2-frontier with the rules overlays charcoal ("));
+            .starts_with("my-mod with the rules overlays charcoal ("));
     }
 
-    // spec: none (hook W11 b, docs/extending.md "Saves": a load whose mark differs from the program's is refused with the another-version notice naming the project, never a crash)
+    // spec: none (a save's mark, docs/extending.md "Saves": a script of a content set or an asset folder is part of the mark, so a game is refused without it)
+    #[test]
+    fn a_content_sets_script_is_in_the_mark() {
+        let root = std::env::temp_dir().join(format!("s2-mark-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (install, set) = (root.join("install"), root.join("content"));
+        std::fs::create_dir_all(install.join("data/scripts")).unwrap();
+        std::fs::create_dir_all(set.join("data/Scripts/ai")).unwrap();
+        std::fs::write(install.join("data/scripts/a.lua"), b"install").unwrap();
+        std::fs::write(set.join("data/Scripts/ai/B.LUA"), b"cost = 2").unwrap();
+        std::fs::write(set.join("data/readme.txt"), b"no script").unwrap();
+        let dir = |set: Option<&std::path::Path>| {
+            s2_assets::GameDir::of(s2_assets::GameDir::new(&install).ok(), set).unwrap()
+        };
+        let plain = SaveMark::of(None, &[]).with_scripts(&dir(None));
+        assert!(plain.is_empty(), "an install alone is s2-reborn's own");
+        let with = SaveMark::of(None, &[]).with_scripts(&dir(Some(&set)));
+        assert_eq!(
+            with.overlays,
+            [(
+                "script data/scripts/ai/b.lua".into(),
+                text_hash(b"cost = 2")
+            )]
+        );
+        let (world, ai, config) = played(30);
+        let new_ai = |w: &World| Some(crate::AiSystem::new(config.clone(), w));
+        let saved = Header {
+            mark: with.clone(),
+            ..header(&world, Some(&ai))
+        };
+        let bytes = write(&saved, &world, Some(&ai));
+        assert!(read_as(&bytes, &with, &config.sim, new_ai).is_ok());
+        assert!(matches!(
+            read_as(&bytes, &plain, &config.sim, new_ai),
+            Err(LoadError::OtherMark { .. })
+        ));
+        // Another text of the script is another mark.
+        std::fs::write(set.join("data/Scripts/ai/B.LUA"), b"cost = 3").unwrap();
+        assert_ne!(SaveMark::of(None, &[]).with_scripts(&dir(Some(&set))), with);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // spec: none (a save's mark, docs/extending.md "Saves": a load whose mark differs from the program's is refused with the another-version notice naming the project, never a crash)
     #[test]
     fn a_save_keeps_its_mark_and_only_the_same_program_loads_it() {
         let (world, ai, config) = played(30);
         let new_ai = |w: &World| Some(crate::AiSystem::new(config.clone(), w));
-        let mark = frontier(b"coal = 1");
+        let mark = my_mod(b"coal = 1");
         let saved = Header {
             mark: mark.clone(),
             ..header(&world, Some(&ai))
@@ -532,15 +601,15 @@ mod tests {
         );
         let text = e.to_string();
         assert!(
-            text.starts_with("saved by s2-frontier, another version"),
+            text.starts_with("saved by my-mod, another version"),
             "{text}"
         );
         assert!(text.ends_with("this is s2-reborn"), "{text}");
         // The project with another text of its overlay, another overlay,
         // none, or another name: refused.
         for running in [
-            frontier(b"coal = 2"),
-            SaveMark::of(Some("s2-frontier"), &[]),
+            my_mod(b"coal = 2"),
+            SaveMark::of(Some("my-mod"), &[]),
             SaveMark {
                 project: "s2-other".into(),
                 ..mark.clone()
@@ -568,7 +637,7 @@ mod tests {
         assert!(read(&reborn, &config.sim, new_ai).is_ok());
     }
 
-    // spec: none (hook W11 b, docs/snapshot.md: a save of format 1 has no mark, it is s2-reborn's game)
+    // spec: none (a save's mark, docs/snapshot.md: a save of format 1 has no mark, it is s2-reborn's game)
     #[test]
     fn a_save_of_format_1_has_no_mark() {
         for world in [65, 66] {
@@ -752,7 +821,7 @@ mod tests {
                 read.as_ref().map_err(|_| "a panic")
             );
         }
-        let good = saves_dir().join(fixture_name(2, s2_sim::snap::VERSION));
+        let good = saves_dir().join(fixture_name(VERSION, s2_sim::snap::VERSION));
         let bytes = std::fs::read(good).expect("the newest fixture");
         let mark = read_header(&mut Reader::new(&bytes))
             .expect("its header")
@@ -824,6 +893,7 @@ mod tests {
 
     /// A fixture's game: computer players on our own synthetic map and
     /// rules (`crate::fixture`), so it holds nothing of the original's.
+    ///
     /// At this tick the game holds the most kinds of state: sites, wares on
     /// the roads, soldiers on their way (it is quiet by tick 12 000).
     const FIXTURE_GAME: (&str, u64, u64) = ("town4", 7, 9_000);

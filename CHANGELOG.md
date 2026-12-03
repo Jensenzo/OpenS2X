@@ -8,6 +8,268 @@ the working name s2-reborn. The public repository starts with its first
 public release; the sections before it describe releases made in the
 maintainer's working repository, which have no tag or download there.
 
+## OpenS2X 0.17.0 (2026-12-04)
+
+A release of closer play: a game saved by the original goes on where it
+stood, colonies get their soldiers by ship, and the computer players, ships,
+carriers and builders behave as the original's in many more small cases.
+A whole game of war between three computer players is now equal to the
+original's, tick for tick, for 67 minutes. For projects it is a breaking
+release: the drawing hooks of 0.16.0 are replaced by smaller extension
+points, and the gameplay rules made for projects are gone ("For projects
+built on OpenS2X: breaking changes", below). Saves of 0.16.0 load in this
+version; saves of this version do not load in 0.16.0.
+
+### What is new
+
+- **A captured headquarters or castle burns.** It leaves a burning ruin, and
+  everyone who lived in it comes out: the settlers one after another, the
+  donkeys a moment after them. Released soldiers of a fallen castle walk home
+  as the original's do.
+- **Settlers find the original's way home.** When their building is gone they
+  finish the steps they had begun, go back to the middle of their field and
+  choose the warehouse the original's settlers choose. One whose warehouse
+  falls while he is on his way chooses again at its flag instead of walking
+  on to the ruin.
+- **Duels** are fought in the order in which the pairs came together, and a
+  field given to an intercepting soldier stays his until he is done. Soldiers
+  leave a castle by its door, and turn home by the flag when their target is
+  gone.
+- **Catapults**: a soldier hit by a stone dies on his way to the flag and
+  leaves his skeleton there, instead of vanishing. Each throw orders exactly
+  one new stone.
+- **A tree or field planted on a skeleton** removes it.
+- **Building an upgrade** gives back the orders the building had open
+  (coins, weapons) when the builder finishes his last step.
+- **Fishermen and ships**: any ship lying on a water field keeps fishermen
+  off it, finished or not.
+- **Computer players** count what they need and have exactly as the
+  original's, so they order the smith's tools, new mines and producers at the
+  same moments in many more cases.
+- **A carrier who has just picked a ware to fetch** when a computer player
+  cuts his road with a new flag goes on to that ware, as in the original,
+  instead of turning to the other half of the road.
+- **Computer players build catapults a little later**, as in the original:
+  they look at each part of the map a moment earlier than before, before
+  their newest buildings count there, so a catapult no longer jumps ahead
+  of, for example, a donkey breeding.
+- **A builder walking home to the flag of a harbour still being built**
+  goes into the site and is lost there, as in the original, instead of
+  walking on to the castle.
+- **A ware on its way to a building that is torn down** is put down at the
+  next flag and lies there unclaimed until it is given a new use, as in the
+  original; no carrier walks out for it at once.
+- **A builder whose site a computer player tears down** while he walks to
+  his next working place sets off home a moment later, as in the original.
+- **Loading a game saved by the original:** fishermen resting at home go
+  fishing when their rest is over, not all at once in the first moment
+  after the load, and the computer players go on with the roads they were
+  working on instead of starting over.
+- **A game saved by the original goes on where it stood:**
+  - young trees and fields keep growing from where they were, instead of all
+    being ripe at once;
+  - settlers finish the step they were on, and a worker finishes his walk,
+    his wait or his rest as it was;
+  - workshops keep the wares they hold and their on/off switch, so the
+    storehouses no longer send a second full set;
+  - storehouses keep their "take out" and "do not store" marks;
+  - carriers keep the ware they were going for and their place at a flag;
+  - the buildings' productivity, the military settings and the soldiers
+    waiting to be sent are as saved, so a computer player no longer builds
+    something out of turn soon after the load.
+- **A carrier whose road and flags a computer player tears away** while he
+  walks off to the next flag walks on to another flag of the network and
+  home from there, as in the original, instead of wandering a step aside.
+- **A newly built ship called to a harbour** first finishes its search, as
+  in the original: it waits up to about ten seconds, then sails to the nearest
+  harbour and is loaded there, instead of sailing off at once.
+- **A new harbour founded by an expedition flattens the ground around it**
+  at once, as around every finished building, as in the original; before,
+  the old slope stayed there for good.
+- **A ship that is still searching when a harbour prepares an expedition**
+  goes on searching for a few seconds and comes via the nearest harbour, as
+  in the original, instead of turning to the expedition's harbour at once.
+- **A farmer or woodcutter working right beside his building's flag** waits
+  there with his ware until the flag has room, as in the original, instead
+  of stepping onto a full flag.
+- **In a fight at a building, an attacker steps up to a freed defender** a
+  moment sooner when the defender's last opponent has just fallen, as in
+  the original; the defender still finishes his fight first.
+- **A computer player orders a mine instead of a quarry** when the last
+  stone pile of the place it chose has just gone from its map, as in the
+  original (rare).
+- **Soldiers for a colony come by ship:** a military building on an island
+  with no warehouse that holds soldiers now asks the harbour there, and a
+  soldier is shipped over from the home island, as in the original. Before,
+  such a building stayed empty.
+- **A soldier sent back on his way** (his building wants fewer soldiers)
+  walks on to the next flag and turns home there, as in the original,
+  instead of turning round on the spot.
+- **A settler setting off home on a road that is removed in that moment**
+  walks only its first step and looks for a new way from there, instead of
+  walking on over the vanished road.
+- **New deer and rabbits in a forest** appear by the wood the computer
+  players' map last counted there, as in the original, not by the trees
+  standing at that moment.
+- **A captured military building flattens the ground around it** at once,
+  as in the original, so settlers walking there move at the original's
+  pace.
+- **The attack menu opens with all soldiers in reach and strong units
+  first**, every time, as in the original. The number on it follows the
+  soldiers in reach at once; the "Can not attack this building!" line
+  switches at most once a second of game time.
+- **Graphics page:** in a window, RESOLUTION lists the first 25 of your
+  display's sizes from 800 x 600 up (the smallest ones, as the original),
+  each once.
+- **Mission saves** keep only the values a script stores for its save (as
+  the original); no shipped mission stores any, so a loaded mission's
+  script starts from its own values, as in the original.
+- **Your profile is safe when it cannot be read:** when the profile shared
+  with the original is there but held by another program (the original, a
+  cloud folder), the game starts with default settings and no longer writes
+  them over your profile and campaign progress.
+- **`<profile>.cfg.last` is your profile as the game found it at its start**,
+  however many settings you change afterwards.
+- A folder named `content` beside OpenS2X.exe no longer changes the game's
+  rules and maps, and a game saved with other script files is refused
+  instead of going on with other rules.
+- **A settler who goes into another player's storehouse** beside one of his
+  own player's is taken in by his own.
+
+### Equal to the original, tick for tick
+
+Measured on `MP_2P_Storm_Coast` unless named ([`docs/fidelity.md`](docs/fidelity.md)),
+first tick of a difference after the equal ones; before, in brackets:
+
+- The war (`MP_4P_Fight`, three Hard computer players): **equal in every
+  compared tick to 40,000**, settlers, buildings and the random generator
+  (before: 29,299, 29,699 and 29,445).
+- Two players, the Weak computer player: the random generator equal up to
+  tick 65,989 (before: 63,126).
+- Two players, the Strong computer player: the generator to 59,888, settlers
+  to 59,899, buildings to 61,799 (before: 58,274, 58,399, 58,399).
+- The catapult game (`MP_6P_the_others`, five Strong computer players):
+  generator 31,360, buildings 31,429, settlers 31,339 (before: 23,145,
+  23,649, 21,629).
+- Paradise Island (`MP_6P_Paradise_Island`, ships and expeditions):
+  generator 14,413, buildings 14,739, settlers 14,209 (before: 4,675, 5,039,
+  4,679).
+- New: the four-player game with two Normal and one Hard computer player
+  (`MP_4P_Fight`): generator 31,930, buildings 32,949, settlers 31,189
+  (first measured at 6,237, 6,139 and 5,619).
+- New: campaign mission 1 and tutorial lesson 1, started from their menus
+  with nobody giving a command, equal in every compared tick (to 15,000 and
+  10,000).
+- Unchanged: the one-player game and the Weak game's settlers and buildings
+  (every compared tick to 30,000 and 40,000), and the africans and chinese
+  games (to 20,000).
+
+### For projects built on OpenS2X: breaking changes
+
+- **The drawing hooks are smaller extension points** (the replacement of
+  each is in docs/breaking.txt): `RenderOptions::air` and its type `Air`,
+  `RenderOptions::shore_foam` (`ShoreFoam`) and
+  `RenderOptions::ambient_occlusion` (now a component on `MapCamera`) are
+  gone; `Extensions::building_looks`,
+  `Extensions::tree_looks`, `object_looks` and `figure_looks` are one list,
+  `Extensions::models`, and their switches one, `--replace-model`;
+  `s2-viewer`'s development switches `--air`, `--look-study` and
+  `--ground-study` are gone. New fields: `models`,
+  `surface_pipeline`, `day_light` (`Extensions`), `water_mirror`
+  (`RenderOptions`).
+- `SavedSettler` has a new field `rest_count`, `SavedComputer` a field
+  `streets`, `Restore` and `RestoreReport` a field `workers_resting`.
+- The save reader's and the restore's structs (`SaveGame`, `SavedPlayer`,
+  `SavedBuilding`, `SavedFlag`, `SavedSettler`, `Restore`, `RestoreReport`,
+  `RestoredBuilding`, `RestoredWare`, `RestoredWaiting`) have new fields
+  (FMT-SAV-6; the list is in docs/breaking.txt). After `World::restore` the
+  world's tick is the saved one + 1.
+- `glb::Glb` has a new field `skins`, `glb::Node` one `skin`,
+  `glb::Primitive` one `joints`; a figure without a `Stand` clip plays its
+  `idle` one.
+- A `content` folder beside the program is taken only by a project's
+  program (`Extensions::project_name` set); `--content <dir>` as before. A
+  save's mark also lists the `.lua` files of the content set and the asset
+  folders, so a project with such files cannot load its older games.
+- `s2_ai::view::ThinkView::issue` takes the stored route costs too
+  (`&mut RouteStore`), so that a road the think itself builds is followed by
+  the costs it asks for next.
+- The world's snapshot version is 107 (0.16.0: 105). Saves of 0.16.0 load.
+- The game is the original's rules and nothing beside them, so the rules made
+  for projects are gone, each with its buttons, pictures and textures
+  (`docs/breaking.txt` names every function and type):
+  - deepened mines (`reborn.bp_setDeepening`, `bp_addDeepeningCost`, ...);
+  - paved roads (`reborn.cfg_setPaving`, `Command::PaveRoad`, `StreetLook`,
+    ...);
+  - recipes a player chooses, group goods and a kept stock in recipes
+    (`reborn.bp_addRecipe`, `bp_addRecipeInput`, ...);
+  - the computer players' use of them (`reborn.ai_setDeepen`, `ai_setPaving`,
+    ...);
+  - their messages (`Extensions::messages`, `ProjectEvent`) and button
+    pictures (`Extensions::button_pictures`).
+- A project that uses them stays at 0.16.0 or moves to what is below. An
+  overlay that calls a `reborn` function that is gone stops the load with an
+  error naming it. Such a project's saves are refused; every other save loads
+  as before.
+- New, for projects: a workshop or a mine can be given a next type with the
+  original's own `mi_addBuildingUpgrade` (`BuildingType::upgrade_to`), and its
+  player upgrades it as a military building (`World::upgrade_target`,
+  `Command::UpgradeBuilding`; docs/extending.md, "Upgrading a building"). No
+  building of the original's is changed by it.
+
+### For developers
+
+- `s2-app trace --original-save FILE.sav TICKS`: a trace from a save of the
+  original, its computer players taken over, to compare with a recording
+  of the original loading it.
+- `s2-app fidelity` has a new pair: the four-player game (`MP_4P_Fight`, two
+  Normal computer players and one Hard, E-trace-044), keys `fight4-100000-*`.
+- `s2-app trace --mission N TICKS` and `--lesson N TICKS`: a campaign
+  mission or tutorial lesson as its menu starts it, its script running.
+  `s2-app fidelity` has two new pairs with them: campaign mission 1
+  (E-trace-045, keys `mission1-15000-*`) and tutorial lesson 1 (E-trace-048,
+  `lesson1-10000-*`).
+- **0.16.0's notes missed two breaking changes** (they said "three places"
+  and listed four): `s2_viewer::Extensions` has a new field `content` (a
+  struct literal of it needs it or `..Default::default()`), and
+  `s2_assets::GameDir::from_env` reads `S2_CONTENT_DIR` as well: when it is
+  set, the game folder is that content set laid over the install (or the set
+  alone without `S2_GAME_DIR`), and a missing folder is an error.
+- The save reader keeps a worker's rest count and the computer players'
+  road parts (`SavedSettler::rest_count`, `SavedComputer::streets`;
+  docs/breaking.txt).
+- FMT-SAV-6: the first ticks after the load of an original save. The Fight
+  autosave of 2026-11-01 draws as the original for 487 ticks after the load
+  (E-trace-047; before, the first tick already differed).
+- The safety net's scripts take `S2_CONTENT_DIR` off; `s2-app` names the
+  content set it runs with. `scripts/changelog.py --check` wants every line
+  of docs/breaking.txt in the release's section (`--check unreleased X.Y.Z`).
+- Snapshot formats 106 (`World::respawn_wood`, ECO-FOOD-5.15 T69: a game of
+  format 105 builds the map at its first respawn check after the load) and
+  107 (the stored costs of the land and all-roads networks).
+- For projects: the drawing hooks were replaced by smaller extension points;
+  see docs/extending.md and docs/breaking.txt.
+- `s2-app fidelity` has a new pair: the war (`MP_4P_Fight`, three Hard
+  computer players, E-trace-019), keys `war-40000-*`.
+- `RouteStore::follow`, `World::ware_renumberings` (docs/breaking.txt).
+- The house style is written down (`docs/STYLE.md`), with lint settings for
+  every crate and a check that keeps the comments to it. `CONTRIBUTING.md` has a
+  map from the specs to the code, and `docs/architecture.md` describes the
+  program as it is.
+- The code's comments no longer carry commit hashes, dates, evidence ids,
+  finding numbers or answered questions, many open with a plain sentence, and
+  tests are named for what they check. Nothing the program does changed.
+- The simulation's transport, settlers and production modules are split into
+  files by what they do, and the steps of a carrier, a settler and a worker are
+  one function each. `grid::direction` names the six directions, and those
+  modules' public items are all documented. Nothing the program does changed.
+- The code around saves, fights and ships is split the same way: the reader of
+  the original's saves (`s2_assets::sav`), the rules crate, `World::restore`, the
+  steps of attackers and defenders, ships, harbours, settler requests and ware
+  orders. `s2_assets::sav::state` and `step` name the states of a saved settler,
+  and `docs/snapshot.md` opens with how a save is written. Every public path is
+  as it was. Nothing the program does changed.
+
 ## OpenS2X 0.16.0 (2026-11-30)
 
 A release of safer files, closer play and two new things for projects: the

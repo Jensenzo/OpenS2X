@@ -52,9 +52,7 @@ fn restored_in(
         production_on: true,
         stock,
         worker,
-        number: None,
-        worker_number: None,
-        soldiers: Vec::new(),
+        ..Default::default()
     };
     let fields = world.owners.len();
     let saved = Restore {
@@ -133,10 +131,9 @@ fn wares_at_flags_the_generator_and_the_statistics_come_back() {
     assert_eq!((stats.coins, stats.frags), (9, 3));
 }
 
-// FMT-SAV-3.5a (c), TRN-FREE-6.4 step 4 (Q-1032 c answered): a saved
-// settler with no warehouse in reach goes on wandering with its saved
-// failure count: 20 failures behind it, its step after this failed search
-// counts 20, the search after it 21.
+// FMT-SAV-3.5a (c), TRN-FREE-6.4 step 4: a saved settler with no warehouse in
+// reach goes on wandering with its saved failure count: 20 failures behind it,
+// its step after this failed search counts 20, the search after it 21.
 // spec: FMT-SAV-3.5a, TRN-FREE-6.4
 #[test]
 fn a_homeless_settler_wanders_on_with_its_saved_count() {
@@ -182,9 +179,9 @@ fn a_homeless_settler_wanders_on_with_its_saved_count() {
     assert_eq!(retried, Some(21));
 }
 
-// FMT-SAV-3.5a (T10): a package in the hands of a building's named worker
-// is his product again: he holds the good inside and waits for its place at
-// the flag (ECO-WORK-3.4), then carries it out. (c, T11): a settler no list
+// FMT-SAV-3.5a (FMT-SAV T10): a package in the hands of a building's named
+// worker is his product again: he holds the good inside and waits for its place
+// at the flag (ECO-WORK-3.4), then carries it out. (c, T11): a settler no list
 // names goes home from its field.
 // spec: FMT-SAV-3.5a
 #[test]
@@ -249,12 +246,12 @@ fn a_sites_constructor_is_at_the_site() {
             remaining: Some([1.0, 1.0]),
             levelled: 1.0,
             delivered: Vec::new(),
-            soldiers: Vec::new(),
             production_on: true,
             stock: Vec::new(),
             worker: false,
             number: None,
             worker_number: None,
+            ..Default::default()
         });
         saved.builders = vec![(SITE, 4242)];
     });
@@ -298,11 +295,11 @@ fn a_named_worker_on_his_way_walks_on() {
     assert_eq!(job(&world).map(|j| j.1), Some(true), "at work in his hut");
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09, Q-257): a named worker producing inside
-// (state 33 on his building's field, a work loop with 40 ticks left) goes on
-// with his work action and ends it after those 40 ticks (ECO-WORK-3.2), then
-// takes his product as at any action's end; one in a building whose worker
-// does not work inside, or not in the save's list, is only seated.
+// FMT-SAV-3.5a (b, Q-257): a named worker producing inside (state 33 on his
+// building's field, a work loop with 40 ticks left) goes on with his work
+// action and ends it after those 40 ticks (ECO-WORK-3.2), then takes his
+// product as at any action's end; one in a building whose worker does not work
+// inside, or not in the save's list, is only seated.
 // spec: FMT-SAV-3.5a, ECO-WORK-3.2
 #[test]
 fn a_worker_producing_inside_ends_his_action_after_the_saved_ticks() {
@@ -342,10 +339,9 @@ fn a_worker_producing_inside_ends_his_action_after_the_saved_ticks() {
     assert_eq!(work(&world), (crate::Work::Begin, 0));
 }
 
-// FMT-SAV-3.5a (b, 2026-11-08 b): a named worker on the land coming back
-// (job state 36 with his product, the common ref) walks from his saved field
-// to his building's flag carrying it (ECO-OUT-3.8), puts it down there and
-// goes in.
+// FMT-SAV-3.5a (b): a named worker on the land coming back (job state 36 with
+// his product, the common ref) walks from his saved field to his building's
+// flag carrying it (ECO-OUT-3.8), puts it down there and goes in.
 // spec: FMT-SAV-3.5a, ECO-OUT-3.8
 #[test]
 fn a_worker_coming_back_with_his_product_walks_to_his_flag() {
@@ -411,12 +407,12 @@ fn constructor_in_unit(c: u32, r: u32) -> (World, RestoreReport) {
             remaining: Some([0.5, 1.0]),
             levelled: 1.0,
             delivered: Vec::new(),
-            soldiers: Vec::new(),
             production_on: true,
             stock: Vec::new(),
             worker: false,
             number: None,
             worker_number: None,
+            ..Default::default()
         });
         saved.builders = vec![(SITE, 4242)];
         saved.builder_units = vec![(SITE, c, r)];
@@ -435,14 +431,13 @@ fn decrements(world: &mut World, n: usize) -> Vec<u32> {
         .collect()
 }
 
-// FMT-SAV-3.5a (e, Q-1033 answered 2026-11-08 c): a constructor in a
-// running unit (step 10) with c = 2 positions ordered and r = 35 ticks of
-// his step left works at position 1: 35 decrements in the 35 ticks after
-// the load, the first in the first, then none while he walks to position 2
-// (ECO-HQ-4.6b step 4, 4.6a). With r = 0 at c = 2 the step is over: the
-// next update orders that walk (no decrement). With r = 0 at c = 4 the
-// unit's extra decrement comes in the first tick and the unit ends. With
-// r = 55 he walks to position c - 1 first.
+// FMT-SAV-3.5a (e): a constructor in a running unit (step 10) with c = 2
+// positions ordered and r = 35 ticks of his step left works at position 1: 35
+// decrements in the 35 ticks after the load, the first in the first, then none
+// while he walks to position 2 (ECO-HQ-4.6b step 4, 4.6a). With r = 0 at c = 2
+// the step is over: the next update orders that walk (no decrement). With r = 0
+// at c = 4 the unit's extra decrement comes in the first tick and the unit
+// ends. With r = 55 he walks to position c - 1 first.
 // spec: FMT-SAV-3.5a, ECO-HQ-4.6a
 #[test]
 fn a_constructor_goes_on_with_his_running_unit() {
@@ -469,8 +464,8 @@ fn a_constructor_goes_on_with_his_running_unit() {
     assert_eq!(constructor_in_unit(1, 56).1.builder_units, 0);
 }
 
-// FMT-SAV-3.8 (T12): a finished ship of the save is launched on its water
-// field with its state, counter, expedition goods and flag and last port.
+// FMT-SAV-3.8 (FMT-SAV T12): a finished ship of the save is launched on its
+// water field with its state, counter, expedition goods and flag and last port.
 // spec: FMT-SAV-3.8
 #[test]
 fn a_finished_ship_comes_back_on_the_water() {
@@ -499,12 +494,13 @@ fn a_finished_ship_comes_back_on_the_water() {
     assert_eq!(ship.vessel.port, Some((22, 20)));
 }
 
-// FMT-SAV-3.11, T13: a load at tick 36058 with the saved productivity count
-// 59 (not 36058 mod 600 = 58): the next decay comes 541 ticks after the load
-// (the 541st tick, 36598), none before; the sampling count starts at 0, so
-// the first tick after the load takes the land sample, the next four the
-// others, and the 601st ends the cycle (the frags roll over).
-// spec: FMT-SAV-3.11, UI-GAME-8.5a, ECO-OUT-3.11
+// FMT-SAV-6.1 (FMT-SAV T21): the first tick after the load is the saved counter
+// + 1. FMT-SAV-3.11, FMT-SAV T13: a load at tick 36058 with the saved
+// productivity count 59 (not 36058 mod 600 = 58): the next decay comes 541
+// ticks after the load (the 541st tick, 36599), none before; the sampling count
+// starts at 0, so the first tick after the load takes the land sample, the next
+// four the others, and the 601st ends the cycle (the frags roll over).
+// spec: FMT-SAV-3.11, FMT-SAV-6.1, UI-GAME-8.5a, ECO-OUT-3.11
 #[test]
 fn a_load_keeps_the_productivity_count_and_restarts_the_sampling() {
     let series: Vec<Vec<u32>> = (0..22).map(|_| vec![1, 1]).collect();
@@ -513,12 +509,12 @@ fn a_load_keeps_the_productivity_count_and_restarts_the_sampling() {
         saved.productivity_count = Some(59);
         saved.statistics = vec![(P0, series.clone())];
     });
-    assert_eq!(world.tick(), 36_058);
-    let decays: Vec<u64> = (36_058..36_058 + 1200)
+    assert_eq!(world.tick(), 36_059);
+    let decays: Vec<u64> = (36_059..36_059 + 1200)
         .filter(|t| (t + world.productivity_phase).is_multiple_of(600))
         .collect();
-    assert_eq!(decays[0], 36_058 + 540, "the 541st tick after the load");
-    assert_eq!(decays[1], 36_058 + 1140);
+    assert_eq!(decays[0], 36_059 + 540, "the 541st tick after the load");
+    assert_eq!(decays[1], 36_059 + 1140);
     let land = |world: &World| world.statistics(P0).unwrap().series[0].len();
     let frags = |world: &World| world.statistics(P0).unwrap().series[7].len();
     let before = land(&world);
@@ -540,21 +536,15 @@ fn lying(player: crate::PlayerId, flag: (u32, u32), good: u32) -> RestoredWare {
         player,
         good,
         lying_at: Some(flag),
-        carried_by: None,
-        to: None,
-        next: None,
-        destination: None,
-        order_stamp: None,
-        recheck: 0,
-        wait_score: 0,
+        ..Default::default()
     }
 }
 
-// FMT-SAV-3.6 (Q-1022, Q-1023): a package keeps its destination and the order
-// it serves, with the tick the order was filed; lying = 0 puts it in the hands
-// of the carrier its carrier ref names, carrying it to the flag it holds its
-// place at; a warehouse pair's package goes to be stored. FMT-SAV-2.2,
-// SIM-START-4.1: the carrier keeps its saved number.
+// FMT-SAV-3.6: a package keeps its destination and the order it serves, with
+// the tick the order was filed; lying = 0 puts it in the hands of the carrier
+// its carrier ref names, carrying it to the flag it holds its place at; a
+// warehouse pair's package goes to be stored. FMT-SAV-2.2, SIM-START-4.1: the
+// carrier keeps its saved number.
 // spec: FMT-SAV-3.6, FMT-SAV-2.2, SIM-START-4.1, ECO-REQ-5.3f, ECO-REQ-5.4
 #[test]
 fn packages_keep_destinations_orders_and_carriers() {
@@ -658,9 +648,9 @@ fn restored_packages_are_delivered() {
     assert_eq!(world.wares().count(), 0, "both delivered");
 }
 
-// FMT-SAV-3.8, ECO-FOOD-7.3b (Q-1024): a ship of the save still being built
-// stands on its coast field over its water field with the work left on its
-// frame and main parts.
+// FMT-SAV-3.8, ECO-FOOD-7.3b: a ship of the save still being built stands on
+// its coast field over its water field with the work left on its frame and main
+// parts.
 // spec: FMT-SAV-3.8, ECO-FOOD-7.3b, ECO-FOOD-7.4a
 #[test]
 fn a_ship_being_built_comes_back() {
@@ -814,6 +804,8 @@ fn damaged_saves_never_panic() {
                             healing: g.below(700) as u32,
                         })
                         .collect(),
+
+                    ..Default::default()
                 })
                 .collect(),
             flags: (0..g.below(10)).map(|_| (g.player(), g.field())).collect(),
@@ -848,11 +840,11 @@ fn damaged_saves_never_panic() {
     }
 }
 
-// FMT-SAV-3.4a, 3.5c (Q-299): the soldiers a military building names are present
-// in it with their rank, health and healing counter, up to its limit (a profession
-// that is no soldier rank is left out; a health outside the rank's scale is kept
-// within it); the building has claimed its land already (TER-2.1), so its first
-// update claims nothing, and it asks for no soldiers it has.
+// FMT-SAV-3.4a, 3.5c: the soldiers a military building names are present in it
+// with their rank, health and healing counter, up to its limit (a profession that
+// is no soldier rank is left out; a health outside the rank's scale is kept within
+// it); the building has claimed its land already (TER-2.1), so its first update
+// claims nothing, and it asks for no soldiers it has.
 // spec: FMT-SAV-3.4a, FMT-SAV-3.5c, TER-2.1, MIL-SOL-1.1
 #[test]
 fn named_soldiers_are_present() {
@@ -886,8 +878,6 @@ fn named_soldiers_are_present() {
             production_on: true,
             stock: Vec::new(),
             worker: false,
-            number: None,
-            worker_number: None,
             soldiers: [
                 (RANK[2], 2, 17),
                 (999, 1, 0),
@@ -902,6 +892,7 @@ fn named_soldiers_are_present() {
                 healing,
             })
             .to_vec(),
+            ..Default::default()
         }],
         flags: Vec::new(),
         roads: Vec::new(),
@@ -952,7 +943,7 @@ fn named_soldiers_are_present() {
 #[test]
 fn a_restored_games_clock_goes_on_from_its_tick() {
     let mut running = req::fresh_game();
-    while running.tick() < 1000 {
+    while running.tick() < 1001 {
         running.step();
     }
     let mut world = req::fresh_game();
@@ -960,7 +951,7 @@ fn a_restored_games_clock_goes_on_from_its_tick() {
         tick: 1000,
         ..Restore::default()
     });
-    assert_eq!(world.tick(), 1000);
+    assert_eq!(world.tick(), 1001);
     assert_eq!(world.game_seconds(), running.game_seconds());
     assert!((world.game_seconds() - 100.0).abs() < 0.1);
 }
@@ -1032,9 +1023,9 @@ fn a_restored_site_orders_what_its_work_has_not_used() {
     assert_eq!(one.shortfall(), [(PLANK, 1), (STONE, 2)]);
 }
 
-// FMT-SAV-2.2, SIM-START-4.1 (Q-1025): the counter is the save's next number;
-// the saved buildings, workers and carriers keep their own numbers, and what
-// the rebuild makes besides numbers on from the counter.
+// FMT-SAV-2.2, SIM-START-4.1: the counter is the save's next number; the saved
+// buildings, workers and carriers keep their own numbers, and what the rebuild
+// makes besides numbers on from the counter.
 // spec: FMT-SAV-2.2, SIM-START-4.1
 #[test]
 fn saved_object_numbers_are_kept() {
@@ -1153,14 +1144,13 @@ fn outdoors(left: Option<u32>, walk: Option<crate::RestoredFineWalk>) -> crate::
     }
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09, Q-257): a woodcutter of a save cutting his
-// tree with 2 ticks of the cut left stands on the field his walk out ended
-// on, one lattice step short of the tree and facing it (ECO-OUT-3.4, 3.5),
-// and harvests it in the 2nd tick after the load (3.6). The tree stays the
-// hut's target, reserved for it (ECO-OUT-2.6). Its removal is armed as at
-// the work's start (3.5): torn down at once, the hut's tree still starts its
-// removal 60 ticks after the work began, 5 after the action would have
-// ended (GFX-ANIM-3.8).
+// FMT-SAV-3.5a (b, Q-257): a woodcutter of a save cutting his tree with 2 ticks
+// of the cut left stands on the field his walk out ended on, one lattice step
+// short of the tree and facing it (ECO-OUT-3.4, 3.5), and harvests it in the
+// 2nd tick after the load (3.6). The tree stays the hut's target, reserved for
+// it (ECO-OUT-2.6). Its removal is armed as at the work's start (3.5): torn
+// down at once, the hut's tree still starts its removal 60 ticks after the work
+// began, 5 after the action would have ended (GFX-ANIM-3.8).
 // spec: FMT-SAV-3.5a, ECO-OUT-2.6, ECO-OUT-3.5, ECO-OUT-3.6
 #[test]
 fn a_woodcutter_of_a_save_goes_on_cutting_his_tree() {
@@ -1224,10 +1214,41 @@ fn a_woodcutter_of_a_save_goes_on_cutting_his_tree() {
     );
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09, Q-257): a forester of a save planting with 3
-// ticks left: the spot's tree is the one he plants, not growing yet and
-// reserved for his hut (ECO-OUT-4.5); in the 3rd tick after the load the
-// planting ends and it starts growing (4.7). No removal is armed.
+// FMT-SAV-3.5b (FMT-SAV T19) on a save made here: a fisherman resting at home whose
+// rest of `rest_ticks` (the script's rest time + 1, ECO-WORK-3.9: the fisherman's
+// 1112, the forester's 223) has run `ran` of them starts his next cycle in the save's
+// counter + `rest_ticks` - ran (T25: the foresters of job state 37, FMT-SAV-6.13). A
+// worker who works inside has no such rest: he stays seated and begins at once.
+// spec: FMT-SAV-3.5b (FMT-SAV T19), FMT-SAV-6.13 (FMT-SAV T25), ECO-FOOD-4.6
+#[test]
+fn a_resting_worker_keeps_his_saved_rest() {
+    let rest = 40;
+    let first_tick_of_the_cycle = |cycle: crate::WorkCycle, ran: u32| {
+        let prepare = move |w: &mut World| {
+            outdoor_hut(cycle)(w);
+            w.goods.get_mut(&WOODCUTTER).expect("his good").rest_ticks = rest;
+        };
+        let save = |saved: &mut Restore| saved.workers_resting = vec![(HUT_AT, ran)];
+        let (mut world, report) = restored_in(prepare, true, save);
+        let first = (1..100).find(|_| {
+            world.step();
+            hut_worker(&world).0 != crate::Work::Rest
+        });
+        (report.workers_resting, first)
+    };
+    let fisher = crate::WorkCycle::Fisher;
+    assert_eq!(first_tick_of_the_cycle(fisher, 10), (1, Some(30)));
+    assert_eq!(first_tick_of_the_cycle(fisher, 39), (1, Some(1)));
+    assert_eq!(first_tick_of_the_cycle(fisher, 45), (1, Some(1)));
+    let forester = crate::WorkCycle::Forester;
+    assert_eq!(first_tick_of_the_cycle(forester, 9), (1, Some(31)));
+    assert_eq!(first_tick_of_the_cycle(crate::WorkCycle::Workshop, 10).0, 0);
+}
+
+// FMT-SAV-3.5a (b, Q-257): a forester of a save planting with 3 ticks left: the
+// spot's tree is the one he plants, not growing yet and reserved for his hut
+// (ECO-OUT-4.5); in the 3rd tick after the load the planting ends and it starts
+// growing (4.7). No removal is armed.
 // spec: FMT-SAV-3.5a, ECO-OUT-4.5, ECO-OUT-4.7
 #[test]
 fn a_forester_of_a_save_goes_on_planting() {
@@ -1259,12 +1280,12 @@ fn a_forester_of_a_save_goes_on_planting() {
     assert!(world.deposit(TREE_AT).is_some());
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09, Q-257), FMT-SAV-3.5h: a woodcutter of a save
-// on his fine approach to the tree (the path from the tree back to his
-// field's sample, the index naming the running step's goal) goes on from
-// the saved step and progress (TRN-FREE-5.1 to 5.3) and starts cutting when
-// it ends. A walk that is not the straight line of the approach is not
-// taken over: he is seated in his hut.
+// FMT-SAV-3.5a (b, Q-257), FMT-SAV-3.5h: a woodcutter of a save on his fine
+// approach to the tree (the path from the tree back to his field's sample, the
+// index naming the running step's goal) goes on from the saved step and
+// progress (TRN-FREE-5.1 to 5.3) and starts cutting when it ends. A walk that
+// is not the straight line of the approach is not taken over: he is seated in
+// his hut.
 // spec: FMT-SAV-3.5a, FMT-SAV-3.5h, TRN-FREE-5.3
 #[test]
 fn a_woodcutter_of_a_save_goes_on_with_his_approach() {
@@ -1325,16 +1346,16 @@ fn a_woodcutter_of_a_save_goes_on_with_his_approach() {
     assert_eq!(world.reserved_target(HUT_AT), None);
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09 c), 3.5h (T14): a woodcutter of a save on the
-// rough part of his walk out (no fine walk; his free path saved from the
-// tree back to his start, the running step's index, progress and rate, the
-// stop-short count 1) walks on from the saved step to the field before the
-// tree (TRN-FREE-4.2, ECO-OUT-3.4), his tree reserved for his hut, then
-// makes his fine approach and cuts (ECO-OUT-3.5). A list that does not hold
-// together (a gap) is not taken over: he is seated inside.
+// FMT-SAV-3.5a (b), 3.5h (T14): a woodcutter of a save on the rough part of his
+// walk out (no fine walk; his free path saved from the tree back to his start,
+// the running step's index, progress and rate, the stop-short count 1) walks on
+// from the saved step to the field before the tree (TRN-FREE-4.2, ECO-OUT-3.4),
+// his tree reserved for his hut, then makes his fine approach and cuts
+// (ECO-OUT-3.5). A list that does not hold together (a gap) is not taken over:
+// he is seated inside.
 // spec: FMT-SAV-3.5a, FMT-SAV-3.5h, ECO-OUT-3.4 (T14)
 #[test]
-fn t14_a_worker_of_a_save_walks_on_out_to_his_tree() {
+fn a_worker_of_a_save_walks_on_out_to_his_tree() {
     let line = |w: &World| {
         let d = (0..6)
             .find(|&d| w.terrain.neighbour(TREE_AT, d) == Some(OUT_FIELD))
@@ -1425,18 +1446,18 @@ fn t14_a_worker_of_a_save_walks_on_out_to_his_tree() {
     assert_eq!(worker(&world).0, crate::Work::Begin);
 }
 
-// FMT-SAV-3.5a (b, 2026-11-11, E-sav-014): a farmer of a save going out to
-// harvest (harvest step 8) goes on from where the save has him, not seated
-// inside: on the door step (leg 1) he finishes the step from the door field
-// onto the farm's field at the saved progress, and in the tick it ends his
-// walk to the flag starts as a walk of its own, its first step at progress 0
-// (ECO-WORK-3.8b); on the walk to the flag (leg 0) he finishes that step.
-// From the flag he walks to the farm's reserved grain (ECO-OUT-3.4), which
-// stays reserved for the farm, and harvests it (3.5). A walk that is not its
-// leg's (leg 1 not from the door field) is not taken over: he is seated.
-// (2026-11-12, E-sav-016) A woodcutter in step 8 goes on the same way.
+// FMT-SAV-3.5a (b): a farmer of a save going out to harvest (harvest step 8)
+// goes on from where the save has him, not seated inside: on the door step (leg
+// 1) he finishes the step from the door field onto the farm's field at the
+// saved progress, and in the tick it ends his walk to the flag starts as a walk
+// of its own, its first step at progress 0 (ECO-WORK-3.8b); on the walk to the
+// flag (leg 0) he finishes that step. From the flag he walks to the farm's
+// reserved grain (ECO-OUT-3.4), which stays reserved for the farm, and harvests
+// it (3.5). A walk that is not its leg's (leg 1 not from the door field) is not
+// taken over: he is seated. A woodcutter in step 8 goes on the same way.
 // spec: FMT-SAV-3.5a, ECO-WORK-3.8b, ECO-OUT-3.3, ECO-OUT-3.4
 #[test]
+#[expect(clippy::too_many_lines)]
 fn a_farmer_of_a_save_going_out_to_harvest_walks_on() {
     let farm = |w: &mut World| {
         outdoor_hut(crate::WorkCycle::Farm)(w);
@@ -1544,8 +1565,8 @@ fn a_farmer_of_a_save_going_out_to_harvest_walks_on() {
         crate::Work::ToSpot { spot: TREE_AT },
         "on his way to the grain"
     );
-    // (2026-11-12, E-sav-016) A woodcutter in step 8 the same way: from his
-    // hut's own field to its flag (leg 0), then on to his tree.
+    // A woodcutter in step 8 the same way: from his hut's own field to its flag
+    // (leg 0), then on to his tree.
     let (mut world, report) = restored_in(outdoor_hut(crate::WorkCycle::Gatherer), true, |s| {
         s.workers_outdoors = vec![going_out(0, vec![HUT_FLAG, HUT_AT], 0.09)];
     });
@@ -1566,21 +1587,23 @@ fn a_farmer_of_a_save_going_out_to_harvest_walks_on() {
     assert_eq!(world.reserved_target(HUT_AT), None);
 }
 
-// FMT-SAV-3.5a (b, 2026-11-11, E-sav-014): a farmer of a save waiting inside
-// in his harvest step (7) with 27 left of the countdown goes on with that
-// wait (ECO-OUT-3.2): it falls to 0 in the 27th tick after the load and he
-// checks in the 28th (not 51 ticks after the load, as at the cycle's start),
-// finds the farm's reserved grain, which the farm keeps (ECO-OUT-2.6), and
-// goes out (3.3). (2026-11-12, E-sav-016, T15) A woodcutter's hut runs the
-// same harvest state; (2026-11-09 c) a hunter's hut takes the hunter
-// state's countdown instead (ECO-FOOD-5.3). A forester's hut (no target
-// wait), a farm whose harvest state is not at step 7 and a countdown above
-// the wait's start of 50 leave the worker seated at the start of his cycle.
+// FMT-SAV-3.5a (b): a farmer of a save waiting inside in his harvest step (7)
+// with 27 left of the countdown goes on with that wait (ECO-OUT-3.2): it falls
+// to 0 in the 27th tick after the load and he checks in the 28th (not 51 ticks
+// after the load, as at the cycle's start), finds the farm's reserved grain,
+// which the farm keeps (ECO-OUT-2.6), and goes out (3.3). (T15) A woodcutter's
+// hut runs the same harvest state; a hunter's hut takes the hunter state's
+// countdown instead (ECO-FOOD-5.3). A forester's hut (no target wait), a farm
+// whose harvest state is not at step 7 and a countdown above the wait's start
+// of 50 leave the worker seated at the start of his cycle.
 // spec: FMT-SAV-3.5a, ECO-OUT-3.2, ECO-OUT-2.6, ECO-FOOD-3.2, ECO-FOOD-5.3
 #[test]
 fn a_farmer_of_a_save_waiting_for_his_grain_takes_the_saved_countdown() {
     let waiting = |harvest, hunt| crate::RestoredWaiting {
         at: HUT_AT,
+        field: None,
+        state: 33,
+        plant: None,
         harvest,
         hunt,
         target: Some(TREE_AT),
@@ -1662,7 +1685,7 @@ fn walking_constructor(
 }
 
 /// [`walking_constructor`] with the work state's first number `first`
-/// (FMT-SAV-3.5a e: at step 13 the approach's leg, Q-1037).
+/// (FMT-SAV-3.5a e: at step 13 the approach's leg).
 fn walking_constructor_with(
     walk: impl FnOnce(&World) -> crate::RestoredFineWalk,
     unit: Option<(u32, u32)>,
@@ -1686,12 +1709,12 @@ fn walking_constructor_with(
             remaining: Some([0.5, 1.0]),
             levelled: 1.0,
             delivered: vec![(PLANK, 2)],
-            soldiers: Vec::new(),
             production_on: true,
             stock: Vec::new(),
             worker: false,
             number: None,
             worker_number: None,
+            ..Default::default()
         });
         saved.builders = vec![(SITE, 4242)];
         saved.builder_units = unit.map(|(c, r)| (SITE, c, r)).into_iter().collect();
@@ -1717,12 +1740,11 @@ fn fine_walk(
     }
 }
 
-// FMT-SAV-3.5a (e, 2026-11-09, Q-257): a constructor of a save approaching
-// his site (step 13) walks the saved fine path on from its step and progress
-// (TRN-MOVE-2.5) to its target and chooses his first unit in the tick it
-// ends (ECO-HQ-4.6b step 3): the unit's material is taken and its first
-// walk starts where he stands. A walk off the straight line is not taken
-// over: his approach starts again.
+// FMT-SAV-3.5a (e, Q-257): a constructor of a save approaching his site (step
+// 13) walks the saved fine path on from its step and progress (TRN-MOVE-2.5) to
+// its target and chooses his first unit in the tick it ends (ECO-HQ-4.6b step
+// 3): the unit's material is taken and its first walk starts where he stands. A
+// walk off the straight line is not taken over: his approach starts again.
 // spec: FMT-SAV-3.5a, ECO-HQ-4.6b
 #[test]
 fn a_constructor_of_a_save_goes_on_with_his_approach() {
@@ -1774,15 +1796,14 @@ fn a_constructor_of_a_save_goes_on_with_his_approach() {
     );
 }
 
-// FMT-SAV-3.5a (e, corrected 2026-11-09 c, Q-1037), ECO-HQ-4.6b step 2
-// (T26): a constructor saved on the way out of his approach (leg 1), walking
-// from his flag field's sample to the far point 3 lattice steps in direction
-// 5, walks the saved walk on to its end, then walks back to the flag field's
-// sample, and only then chooses his first unit; saved on the way back (leg
-// 2) he chooses where the saved walk ends.
+// FMT-SAV-3.5a (e), ECO-HQ-4.6b step 2 (ECO-HQ T26): a constructor saved on the
+// way out of his approach (leg 1), walking from his flag field's sample to the
+// far point 3 lattice steps in direction 5, walks the saved walk on to its end,
+// then walks back to the flag field's sample, and only then chooses his first
+// unit; saved on the way back (leg 2) he chooses where the saved walk ends.
 // spec: FMT-SAV-3.5a, ECO-HQ-4.6b (T26)
 #[test]
-fn t26_a_constructor_saved_on_the_way_out_walks_back_first() {
+fn a_constructor_saved_on_the_way_out_walks_back_first() {
     const SITE: (u32, u32) = (20, 16);
     let points = |w: &World| {
         let flag = w.terrain.neighbour(SITE, 1).expect("its flag");
@@ -1850,12 +1871,12 @@ fn t26_a_constructor_saved_on_the_way_out_walks_back_first() {
     assert_eq!(b.at, Some(flag_sample));
 }
 
-// ECO-HQ-4.6b step 2 (T26, Q-1037): the flag field is the site's
-// direction-1 neighbour and the approach's far point its sample + (1, 3),
-// for the four sites of the Fight autosave's step-13 constructors.
-// spec: ECO-HQ-4.6b (T26)
+// ECO-HQ-4.6b step 2 (ECO-HQ T26): the flag field is the site's direction-1
+// neighbour and the approach's far point its sample + (1, 3), for the four
+// sites of the Fight autosave's step-13 constructors.
+// spec: ECO-HQ-4.6b (ECO-HQ T26)
 #[test]
-fn t26_the_approach_points_of_the_saved_sites() {
+fn the_approach_points_of_the_saved_sites() {
     let terrain = crate::test_support::flat(64, 64);
     let (columns, rows) = terrain.sample_size();
     let north_east = crate::grid::Direction::new(5).expect("direction 5");
@@ -1875,11 +1896,10 @@ fn t26_the_approach_points_of_the_saved_sites() {
     }
 }
 
-// FMT-SAV-3.5a (e, 2026-11-09, Q-257): a constructor of a save in a running
-// unit walking to construction position c - 1 (step 10, r = 55) goes on with
-// that walk from the saved step and progress; a saved walk that is not the
-// walk to that position is not taken over (it starts from the position
-// before, Q-1033).
+// FMT-SAV-3.5a (e, Q-257): a constructor of a save in a running unit walking to
+// construction position c - 1 (step 10, r = 55) goes on with that walk from the
+// saved step and progress; a saved walk that is not the walk to that position
+// is not taken over (it starts from the position before).
 // spec: FMT-SAV-3.5a, ECO-HQ-4.6b
 #[test]
 fn a_constructor_of_a_save_goes_on_with_his_walk_to_a_position() {
@@ -1933,10 +1953,9 @@ fn a_constructor_of_a_save_goes_on_with_his_walk_to_a_position() {
     );
 }
 
-// FMT-SAV-3.5a (b, 2026-11-09 b): a worker producing inside whose building
-// has a door field of its own (ECO-WORK-3.8a) stands on that field in the
-// save; he too goes on with his work action (the 2023 Coastal Storm save's
-// donkey breeder).
+// FMT-SAV-3.5a (b): a worker producing inside whose building has a door field
+// of its own (ECO-WORK-3.8a) stands on that field in the save; he too goes on
+// with his work action (the 2023 Coastal Storm save's donkey breeder).
 // spec: FMT-SAV-3.5a, ECO-WORK-3.8a
 #[test]
 fn a_worker_producing_on_his_door_field_is_inside() {
@@ -1964,4 +1983,429 @@ fn a_worker_producing_on_his_door_field_is_inside() {
     assert_eq!((report.workers_working, report.workers_at_spot), (1, 0));
     let (work, timer, _, _) = hut_worker(&world);
     assert_eq!((work, timer), (crate::Work::Working, 40));
+}
+
+// FMT-SAV-6.14 (T25's tree on (47, 64), on a save made here): a growing
+// tree of the save with 40 ticks of growing left ripens 40 ticks after the
+// load, not at once; a full-grown one is ripe at the load.
+// spec: FMT-SAV-6.14 (FMT-SAV T25)
+#[test]
+fn a_growing_tree_of_a_save_ripens_from_its_saved_growth() {
+    let (young, old) = ((25, 25), (27, 25));
+    let prepare = |w: &mut World| {
+        for (field, ripe_at) in [(young, 40), (old, 0)] {
+            let deposit = crate::Deposit {
+                kind: TREE,
+                position: field,
+                state: crate::DepositState::Growing { ripe_at },
+                reserved_by: None,
+                life_left: None,
+            };
+            w.add_deposit(field, deposit);
+        }
+    };
+    let (mut world, _) = restored_in(prepare, true, |_| {});
+    let ripe = |w: &World, at| {
+        let deposit = w.deposits().find(|d| d.0 == at).expect("there").1;
+        deposit.ripe(w.tick())
+    };
+    assert!(ripe(&world, old));
+    let ticks = (0..100).find(|_| {
+        let ripe = ripe(&world, young);
+        world.step();
+        ripe
+    });
+    assert_eq!(ticks, Some(40));
+}
+
+/// FMT-SAV-6.17: a step of the settler `number` at 0.9 with 0.027 a tick: it
+/// ends in the 4th tick (0.981 in the 3rd).
+fn step(number: u32, from: (u32, u32), to: (u32, u32)) -> crate::RestoredStep {
+    crate::RestoredStep {
+        number,
+        from,
+        to,
+        progress: 0.9,
+        rate: 0.027,
+        rest: Vec::new(),
+    }
+}
+
+// FMT-SAV-6.17 (FMT-SAV T27, on saves made here): a carrier carrying his ware,
+// a worker on his way to his building (job state 4) and a worker coming back
+// through his door (job state 36) go on with the step they were saved in: at
+// 0.9 and 0.027 a tick each reaches its goal in the 4th tick, as no new step
+// does.
+// spec: FMT-SAV-6.17 (FMT-SAV T27)
+#[test]
+fn a_step_under_way_goes_on_from_its_saved_progress() {
+    let ticks_to = |mut world: World, at: &dyn Fn(&World) -> (u32, u32), goal: (u32, u32)| {
+        (1..60).find(|_| {
+            world.step();
+            at(&world) == goal
+        })
+    };
+    let (world, report) = restored_with(true, |saved| {
+        saved.roads[0].standing = [Some((13, 9)), None];
+        saved.wares = vec![RestoredWare {
+            lying_at: None,
+            carried_by: Some((0, false)),
+            to: Some(HUT_FLAG),
+            destination: Some((HUT_AT, false)),
+            ..lying(P0, HQ_FLAG, PLANK)
+        }];
+        saved.steps = vec![step(4321, (13, 9), (14, 9))];
+    });
+    assert_eq!(report.steps, 1);
+    let carrier = |w: &World| w.carriers()[0].walker.at;
+    assert_eq!(ticks_to(world, &carrier, (14, 9)), Some(4));
+
+    let worker = |w: &World| {
+        let mut settlers = w.settlers();
+        settlers
+            .find(|s| s.1.number == 4001)
+            .expect("he")
+            .1
+            .walker
+            .at
+    };
+    let (world, _) = restored_with(true, |saved| {
+        saved.buildings[1].worker_number = Some(4001);
+        saved.workers_on_way = vec![(HUT_AT, (12, 9), Some((13, 9)))];
+        saved.steps = vec![step(4001, (12, 9), (13, 9))];
+    });
+    assert_eq!(ticks_to(world, &worker, (13, 9)), Some(4));
+
+    let (world, _) = restored_with(true, |saved| {
+        saved.buildings[1].worker_number = Some(4001);
+        saved.workers_back = vec![(HUT_AT, HUT_FLAG)];
+        saved.steps = vec![step(4001, HUT_FLAG, HUT_AT)];
+    });
+    assert_eq!(ticks_to(world, &worker, HUT_AT), Some(4));
+}
+
+// FMT-SAV-6.2 (FMT-SAV T21): a forester and a sowing farmer of a save wait on
+// for their next spot search from the saved countdown c; the search runs in the
+// (c + 1)th tick after the load. A farmer in his main state (33) does not take
+// the plant state's. FMT-SAV-6.3: saved on his door field he stands there.
+// spec: FMT-SAV-6.2, FMT-SAV-6.3 (FMT-SAV T21)
+#[test]
+fn a_worker_waiting_to_plant_keeps_his_countdown_and_his_door_field() {
+    let door_field = flat(40, 40).neighbour(HUT_AT, 5).expect("a field");
+    let load = |cycle, state, door: bool| {
+        let prepare = move |w: &mut World| {
+            outdoor_hut(cycle)(w);
+            w.building_types.get_mut(&HUT).expect("the hut").doors = [door.then_some(5); 3];
+        };
+        restored_in(prepare, true, |s| {
+            s.workers_waiting = vec![crate::RestoredWaiting {
+                at: HUT_AT,
+                field: Some(door_field),
+                state,
+                plant: Some(39),
+                harvest: None,
+                hunt: None,
+                target: None,
+            }];
+        })
+    };
+    for (cycle, state) in [
+        (crate::WorkCycle::Forester, 33),
+        (crate::WorkCycle::Farm, 34),
+    ] {
+        let (mut world, report) = load(cycle, state, false);
+        assert_eq!(report.workers_waiting, 1, "{cycle:?}");
+        assert_eq!(hut_worker(&world).2, HUT_AT, "no such door field");
+        for left in (0..39).rev() {
+            world.step();
+            let work = hut_worker(&world).0;
+            assert_eq!(work, crate::Work::WaitSpot { countdown: left });
+        }
+        world.step();
+        let work = hut_worker(&world).0;
+        assert_ne!(work, crate::Work::WaitSpot { countdown: 0 }, "{cycle:?}");
+    }
+    let (world, report) = load(crate::WorkCycle::Farm, 33, false);
+    assert_eq!(
+        (report.workers_waiting, hut_worker(&world).0),
+        (0, crate::Work::Begin)
+    );
+    let (world, _) = load(crate::WorkCycle::Forester, 33, true);
+    assert_eq!(hut_worker(&world).2, door_field);
+}
+
+// FMT-SAV-6.6 (FMT-SAV T23): a woodcutter saved on his fine walk back at
+// progress 0.89, rate 0.09, with one more step after it, starts his walk home
+// in the 13th tick after the load (the sample's numbers). A walk that does not
+// lead to his field's point is left: he walks home at once.
+// spec: FMT-SAV-6.6 (FMT-SAV T23)
+#[test]
+fn a_fine_walk_back_is_finished_first() {
+    let first_back = |shift: i32| {
+        let (x, y) = crate::grid::field_sample(OUT_FIELD);
+        let walk = crate::RestoredFineWalk {
+            path: (0..4).map(|i| ((x as i32 - i + shift) as _, y)).collect(),
+            index: 1,
+            progress: 0.89,
+            rate: 0.09,
+        };
+        let cycle = crate::WorkCycle::Gatherer;
+        let (mut world, report) = restored_in(outdoor_hut(cycle), true, |s| {
+            s.workers_back = vec![(HUT_AT, OUT_FIELD)];
+            s.workers_back_fine = vec![(HUT_AT, OUT_FIELD, walk)];
+        });
+        assert_eq!(report.workers_back, 1);
+        (0..40).find(|&tick| {
+            let back = matches!(hut_worker(&world).0, crate::Work::Back { .. });
+            if !back {
+                world.step();
+            }
+            back || tick > 30
+        })
+    };
+    assert_eq!(first_back(0), Some(13));
+    assert_eq!(first_back(1), Some(0));
+}
+
+// FMT-SAV-6.7 (FMT-SAV T23): the building's timer goes on from the saved count:
+// at 69 it reaches its top in 31 ticks and fires (the worker request) in the
+// 32nd. FMT-SAV-6.16 (FMT-SAV T26): the search counter too: from 54 the first
+// search is in the 23rd tick.
+// spec: FMT-SAV-6.7 (FMT-SAV T23), FMT-SAV-6.16 (FMT-SAV T26)
+#[test]
+fn a_buildings_timer_and_search_counter_go_on() {
+    let cycle = crate::WorkCycle::Gatherer;
+    let (mut world, _) = restored_in(outdoor_hut(cycle), true, |saved| {
+        saved.buildings[1].timer = Some(69);
+        saved.buildings[1].search = Some(54);
+    });
+    let timer = |w: &World| w.building_at(HUT_AT).expect("the hut").timer;
+    let search = |w: &World| w.search_timers[&HUT_AT];
+    assert_eq!((timer(&world), search(&world)), (69, 54));
+    for _ in 0..22 {
+        world.step();
+    }
+    assert_eq!(search(&world), 98);
+    world.step();
+    assert_eq!(search(&world), 0);
+    for _ in 23..31 {
+        world.step();
+    }
+    assert_eq!(timer(&world), 100);
+    world.step();
+    assert_eq!(timer(&world), 0);
+}
+
+// FMT-SAV-6.4 (FMT-SAV T22): a storehouse's stop and take-out flags come back.
+// FMT-SAV-6.5 (FMT-SAV T22): a workshop with its inputs on hand orders none of
+// them, a stopped one orders nothing, one with neither a full set.
+// spec: FMT-SAV-6.4, FMT-SAV-6.5 (FMT-SAV T22)
+#[test]
+fn a_storehouses_flags_and_a_workshops_wares_and_switch_come_back() {
+    let orders = |held: Vec<(u32, u32)>, on: bool| {
+        let prepare = |w: &mut World| {
+            let kind = w.building_types.get_mut(&HUT).expect("the hut");
+            kind.cycle = crate::WorkCycle::Workshop;
+            kind.stock_limit = Some(6);
+            w.recipes.insert(HUT, vec![(STONE, 1)]);
+        };
+        let (world, _) = restored_in(prepare, true, |saved| {
+            saved.buildings[0].good_flags = vec![(PLANK, true, false), (STONE, false, true)];
+            saved.buildings[1].held = held.clone();
+            saved.buildings[1].production_on = on;
+        });
+        let castle = world.warehouse(HQ).expect("the castle");
+        assert!(castle.flags_of(PLANK).stop && !castle.flags_of(PLANK).out);
+        assert!(castle.flags_of(STONE).out && !castle.flags_of(STONE).stop);
+        assert_eq!(world.inputs(HUT_AT), held);
+        world.open_orders(HUT_AT, STONE)
+    };
+    assert_eq!(orders(vec![], true), 6);
+    assert_eq!(orders(vec![(STONE, 4)], true), 2);
+    assert_eq!(orders(vec![(STONE, 6)], true), 0);
+    assert_eq!(orders(vec![], false), 0);
+}
+
+// FMT-SAV-6.18 (FMT-SAV T28): a ware being fetched keeps its carrier: saved at
+// 0.9 of the step onto its flag, the donkey has picked it up (the drop time
+// later) while the road's carrier, idle, takes none of it.
+// spec: FMT-SAV-6.18 (FMT-SAV T28), FMT-SAV-6.17, TRN-CARRY-3.1
+#[test]
+fn a_ware_being_fetched_keeps_its_carrier() {
+    let (mut world, report) = restored_with(true, |saved| {
+        saved.roads[0].donkey = true;
+        saved.roads[0].numbers[1] = Some(4322);
+        saved.roads[0].standing = [None, Some((11, 9))];
+        saved.wares = vec![RestoredWare {
+            claimed_by: Some((0, true)),
+            destination: Some((HUT_AT, false)),
+            ..lying(P0, HQ_FLAG, PLANK)
+        }];
+        saved.steps = vec![step(4322, (11, 9), HQ_FLAG)];
+    });
+    assert_eq!((report.wares_claimed, report.steps), (1, 1));
+    let drop = world.settings.drop_ticks;
+    let holder = |w: &World| w.carriers().iter().position(|c| c.ware.is_some());
+    let ticks = (1..200).find(|_| {
+        world.step();
+        holder(&world).is_some()
+    });
+    // On the flag in the 4th tick, the drop action from that tick.
+    assert_eq!((ticks, holder(&world)), (Some(4 + drop), Some(1)));
+}
+
+// FMT-SAV-6.19 (FMT-SAV T28): a carried ware its target flag's list holds was
+// admitted before the save: its carrier goes on to the flag with its place
+// reserved, also while others bid for the flag (its bar of TRN-CARRY-4.4 as
+// saved); one the list does not hold asks anew.
+// spec: FMT-SAV-6.19 (FMT-SAV T28), TRN-CARRY-4.3, TRN-CARRY-4.4
+#[test]
+fn a_flags_admission_and_bar_come_back() {
+    let carried = |to: Option<(u32, u32)>| {
+        let (mut world, _) = restored_with(true, |saved| {
+            saved.roads[0].standing = [Some((15, 9)), None];
+            saved.flag_bars = vec![(HUT_FLAG, 5)];
+            saved.wares = vec![RestoredWare {
+                lying_at: None,
+                carried_by: Some((0, false)),
+                to,
+                next: Some(HUT_FLAG),
+                ..lying(P0, HQ_FLAG, PLANK)
+            }];
+            saved.steps = vec![step(4321, (15, 9), HUT_FLAG)];
+        });
+        assert_eq!(world.flag_bar.get(&HUT_FLAG), Some(&5));
+        world.step();
+        world.rebuild_reservations();
+        let reserved = world.flag_reserved.get(&HUT_FLAG).copied().unwrap_or(0);
+        for _ in 0..3 {
+            world.step();
+        }
+        (reserved, world.carriers()[0].walker.at)
+    };
+    assert_eq!(carried(Some(HUT_FLAG)), (1, HUT_FLAG));
+    assert_eq!(carried(None), (0, (15, 9)));
+}
+
+/// A world of the military rules restored with a finished guard house on
+/// `GUARD_AT` nobody is in and a hut, a road without a carrier between their
+/// flags.
+const GUARD_AT: (u32, u32) = (20, 20);
+const HUT_BESIDE: (u32, u32) = (30, 20);
+fn restored_guard(more: impl FnOnce(&mut Restore)) -> (World, RestoreReport) {
+    use crate::military_tests::{self as mil, GUARD};
+    let setup = GameSetup {
+        local_player: P0,
+        ..Default::default()
+    };
+    let mut world = World::new_game(9, flat(40, 40), mil::rules(), &setup);
+    let fields = world.owners.len();
+    let building = |building_type, at| RestoredBuilding {
+        player: P0,
+        building_type,
+        at,
+        levelled: 1.0,
+        production_on: true,
+        ..Default::default()
+    };
+    let mut saved = Restore {
+        players: vec![P0],
+        tick: 1000,
+        owners: vec![Some(P0); fields],
+        explored: vec![1; fields],
+        buildings: vec![building(mil::HUT, HUT_BESIDE), building(GUARD, GUARD_AT)],
+        flags: vec![(P0, (20, 19)), (P0, (30, 19))],
+        roads: vec![RestoredRoad {
+            player: P0,
+            path: (20..=30).map(|x| (x, 19)).collect(),
+            carrier: false,
+            donkey: false,
+            numbers: [None, None],
+            standing: [None, None],
+        }],
+        ..Default::default()
+    };
+    more(&mut saved);
+    let report = world.restore(&saved);
+    (world, report)
+}
+
+// FMT-SAV-6.15 (FMT-SAV T26): a building's productivity is the saved value.
+// FMT-SAV-6.8 (FMT-SAV T24): the request queue comes back in its order with its
+// cursor, one without a requester keeping its place (ECO-REQ-2.3a); nothing
+// else is in it.
+// FMT-SAV-6.11 (FMT-SAV T24): the players' military settings are the saved
+// ones.
+// spec: FMT-SAV-6.15 (FMT-SAV T26), FMT-SAV-6.8, FMT-SAV-6.11 (FMT-SAV T24), ECO-REQ-2.2
+#[test]
+fn productivity_the_queue_and_the_settings_come_back() {
+    use crate::requests::Requester;
+    let private = crate::military_tests::RANK[0];
+    let request = |requester| crate::RestoredRequest {
+        profession: private,
+        requester,
+    };
+    let guard = crate::RestoredRequester::Building(GUARD_AT);
+    let (world, report) = restored_guard(|saved| {
+        saved.buildings[0].productivity = Some(0.65);
+        saved.requests = Some((
+            vec![
+                request(Some(guard)),
+                request(None),
+                request(Some(crate::RestoredRequester::Road(0))),
+                request(Some(guard)),
+            ],
+            2,
+        ));
+        let settings = crate::RestoredMilitarySettings {
+            recruit_count: 4,
+            allocation: [0.874, 0.262, 0.1],
+            attack: 0.5,
+            defenders: 0.25,
+            prefer_strong: false,
+        };
+        saved.military_settings = vec![(P0, settings)];
+    });
+    let hut = world.building_at(HUT_BESIDE).expect("the hut");
+    assert_eq!(hut.productivity_bits, 0.65f32.bits());
+    assert_eq!(hut.productivity, 65);
+    let target = world.target_of(GUARD_AT).expect("the guard house");
+    let asked: Vec<_> = world.queue.iter().map(|r| r.requester).collect();
+    let military = Requester::Military(target);
+    assert_eq!(
+        asked,
+        [military, Requester::Unlinked, Requester::Road(0), military]
+    );
+    assert_eq!((world.queue_cursor, report.requests), (2, 3));
+    let m = world.military_settings(P0);
+    assert_eq!([0, 1, 2].map(|c| m.allocation(c)), [0.874, 0.262, 0.1]);
+    assert_eq!((m.attack_strength(), m.defenders()), (0.5, 0.25));
+    assert_eq!((m.prefer_strong, m.recruit_count), (false, 4));
+}
+
+// FMT-SAV-6.9 (FMT-SAV T24): the soldier allocation runs in the (saved counter
+// + 1)th tick. FMT-SAV-6.10 (FMT-SAV T24): an empty building saved with its
+// territory applied and "move soldiers out" wants no soldier and files no
+// request then; without the marks it files one. Its coin switch is the saved
+// one.
+// spec: FMT-SAV-6.9, FMT-SAV-6.10 (FMT-SAV T24), MIL-SOL-4.6
+#[test]
+fn the_military_counters_and_marks_come_back() {
+    let first_request = |switches: Option<(bool, bool)>, applied: bool| {
+        let (mut world, _) = restored_guard(|saved| {
+            saved.military_counters = Some([98, 9, 18, 60]);
+            saved.buildings[1].military_switches = switches;
+            saved.buildings[1].territory_applied = Some(applied);
+            saved.requests = Some((Vec::new(), 0));
+        });
+        let target = world.target_of(GUARD_AT).expect("the guard house");
+        let coins = world.military[&GUARD_AT].coin_switch;
+        let tick = (1..30).find(|_| {
+            world.step();
+            world.linked_requests(P0, target) > 0
+        });
+        (coins, tick)
+    };
+    assert_eq!(first_request(Some((true, false)), false), (true, Some(19)));
+    assert_eq!(first_request(Some((false, true)), true), (false, None));
 }

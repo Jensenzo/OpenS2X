@@ -38,6 +38,7 @@ type ModelKey = (String, Option<String>, f32);
 /// donkey, the animals, the tribes' ships (GFX-ANIM-7.1); the deposits
 /// (trees, stones, the wheat field) and every doodad type of the rules, the
 /// fallen soldier's skeleton among them (TRN-CARRY-7.1).
+#[expect(clippy::too_many_lines)]
 pub(crate) fn game_models(
     tables: &ModelTables,
     lookup: &crate::world::scene3d::Lookup,
@@ -139,13 +140,13 @@ pub(crate) fn game_models(
             models.push(plain(&mesh));
         }
     }
-    for tree in lookup.tree_looks.values() {
+    for tree in lookup.replaced_trees.values() {
         models.push(plain(&tree.model));
         if let Some(far) = &tree.far {
             models.push(plain(far));
         }
     }
-    // Hook W30c: the map objects' own models.
+    // The map objects' own models.
     for object in lookup
         .object_deposits
         .values()

@@ -6,8 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use s2_sim::grid::{self, Point};
 use s2_sim::{PlayerId, SettlerJob, WareLocation, Work, World};
 
-/// MAP-GRID-1.6: the flag of a building is its neighbour in this direction.
-pub const FLAG_DIRECTION: u8 = 1;
+pub use s2_sim::grid::direction::FLAG_DIRECTION;
 
 /// The flag field of the building on `at`.
 pub fn flag_of(world: &World, at: Point) -> Option<Point> {
@@ -24,13 +23,13 @@ pub struct Economy {
     moving: BTreeMap<u32, u32>,
 }
 
-/// AI-CON-1.7: the cycle of the stock counts in ticks.
+/// The cycle of the stock counts in ticks (AI-CON-1.7).
 pub const STOCK_CYCLE: u64 = 22;
 
 impl Economy {
-    /// AI-CON-1.7 (corrected, AI-MIL T18): the stores of the player's
-    /// warehouses (headquarters, storehouses, harbours); not the inputs of
-    /// workshops nor the materials at construction sites.
+    /// AI-CON-1.7 (AI-MIL T18): the stores of the player's warehouses
+    /// (headquarters, storehouses, harbours); not the inputs of workshops nor
+    /// the materials at construction sites.
     pub fn count_stock(
         world: &World,
         player: PlayerId,
@@ -46,12 +45,12 @@ impl Economy {
         stock
     }
 
-    /// AI-CON-1.7 (corrected, T91, T92): every ware object of the player,
-    /// whoever holds it: lying at a flag, carried by a road carrier or
-    /// donkey, by a warehouse's helper between its door and its flag, a
-    /// worker's product from the 4th tick of the put-down that ends his work
-    /// (not while he puts it down), the plank a shipwright carries to the
-    /// ship until the 4th tick of putting it down there (he then holds none).
+    /// AI-CON-1.7: every ware object of the player, whoever holds it: lying at
+    /// a flag, carried by a road carrier or donkey, by a warehouse's helper
+    /// between its door and its flag, a worker's product from the 4th tick of
+    /// the put-down that ends his work (not while he puts it down), the plank a
+    /// shipwright carries to the ship until the 4th tick of putting it down
+    /// there (he then holds none).
     pub fn count_moving(world: &World, player: PlayerId) -> BTreeMap<u32, u32> {
         let mut moving: BTreeMap<u32, u32> = BTreeMap::new();
         for (_, ware) in world.wares() {
@@ -161,8 +160,8 @@ impl Network {
         }
         let mut roads_at: BTreeMap<Point, u32> = BTreeMap::new();
         let mut adjacency: BTreeMap<Point, Vec<(Point, u32)>> = BTreeMap::new();
-        // TRN-FREE-6.1, AI-CON-8.1 (T62): each flag's roads in the order they
-        // were attached, by object number (a split's halves last).
+        // TRN-FREE-6.1, AI-CON-8.1: each flag's roads in the order they were
+        // attached, by object number (a split's halves last).
         let mut roads: Vec<&s2_sim::Road> = world.roads().filter(|r| r.owner == player).collect();
         roads.sort_by_key(|r| r.number);
         for road in roads {
@@ -330,22 +329,25 @@ impl<'w> ThinkView<'w> {
     }
 
     /// Lay the commands of `issued` (the tick's commands, in the order they
-    /// were issued) that the view does not hold yet over it. AI-2.1b
-    /// (Q-289): every command is in effect at once: sites with their flags
-    /// and records, roads with their end flags, upgrades, tear-downs, flag
-    /// removals and the settings. (A site is placed by the construction
-    /// system's last step, after its street parts, AI-2.4a.)
-    pub fn issue(&mut self, issued: &[s2_sim::Command]) {
+    /// were issued) that the view does not hold yet over it. AI-2.1b: every
+    /// command is in effect at once: sites with their flags and records, roads
+    /// with their end flags, upgrades, tear-downs, flag removals and the
+    /// settings. (A site is placed by the construction system's last step,
+    /// after its street parts, AI-2.4a.) A command that renumbers ware networks
+    /// empties the stored costs `routes` at once (TRN-CARRY-5.3a).
+    pub fn issue(&mut self, issued: &[s2_sim::Command], routes: &mut s2_sim::RouteStore) {
         let Some(new) = issued.get(self.applied..).filter(|n| !n.is_empty()) else {
             return;
         };
         self.applied = issued.len();
         let base = self.base;
         let layer = self.layer.get_or_insert_with(|| base.clone());
+        let counts = layer.ware_renumberings();
         for command in new {
             // A refused command changes nothing, here as in the world.
             let _ = layer.apply_at_once(command);
         }
+        routes.follow(&counts, layer);
         self.snapshot = crate::snapshot::Snapshot::take(layer);
     }
 }

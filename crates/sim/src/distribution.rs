@@ -9,13 +9,13 @@ use crate::requests::PLAYERS;
 use crate::transport::WareLocation;
 use crate::{GoodKind, PlayerId, Rejection, Settler, SettlerJob, World};
 
-/// ECO-DIST-1.6: storage trips are re-planned when this many re-checks
-/// have counted.
+/// Storage trips are re-planned when this many re-checks have counted
+/// (ECO-DIST-1.6).
 const RECHECK_LIMIT: u32 = 200;
-/// ECO-DIST-2.2: the smallest distribution weight.
+/// The smallest distribution weight (ECO-DIST-2.2).
 pub const MIN_WEIGHT: f32 = 0.001;
 
-/// ECO-DIST-1.1: the two flags of one warehouse good.
+/// The two flags of one warehouse good (ECO-DIST-1.1).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GoodFlags {
     /// "No longer stored here".
@@ -41,7 +41,7 @@ impl GoodFlags {
     }
 }
 
-/// ECO-DIST-2.1: one table's default, from the rules.
+/// One table's default, from the rules (ECO-DIST-2.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DistributionRules {
     /// The goods whose orders look this table up (food: fish, meat, bread).
@@ -235,8 +235,8 @@ impl World {
         for id in ids {
             let valid = self.next_still_valid_in(id, &mut reach);
             let w = self.wares[id].as_mut().expect("live ware");
-            // The test comes before the rise (9d69dd5); computing the next
-            // flag starts the counter at 0 (`route_ware`).
+            // The test comes before the rise; computing the next flag starts
+            // the counter at 0 (`route_ware`).
             if !valid || w.recheck >= RECHECK_LIMIT {
                 self.route_ware(id);
             } else {
@@ -248,9 +248,8 @@ impl World {
     /// ECO-DIST-1.7 (ticks with `t mod 7 = 0`): every warehouse with flag
     /// records sends at most one unit of a good marked "out".
     pub(crate) fn take_out(&mut self) {
-        // ECO-DIST-1.7e (T25): one list of every player's warehouses
-        // together, in the order they were made (object number), not
-        // player by player.
+        // ECO-DIST-1.7e: one list of every player's warehouses together, in the
+        // order they were made (object number), not player by player.
         let mut list: Vec<(u32, PlayerId, Point)> = (0..PLAYERS)
             .flat_map(|p| {
                 let player = PlayerId(p);
@@ -324,10 +323,10 @@ impl World {
         if self.flag_load(out) >= limit || !self.can_provide_helper(at) {
             return;
         }
-        // ECO-DIST-1.7d (Q-265): the warehouse's helper sending, as for an
-        // order's ware (ECO-REQ-5.3 b): the door waits 30 ticks, the helper
-        // is made at the door with the ware in its hands and puts it down at
-        // the flag (5.3c), where it has no destination.
+        // ECO-DIST-1.7d: the warehouse's helper sending, as for an order's ware
+        // (ECO-REQ-5.3 b): the door waits 30 ticks, the helper is made at the
+        // door with the ware in its hands and puts it down at the flag (5.3c),
+        // where it has no destination.
         let helper = self.roles.helper.expect("a helper to provide");
         let made_from = self
             .goods
@@ -467,9 +466,9 @@ impl World {
             .iter()
             .map(|e| keys.contains(&Some(e.key)))
             .collect();
-        // ECO-DIST-2.3a (T26): with no entry present the pick is tried
-        // again, once per entry of the table in all; each try adds every
-        // weight and zeroes the first entry, and finds no order.
+        // ECO-DIST-2.3a: with no entry present the pick is tried again, once
+        // per entry of the table in all; each try adds every weight and zeroes
+        // the first entry, and finds no order.
         let mut picked = None;
         for _ in 0..entries.len().max(1) {
             for e in entries.iter_mut() {

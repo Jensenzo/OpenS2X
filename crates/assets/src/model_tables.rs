@@ -3,7 +3,7 @@
 //! and a settler, and the scales of GFX-VIEW-1.3. The files are XML; the
 //! elements and attributes read here are the ones `specs/GFX-world-view.md`
 //! (GFX-VIEW-1.3, 4.4, 4.5) and `specs/GFX-animations.md` name. No FMT spec
-//! describes the files as a whole (Q-174).
+//! describes the files as a whole.
 
 use crate::anim_tables::{self, AnimEntry, AnimEvent};
 use crate::xml;
@@ -50,8 +50,8 @@ pub struct BuildingModel {
 /// GFX-ANIM-6.4: the type loader's default building heading (degrees).
 pub const DEFAULT_BUILDING_HEADING: i32 = -30;
 
-/// GFX-OBJ-5.2: a stack layout of `items.xml`: the six ware offsets (in
-/// units of the ware's bounding box) and the goods that use it.
+/// A stack layout of `items.xml`: the six ware offsets (in units of the ware's
+/// bounding box) and the goods that use it (GFX-OBJ-5.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct StackLayout {
     pub offsets: [[f32; 3]; 6],
@@ -146,7 +146,7 @@ pub struct ModelTables {
     pub color_map: Option<String>,
     pub num_variations: u32,
     pub items: Vec<ItemModel>,
-    /// GFX-OBJ-5: the stack layouts and the stacks' distance from the flag.
+    /// The stack layouts and the stacks' distance from the flag (GFX-OBJ-5).
     pub stack_layouts: Vec<StackLayout>,
     pub stack_distance: f32,
     pub animals: Vec<AnimalModel>,

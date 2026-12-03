@@ -168,7 +168,8 @@ Refines ECO-REQ-4.2.
   only if `enabled` is true, as follows:
   - a mine: fish, ham, bread, each up to **2** (fixed, independent of the
     stock limit 6);
-  - the catapult: stone up to its stock limit (4);
+  - the catapult: stone up to its stock limit (4); its throws order one stone
+    each, also with the production off (`MIL-conquest.md` MIL-CON-5.4);
   - any other building with a product: every good of product slot 0's cost
     list up to the stock limit (`bp_setStockLimit`). A building without a
     stock limit (default -1) files none.

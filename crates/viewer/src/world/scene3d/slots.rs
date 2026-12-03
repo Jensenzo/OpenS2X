@@ -24,13 +24,13 @@ pub struct House {
     pub at: Point,
     /// No frame or main work left (a construction site is not).
     pub finished: bool,
-    /// GFX-OBJ-8.7: its type and owner, to draw its collapse.
+    /// Its type and owner, to draw its collapse (GFX-OBJ-8.7).
     pub building_type: u32,
     pub owner: s2_sim::PlayerId,
 }
 
-/// GFX-OBJ-2.2a: the slots of the buildings the view knows, the stack of
-/// free slots and the count of slots ever made.
+/// The slots of the buildings the view knows, the stack of free slots and the
+/// count of slots ever made (GFX-OBJ-2.2a).
 #[derive(Debug, Clone, Default)]
 pub struct HouseSlots {
     known: HashMap<u32, (u32, House)>,
@@ -225,7 +225,7 @@ mod tests {
     // afresh in creation order.
     // spec: GFX-OBJ-2.2a, GFX-OBJ-2.2
     #[test]
-    fn t35_slots_by_creation_the_free_stack_and_the_collapse() {
+    fn slots_by_creation_the_free_stack_and_the_collapse() {
         let mut p = Play::new();
         // (1) HQ 1, A 2, B 3, C 4: columns 1 to 4.
         let hq = p.place(10, true);

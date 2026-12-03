@@ -6,7 +6,7 @@
 use crate::grid::{self, Point};
 use crate::{Work, World};
 
-/// GFX-ANIM-3.1: the base animation the logic asks for in a tick.
+/// The base animation the logic asks for in a tick (GFX-ANIM-3.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Stand,
@@ -61,7 +61,7 @@ pub fn worker_request(world: &World, work: &Work, farmer: bool) -> (Option<Actio
             }),
             true,
         ),
-        // ECO-FOOD-7.4 (T55): at the ship, too; standing then.
+        // ECO-FOOD-7.4: at the ship, too; standing then.
         Work::AtShip { phase: 0, .. } => (Some(Action::PutDown), false),
         Work::AtShip { phase: 1, .. } => (Some(Action::Pickup), false),
         // ECO-OUT-3.9: at the flag, too, PutDown then Pickup.
@@ -143,8 +143,8 @@ fn between(a: Point, b: Point, progress: u32) -> (i64, i64) {
     )
 }
 
-/// Between two samples by the float32 progress the game keeps (Q-241): the
-/// position in double precision, in thousandths, rounded toward zero.
+/// Between two samples by the float32 progress the game keeps: the position in
+/// double precision, in thousandths, rounded toward zero.
 fn between_float(a: Point, b: Point, progress: f32) -> (i64, i64) {
     let p = f64::from(progress);
     let along = |a: u32, b: u32| {
@@ -319,8 +319,8 @@ mod tests {
     use super::*;
 
     // ECO-HQ T-build-1: the farm's frame remainders 0.015152434 and
-    // 9.171199e-07 and the main remainder 0.9969697 of E-trace-002 (trace
-    // ticks 8260, 8270, 8280) are 984, 999 and 3 thousandths done.
+    // 9.171199e-07 and the main remainder 0.9969697 of the first recording
+    // (trace ticks 8260, 8270, 8280) are 984, 999 and 3 thousandths done.
     // spec: ECO-HQ-4.6, ECO-HQ-4.6a (T-build-1)
     #[test]
     fn a_parts_progress_is_one_minus_its_float_remainder() {
@@ -338,11 +338,11 @@ mod tests {
         assert_eq!(milli((3, 7)), (3000, 7000));
     }
 
-    // Q-241: a field step's position from the float32 progress, in double
-    // precision: the computer player's first constructor leaving the castle
-    // door (139, 52) toward (139, 51), samples (556, 208) -> (558, 204), at
-    // trace ticks 178 to 180 of E-trace-002.
-    // spec: TRN-MOVE-2.1, TRN-MOVE-2.2 (Q-241)
+    // A field step's position from the float32 progress, in double precision:
+    // the computer player's first constructor leaving the castle door (139, 52)
+    // toward (139, 51), samples (556, 208) -> (558, 204), at trace ticks 178 to
+    // 180 of the first recording.
+    // spec: TRN-MOVE-2.1, TRN-MOVE-2.2
     #[test]
     fn field_steps_follow_the_float_progress() {
         let rate = 0.045f32;

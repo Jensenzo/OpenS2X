@@ -11,6 +11,7 @@
 # of maps at once.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/plain-game.sh
 : "${S2_GAME_DIR:?set S2_GAME_DIR to the game install}"
 ticks="${1:-200000}"
 seed="${2:-1}"

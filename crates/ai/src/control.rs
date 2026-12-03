@@ -7,9 +7,9 @@ use crate::plan::NeedId;
 use crate::player::{AiPlayer, Category, Ctx};
 
 impl AiPlayer {
-    /// AI-CON-10.1: the stock limit of a limited ware, 40 + 60 S / 9216.
-    fn stock_limit(&mut self, ctx: &Ctx) -> u32 {
-        40 + (self.statistic(ctx) * 60) / 9216
+    /// The stock limit of a limited ware, 40 + 60 S / 9216 (AI-CON-10.1).
+    fn stock_limit(&self) -> u32 {
+        40 + (self.statistic() * 60) / 9216
     }
 
     /// AI-CON-10.1: the goods production control looks at. Group goods and
@@ -43,13 +43,13 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-4.1: a limited good must be below its stock limit.
+    /// A limited good must be below its stock limit (AI-CON-4.1).
     pub(crate) fn within_stock_limit(&mut self, ctx: &Ctx, good: u32) -> bool {
-        !Self::controlled(ctx, good) || self.counted(ctx, good) < self.stock_limit(ctx)
+        !Self::controlled(ctx, good) || self.counted(ctx, good) < self.stock_limit()
     }
 
-    /// AI-CON-10.1 (T73): the goods in the order production control walks
-    /// them, their ids read as signed 32-bit numbers (as AI-CON-4.2).
+    /// AI-CON-10.1: the goods in the order production control walks them, their
+    /// ids read as signed 32-bit numbers (as AI-CON-4.2).
     pub(crate) fn control_order(goods: &[u32]) -> Vec<u32> {
         let mut order = goods.to_vec();
         order.sort_by_key(|&g| g as i32);
@@ -139,9 +139,9 @@ impl AiPlayer {
             }
             return;
         }
-        // AI-CON-10.2 "which one is next" (T110): the missing tools in good-id
-        // order (the id read as signed); the one after the last handled when
-        // that is in the list (cyclic), else the last of the list.
+        // AI-CON-10.2 "which one is next": the missing tools in good-id order
+        // (the id read as signed); the one after the last handled when that is
+        // in the list (cyclic), else the last of the list.
         let mut missing = missing;
         missing.sort_by_key(|&i| tools[i] as i32);
         let chosen = match missing.iter().position(|&i| i == self.locksmith_last) {
@@ -149,8 +149,8 @@ impl AiPlayer {
             None => missing[missing.len() - 1],
         };
         if tools_need.is_none() {
-            // AI-CON-10.2 (T54): the tools need has no consumer building and
-            // is not tied to the headquarters.
+            // AI-CON-10.2: the tools need has no consumer building and is not
+            // tied to the headquarters.
             let t = ctx.world.game_seconds();
             self.plan.add_need(names.tools, None, t);
             return;
@@ -168,7 +168,7 @@ impl AiPlayer {
             }
             // The sliders: 1.0 for the chosen tool, the floor for the others
             // (only what differs from the current setting is sent). Only now
-            // the chosen tool becomes the last handled (AI-CON-10.2, T110).
+            // the chosen tool becomes the last handled (AI-CON-10.2).
             self.locksmith_last = chosen;
             let current = ctx.world.tool_priorities(self.id);
             for slot in 0..tools.len() {
@@ -184,10 +184,9 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-10.3 (T87): some need of `ore`, in need-map order, has a
-    /// consumer that is ready (AI-MIL-6.2), takes the ore as an input,
-    /// has its worker in it and holds none of it (an input never delivered
-    /// counts as none).
+    /// AI-CON-10.3: some need of `ore`, in need-map order, has a consumer that
+    /// is ready (AI-MIL-6.2), takes the ore as an input, has its worker in it
+    /// and holds none of it (an input never delivered counts as none).
     pub(crate) fn ore_starved(&self, ctx: &Ctx, ore: u32) -> bool {
         let mine = ctx.snapshot.of(self.id);
         self.plan
@@ -220,8 +219,7 @@ impl AiPlayer {
             })
     }
 
-    /// AI-CON-10.3 (T87), every 643 ticks: the food table's weights for the
-    /// mines.
+    /// AI-CON-10.3, every 643 ticks: the food table's weights for the mines.
     pub(crate) fn food_arrangement(&mut self, ctx: &mut Ctx) {
         let world = ctx.world;
         let n = ctx.config.names.clone();
@@ -304,6 +302,7 @@ impl AiPlayer {
     /// AI-CON-10.4, every 643 ticks: a ten-step cycle, one step per run,
     /// that sets the stop and out flags of the finished storehouses and
     /// harbours (the headquarters is never touched).
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn goods_arrangement(&mut self, ctx: &mut Ctx) {
         let step = self.goods_step;
         self.goods_step = (step + 1) % 10;
@@ -355,7 +354,7 @@ impl AiPlayer {
                         .iter()
                         .map(|&at| (world.warehouse(at).map_or(0, |w| w.count(good)), at))
                         .collect();
-                    // AI-CON-10.4 step 0 (T94): each the first found.
+                    // AI-CON-10.4 step 0: each the first found.
                     let Some(((smallest, emptiest), (largest, fullest))) = first_extremes(&counts)
                     else {
                         continue;
@@ -421,8 +420,8 @@ impl AiPlayer {
     }
 }
 
-/// AI-CON-10.4 step 0 (T94): the emptiest and the fullest storehouse, each
-/// the first found: a strictly smaller or larger count replaces.
+/// AI-CON-10.4 step 0: the emptiest and the fullest storehouse, each the first
+/// found: a strictly smaller or larger count replaces.
 pub(crate) fn first_extremes(counts: &[(u32, Point)]) -> Option<((u32, Point), (u32, Point))> {
     let mut emptiest: Option<(u32, Point)> = None;
     let mut fullest: Option<(u32, Point)> = None;

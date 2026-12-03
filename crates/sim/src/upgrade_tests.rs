@@ -44,7 +44,7 @@ fn upgrade(world: &mut World, at: Point) -> Result<(), Rejection> {
 // end and the claim runs again with the new range.
 // spec: MIL-UPG-1.3, MIL-UPG-2.1, MIL-UPG-2.4, MIL-UPG-3.1, TER-2.3 (T1)
 #[test]
-fn t1_upgrade_a_barracks() {
+fn upgrade_a_barracks() {
     let mut world = upgrade_game();
     let at = (27, 20);
     occupied(&mut world, P0, BARRACKS, at);
@@ -92,10 +92,9 @@ fn t1_upgrade_a_barracks() {
     assert_eq!(world.upgrading(at), Some(TOWER));
 }
 
-// MIL-PROM T15 (MIL-PROM-3.2, MIL-UPG-2.4; Q-1099 (2), E-trace-042 player
-// 5's (86, 33)): the upgrade's type change drops the building's open coin
-// orders; none made before it is left after it (the next check orders for
-// the new type's stock limit).
+// MIL-PROM T15 (MIL-PROM-3.2, MIL-UPG-2.4): the upgrade's type change drops the
+// building's open coin orders; none made before it is left after it (the next
+// check orders for the new type's stock limit).
 // spec: MIL-PROM-3.2 (MIL-PROM T15), MIL-UPG-2.4
 #[test]
 fn prom_t15_an_upgrade_drops_its_open_coin_orders() {
@@ -123,11 +122,14 @@ fn prom_t15_an_upgrade_drops_its_open_coin_orders() {
     };
     let mut before = Vec::new();
     for _ in 0..4000 {
-        // Two coin orders, never served, as (86, 33)'s.
-        while coin_orders(&world).len() < 2 {
-            world.order(at, COIN);
+        // Two coin orders, never served, as (86, 33)'s, up to the builder's
+        // last step (T16).
+        if world.site(at).is_some() {
+            while coin_orders(&world).len() < 2 {
+                world.order(at, COIN);
+            }
+            before = coin_orders(&world);
         }
-        before = coin_orders(&world);
         world.step();
         if world.upgrading(at).is_none() {
             break;
@@ -139,6 +141,45 @@ fn prom_t15_an_upgrade_drops_its_open_coin_orders() {
         after.iter().all(|m| !before.contains(m)),
         "dropped: before {before:?}, after {after:?}"
     );
+}
+
+// MIL-PROM T16 (MIL-PROM-3.2, MIL-UPG-2.4): the open orders go when the
+// builder's last step ends with no work left, the tick before the type change,
+// whatever their good; not at the type change.
+// spec: MIL-PROM-3.2 (MIL-PROM T16), MIL-UPG-2.4
+#[test]
+fn prom_t16_the_orders_go_with_the_builders_last_step() {
+    let mut world = upgrade_game();
+    let at = (27, 20);
+    occupied(&mut world, P0, BARRACKS, at);
+    assert_eq!(upgrade(&mut world, at), Ok(()));
+    let shortfall = world.site(at).unwrap().shortfall();
+    let supply = Command::DebugSupplySite {
+        player: P0,
+        at,
+        wares: shortfall,
+        workers: true,
+    };
+    assert_eq!(apply(&mut world, supply), Ok(()));
+    let open = |w: &World| w.orders.iter().filter(|o| o.target.at == at).count();
+    // The tick the construction is done, the builder still in his step.
+    while world.site(at).is_some() {
+        for good in [COIN, SWORD] {
+            if world.open_orders(at, good) == 0 {
+                world.order(at, good);
+            }
+        }
+        world.step();
+        assert!(world.tick() < 5000);
+    }
+    while world.builder_links.contains_key(&at) {
+        assert!(open(&world) >= 2, "kept while he works his step to its end");
+        world.step();
+    }
+    assert_eq!(world.building_at(at).unwrap().building_type, BARRACKS);
+    assert_eq!(open(&world), 0, "cleared in the tick of his release");
+    world.step();
+    assert_eq!(world.building_at(at).unwrap().building_type, GUARD);
 }
 
 // TOOL-trace TRACE-3.5a: an upgrading building's trace row keeps its old
@@ -187,7 +228,7 @@ fn an_upgrading_buildings_trace_row_stays_finished() {
 // within 2 (one neighbour raised by 1900: the mean rises by 100).
 // spec: MIL-UPG-2.2 (T6), ECO-HQ-4.8a
 #[test]
-fn t6_the_upgrade_start_sets_the_site_height() {
+fn the_upgrade_start_sets_the_site_height() {
     let mut world = upgrade_game();
     let at = (27, 20);
     occupied(&mut world, P0, BARRACKS, at);
@@ -199,9 +240,9 @@ fn t6_the_upgrade_start_sets_the_site_height() {
 }
 
 // T2: not finished, no next type, no room.
-// spec: MIL-UPG-1.2 (T2)
+// spec: MIL-UPG-1.2 (MIL-UPG T2)
 #[test]
-fn t2_refused() {
+fn upgrades_that_are_refused() {
     let mut world = upgrade_game();
     // Under construction.
     let site = (27, 20);
@@ -243,10 +284,10 @@ fn a_bigger_type_takes_its_footprint_at_once() {
     assert!(world.terrain().has(west, state::MOVEMENT_BLOCKED));
 }
 
-// T3: uneven ground is levelled first.
-// spec: MIL-UPG-2.2 (T3)
+// MIL-UPG T3: uneven ground is levelled first.
+// spec: MIL-UPG-2.2 (MIL-UPG T3)
 #[test]
-fn t3_levelling_first() {
+fn levelling_first() {
     let mut world = upgrade_game();
     let at = (27, 20);
     occupied(&mut world, P0, TOWER, at);
@@ -268,7 +309,7 @@ fn t3_levelling_first() {
 // tick); the builder request comes in the next.
 // spec: MIL-UPG-2.2a (MIL-UPG T9, MIL-UPG T10)
 #[test]
-fn t9_t10_an_upgrade_on_level_ground_files_its_orders_first() {
+fn an_upgrade_on_level_ground_files_its_orders_first() {
     let mut rules = upgrade_rules();
     rules.roles.builder = Some(WOODCUTTER);
     rules.start_stock.extend([(PLANK, 4), (STONE, 4)]);
@@ -395,7 +436,7 @@ fn mil_t18_the_allocation_cancels_the_upgrades_builder_request() {
 // type's.
 // spec: MIL-UPG-2.3a (MIL-UPG T7), TRN-FREE-5.5a
 #[test]
-fn t7_the_upgrades_builder_uses_the_current_types_positions() {
+fn the_upgrades_builder_uses_the_current_types_positions() {
     let mut rules = upgrade_rules();
     for kind in &mut rules.building_types {
         if kind.id == BARRACKS {
@@ -423,14 +464,14 @@ fn t7_the_upgrades_builder_uses_the_current_types_positions() {
     assert_eq!(world.construction_samples(at), before);
 }
 
-// MIL-UPG T8 (MIL-UPG-2.4, 1.2, Q-367): the upgrade's construction is worked
-// off with its builder still in his last step's action; the type changes in
-// the building's update of the tick after his release, not with the
-// completing decrement. A building just finished cannot be upgraded until
-// its builder is released.
+// MIL-UPG T8 (MIL-UPG-2.4, 1.2): the upgrade's construction is worked off with
+// its builder still in his last step's action; the type changes in the
+// building's update of the tick after his release, not with the completing
+// decrement. A building just finished cannot be upgraded until its builder is
+// released.
 // spec: MIL-UPG-2.4 (MIL-UPG T8), MIL-UPG-1.2, ECO-HQ-4.7
 #[test]
-fn t8_the_type_changes_after_the_builders_release() {
+fn the_type_changes_after_the_builders_release() {
     let mut world = upgrade_game();
     let at = (27, 20);
     finished(&mut world, P0, BARRACKS, at);
@@ -483,9 +524,9 @@ fn t8_the_type_changes_after_the_builders_release() {
 // ECO-PLACE T20: an upgrade does not run the military clearance: a barracks
 // five fields from the headquarters (its own field at distance 0) is
 // upgraded.
-// spec: ECO-PLACE-6.3 (T20)
+// spec: ECO-PLACE-6.3 (ECO-PLACE T20)
 #[test]
-fn t20_an_upgrade_skips_the_military_clearance() {
+fn an_upgrade_skips_the_military_clearance() {
     let mut world = upgrade_game();
     let at = (25, 20);
     occupied(&mut world, P0, BARRACKS, at);

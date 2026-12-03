@@ -99,6 +99,7 @@ impl Row {
 const P: &str = "plank";
 const S: &str = "stone";
 
+#[expect(clippy::too_many_lines)]
 fn table() -> Vec<Row> {
     use Size::*;
     vec![
@@ -392,9 +393,9 @@ fn amounts(rules: &RuleSet, list: List) -> Vec<(u32, u32)> {
 }
 
 // ECO-CAT T1: 33 building types, 32 with a size.
-// spec: ECO-CAT-1.1, ECO-CAT-2.1 (T1)
+// spec: ECO-CAT-1.1, ECO-CAT-2.1 (ECO-CAT T1)
 #[test]
-fn t01_building_types() {
+fn the_building_types_of_the_install() {
     let Some(rules) = rules() else { return };
     assert_eq!(rules.buildings.len(), 33);
     assert_eq!(
@@ -471,9 +472,9 @@ fn catalog_rows_match_the_scripts_and_the_derived_cycle() {
 }
 
 // ECO-CAT T6, T7: the work ticks of the three examples and the others.
-// spec: ECO-CAT-1.6 (T6, T7)
+// spec: ECO-CAT-1.6 (ECO-CAT T6, T7)
 #[test]
-fn t06_t07_work_ticks() {
+fn work_ticks() {
     let Some(rules) = rules() else { return };
     let sim = rules.sim_rules().unwrap();
     let ticks = |g: &str| {
@@ -488,9 +489,9 @@ fn t06_t07_work_ticks() {
     assert_eq!(ticks("depot").1, 1542);
 }
 
-// ECO-CAT-2.4, T10: door offsets of tribe 1.
+// ECO-CAT-2.4, ECO-CAT T10: door offsets of tribe 1.
 #[test]
-fn t10_door_offsets_of_the_africans() {
+fn door_offsets_of_the_africans() {
     let Some(rules) = rules() else { return };
     let with: Vec<&str> = table()
         .iter()
@@ -588,6 +589,7 @@ fn job_helper() -> String {
 
 // ECO-CAT-5: groups, priorities and the sort order.
 #[test]
+#[expect(clippy::too_many_lines)]
 fn goods_match_the_catalog() {
     let Some(rules) = rules() else { return };
     let group_of = |g: &str| {

@@ -5,7 +5,7 @@
 use crate::render::terrain::depth_haze;
 use crate::render::world3d::{grid_normal, to_bevy, Frame, Heights, HEIGHT_SCALE, WATER_SURFACE};
 
-/// GFX-VIEW-2.1: fields per terrain cell along each axis.
+/// Fields per terrain cell along each axis (GFX-VIEW-2.1).
 pub const CELL_FIELDS: u32 = 4;
 /// Samples per cell along each axis.
 const CELL_SAMPLES: u32 = 4 * CELL_FIELDS;
@@ -15,7 +15,7 @@ const CELL_SAMPLES: u32 = 4 * CELL_FIELDS;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CellMesh {
     pub positions: Vec<[f32; 3]>,
-    /// GFX-VIEW-2.1a: the decoded normal bytes, not renormalised.
+    /// The decoded normal bytes, not renormalised (GFX-VIEW-2.1a).
     pub normals: Vec<[f32; 3]>,
     /// GFX-VIEW-2.1a (b): the decoded tangent bytes (w 1, Bevy's layout).
     pub tangents: Vec<[f32; 4]>,
@@ -25,8 +25,8 @@ pub struct CellMesh {
     pub indices: Vec<u32>,
 }
 
-/// GFX-VIEW-2.1: the number of terrain cells, ceil(width / 4) by
-/// ceil(height / 4).
+/// The number of terrain cells, ceil(width / 4) by ceil(height / 4)
+/// (GFX-VIEW-2.1).
 pub fn cell_count(width: u32, height: u32) -> (u32, u32) {
     (width.div_ceil(CELL_FIELDS), height.div_ceil(CELL_FIELDS))
 }
@@ -46,14 +46,14 @@ pub fn cell_samples(frame: &Frame, cx: u32, cy: u32) -> ([u32; 2], [u32; 2]) {
     (columns, rows)
 }
 
-/// GFX-VIEW-2.2: a unit vector stored as three unsigned bytes
-/// trunc((v + 1) x 127.5).
+/// A unit vector stored as three unsigned bytes trunc((v + 1) x 127.5)
+/// (GFX-VIEW-2.2).
 pub fn normal_bytes(v: [f32; 3]) -> [u8; 3] {
     v.map(|x| ((x + 1.0) * 127.5).clamp(0.0, 255.0) as u8)
 }
 
-/// GFX-VIEW-2.2, 2.1a: stored bytes read back as b / 127.5 - 1, not
-/// renormalised.
+/// Stored bytes read back as b / 127.5 - 1, not renormalised (GFX-VIEW-2.2,
+/// 2.1a).
 pub fn from_normal_bytes(b: [u8; 3]) -> [f32; 3] {
     b.map(|x| f32::from(x) / 127.5 - 1.0)
 }
@@ -95,8 +95,8 @@ impl<'a, H: Heights> TerrainHeights<'a, H, H> {
 }
 
 impl<H: Heights, S: Heights> TerrainHeights<'_, H, S> {
-    /// GFX-VIEW-2.1b: the grid normal sample `(c, r)`'s terrain normal is
-    /// made from.
+    /// The grid normal sample `(c, r)`'s terrain normal is made from
+    /// (GFX-VIEW-2.1b).
     pub fn grid_normal(&self, c: u32, r: u32) -> [f32; 3] {
         let frame = self.current.frame();
         let (width, height) = ((frame.columns - 1) / 4, (frame.rows - 1) / 4);
@@ -165,20 +165,19 @@ pub fn cell_mesh<H: Heights, S: Heights>(
     mesh
 }
 
-/// GFX-VIEW-6.3 (corrected 2026-11-12 night, T44): the cap's cells along
-/// each side.
+/// The cap's cells along each side (GFX-VIEW-6.3).
 pub const CAP_CELLS: u32 = 64;
-/// GFX-VIEW-6.3: the cap's bend: y = -(x^2 + z^2) / 5010 below its centre.
+/// The cap's bend: y = -(x^2 + z^2) / 5010 below its centre (GFX-VIEW-6.3).
 const CAP_BEND: f32 = 5010.0;
-/// GFX-VIEW-6.3: the radius of the sphere the cap is cut from.
+/// The radius of the sphere the cap is cut from (GFX-VIEW-6.3).
 const CAP_RADIUS: f32 = 5000.0;
-/// GFX-VIEW-6.3: the cap's side, 2 sqrt(5010^2 - 5000^2) = 632.77.
+/// The cap's side, 2 sqrt(5010^2 - 5000^2) = 632.77 (GFX-VIEW-6.3).
 pub fn cap_side() -> f32 {
     2.0 * (CAP_BEND * CAP_BEND - CAP_RADIUS * CAP_RADIUS).sqrt()
 }
-/// GFX-VIEW-6.3: the cap's centre over the camera's eye.
+/// The cap's centre over the camera's eye (GFX-VIEW-6.3).
 pub const CAP_LIFT: f32 = 15.0;
-/// GFX-VIEW-6.3: the cloud texture's tiles along each side of the cap.
+/// The cloud texture's tiles along each side of the cap (GFX-VIEW-6.3).
 const CAP_TILES: f32 = 7.0;
 
 /// GFX-VIEW-6.3: the `Skydome` entry's rotation (radians).
@@ -196,16 +195,15 @@ pub fn sky_turn(u: f32, v: f32, a: f32) -> [f32; 2] {
     [u * cos - v * sin, u * sin + v * cos]
 }
 
-/// GFX-VIEW-6.3 (corrected 2026-11-12 night, T44): the cloud cap around
-/// the camera (Bevy frame, relative to the point 15 units above the eye): a
-/// grid of 64 x 64 cells, vertex (i, j) at x = S i / 64 - S / 2, z = S j /
-/// 64 - S / 2 (S the side of [`cap_side`]), bent down as y = -(x^2 + z^2) /
-/// 5010; vertex colour white with alpha 1 - ((32.5 - i)^2 + (32.5 - j)^2) /
-/// 65^2 (its peak half a cell toward +x and +z); texture coordinates u = 7 i
-/// / 64 and v = 7 (1 - j / 64), not yet turned by a skydome entry's
-/// rotation (the sky shader turns them, [`sky_turn`]). Positions, uvs,
+/// GFX-VIEW-6.3: the cloud cap around the camera (Bevy frame, relative to the
+/// point 15 units above the eye): a grid of 64 x 64 cells, vertex (i, j) at x =
+/// S i / 64 - S / 2, z = S j / 64 - S / 2 (S the side of [`cap_side`]), bent
+/// down as y = -(x^2 + z^2) / 5010; vertex colour white with alpha 1 - ((32.5 -
+/// i)^2 + (32.5 - j)^2) / 65^2 (its peak half a cell toward +x and +z); texture
+/// coordinates u = 7 i / 64 and v = 7 (1 - j / 64), not yet turned by a skydome
+/// entry's rotation (the sky shader turns them, [`sky_turn`]). Positions, uvs,
 /// colours, indices.
-#[allow(clippy::type_complexity)]
+#[expect(clippy::type_complexity)]
 pub fn cloud_cap() -> (Vec<[f32; 3]>, Vec<[f32; 2]>, Vec<[f32; 4]>, Vec<u32>) {
     let n = CAP_CELLS;
     let side = cap_side();
@@ -236,7 +234,7 @@ pub fn cloud_cap() -> (Vec<[f32; 3]>, Vec<[f32; 2]>, Vec<[f32; 4]>, Vec<u32>) {
     (positions, uvs, colors, indices)
 }
 
-/// GFX-WATER-3.1: the water cells, ceil((w - 1) / 4) by ceil((h - 1) / 4).
+/// The water cells, ceil((w - 1) / 4) by ceil((h - 1) / 4) (GFX-WATER-3.1).
 pub fn water_cell_count(width: u32, height: u32) -> (u32, u32) {
     (
         width.saturating_sub(1).div_ceil(CELL_FIELDS),
@@ -252,22 +250,21 @@ pub struct WaterQuad {
     pub max: [f32; 2],
 }
 
-/// GFX-WATER-3.6 (rewritten 2026-11-09, Q-1018): the height the water
-/// surface is drawn at, the level of 3.3 (raw -100, world -0.1). Ground above
-/// it (land, beaches at 0, shore fields between -100 and 0) hides it by the
-/// depth test alone.
+/// GFX-WATER-3.6: the height the water surface is drawn at, the level of 3.3
+/// (raw -100, world -0.1). Ground above it (land, beaches at 0, shore fields
+/// between -100 and 0) hides it by the depth test alone.
 pub fn water_surface_y() -> f32 {
     WATER_SURFACE
 }
 
 /// GFX-WATER-3.1 to 3.3: one quad over every water cell whose lowest sample
-/// lies below -100 raw. Cell `(cx, cy)` spans fields 4cx .. 4cx + 4 and
-/// 4cy .. 4cy + 4 (clipped to the last field). Its quad (3.3, corrected
-/// 2026-11-09, Q-1036) runs in x from the first field column's even-row
-/// position to the end column's, and in z from the first field row to the
-/// end row, so neighbouring quads abut and never overlap; a cell clipped at
-/// the last field column reaches 1.5 units (a sample step) further for each
-/// column cut off, one clipped at the last row is not extended.
+/// lies below -100 raw. Cell `(cx, cy)` spans fields 4cx .. 4cx + 4 and 4cy ..
+/// 4cy + 4 (clipped to the last field). Its quad (3.3) runs in x from the first
+/// field column's even-row position to the end column's, and in z from the
+/// first field row to the end row, so neighbouring quads abut and never
+/// overlap; a cell clipped at the last field column reaches 1.5 units (a sample
+/// step) further for each column cut off, one clipped at the last row is not
+/// extended.
 pub fn water_quads(heights: &impl Heights, width: u32, height: u32) -> Vec<WaterQuad> {
     let frame = heights.frame();
     let (cells_x, cells_y) = water_cell_count(width, height);
@@ -295,10 +292,10 @@ pub fn water_quads(heights: &impl Heights, width: u32, height: u32) -> Vec<Water
     quads
 }
 
-/// GFX-WATER-3.1, 3.3: cell `(cx, cy)`'s box in x and z: from the first
-/// field column's even-row position to the end column's (1.5 units further
-/// for each column cut off at the last field), from the first field row to
-/// the end row.
+/// Cell `(cx, cy)`'s box in x and z: from the first field column's even-row
+/// position to the end column's (1.5 units further for each column cut off at
+/// the last field), from the first field row to the end row (GFX-WATER-3.1,
+/// 3.3).
 fn cell_box(frame: &Frame, cx: u32, cy: u32, width: u32, height: u32) -> WaterQuad {
     let end_x = CELL_FIELDS * (cx + 1);
     let last_x = end_x.min(width - 1);
@@ -314,7 +311,7 @@ fn cell_box(frame: &Frame, cx: u32, cy: u32, width: u32, height: u32) -> WaterQu
     }
 }
 
-/// GFX-WATER-3.2: a cell gets water when its lowest sample is below this.
+/// A cell gets water when its lowest sample is below this (GFX-WATER-3.2).
 const WATER_QUAD_BELOW: i32 = -100;
 
 /// Two triangles of a rectangle at height `y`, as Bevy positions and
@@ -335,25 +332,24 @@ pub fn quad_mesh(quads: &[WaterQuad], y: f32) -> (Vec<[f32; 3]>, Vec<u32>) {
     (positions, indices)
 }
 
-/// GFX-WATER-6.1: the map-edge skirt, 200 world units wide.
+/// The map-edge skirt, 200 world units wide (GFX-WATER-6.1).
 pub const SKIRT_WIDTH: f32 = 200.0;
 
-/// GFX-WATER-6.1 (E-gfx-051): the unit the skirt's pieces reach into the
-/// map, 2 x the sample step.
+/// The unit the skirt's pieces reach into the map, 2 x the sample step
+/// (GFX-WATER-6.1).
 pub const SKIRT_UNIT: f32 = 3.0;
 
-/// GFX-WATER-6.1 (read again 2026-11-11, E-gfx-051): the skirt around the
-/// map, and the height of its ground, the lowest of the edge samples. With
-/// each cell's box x0 .. x1, z0 .. z1 (the water cells of 3.1, 3.3: every
-/// cell, water or not) and u = [`SKIRT_UNIT`]: each cell of the first cell
-/// row x0 .. x1, z0 - 200 .. z0 + u (bit 1); of the last row x0 .. x1,
-/// z1 - u .. z1 + 200 (bit 4); the first cell of each row x0 - 200 .. x0 +
-/// 3u, z0 .. z1 (bit 8); the last cell of each row x1 - 4u .. x1 + 200,
-/// z0 .. z1 (bit 2); and the corners: first cell x0 - 200 .. x0 + u,
-/// z0 - 200 .. z0 + u (9); last of the first row x1 - u .. x1 + 200,
-/// z0 - 200 .. z0 + u (3); first of the last row x0 - 200 .. x0 + u,
-/// z1 - u .. z1 + 200 (12); last cell x1 - u .. x1 + 200, z1 - u .. z1 +
-/// 200 + u (6). The pieces overlap the edge cells to close the seams.
+/// GFX-WATER-6.1: the skirt around the map, and the height of its ground, the
+/// lowest of the edge samples. With each cell's box x0 .. x1, z0 .. z1 (the
+/// water cells of 3.1, 3.3: every cell, water or not) and u =
+/// [`SKIRT_UNIT`]: each cell of the first cell row x0 .. x1, z0 - 200 .. z0 + u
+/// (bit 1); of the last row x0 .. x1, z1 - u .. z1 + 200 (bit 4); the first
+/// cell of each row x0 - 200 .. x0 + 3u, z0 .. z1 (bit 8); the last cell of
+/// each row x1 - 4u .. x1 + 200, z0 .. z1 (bit 2); and the corners: first cell
+/// x0 - 200 .. x0 + u, z0 - 200 .. z0 + u (9); last of the first row x1 - u ..
+/// x1 + 200, z0 - 200 .. z0 + u (3); first of the last row x0 - 200 .. x0 + u,
+/// z1 - u .. z1 + 200 (12); last cell x1 - u .. x1 + 200, z1 - u .. z1 + 200 +
+/// u (6). The pieces overlap the edge cells to close the seams.
 pub fn skirt(heights: &impl Heights, width: u32, height: u32) -> (Vec<WaterQuad>, f32) {
     let frame = heights.frame();
     let (columns, rows) = (frame.columns, frame.rows);
@@ -450,9 +446,9 @@ pub struct WorldTexture {
     pub texels: Vec<u8>,
 }
 
-/// GFX-VIEW-5.1: the world rectangle the world texture covers, x0, z0, x1,
-/// z1 in the game frame: texel `2x + odd` of row `y` is centred on field
-/// `(x, y)`, the texel after it half way to the next field.
+/// The world rectangle the world texture covers, x0, z0, x1, z1 in the game
+/// frame: texel `2x + odd` of row `y` is centred on field `(x, y)`, the texel
+/// after it half way to the next field (GFX-VIEW-5.1).
 pub fn world_texture_rect(frame: &Frame, width: u32, height: u32) -> [f32; 4] {
     let [fx, fz] = frame.field_xz(0, 0);
     let row = 4.0 * crate::render::world3d::SAMPLE_ROW_STEP;
@@ -504,11 +500,11 @@ pub fn world_texture(
     }
 }
 
-/// GFX-WATER-4.4 (corrected 2026-11-09, Q-1018): the depth byte of a field
-/// of raw height `raw`: with t = clamp((level - h) / (level - ref), 0, 1),
-/// level -100 and ref -3000, trunc(255 (1 - t)). 255 on all land and at the
-/// waterline, 0 from -3000 down; the factor clamp(1.2 - byte / 255, 0, 1)
-/// is 0.2 there and 1 from about -2420 on.
+/// GFX-WATER-4.4: the depth byte of a field of raw height `raw`: with t =
+/// clamp((level - h) / (level - ref), 0, 1), level -100 and ref -3000,
+/// trunc(255 (1 - t)). 255 on all land and at the waterline, 0 from -3000 down;
+/// the factor clamp(1.2 - byte / 255, 0, 1) is 0.2 there and 1 from about -2420
+/// on.
 pub fn water_depth_byte(raw: i32) -> u8 {
     const LEVEL: f32 = -100.0;
     const REFERENCE: f32 = -3000.0;
@@ -520,12 +516,12 @@ pub fn water_depth_byte(raw: i32) -> u8 {
 mod tests {
     use super::*;
 
-    /// GFX-VIEW-6.3 (corrected), T44: the cap with the camera's eye at (0,
-    /// 50, 0): positions (game frame, the eye's height added), alphas and
-    /// texture coordinates before the turn.
-    // spec: GFX-VIEW-6.3 (T44)
+    /// GFX-VIEW-6.3, GFX-VIEW T44: the cap with the camera's eye at (0, 50, 0):
+    /// positions (game frame, the eye's height added), alphas and texture
+    /// coordinates before the turn.
+    // spec: GFX-VIEW-6.3 (GFX-VIEW T44)
     #[test]
-    fn t44_cloud_cap_shape() {
+    fn cloud_cap_shape() {
         let (positions, uvs, colors, indices) = cloud_cap();
         let side = CAP_CELLS as usize + 1;
         assert_eq!(side, 65);
@@ -628,10 +624,10 @@ mod tests {
     }
 
     // GFX-WATER T10: a cell whose lowest sample is exactly -100 gets no
-    // quad; one below gets a quad from its first field to its end field
-    // (3.3, corrected 2026-11-09): of a 9 x 9 map the first cell's from field
-    // (0, 0) to field (4, 4)'s even-row position; the second column's cells
-    // end on the last field column, none cut off.
+    // quad; one below gets a quad from its first field to its end field (3.3):
+    // of a 9 x 9 map the first cell's from field (0, 0) to field (4, 4)'s
+    // even-row position; the second column's cells end on the last field
+    // column, none cut off.
     // spec: GFX-WATER-3.1, GFX-WATER-3.2, GFX-WATER-3.3
     #[test]
     fn water_quads_by_lowest_sample() {
@@ -649,14 +645,14 @@ mod tests {
         assert_eq!(quads[1].max[0], x8);
     }
 
-    // GFX-WATER T17 (3.3, Q-1036): Storm Coast's cells (6, 3) and (7, 3)
-    // (170 x 170 fields): quads u -366 .. -342 and -342 .. -318, v
-    // -379.31895 .. -358.53435: they share the edge u = -342 and do not
-    // overlap. A cell clipped at the last field column (42: fields 168 ..
-    // 172, three cut off) reaches 3 x 1.5 past field 169.
-    // spec: GFX-WATER-3.3 (T17)
+    // GFX-WATER T17 (3.3): Storm Coast's cells (6, 3) and (7, 3)
+    // (170 x 170 fields): quads u -366 .. -342 and -342 .. -318, v -379.31895
+    // .. -358.53435: they share the edge u = -342 and do not overlap. A cell
+    // clipped at the last field column (42: fields 168 .. 172, three cut off)
+    // reaches 3 x 1.5 past field 169.
+    // spec: GFX-WATER-3.3 (GFX-WATER T17)
     #[test]
-    fn t17_water_quads_abut() {
+    fn water_quads_abut() {
         let quads = water_quads(&flat(170, 170, -500), 170, 170);
         assert_eq!(quads.len(), 43 * 43);
         let quad = |cx: usize, cy: usize| quads[cy * 43 + cx];
@@ -677,12 +673,12 @@ mod tests {
         assert_eq!(quad(42, 42).max[1], frame.field_xz(0, 169)[1]);
     }
 
-    // GFX-WATER T18 (4.4, Q-1018): the depth byte per field and its factor
-    // 1.2 - byte / 255 (clamped): 0.2 on land and at the waterline, rising
-    // with the depth, 1 from about -2420 on.
-    // spec: GFX-WATER-4.4 (T18)
+    // GFX-WATER T18 (4.4): the depth byte per field and its factor 1.2 - byte /
+    // 255 (clamped): 0.2 on land and at the waterline, rising with the depth, 1
+    // from about -2420 on.
+    // spec: GFX-WATER-4.4 (GFX-WATER T18)
     #[test]
-    fn t18_the_depth_byte() {
+    fn the_depth_byte() {
         let factor = |b: u8| (1.2f32 - f32::from(b) / 255.0).clamp(0.0, 1.0);
         let cases = [
             (0, 255, 0.2),
@@ -702,13 +698,13 @@ mod tests {
         assert_eq!(factor(water_depth_byte(-2420)), 1.0);
     }
 
-    // GFX-WATER T11, T12, T13 (3.6, 4.4, rewritten 2026-11-09): the depth
-    // byte fills each field's texel pair in the world texture's green
-    // channel (odd rows one texel on, the closing texel the row's last
-    // field's): land at 0, -40 and a site levelled to -23 store 255 (factor
-    // 0.2; the ground hides the surface there, T11, T12); between a field at
-    // 0 and one at -1200 the linear filter gives about 0.39 (T13).
-    // spec: GFX-WATER-3.6 (T11, T12, T13), GFX-WATER-4.4
+    // GFX-WATER T11, T12, T13 (3.6, 4.4): the depth byte fills each field's
+    // texel pair in the world texture's green channel (odd rows one texel on,
+    // the closing texel the row's last field's): land at 0, -40 and a site
+    // levelled to -23 store 255 (factor 0.2; the ground hides the surface
+    // there, T11, T12); between a field at 0 and one at -1200 the linear filter
+    // gives about 0.39 (T13).
+    // spec: GFX-WATER-3.6 (GFX-WATER T11, T12, T13), GFX-WATER-4.4
     #[test]
     fn the_depth_bytes_in_the_world_texture() {
         let heights = [0, -40, -23, -1200, 5];
@@ -732,10 +728,10 @@ mod tests {
         assert!((factor((255.0 + 158.0) / 2.0) - 0.39).abs() < 0.01);
     }
 
-    // GFX-WATER T11, T12, T14 (3.6, rewritten 2026-11-09): the surface lies
-    // at -0.1 (raw -100): ground at 0 (a flat beach), at -40 and a site
-    // levelled to -23 are above it and hide it; ground at -101 is below.
-    // spec: GFX-WATER-3.3, GFX-WATER-3.6 (T11, T12, T14)
+    // GFX-WATER T11, T12, T14 (3.6): the surface lies at -0.1 (raw -100):
+    // ground at 0 (a flat beach), at -40 and a site levelled to -23 are above
+    // it and hide it; ground at -101 is below.
+    // spec: GFX-WATER-3.3, GFX-WATER-3.6 (GFX-WATER T11, T12, T14)
     #[test]
     fn the_surface_lies_at_the_water_rules_bound() {
         let y = water_surface_y();
@@ -770,9 +766,9 @@ mod tests {
         assert_eq!(quads[2].min[0], x);
     }
 
-    // GFX-WATER-6.1 (E-gfx-051): one piece per edge cell of each side and
-    // one per corner, at the lowest edge height; each reaches u = 3.0 into
-    // the map (the first column's 3u, the last column's 4u) and 200 out.
+    // GFX-WATER-6.1: one piece per edge cell of each side and one per corner,
+    // at the lowest edge height; each reaches u = 3.0 into the map (the first
+    // column's 3u, the last column's 4u) and 200 out.
     // spec: GFX-WATER-6.1
     #[test]
     fn skirt_pieces() {
@@ -817,7 +813,7 @@ mod tests {
         assert!((y - lowest as f32 * HEIGHT_SCALE).abs() < 1e-4);
     }
 
-    // GFX-VIEW-5.1, T9: explored fields are lit, unexplored black; the
+    // GFX-VIEW-5.1, GFX-VIEW T9: explored fields are lit, unexplored black; the
     // texel between two fields is lit when either is.
     #[test]
     fn world_texture_texels() {
@@ -856,7 +852,7 @@ mod tests {
     // (not renormalised) and the tangent made from it, stored the same way.
     // spec: GFX-VIEW-2.2, GFX-VIEW-2.1a
     #[test]
-    fn t38_normal_and_tangent_bytes() {
+    fn normal_and_tangent_bytes() {
         // The tangent before its bytes: +x made perpendicular to n.
         let tangent = |[nx, ny, nz]: [f32; 3]| {
             crate::render::world3d::normalize([ny * ny + nz * nz, -nx * ny, -nx * nz])
@@ -910,7 +906,7 @@ mod tests {
     // position, the normal and tangent stay the set-up heights'.
     // spec: GFX-VIEW-2.1b
     #[test]
-    fn t40_only_the_corner_takes_the_new_normals() {
+    fn only_the_corner_takes_the_new_normals() {
         let frame = Frame::new(170, 170);
         assert_eq!((frame.columns, frame.rows), (681, 681));
         let setup = Grid {

@@ -47,7 +47,7 @@ fn check(name: &str, size: Option<usize>) {
 }
 
 // FMT-SAV T5: the 2023 save, 0x6b6180 bytes decoded.
-// spec: FMT-SAV-2.1 (T1)
+// spec: FMT-SAV-2.1 (FMT-SAV T1)
 #[test]
 fn coastal_storm_header() {
     check("17-03-2023 16-40-11 Coastal Storm.sav", Some(0x6b6180));
@@ -55,19 +55,18 @@ fn coastal_storm_header() {
 
 // FMT-SAV T1: the autosave (rewritten whenever the game autosaves, so its
 // size is not fixed).
-// spec: FMT-SAV-2.1 (T1)
+// spec: FMT-SAV-2.1 (FMT-SAV T1)
 #[test]
 fn autosave_header() {
     check("Autosave.sav", None);
 }
 
-// FMT-SAV T7a: the autosave the original wrote on 2026-10-20 at 20:49
-// (E-sav-004, 1 835 993 bytes) has an upgrade running in its sixth
-// building, to the watchtower, whose record holds a `VillageConstruction`
-// and a `VillageBulldozing` after the target type; its one remains record
-// holds a `Blocking` (Q-260). Checked only while `Autosave.sav` is that
-// file (the game rewrites it).
-// spec: FMT-SAV-3.4a, FMT-SAV-3.4b (T7a)
+// FMT-SAV T7a: the autosave the original wrote (1 835 993 bytes) has an upgrade
+// running in its sixth building, to the watchtower, whose record holds a
+// `VillageConstruction` and a `VillageBulldozing` after the target type; its
+// one remains record holds a `Blocking`. Checked only while `Autosave.sav` is
+// that file (the game rewrites it).
+// spec: FMT-SAV-3.4a, FMT-SAV-3.4b (FMT-SAV T7a)
 #[test]
 fn autosave_of_2049_with_a_running_upgrade() {
     let Some(dir) = std::env::var_os("S2_SAVES_DIR") else {

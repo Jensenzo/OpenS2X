@@ -5,7 +5,7 @@
 //! by [`World::restore`]); it is ours alone and only s2-reborn reads it.
 //!
 //! Each state type implements [`Snap`]: plain values through the impls
-//! below, structs and enums through [`snap_struct!`] and [`snap_enum!`],
+//! below, structs and enums through `snap_struct!` and `snap_enum!`,
 //! which list every field. A struct field missing from the list does not
 //! compile (the struct is built with all its fields), nor does a missing
 //! variant (the match is exhaustive), so a new piece of state cannot be left
@@ -24,6 +24,7 @@
 //! as text, which a test holds against the recorded one, so a change of the
 //! format cannot go unnoticed.
 
+pub mod gone;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -38,7 +39,7 @@ pub const MAGIC: &[u8; 8] = b"s2-snap\0";
 /// The format this build writes, of the world and of the computer players.
 /// Changed whenever the bytes or the meaning of any of their types change
 /// (`docs/snapshot.md`, "Changing the format").
-pub const VERSION: u32 = 105;
+pub const VERSION: u32 = 107;
 /// The oldest format this build reads: the first whose saves every later
 /// version loads. Never raised.
 pub const OLDEST: u32 = 65;
@@ -491,7 +492,7 @@ tuple!(A 0, B 1, C 2);
 tuple!(A 0, B 1, C 2, D 3);
 tuple!(A 0, B 1, C 2, D 3, E 4);
 
-/// One field of a [`snap_struct!`] or [`snap_enum!`] line being read: from
+/// One field of a `snap_struct!` or `snap_enum!` line being read: from
 /// the bytes; or, for one that came with a later format and with bytes older
 /// than that, its default (`= value`) or what the older bytes hold instead
 /// (`=> |r: &mut Reader| ...`, which reads them and makes the field).
@@ -536,23 +537,36 @@ macro_rules! snap_since {
 /// added after [`OLDEST`] says with which format it came and what a game
 /// saved before has: `hidden @ 66 = false`, or `traffic @ 67 => |r: &mut
 /// Reader| ...`, which reads what older bytes have at its place
-/// (`docs/snapshot.md`, "Changing the format").
+/// (`docs/snapshot.md`, "Changing the format"). After a field, `; then LIST`
+/// names the places of fields the type no longer has (`snap::gone`).
 #[macro_export]
 macro_rules! snap_struct {
-    ($ty:ty { $($f:ident $(@ $since:literal $(= $default:expr)? $(=> $older:expr)?)?),* $(,)? }) => {
+    ($ty:ty { $($f:ident $(@ $since:literal $(= $default:expr)? $(=> $older:expr)?)? $(; then $gone:path)?),* $(,)? }) => {
         impl $crate::snap::Snap for $ty {
             fn put(&self, w: &mut $crate::snap::Writer) {
-                $($crate::snap::Snap::put(&self.$f, w);)*
+                $(
+                    $crate::snap::Snap::put(&self.$f, w);
+                    $($crate::snap::gone::put($gone, w);)?
+                )*
             }
             fn get(r: &mut $crate::snap::Reader) -> Result<Self, $crate::snap::SnapError> {
-                Ok(Self { $($f: $crate::snap_field!(r $(@ $since $(= $default)? $(=> $older)?)?),)* })
+                Ok(Self { $($f: {
+                    let value = $crate::snap_field!(r $(@ $since $(= $default)? $(=> $older)?)?);
+                    $($crate::snap::gone::get($gone, r)?;)?
+                    value
+                },)* })
             }
             fn shape(s: &mut $crate::snap::Shape) -> String {
                 s.define(std::any::type_name::<Self>(), |s| {
-                    vec![$(s.field(
-                        concat!(stringify!($f), $crate::snap_since!($(@ $since $(= $default)? $(=> $older)?)?)),
-                        |v: &$ty| &v.$f,
-                    )),*]
+                    let mut lines = Vec::new();
+                    $(
+                        lines.push(s.field(
+                            concat!(stringify!($f), $crate::snap_since!($(@ $since $(= $default)? $(=> $older)?)?)),
+                            |v: &$ty| &v.$f,
+                        ));
+                        $(lines.extend($crate::snap::gone::shape($gone, s));)?
+                    )*
+                    lines
                 })
             }
         }
@@ -578,13 +592,15 @@ macro_rules! snap_struct {
 /// get names of their own): `snap_enum!(Entry { Ware(w), Settler { id } })`.
 /// The place in this list is the variant's number in the bytes: a new variant
 /// goes at the end of the list, wherever the enum declares it. A field added
-/// to a `{ .. }` variant after [`OLDEST`] is written as in [`snap_struct!`].
+/// to a `{ .. }` variant after [`OLDEST`] is written as in `snap_struct!`.
+/// After a variant, `; gone ["Name { field: type }"]` keeps the numbers of
+/// variants the enum no longer has: reading one is an error.
 #[macro_export]
 macro_rules! snap_enum {
-    ($ty:ty { $($v:ident $(( $($t:ident),* ))? $({ $($f:ident $(@ $since:literal $(= $default:expr)? $(=> $older:expr)?)?),* })?),* $(,)? }) => {
+    ($ty:ty { $($v:ident $(( $($t:ident),* ))? $({ $($f:ident $(@ $since:literal $(= $default:expr)? $(=> $older:expr)?)?),* })? $(; gone [$($gone:literal),*])?),* $(,)? }) => {
         impl $crate::snap::Snap for $ty {
             fn put(&self, w: &mut $crate::snap::Writer) {
-                const NAMES: &[&str] = &[$(stringify!($v)),*];
+                const NAMES: &[&str] = &[$(stringify!($v) $($(, $gone)*)?),*];
                 match self {
                     $(Self::$v $(( $($t),* ))? $({ $($f),* })? => {
                         let index = NAMES.iter().position(|n| *n == stringify!($v));
@@ -596,7 +612,7 @@ macro_rules! snap_enum {
             }
             #[allow(non_snake_case)]
             fn get(r: &mut $crate::snap::Reader) -> Result<Self, $crate::snap::SnapError> {
-                const NAMES: &[&str] = &[$(stringify!($v)),*];
+                const NAMES: &[&str] = &[$(stringify!($v) $($(, $gone)*)?),*];
                 let name = r.variant(NAMES)?;
                 $(if name == stringify!($v) {
                     return Ok(Self::$v
@@ -636,6 +652,10 @@ macro_rules! snap_enum {
                         )?
                         lines.push(line);
                         index += 1;
+                        $($(
+                            lines.push(format!("{index} {}", $gone));
+                            index += 1;
+                        )*)?
                     )*
                     lines
                 })
@@ -701,11 +721,11 @@ impl World {
         if format < 71 {
             world.doodads_removed_from_state();
         }
-        // MIL-ATK-2.3 (Q-1070): the attackers out back on their homes' lists.
+        // MIL-ATK-2.3: the attackers out back on their homes' lists.
         if format < 84 {
             world.attackers_back_on_their_lists();
         }
-        // SHIP-5.3 (T37): the expedition call out of the one shared link.
+        // SHIP-5.3: the expedition call out of the one shared link.
         if format < 101 {
             world.expedition_calls_from_the_shared_link();
         }

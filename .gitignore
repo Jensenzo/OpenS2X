@@ -1,6 +1,7 @@
 /target
 /screens/
 **/*.rs.bk
+__pycache__/
 
 # Never commit original game data or analysis output
 /game/

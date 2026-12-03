@@ -11,17 +11,16 @@
 //!
 //!     cargo run -p s2-viewer --example extended -- --menu
 //!
-//! The asset folder is `S2_NEXT_ASSETS` when set (laid out like the
-//! install: `data/...`). With `EXTENDED_AO` set the map has screen-space
-//! ambient occlusion (hook W17b).
+//! The asset folder is `EXTENDED_ASSETS` when set (laid out like the
+//! install: `data/...`).
 
 use s2_viewer::bevy::prelude::*;
 use s2_viewer::extend::{
-    CameraFollow, CurrentSettings, MapThings, MenuEntry, MusicSlot, PageWidget,
+    CameraFollow, CurrentSettings, MapFrame, MapFrameSet, MapThings, MenuEntry, MusicSlot,
+    PageWidget, SceneValues,
 };
 use s2_viewer::{
-    BuildingLook, Captions, EffectRule, Extensions, FigureLook, ObjectLook, ProjectEvent,
-    RenderOptions, SettingsOptions, TreeGrowth, TreeLook,
+    Captions, EffectRule, Extensions, ModelReplacement, RenderOptions, SettingsOptions, TreeGrowth,
 };
 
 /// The woodcutter's hut costs one more stone: an overlay sees the
@@ -108,23 +107,88 @@ fn pointed(
     }
 }
 
+/// The map drawing's points: values for a project's surface shaders, here
+/// the game's seconds and the hour (the game's own shaders do not read
+/// them), and a line in the log for each map.
+fn shader_values(map: MapFrame, mut values: ResMut<SceneValues>, mut seen: Local<Option<u64>>) {
+    if !map.shown() {
+        return;
+    }
+    values.0 = vec![[map.seconds(), map.hour(), 0.0, 0.0]];
+    if *seen != map.map() {
+        *seen = map.map();
+        info!(
+            "extended: a map of {:?} with {} buildings and {} kinds of ground",
+            map.rect(),
+            map.buildings().len(),
+            map.ground_layers().len()
+        );
+    }
+}
+
+/// The repository's test models (`EXTENDED_ASSETS=tests/models`) in the
+/// original's place: the well, the birches, the stonemason's rocks with the
+/// fields and the empty sign, the carriers. Only those whose files the
+/// asset folder holds: none, every model as the original's.
+fn models() -> Vec<ModelReplacement> {
+    let Some(dir) = std::env::var_os("EXTENDED_ASSETS") else {
+        return Vec::new();
+    };
+    let mut well = ModelReplacement::building("Spring", "facets.glb");
+    well.options.site_of = Some("Lumberjack".into());
+    well.options.smoke = Some("Smoke".into());
+    let birches = ["BirchA", "BirchB", "BirchC"].map(|kind| {
+        let mut tree = ModelReplacement::tree(kind, "tree_round.glb");
+        tree.far = Some("tree_round_far.glb".into());
+        tree.options.growth = TreeGrowth::RootWidth;
+        tree
+    });
+    // A pile of one, two and three stones for its six states.
+    let objects = [
+        ("StoneResourceA01", "stones_1.glb"),
+        ("StoneResourceA02", "stones_2.glb"),
+        ("StoneRessourceA03", "stones_3.glb"),
+        ("StoneRessourceA04", "stones_3.glb"),
+        ("StoneRessourceA05", "stones_3.glb"),
+        ("StoneRessourceA06", "stones_3.glb"),
+        ("Field01", "grain_tuft.glb"),
+        ("Empty", "sign_post.glb"),
+    ]
+    .map(|(kind, file)| ModelReplacement::object(kind, file));
+    let mut carrier = ModelReplacement::figure("Carrier", "figure.glb");
+    carrier.far = Some("figure_far.glb".into());
+    [well, carrier]
+        .into_iter()
+        .chain(birches)
+        .chain(objects)
+        .filter(|m| std::path::Path::new(&dir).join(&m.model).is_file())
+        .collect()
+}
+
 fn main() -> std::process::ExitCode {
     let extensions = Extensions {
         rules_overlays: vec![s2_rules::Overlay {
             name: "woodcutter-costs-one-more-stone".into(),
             code: DEARER_WOODCUTTERS.as_bytes().to_vec(),
         }],
-        asset_folders: std::env::var_os("S2_NEXT_ASSETS")
+        asset_folders: std::env::var_os("EXTENDED_ASSETS")
             .map(Into::into)
             .into_iter()
             .collect(),
         render: RenderOptions {
             shadow_map_size: Some(4096),
-            ambient_occlusion: std::env::var_os("EXTENDED_AO").is_some(),
             ..RenderOptions::default()
         },
+        // The map's pipelines and light as the game has them: each is called
+        // and changes nothing here.
+        surface_pipeline: Some(Box::new(|surface, _pipeline| {
+            debug!("extended: a pipeline of {surface:?}");
+        })),
+        day_light: Some(Box::new(|_hour, light| light)),
         plugins: vec![Box::new(|app: &mut App| {
             app.init_resource::<Switches>()
+                .init_resource::<SceneValues>()
+                .add_systems(Update, shader_values.in_set(MapFrameSet))
                 .add_systems(Startup, || {
                     // The player's folders and the game's, as the game
                     // finds them.
@@ -176,78 +240,13 @@ fn main() -> std::process::ExitCode {
         save_dir: s2_viewer::paths::documents()
             .map(|d| d.join("S2").join("extended").join("saves")),
         project_name: Some("extended".into()),
-        // Hook W24: a message when a project's rule finishes (this example
-        // has no deepening or paving overlay, so none comes).
-        messages: vec![(ProjectEvent::RoadPaved, "Road paved".into())],
-        // The hooks' buttons keep the boat-and-ship switch's picture.
-        button_pictures: Default::default(),
-        // Hook W30: a project's own building model, here the repository's
-        // test model for the well (type `Spring`) when the asset folder holds it
-        // (`S2_NEXT_ASSETS/facets.glb`; none: the well as the original's).
-        building_looks: std::env::var_os("S2_NEXT_ASSETS")
-            .filter(|dir| std::path::Path::new(dir).join("facets.glb").is_file())
-            .map(|_| {
-                let mut look = BuildingLook::new("Spring", "facets.glb");
-                look.site_of = Some("Lumberjack".into());
-                look.smoke = Some("Smoke".into());
-                look
-            })
-            .into_iter()
-            .collect(),
-        // Hook W30b: a project's own tree model, here the repository's test
-        // trees for the birches when the asset folder holds them
-        // (`S2_NEXT_ASSETS/tree_round.glb`; none: the birches as the
-        // original's).
-        tree_looks: std::env::var_os("S2_NEXT_ASSETS")
-            .filter(|dir| std::path::Path::new(dir).join("tree_round.glb").is_file())
-            .map(|_| {
-                ["BirchA", "BirchB", "BirchC"].map(|kind| {
-                    let mut look = TreeLook::new(kind, "tree_round.glb");
-                    look.far = Some("tree_round_far.glb".into());
-                    look.growth = TreeGrowth::RootWidth;
-                    look
-                })
-            })
-            .into_iter()
-            .flatten()
-            .collect(),
-        // Hook W30c: the repository's test stone piles for the stonemason's
-        // rocks (a pile of one, two and three stones for its six states),
-        // its grain tuft for the fields and its sign for the empty sign,
-        // when the asset folder holds them (`S2_NEXT_ASSETS/stones_3.glb`).
-        object_looks: std::env::var_os("S2_NEXT_ASSETS")
-            .filter(|dir| std::path::Path::new(dir).join("stones_3.glb").is_file())
-            .map(|_| {
-                [
-                    ("StoneResourceA01", "stones_1.glb"),
-                    ("StoneResourceA02", "stones_2.glb"),
-                    ("StoneRessourceA03", "stones_3.glb"),
-                    ("StoneRessourceA04", "stones_3.glb"),
-                    ("StoneRessourceA05", "stones_3.glb"),
-                    ("StoneRessourceA06", "stones_3.glb"),
-                    ("Field01", "grain_tuft.glb"),
-                    ("Empty", "sign_post.glb"),
-                ]
-                .map(|(kind, file)| ObjectLook::new(kind, file))
-            })
-            .into_iter()
-            .flatten()
-            .collect(),
-        // Hook W30d: the repository's test figure for the carriers, when
-        // the asset folder holds it (`S2_NEXT_ASSETS/figure.glb`).
-        figure_looks: std::env::var_os("S2_NEXT_ASSETS")
-            .filter(|dir| std::path::Path::new(dir).join("figure.glb").is_file())
-            .map(|_| {
-                let mut look = FigureLook::new("Carrier", "figure.glb");
-                look.far = Some("figure_far.glb".into());
-                look
-            })
-            .into_iter()
-            .collect(),
-        // A project's content set (`S2_NEXT_CONTENT`): the game starts from
+        // Models of the game from the project's own files: the repository's
+        // test models, when the asset folder holds them.
+        models: models(),
+        // A project's content set (`EXTENDED_CONTENT`): the game starts from
         // it, with or without an install (none: `--content`, a `content`
         // folder beside the program, else the install alone).
-        content: std::env::var_os("S2_NEXT_CONTENT").map(Into::into),
+        content: std::env::var_os("EXTENDED_CONTENT").map(Into::into),
     };
     s2_viewer::run_with(true, extensions)
 }

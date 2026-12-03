@@ -45,9 +45,9 @@ fn normalise(a: V3) -> V3 {
     }
 }
 
-/// GFX-OBJ-6.1: numSegments.
+/// numSegments (GFX-OBJ-6.1).
 pub const SEGMENTS: usize = 8;
-/// GFX-OBJ-6.2a (c): both end tangents of a step are scaled by 1.3 L.
+/// Both end tangents of a step are scaled by 1.3 L (GFX-OBJ-6.2a c).
 pub const TANGENT_SCALE: f32 = 1.3;
 /// GFX-OBJ-6.2a (b): the arc estimate's chords (t = 0 .. 31/32).
 const ARC_CHORDS: usize = 31;
@@ -72,7 +72,7 @@ pub struct Curve {
     pub lengths: Vec<f32>,
 }
 
-/// GFX-OBJ-6.2a (c): the Hermite basis at t.
+/// The Hermite basis at t (GFX-OBJ-6.2a c).
 fn basis(t: f32) -> [f32; 4] {
     let (t2, t3) = (t * t, t * t * t);
     [
@@ -146,7 +146,7 @@ impl Curve {
         (scale(self.tangents[i], s), scale(self.tangents[i + 1], s))
     }
 
-    /// GFX-OBJ-6.2a (c): P(t) of step i.
+    /// P(t) of step i (GFX-OBJ-6.2a c).
     pub fn point(&self, i: usize, t: f32) -> V3 {
         let h = basis(t);
         let (m0, m1) = self.ends(i);
@@ -317,7 +317,7 @@ impl Strip {
     /// / 2, 0, 1); v = `v_a` + f x |B - A| x `stretch`, f the way from A's
     /// end plane to B's; the normal N_A + f (N_B - N_A); the tangent
     /// (S_A + S_B) / 2.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn piece(
         &mut self,
         heights: &impl Heights,
@@ -392,8 +392,8 @@ impl Strip {
         }
     }
 
-    /// GFX-OBJ-6.2a (e): the strip along a road's samples, v running on
-    /// from 0 at the first sample.
+    /// The strip along a road's samples, v running on from 0 at the first
+    /// sample (GFX-OBJ-6.2a e).
     pub fn road(&mut self, heights: &impl Heights, samples: &[Sample], width: f32, stretch: f32) {
         let mut v = 0.0;
         for pair in samples.windows(2) {
@@ -424,9 +424,9 @@ mod tests {
     }
 
     /// GFX-OBJ T27b: a straight flat road of two steps.
-    // spec: GFX-OBJ-6.2a (T27b)
+    // spec: GFX-OBJ-6.2a (GFX-OBJ T27b)
     #[test]
-    fn t27b_straight_road() {
+    fn straight_road() {
         let c = flat_curve(&[[0.0; 3], [6.0, 0.0, 0.0], [12.0, 0.0, 0.0]]);
         for t in &c.tangents {
             assert!(close3(*t, [1.0, 0.0, 0.0], 1e-6));
@@ -465,9 +465,9 @@ mod tests {
     }
 
     /// GFX-OBJ T27c: a 60 degree bend.
-    // spec: GFX-OBJ-6.2a (T27c)
+    // spec: GFX-OBJ-6.2a (GFX-OBJ T27c)
     #[test]
-    fn t27c_bend() {
+    fn a_60_degree_bend() {
         let c = flat_curve(&[[0.0; 3], [6.0, 0.0, 0.0], [9.0, 0.0, -5.196]]);
         assert!(close3(c.tangents[0], [1.0, 0.0, 0.0], 1e-4));
         assert!(close3(c.tangents[1], [0.866, 0.0, -0.5], 1e-3));

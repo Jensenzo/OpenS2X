@@ -14,8 +14,8 @@ use crate::sites::{class_fits, military_near, Area, Scan, SiteEnv};
 /// A restart of the site search after a placement fell through.
 const MAX_RESTARTS: u32 = 3;
 
-/// AI-CON-5.2: the order in which ties of the pick are kept, the earlier
-/// source winning.
+/// The order in which ties of the pick are kept, the earlier source winning
+/// (AI-CON-5.2).
 const PICK_ORDER: [Slot; 9] = [
     Slot::Needs,
     Slot::Cell,
@@ -28,7 +28,7 @@ const PICK_ORDER: [Slot; 9] = [
     Slot::Hunter,
 ];
 
-/// AI-CON-5.1: the nine order sources in tie-break order.
+/// The nine order sources in tie-break order (AI-CON-5.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot {
     Cell = 0,
@@ -51,9 +51,9 @@ pub enum Tag {
     Need {
         need: NeedId,
     },
-    /// AI-MIL-4: a military building for an expansion target: the failed
-    /// attempts so far, the level before they are taken off (AI-MIL-4.3),
-    /// the military-map cell and the source of the target.
+    /// A military building for an expansion target: the failed attempts so far,
+    /// the level before they are taken off (AI-MIL-4.3), the military-map cell
+    /// and the source of the target (AI-MIL-4).
     Military {
         attempts: u32,
         level: i32,
@@ -82,7 +82,7 @@ pub enum Outcome {
     NoMaterial,
 }
 
-/// AI-CON-5.3a: the states of an execution, one advanced per tick.
+/// The states of an execution, one advanced per tick (AI-CON-5.3a).
 #[derive(Debug, Clone)]
 enum Phase {
     /// Taken by the budget step; the checks run in the next tick.
@@ -106,7 +106,7 @@ pub struct Exec {
 #[derive(Debug, Clone, Default)]
 pub struct Construction {
     pub slots: [Option<Order>; 9],
-    /// AI-CON-5.2: limit L and count C.
+    /// Limit L and count C (AI-CON-5.2).
     pub limit: u32,
     pub count: u32,
     pub exec: Option<Exec>,
@@ -328,8 +328,8 @@ impl AiPlayer {
         !(t.territory_range > 0 && military_near(world, at))
     }
 
-    /// AI-CON-5.3 (3): a field that no longer fits restarts the order at (1)
-    /// in the next tick.
+    /// A field that no longer fits restarts the order at (1) in the next tick
+    /// (AI-CON-5.3 3).
     fn restart_or_fail(&mut self, exec: Exec, ctx: &mut Ctx) {
         if exec.restarts >= MAX_RESTARTS {
             self.end(exec, Outcome::NoSite, ctx);

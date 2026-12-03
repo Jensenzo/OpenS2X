@@ -49,7 +49,7 @@ pub fn mirrored_sky_layers() -> RenderLayers {
     RenderLayers::from_layers(&[MAP_LAYER, MIRROR_SKY_LAYER])
 }
 
-/// GFX-WATER-2.6b: the mirror camera's layers for its content.
+/// The mirror camera's layers for its content (GFX-WATER-2.6b).
 pub fn mirror_camera_layers(content: world3d::MirrorContent) -> RenderLayers {
     let mut layers = RenderLayers::layer(MIRROR_SKY_LAYER);
     if content.land {
@@ -197,7 +197,7 @@ pub fn setup_mirror(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
 /// 1.03 times its field of view and the content of 2.6b; the texture is
 /// made again when its size changes (the quality, the switch or the back
 /// buffer's width), and the water materials bind it.
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+#[expect(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn place_mirror(
     view: Res<View3d>,
     menu: Res<crate::menus::menu::MenuState>,
@@ -219,7 +219,10 @@ pub fn place_mirror(
 ) {
     let (main_camera, main_transform, main_projection) = main.into_inner();
     let (mut camera, mut transform, mut projection, mut target, mut layers) = camera.into_inner();
-    let shown = view.active && view.built.is_some() && main_camera.is_active;
+    let shown = view.active
+        && view.built.is_some()
+        && main_camera.is_active
+        && crate::extend::water_mirror();
     let size = shown
         .then(|| menu.settings.mirror_size(window.physical_width()))
         .flatten();

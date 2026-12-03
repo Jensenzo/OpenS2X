@@ -1,4 +1,4 @@
-save format 2, world format 104
+save format 3, world format 106
 s2_ai::AiSystem
     counter: u64
     players: seq<Option<s2_ai::player::AiPlayer>>
@@ -384,6 +384,7 @@ s2_sim::World
     animal_kinds: map<u32, s2_sim::hunting::AnimalKind>
     animal_top: i32
     respawn: s2_sim::hunting::Respawn
+    respawn_wood @106: s2_sim::hunting::WoodMap
     game_time: u32
     hunted: map<(u32, u32), usize>
     search_timers: map<(u32, u32), u32>
@@ -549,6 +550,7 @@ s2_sim::command::Rejection
     43 NotDeepenable
     44 NotPavable
     45 TooCloseToMilitary
+    46 NotAPlayer
 s2_sim::conquest::Catapult
     serial: u32
     facing: u8
@@ -651,6 +653,11 @@ s2_sim::hunting::Ship
     step_amount: Option<u32>
     vessel: s2_sim::navy::Vessel
     name: Option<string>
+s2_sim::hunting::WoodMap
+    squares: seq<u32>
+    coordinates: seq<u32>
+    cursor: u32
+    coordinate_cursor: u32
 s2_sim::ledger::Ledger
     made: map<u32, u64>
     used: map<u32, u64>

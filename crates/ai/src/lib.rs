@@ -21,7 +21,6 @@ mod needs;
 pub mod plan;
 mod planters;
 pub mod player;
-pub mod project;
 pub mod resources;
 mod roads;
 pub mod run;
@@ -66,10 +65,10 @@ pub fn every_player(world: &World) -> Vec<(PlayerId, u8)> {
 /// The AI system: one AI object per computer player slot (AI-2.1).
 pub struct AiSystem {
     config: AiConfig,
-    /// AI-2.1: the AI system's own tick counter `c`.
+    /// The AI system's own tick counter `c` (AI-2.1).
     counter: u64,
     players: Vec<Option<AiPlayer>>,
-    /// AI-MIL-1.1: a military map per player slot.
+    /// A military map per player slot (AI-MIL-1.1).
     military: Vec<MilitaryMap>,
     /// Set to record every part run (for tests of the schedule).
     pub trace: Option<Vec<Run>>,
@@ -127,8 +126,8 @@ impl AiSystem {
         // here, after the castle's flag (in the original between the castle
         // and its flag, T6 90181: only hidden numbers change places).
         ai.number_records(made, numbered, numbers);
-        ai.resources.refresh_all(world, player, &self.config);
-        ai.take_counts(world, &snapshot);
+        ai.resources.refresh_all(world, &self.config);
+        ai.take_counts(world);
         self.military[slot].refresh_all(world, snapshot.of(player), &self.config);
         self.players[slot] = Some(ai);
         true
@@ -402,9 +401,9 @@ impl AiSystem {
             };
             ai.think(&mut view, &mut lent);
             let mut numbered_now = 0;
-            // SIM-START-4.4 b (190c1e1, T13): a site the player placed
-            // numbers the records its announce will make right after its
-            // own number, as the player stands now.
+            // SIM-START-4.4 b: a site the player placed numbers the records its
+            // announce will make right after its own number, as the player
+            // stands now.
             for command in &mut out[issued..] {
                 if let Command::PlanBuilding {
                     building,
@@ -413,8 +412,8 @@ impl AiSystem {
                     ..
                 } = command
                 {
-                    // AI-MISC-2.2 (T114): a site announced at its placement
-                    // has its count from then, and its records are made.
+                    // AI-MISC-2.2: a site announced at its placement has its
+                    // count from then, and its records are made.
                     let placed = ai
                         .records
                         .get(at)

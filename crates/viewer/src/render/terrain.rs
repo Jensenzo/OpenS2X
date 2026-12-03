@@ -9,11 +9,11 @@ use std::collections::HashMap;
 use s2_assets::s2m::{state, FieldPos, Map, SamplePos};
 use s2_sim::grid::{self, Direction};
 
-/// MAP-GRID-5.3: world units between two neighbouring fields.
+/// World units between two neighbouring fields (MAP-GRID-5.3).
 pub const FIELD_SPACING: f32 = 6.0;
-/// MAP-GRID-5.3: world units between two field rows.
+/// World units between two field rows (MAP-GRID-5.3).
 pub const ROW_SPACING: f32 = 5.19615;
-/// MAP-GRID-5.1: world units per sample step along a row and per sample row.
+/// World units per sample step along a row and per sample row (MAP-GRID-5.1).
 const SAMPLE_STEP: f32 = 1.5;
 const SAMPLE_ROW_STEP: f32 = 1.299_037_5;
 
@@ -171,7 +171,7 @@ pub struct PatternTexture {
     pub normal_levels: Vec<s2_assets::dds::Level>,
     pub normal_scale: [f32; 2],
     pub kind: u32,
-    /// GFX-PAT-5.1, 5.4: the priority and the transition mask set.
+    /// The priority and the transition mask set (GFX-PAT-5.1, 5.4).
     pub priority: u32,
     pub transition: u32,
     /// GFX-VIEW-2.4a: the highlight's intensity and power (type 3 only).
@@ -353,7 +353,7 @@ pub fn bake_terrain(
         tile: Option<&'a (Tile, [f32; 2])>,
         flat: [f32; 3],
         shade: f32,
-        /// GFX-WATER-2.2: haze colour (linear) and ground weight.
+        /// Haze colour (linear) and ground weight (GFX-WATER-2.2).
         haze: Option<([f32; 3], f32)>,
     }
     let vertices: Vec<Vertex> = (0..h)
@@ -692,7 +692,8 @@ mod tests {
         (a[0] - b[0]).hypot(a[1] - b[1])
     }
 
-    // MAP-GRID-5.3 (and T20: field (45,39) is at u 273.0, v 202.64985).
+    // MAP-GRID-5.3 (and MAP-GRID T20: field (45,39) is at u 273.0, v
+    // 202.64985).
     #[test]
     fn field_positions() {
         assert_eq!(field_position(0, 0), [0.0, 0.0]);
@@ -1121,7 +1122,8 @@ mod tests {
     #[test]
     fn depth_haze_matches_the_spec_values() {
         let close = |a: f32, b: f32| (a - b).abs() < 5e-4;
-        // T6: at and just below the surface there is (almost) no haze.
+        // GFX-WATER T6: at and just below the surface there is (almost) no
+        // haze.
         assert_eq!(depth_haze(0), None);
         assert_eq!(depth_haze(-50), None);
         let (_, w) = depth_haze(-80).unwrap();

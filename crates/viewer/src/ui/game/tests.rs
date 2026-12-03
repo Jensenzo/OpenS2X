@@ -57,9 +57,9 @@ fn message(tick: u64, text: &'static str) -> s2_sim::Message {
 /// UI-GAME T33, T34 (11.1, 11.3): two misc rows and a military row,
 /// newest last; the military filter off leaves the two misc rows; a
 /// deleted message and one past its time are not listed.
-// spec: UI-GAME-8.3, UI-GAME-11.3 (T33, T34)
+// spec: UI-GAME-8.3, UI-GAME-11.3 (UI-GAME T33, T34)
 #[test]
-fn t33_t34_message_rows() {
+fn message_rows() {
     let all = [
         message(10, "Building constructed"),
         message(20, "Building constructed"),
@@ -112,9 +112,9 @@ fn message_window_rows() {
 /// UI-GAME T30 to T32 (9.2, 9.3): a site's tooltip names it "under
 /// construction", a finished hut's adds its productivity (never below
 /// 0), a foreign building shows its name only.
-// spec: UI-GAME-9.3 (T31, T32)
+// spec: UI-GAME-9.3 (UI-GAME T31, T32)
 #[test]
-fn t31_t32_building_tooltips() {
+fn building_tooltips() {
     let under = "(Under construction)";
     assert_eq!(
         building_tooltip("Woodcutter's Hut", Some(under), Some(65)),
@@ -131,9 +131,9 @@ fn t31_t32_building_tooltips() {
 
 /// UI-GAME T32: the flag under the pointer, then a carrier: "Flag",
 /// "Carrier" (the keys untranslated here).
-// spec: UI-GAME-9.3 (T32)
+// spec: UI-GAME-9.3 (UI-GAME T32)
 #[test]
-fn t32_flag_and_carrier_tooltips() {
+fn flag_and_carrier_tooltips() {
     let world = flat_world(12, 12);
     let texts = Texts::parse("");
     let catalog = Catalog::default();
@@ -161,7 +161,7 @@ fn map_tooltip_placement() {
 /// to it), not the headquarters' flag: all five buttons are enabled, the
 /// waterway one starts waterway building.
 #[test]
-fn t2_flag_menu_on_the_coast() {
+fn flag_menu_on_the_coast() {
     let n = 100;
     let mut states = vec![0; n];
     states[4 * 10 + 4] = s2_sim::map::state::COAST;
@@ -203,7 +203,7 @@ fn t2_flag_menu_on_the_coast() {
 /// it is enabled with `!Create flag at position.`, with the flag picture
 /// over the slot, greyed with the button.
 #[test]
-fn t5_flag_button_next_to_a_flag() {
+fn flag_button_next_to_a_flag() {
     let mut world = flat_world(12, 12);
     world.submit(Command::PlaceFlag {
         player: PlayerId(0),
@@ -251,7 +251,7 @@ fn t5_flag_button_next_to_a_flag() {
 /// menu with the one button "Erect flag"; on a road next to a flag the
 /// menu has only "Destroy the street".
 #[test]
-fn t23_flag_only_spot_opens_the_road_menu() {
+fn flag_only_spot_opens_the_road_menu() {
     let n = 144;
     let mut states = vec![0; n];
     // A blocked neighbour forbids every building (ECO-PLACE-3.3), not a
@@ -407,9 +407,9 @@ fn statistics_page() {
 
 /// UI-GAME T1: the bar at (260, 669), button 1 at (295, 709), button 9
 /// at (692, 709).
-// spec: UI-GAME-2.1, UI-GAME-2.2 (T1)
+// spec: UI-GAME-2.1, UI-GAME-2.2 (UI-GAME T1)
 #[test]
-fn t1_hud() {
+fn the_bar_and_its_buttons_stand_where_the_spec_says() {
     let world = flat_world(8, 8);
     let (texts, catalog) = (Texts::default(), Catalog::default());
     let p = hud(&ctx(&world, &texts, &catalog));
@@ -741,12 +741,12 @@ fn statistics_choices_last_the_session() {
     assert_eq!(next.global, None);
 }
 
-/// UI-GAME-11.3a (T56, F62): the messages window is shown when the program
+/// UI-GAME-11.3a (UI-GAME T56): the messages window is shown when the program
 /// starts and at every game start; N (button 7) hides it for that game only:
 /// the next game shows it again. No setting holds it.
-// spec: UI-GAME-11.3a (T56)
+// spec: UI-GAME-11.3a (UI-GAME T56)
 #[test]
-fn t56_the_messages_window_at_every_game_start() {
+fn the_messages_window_at_every_game_start() {
     let first = GameUi::default().for_new_game();
     assert!(first.messages);
     assert!(GameUi::at_start().messages);
@@ -1075,6 +1075,7 @@ fn fleet_page() {
 /// the input has the keys it shows the name being typed.
 // spec: UI-GAME-4.5, UI-MENU-5.3
 #[test]
+#[expect(clippy::too_many_lines)]
 fn ship_window_layout() {
     let mut world = flat_world(20, 20);
     let a = world.debug_add_ship(PlayerId(0), (5, 5));
@@ -1195,7 +1196,7 @@ fn ship_window_layout() {
 /// no clicks.
 // spec: UI-GAME-1.11 (UI-GAME T46)
 #[test]
-fn t46_the_paused_view_layer() {
+fn the_paused_view_layer() {
     let world = flat_world(12, 12);
     let texts = Texts::parse("");
     let catalog = Catalog::default();
@@ -1258,24 +1259,23 @@ fn screen_frame_pieces() {
 }
 
 /// UI-GAME T4: a medium site shows the small and medium tabs.
-// spec: UI-GAME-3.2, UI-GAME-3.5 (T4)
+// spec: UI-GAME-3.2, UI-GAME-3.5 (UI-GAME T4)
 #[test]
-fn t4_build_tabs() {
+fn a_site_shows_the_tabs_of_its_size_and_below() {
     assert_eq!(build_tabs(Placement::Medium), [5, 6]);
     assert_eq!(build_tabs(Placement::Small), [5]);
     assert_eq!(build_tabs(Placement::Harbor), [5, 6, 7]);
     assert!(build_tabs(Placement::Mine).is_empty());
 }
 
-/// UI-GAME T39, T40 (play test 11): on the install's rules the large page
-/// lists farm, pig farm, donkey breeding and fortress (the harbour only on
-/// a harbour site) and never the castle, whose icon is the flag's; the
-/// small page lists its types in the order of their sort index, the
-/// lookout tower and the military types among the others. Skipped without
-/// `S2_GAME_DIR`.
-// spec: UI-GAME-3.2 (T39, T40)
+/// UI-GAME T39, T40: on the install's rules the large page lists farm, pig
+/// farm, donkey breeding and fortress (the harbour only on a harbour site) and
+/// never the castle, whose icon is the flag's; the small page lists its types
+/// in the order of their sort index, the lookout tower and the military types
+/// among the others. Skipped without `S2_GAME_DIR`.
+// spec: UI-GAME-3.2 (UI-GAME T39, T40)
 #[test]
-fn t39_t40_build_pages() {
+fn build_pages() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
@@ -1333,12 +1333,12 @@ fn t39_t40_build_pages() {
     }
 }
 
-/// Hook H6: a building type an overlay adds (a charcoal burner with the
+/// A building type an overlay adds (a charcoal burner with the
 /// woodcutter's icon, sort 9) is the last cell of the small page, after the
 /// original's nine, and its production window needs its own recipe's goods;
 /// the coal mine's are its product's, as without the overlay. Skipped
 /// without `S2_GAME_DIR`.
-// spec: UI-GAME-3.2 (hook H6: a project's building type in the build menu)
+// spec: UI-GAME-3.2 (a project's building type in the build menu)
 #[test]
 fn a_projects_building_type_has_its_cell_and_its_recipe() {
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
@@ -1383,7 +1383,7 @@ fn a_projects_building_type_has_its_cell_and_its_recipe() {
 /// UI-GAME T12: 7 available, share 0.5: the count shown is sent.
 // spec: UI-GAME-5.1, MIL-ATK-1.4 (T12)
 #[test]
-fn t12_attack_count() {
+fn the_attack_count_shown_is_sent() {
     assert_eq!(attack_count(7, 0.5), 4);
     assert_eq!(attack_count(7, 1.0), 7);
     assert_eq!(attack_count(0, 0.5), 0);
@@ -1392,9 +1392,9 @@ fn t12_attack_count() {
 /// UI-GAME T63: A = 7, the slider at 0, 0.25, 0.5, 0.75, 1 shows 1, 3, 4,
 /// 6, 7 (n = trunc(v (A - 1) + 1 + 0.5)); the four count buttons set 0.25,
 /// 0.5, 0.75, 1 (MIL-ATK-1.4), so they show the counts of 1.4.
-// spec: UI-GAME-5.2 (T63), MIL-ATK-1.4
+// spec: UI-GAME-5.2 (UI-GAME T63), MIL-ATK-1.4
 #[test]
-fn t63_attack_slider_count() {
+fn attack_slider_count() {
     let shown: Vec<u32> = [0.0, 0.25, 0.5, 0.75, 1.0]
         .into_iter()
         .map(|v| attack_count(7, v))
@@ -1412,12 +1412,92 @@ fn t63_attack_slider_count() {
     }
 }
 
+/// UI-GAME T68: the attack dialog opens with the slider at 1 (all A
+/// soldiers: 7 of 7) and strong first; the four count buttons set 0.25,
+/// 0.5, 0.75, 1.
+// spec: UI-GAME-5.2a (UI-GAME T68)
+#[test]
+fn the_attack_dialog_opens_at_all_and_strong_first() {
+    let (share, strong) = ATTACK_OPENING;
+    assert_eq!(share, 1.0);
+    assert!(strong);
+    assert_eq!(attack_count(7, share), 7);
+    assert_eq!(ATTACK_PRESETS, [0.25, 0.5, 0.75, 1.0]);
+}
+
+/// UI-GAME T69: the attack dialog's refresh. The A = 0 check renews only
+/// when the logic clock is more than 1.0 past the last check (which starts
+/// at -1, so the opening checks); the clock is the game's logic clock, 0.1
+/// a tick in single precision, and does not run while no tick runs. With the last check
+/// at 0 the dialog shows "Can not attack this building!" whatever A is now;
+/// with the last check at 3 it shows the slider and the number from A
+/// counted now (here 0: n = trunc(1.5 - v), 0 at v = 1).
+// spec: UI-GAME-5.2b (UI-GAME T69)
+#[test]
+fn the_attack_dialogs_refresh() {
+    let mut world = flat_world(20, 20);
+    // A dialog opens in a running game: the clock is past 0.
+    world.step();
+    let player = PlayerId(0);
+    let (mut checked, mut last) = (ATTACK_FIRST_CHECK, 7);
+    assert!(attack_check(
+        &world,
+        player,
+        (10, 10),
+        &mut checked,
+        &mut last
+    ));
+    assert_eq!((checked, last), (world.game_seconds(), 0));
+    assert!(!attack_check(
+        &world,
+        player,
+        (10, 10),
+        &mut checked,
+        &mut last
+    ));
+    let start = world.game_seconds();
+    let mut checks = Vec::new();
+    for _ in 0..12 {
+        world.step();
+        if attack_check(&world, player, (10, 10), &mut checked, &mut last) {
+            checks.push(((world.game_seconds() - start) * 10.0).round() as u32);
+        }
+    }
+    // The clock is single precision: ten ticks of 0.1 add to a hair more
+    // than 1.0 past the last check, so the tenth tick checks.
+    assert_eq!(checks, [10]);
+    let (texts, catalog) = (Texts::default(), Catalog::default());
+    let c = ctx(&world, &texts, &catalog);
+    let texts_of = |p: &Panel| -> Vec<String> {
+        p.widgets
+            .iter()
+            .filter_map(|w| match w {
+                Widget::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let stale = attack_dialog(&c, (10, 10), 1.0, true, 0);
+    assert!(texts_of(&stale).contains(&"!Can not attack this building!".to_string()));
+    let fresh = attack_dialog(&c, (10, 10), 1.0, true, 3);
+    assert!(fresh
+        .widgets
+        .iter()
+        .any(|w| matches!(w, Widget::Slider { .. })));
+    assert!(texts_of(&fresh).contains(&"0".to_string()));
+    let half = attack_dialog(&c, (10, 10), 0.5, true, 3);
+    assert!(
+        texts_of(&half).contains(&"1".to_string()),
+        "trunc(1.5 - 0.5)"
+    );
+}
+
 /// UI-GAME T62: the gauge at 0.9: track `uiElements3` (0, 384, 312 x 24),
 /// fill (0, 408) 280 px (312 x 0.9 = 280.8, cut at whole texels), `90%`;
 /// at 0.004 a 1 px fill and `0%`; at 1.2 the whole 312 px and `100%`.
-// spec: UI-GAME-6.6 (T62)
+// spec: UI-GAME-6.6 (UI-GAME T62)
 #[test]
-fn t62_the_gauge() {
+fn the_gauge() {
     assert_eq!(gauge_parts(0.9), (Some([0, 408, 280, 24]), "90%".into()));
     assert_eq!(gauge_parts(0.004), (Some([0, 408, 1, 24]), "0%".into()));
     assert_eq!(gauge_parts(1.2), (Some([0, 408, 312, 24]), "100%".into()));
@@ -1442,12 +1522,11 @@ fn t62_the_gauge() {
     ));
 }
 
-/// UI-GAME T3, 3.1: the flag menu's five portraits from (15, 29) in
-/// steps of 52, in a row (Q-191 a), with their pictures at (x, 144) and
-/// highlighted at (x, 192); the waterway is disabled away from the
-/// coast (TRN-ROAD-7.1), the scholar and explorer call their
-/// specialists (ECO-SPC-1.1). 1.8: the title in capitals, the close button at
-/// (w - 40, 5).
+/// UI-GAME T3, 3.1: the flag menu's five portraits from (15, 29) in steps of
+/// 52, in a row, with their pictures at (x, 144) and highlighted at (x, 192);
+/// the waterway is disabled away from the coast (TRN-ROAD-7.1), the scholar and
+/// explorer call their specialists (ECO-SPC-1.1). 1.8: the title in capitals,
+/// the close button at (w - 40, 5).
 #[test]
 fn flag_menu_rows() {
     let mut world = flat_world(10, 10);
@@ -1501,9 +1580,8 @@ fn flag_menu_rows() {
         _ => None,
     });
     assert_eq!(title, Some("FLAG MENU"));
-    // UI-GAME T29, 1.8 (corrected F59, E-ui-033): the picture
-    // `uiSmallDialog` (8, 8, 304 x 96) drawn 1:1, the close button at (264,
-    // 5), five portraits in a row from (15, 29).
+    // UI-GAME T29, 1.8: the picture `uiSmallDialog` (8, 8, 304 x 96) drawn 1:1,
+    // the close button at (264, 5), five portraits in a row from (15, 29).
     assert!(p.widgets.iter().any(|w| matches!(
         w,
         Widget::Sprite {
@@ -1621,18 +1699,18 @@ fn hut_game_with(change: impl FnOnce(&mut s2_sim::Rules)) -> (World, Point) {
     panic!("no hut placed");
 }
 
-/// UI-GAME-4.1a (T57, F59): a production building's window is the picture
+/// UI-GAME-4.1a (UI-GAME T57): a production building's window is the picture
 /// `uiMediumDialog` (8, 8, 480 x 224) drawn 1:1; BUILDING, PRODUCT and TOOL
-/// centred on x 64, 160, 232 with line tops at y 37, PRODUCTIVITY plain
-/// at (136, 106); no worker inside: line 1 empty, line 2 "No worker in
-/// building" at (40, 182); production off: line 1 "Production stopped" at
-/// (40, 160); never a worker activity text; destroy at (407, 157), the
-/// production switch at (357, 157).
-// spec: UI-GAME-4.1a (T57, T60's gauge), UI-GAME-1.8, UI-GAME-1.7
-// (4.1a e: the three empty slot frames and the gauge's value; f: no TOOL
-// for a tool-less worker; g: the gauge is the site window's.)
+/// centred on x 64, 160, 232 with line tops at y 37, PRODUCTIVITY plain at
+/// (136, 106); no worker inside: line 1 empty, line 2 "No worker in building"
+/// at (40, 182); production off: line 1 "Production stopped" at (40, 160);
+/// never a worker activity text; destroy at (407, 157), the production switch
+/// at (357, 157).
+// spec: UI-GAME-4.1a (UI-GAME T57, T60's gauge), UI-GAME-1.8, UI-GAME-1.7 (4.1a
+// e: the three empty slot frames and the gauge's value; f: no TOOL for a
+// tool-less worker; g: the gauge is the site window's.)
 #[test]
-fn t57_production_window_captions_and_status_lines() {
+fn production_window_captions_and_status_lines() {
     let (mut world, at) = hut_game();
     let texts = Texts::parse(
         "!No worker at home.\tNo worker in building\n!Production stopped.\tProduction stopped\n",
@@ -1741,10 +1819,10 @@ fn t57_production_window_captions_and_status_lines() {
     )));
 }
 
-/// UI-GAME-4.1a (g) (the original's catapult window, E-trace-029): BUILDING
-/// and the portrait, both separators, no PRODUCT, TOOL, NEEDED GOODS or
-/// PRODUCTIVITY, one slot at 395 with the stone and `<stock>/4` under it,
-/// no empty slot frames; the switch and destroy buttons.
+/// UI-GAME-4.1a (g) (the original's catapult window): BUILDING and the
+/// portrait, both separators, no PRODUCT, TOOL, NEEDED GOODS or PRODUCTIVITY,
+/// one slot at 395 with the stone and `<stock>/4` under it, no empty slot
+/// frames; the switch and destroy buttons.
 // spec: UI-GAME-4.1a, ECO-PROD-6.1
 #[test]
 fn the_catapult_window_shows_its_stone_only() {
@@ -1848,211 +1926,6 @@ fn the_shipyard_shows_the_ship_when_switched() {
         w,
         Widget::Button { action: Action::Command(Command::ProductionSwitch { .. }), at, .. } if *at == [307.0, 157.0]
     )));
-}
-
-/// Hook W20 (docs/extending.md "Recipes a player chooses"): a building of a
-/// type with a recipe set shows the chosen recipe's product and inputs, and
-/// the third button at (307, 157) chooses the next recipe, after the last
-/// the first again; a type without a set has no such button.
-// spec: none (hook W20; the window is UI-GAME-4.1a's)
-#[test]
-fn a_recipe_set_shows_the_chosen_recipe_and_a_next_button() {
-    let (mut world, at) = hut_game_with(|rules| {
-        rules.recipe_sets.insert(
-            4,
-            vec![
-                s2_sim::Recipe {
-                    product: 78,
-                    inputs: vec![(1, 2)],
-                },
-                s2_sim::Recipe {
-                    product: 90,
-                    inputs: vec![(2, 1)],
-                },
-            ],
-        );
-    });
-    let texts = Texts::parse("");
-    let mut catalog = Catalog::default();
-    catalog.good_icons.insert(78, (1, 0));
-    catalog.good_icons.insert(90, (2, 0));
-    let product_icon = |world: &World| {
-        let p = production_window(&ctx(world, &texts, &catalog), at);
-        p.widgets.iter().find_map(|w| match w {
-            Widget::Sprite {
-                atlas: Atlas::Elements1,
-                rect,
-                at,
-                ..
-            } if at[1] >= 43.0 && at[0] >= 136.0 && at[0] < 184.0 => Some(*rect),
-            _ => None,
-        })
-    };
-    let next = |world: &World| {
-        let p = production_window(&ctx(world, &texts, &catalog), at);
-        p.widgets.iter().find_map(|w| match w {
-            Widget::Button {
-                action: Action::Command(Command::ChooseRecipe { index, .. }),
-                at: place,
-                ..
-            } if *place == [307.0, 157.0] => Some(*index),
-            _ => None,
-        })
-    };
-    assert_eq!(product_icon(&world), Some([48, 0, 48, 48]));
-    assert_eq!(next(&world), Some(1));
-    world.submit(Command::ChooseRecipe {
-        player: PlayerId(0),
-        at,
-        index: 1,
-    });
-    world.step();
-    assert_eq!(product_icon(&world), Some([96, 0, 48, 48]));
-    assert_eq!(next(&world), Some(0));
-    let (plain, plain_at) = hut_game_with(|_| {});
-    let p = production_window(&ctx(&plain, &texts, &catalog), plain_at);
-    assert!(!p.widgets.iter().any(|w| matches!(
-        w,
-        Widget::Button {
-            action: Action::Command(Command::ChooseRecipe { .. }),
-            ..
-        }
-    )));
-}
-
-/// Hook W23 (docs/extending.md "Recipes a player chooses"): a type with
-/// three recipes has a Recipes button in the next-recipe button's place,
-/// opening the production window's recipe tab: one row per recipe, the
-/// check box marked on the chosen one; a click on the third row's box sends
-/// `ChooseRecipe` with index 2, after which the third is marked; the close
-/// button goes back to the production window.
-// spec: none (hook W23; the production window is UI-GAME-4.1a's)
-#[test]
-fn three_recipes_are_listed_in_a_tab() {
-    let recipe = |product, input| s2_sim::Recipe {
-        product,
-        inputs: vec![(input, 2)],
-    };
-    let (mut world, at) = hut_game_with(|rules| {
-        rules
-            .recipe_sets
-            .insert(4, vec![recipe(78, 1), recipe(90, 2), recipe(91, 1)]);
-    });
-    let texts = Texts::parse("");
-    let catalog = Catalog::default();
-    let p = production_window(&ctx(&world, &texts, &catalog), at);
-    let opener = p.widgets.iter().find_map(|w| match w {
-        Widget::Button {
-            action,
-            tooltip,
-            at: place,
-            ..
-        } if *place == [307.0, 157.0] => Some((action.clone(), tooltip.clone())),
-        _ => None,
-    });
-    assert_eq!(
-        opener,
-        Some((
-            Action::BuildingTab(RECIPES_TAB),
-            Some("Recipes.".to_owned())
-        ))
-    );
-    let rows = |world: &World| -> Vec<(u32, bool, [f32; 2])> {
-        let p = building_window(&ctx(world, &texts, &catalog), at, RECIPES_TAB).unwrap();
-        p.widgets
-            .iter()
-            .filter_map(|w| match w {
-                Widget::Button {
-                    action: Action::Command(Command::ChooseRecipe { index, .. }),
-                    selected,
-                    at,
-                    ..
-                } => Some((*index, *selected, *at)),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(
-        rows(&world),
-        [
-            (0, true, [20.0, 60.0]),
-            (1, false, [20.0, 100.0]),
-            (2, false, [20.0, 140.0])
-        ]
-    );
-    world.submit(Command::ChooseRecipe {
-        player: PlayerId(0),
-        at,
-        index: 2,
-    });
-    world.step();
-    assert_eq!(
-        rows(&world).iter().map(|r| r.1).collect::<Vec<_>>(),
-        [false, false, true]
-    );
-    let list = building_window(&ctx(&world, &texts, &catalog), at, RECIPES_TAB).unwrap();
-    assert!(list.widgets.iter().any(|w| matches!(
-        w,
-        Widget::Button {
-            action: Action::BuildingTab(0),
-            ..
-        }
-    )));
-    // Two recipes keep the next-recipe button and no list.
-    let (two, two_at) = hut_game_with(|rules| {
-        rules
-            .recipe_sets
-            .insert(4, vec![recipe(78, 1), recipe(90, 2)]);
-    });
-    let p = building_window(&ctx(&two, &texts, &catalog), two_at, RECIPES_TAB).unwrap();
-    assert!(p.widgets.iter().any(|w| matches!(
-        w,
-        Widget::Button {
-            action: Action::Command(Command::ChooseRecipe { index: 1, .. }),
-            ..
-        }
-    )));
-}
-
-/// Hook W15 (docs/extending.md "Deepening a mine"): a building of a type
-/// with a deepening shows the deepen button at (307, 157), usable only while
-/// the command would be accepted (here never: the type is not a mine), its
-/// tooltip the cost and the count; a type without one has no such button.
-// spec: none (hook W15; the window is UI-GAME-4.1a's)
-#[test]
-fn a_deepening_shows_its_button() {
-    let (world, at) = hut_game_with(|rules| {
-        rules.deepenings.insert(
-            4,
-            s2_sim::Deepening {
-                share_per_mille: 250,
-                most: 2,
-                costs: vec![(1, 4)],
-                food: vec![2],
-            },
-        );
-    });
-    let texts = Texts::parse("");
-    let catalog = Catalog::default();
-    let deepen = |world: &World, at| {
-        let p = production_window(&ctx(world, &texts, &catalog), at);
-        p.widgets.iter().find_map(|w| match w {
-            Widget::Button {
-                action: Action::Command(Command::DeepenMine { .. }),
-                at: place,
-                enabled,
-                tooltip,
-                ..
-            } => Some((*place, *enabled, tooltip.clone().unwrap_or_default())),
-            _ => None,
-        })
-    };
-    let (place, enabled, tip) = deepen(&world, at).expect("the button");
-    assert_eq!(place, [307.0, 157.0]);
-    assert!(!enabled);
-    assert!(tip.contains("Deepened 0 of 2"), "{tip}");
-    let (plain, plain_at) = hut_game_with(|_| {});
-    assert_eq!(deepen(&plain, plain_at), None);
 }
 
 /// UI-GAME-9.4: a click selects a ship only by its model under the pointer,
@@ -2159,13 +2032,14 @@ fn harbour_game() -> (World, Point) {
 /// UI-GAME-4.4, 8.1a (lesson 4 stopped here): a harbour's window has the tabs 9,
 /// 10 and 12, the headquarters' 9, 10 and 11. The expedition page has four
 /// slots at x stepping 54 from (23, 60), builder n/1, stones n/6, planks n/4 and
-/// the ship 0/1 (each `-/-` before a preparation, seen in E-trace-030), with
-/// no click action; Exploration at (298, 386) starts the
-/// preparation (SHIP-5.1) and is disabled while it runs, with its tooltip
-/// (SHIP-5.1a: nothing stops it); the jump at (248, 386) is off without a ship
-/// in expedition mode and goes to the nearest one.
+/// the ship 0/1 (each `-/-` before a preparation), with no click action;
+/// Exploration at (298, 386) starts the preparation (SHIP-5.1) and is disabled
+/// while it runs, with its tooltip (SHIP-5.1a: nothing stops it); the jump at
+/// (248, 386) is off without a ship in expedition mode and goes to the nearest
+/// one.
 // spec: UI-GAME-4.4, UI-GAME-8.1a, UI-GAME-3.5, SHIP-5.1, SHIP-5.1a, SHIP-5.2
 #[test]
+#[expect(clippy::too_many_lines)]
 fn a_harbour_has_the_expedition_page() {
     let (mut world, at) = harbour_game();
     let texts = Texts::parse("");
@@ -2223,7 +2097,7 @@ fn a_harbour_has_the_expedition_page() {
         })
         .collect();
     let texts_of: Vec<&str> = labels.iter().map(|(_, t)| t.as_str()).collect();
-    // Seen (E-trace-030): before a preparation every slot reads -/-.
+    // Seen: before a preparation every slot reads -/-.
     assert_eq!(texts_of, ["-/-", "-/-", "-/-", "-/-"]);
     for (i, (place, _)) in labels.iter().enumerate() {
         assert_eq!(place[0], 23.0 + 54.0 * i as f32 + 28.0);
@@ -2298,11 +2172,10 @@ fn a_harbour_has_the_expedition_page() {
     assert_eq!(action, Action::JumpToShip(near));
 }
 
-/// UI-GAME-4.3 (Run B; frame F59, E-ui-033): the military window is the
-/// picture `uiMedium2Dialog` (8, 8, 480 x 272) drawn 1:1; its four buttons
-/// stand in a row at y 212 from x 407 leftward (destroy, coins, move out,
-/// upgrade); the building's picture, two separators and the status lines in
-/// `light_system_outlined`.
+/// UI-GAME-4.3: the military window is the picture `uiMedium2Dialog` (8, 8, 480
+/// x 272) drawn 1:1; its four buttons stand in a row at y 212 from x 407
+/// leftward (destroy, coins, move out, upgrade); the building's picture, two
+/// separators and the status lines in `light_system_outlined`.
 // spec: UI-GAME-4.3, UI-GAME-1.8
 #[test]
 fn military_window_layout() {
@@ -2425,10 +2298,10 @@ fn dialog_placement() {
     c.tutorial = true;
     assert_eq!(context_origin(&c, [200.0, 100.0]), [20.0, 20.0]);
     assert_eq!(global_origin(&c, [400.0, 300.0]), [312.0, 234.0]);
-    // Seen (E-trace-029, 2560 x 1440): a producer window (480 x 224) clicked
-    // at (1440, 200) opened at (960, 0); a dialog clicked at (2450, 236) at
-    // x 1960 (W - 600); a flag menu (304 x 96) clicked at (1640, 1318) with
-    // its top at about 1224 (0.85 H, here 1222 by the rule).
+    // Seen (2560 x 1440): a producer window (480 x 224) clicked at (1440, 200)
+    // opened at (960, 0); a dialog clicked at (2450, 236) at x 1960 (W - 600);
+    // a flag menu (304 x 96) clicked at (1640, 1318) with its top at about 1224
+    // (0.85 H, here 1222 by the rule).
     c.tutorial = false;
     c.screen = [2560.0, 1440.0];
     c.click = Some([1440.0, 200.0]);
@@ -2438,9 +2311,9 @@ fn dialog_placement() {
     c.click = Some([1640.0, 1318.0]);
     let y = context_origin(&c, [304.0, 96.0])[1];
     assert!((y - 0.85 * 1440.0).abs() <= 2.0, "{y}");
-    // UI-GAME-4.4 (E-ui-038): the `,` key's 376 x 464 depot window placed
-    // by the pointer at (2400, 1300): at (min(2400 - 376, W - 600), 1300 -
-    // 464) = (1960, 836), as seen.
+    // UI-GAME-4.4: the `,` key's 376 x 464 depot window placed by the pointer
+    // at (2400, 1300): at (min(2400 - 376, W - 600), 1300 - 464) = (1960, 836),
+    // as seen.
     c.click = Some([2400.0, 1300.0]);
     assert_eq!(context_origin(&c, [376.0, 464.0]), [1960.0, 836.0]);
 }
@@ -2452,6 +2325,7 @@ fn dialog_placement() {
 /// of the family's place; its tab opens it.
 // spec: UI-GAME-8.5d, UI-GAME-8.5
 #[test]
+#[expect(clippy::too_many_lines)]
 fn buildings_page() {
     let n = 30 * 30;
     let terrain = s2_sim::map::Terrain {
@@ -2479,10 +2353,7 @@ fn buildings_page() {
         delivered: Vec::new(),
         production_on: true,
         stock: Vec::new(),
-        worker: false,
-        number: None,
-        worker_number: None,
-        soldiers: Vec::new(),
+        ..Default::default()
     };
     world.restore(&s2_sim::Restore {
         players: vec![PlayerId(0), PlayerId(1)],
@@ -2583,11 +2454,11 @@ fn buildings_page() {
     assert!(tabs[4].3);
 }
 
-/// UI-GAME-12.1 (. and ,; Q-258 b): the next building of the kind after the
-/// key's cursor in the player's building list (creation order), wrapping;
-/// with no cursor from the player's first building; SHIFT the one before;
-/// only finished buildings count; a cursor whose building is gone gives
-/// nothing (the press clears it).
+/// UI-GAME-12.1 (. and ,): the next building of the kind after the key's cursor
+/// in the player's building list (creation order), wrapping; with no cursor
+/// from the player's first building; SHIFT the one before; only finished
+/// buildings count; a cursor whose building is gone gives nothing (the press
+/// clears it).
 // spec: UI-GAME-12.1
 #[test]
 fn period_and_comma_jumps() {
@@ -2620,10 +2491,7 @@ fn period_and_comma_jumps() {
         delivered: Vec::new(),
         production_on: true,
         stock: Vec::new(),
-        worker: false,
-        number: None,
-        worker_number: None,
-        soldiers: Vec::new(),
+        ..Default::default()
     };
     world.restore(&s2_sim::Restore {
         players: vec![PlayerId(0)],
@@ -2665,9 +2533,9 @@ fn period_and_comma_jumps() {
     assert!(next_jump(&world, p, true, Some(9999), false).is_none());
 }
 
-/// UI-GAME-12.1 (Q-258 e answered): the chat line is a box of 200 x 32 at
-/// (15, 275), black at about half opacity (0.49 of the picture kept), no
-/// frame and no text; empty, it shows a white cursor 1 x 10 at x 47, y 284.
+/// UI-GAME-12.1: the chat line is a box of 200 x 32 at (15, 275), black at
+/// about half opacity (0.49 of the picture kept), no frame and no text; empty,
+/// it shows a white cursor 1 x 10 at x 47, y 284.
 // spec: UI-GAME-12.1
 #[test]
 fn the_chat_line_is_a_half_black_box_with_a_cursor() {
@@ -2698,23 +2566,23 @@ fn the_chat_line_is_a_half_black_box_with_a_cursor() {
     );
 }
 
-/// UI-GAME-8.5f (Q-1016 answered): at the statistics page's first opening
-/// in a game every player's portrait is pressed, every curve drawn.
+/// UI-GAME-8.5f: at the statistics page's first opening in a game every
+/// player's portrait is pressed, every curve drawn.
 // spec: UI-GAME-8.5f
 #[test]
 fn the_statistics_page_opens_with_every_portrait_pressed() {
     assert_eq!(GameUi::default().statistics_hidden, [false; 8]);
 }
 
-/// UI-GAME-8.5 (T58, F61): on 2560 x 1440 every statistics page's frame has
-/// its top-left at (1024, 452): the window does not move when the tab
-/// changes; the statistics, production, inventory and fleet pages draw the
-/// tabbed `uiDepot` 376 x 464, the buildings page `uiXXLDialog_tabbed` (4,
-/// 8, 512 x 536) 1:1 (UI-GAME-8.5d); the 7 and 10 px shifts move the
-/// content (the production and buildings pages' panels), not the frame.
-// spec: UI-GAME-8.5 (T58), UI-GAME-8.5d
+/// UI-GAME-8.5 (UI-GAME T58): on 2560 x 1440 every statistics page's frame has
+/// its top-left at (1024, 452): the window does not move when the tab changes;
+/// the statistics, production, inventory and fleet pages draw the tabbed
+/// `uiDepot` 376 x 464, the buildings page `uiXXLDialog_tabbed` (4, 8, 512 x
+/// 536) 1:1 (UI-GAME-8.5d); the 7 and 10 px shifts move the content (the
+/// production and buildings pages' panels), not the frame.
+// spec: UI-GAME-8.5 (UI-GAME T58), UI-GAME-8.5d
 #[test]
-fn t58_the_statistics_pages_keep_their_corner() {
+fn the_statistics_pages_keep_their_corner() {
     let world = flat_world(20, 20);
     let texts = Texts::default();
     let catalog = Catalog::default();
@@ -2757,10 +2625,9 @@ fn t58_the_statistics_pages_keep_their_corner() {
     }
 }
 
-/// UI-GAME-6 (corrected 2026-11-15 night, E-ui-036, E-trace-028): on 2560 x
-/// 1440 the four economy dialogs open centred at (1096, 468) on the frame
-/// `uiDepot_long` (8, 8, 368 x 503); the transport page's background
-/// `ui_detail_transport` (8, 8, 360 x 496) lies over the frame.
+/// UI-GAME-6: on 2560 x 1440 the four economy dialogs open centred at (1096,
+/// 468) on the frame `uiDepot_long` (8, 8, 368 x 503); the transport page's
+/// background `ui_detail_transport` (8, 8, 360 x 496) lies over the frame.
 // spec: UI-GAME-6
 #[test]
 fn the_economy_dialogs_open_centred_on_their_long_frame() {
@@ -2790,13 +2657,12 @@ fn the_economy_dialogs_open_centred_on_their_long_frame() {
     ));
 }
 
-/// UI-GAME-4.4 (the military page as the original shows it, E-trace-028):
-/// five rows 65 px apart: the name at (50, 90 + 65 k), a slider from x 50,
-/// 200 wide, under it, the count right-aligned on x 250 on the name's line
-/// and a framed 48 x 48 box at (260, 82 + 65 k). Q-1053 answered
-/// (E-trace-029): the names are the ranks' settler names, the count n/m the
-/// soldiers held now (at most m) over the reserve m.
-// spec: UI-GAME-4.4 (T59, the page's parts; the click is the slider's)
+/// UI-GAME-4.4 (the military page as the original shows it): five rows 65 px
+/// apart: the name at (50, 90 + 65 k), a slider from x 50, 200 wide, under it,
+/// the count right-aligned on x 250 on the name's line and a framed 48 x 48 box
+/// at (260, 82 + 65 k). The names are the ranks' settler names, the count n/m
+/// the soldiers held now (at most m) over the reserve m.
+// spec: UI-GAME-4.4 (UI-GAME T59, the page's parts; the click is the slider's)
 #[test]
 fn the_headquarters_military_page_has_five_slider_rows() {
     let (world, _) = harbour_game();
@@ -2878,10 +2744,9 @@ fn the_headquarters_military_page_has_five_slider_rows() {
     );
 }
 
-/// UI-GAME-2.5 (with the measures of E-trace-028 and E-trace-030): the
-/// minimap dialog's frame at (W - 326, 10), the map 265 x 265 at (+30, +36)
-/// of it, the borders button centred at (W - 28, 292), the close cross at
-/// (W - 17, 31).
+/// UI-GAME-2.5: the minimap dialog's frame at (W - 326, 10), the map 265 x 265
+/// at (+30, +36) of it, the borders button centred at (W - 28, 292), the close
+/// cross at (W - 17, 31).
 // spec: UI-GAME-2.5
 #[test]
 fn the_minimap_dialog_stands_at_the_right_edge() {
@@ -2895,8 +2760,8 @@ fn the_minimap_dialog_stands_at_the_right_edge() {
         w,
         Widget::Picture { at, size, .. } if *at == [30.0, 36.0] && *size == 265.0
     )));
-    // Measured (E-trace-030): the borders button centred at (w - 28, 292),
-    // the close cross at (w - 17, 31).
+    // Measured: the borders button centred at (w - 28, 292), the close cross at
+    // (w - 17, 31).
     let centre = |action: Action, side: f32| {
         p.widgets.iter().find_map(|w| match w {
             Widget::Button { action: a, at, .. } if *a == action => {
@@ -2909,89 +2774,10 @@ fn the_minimap_dialog_stands_at_the_right_edge() {
     assert_eq!(centre(Action::Hud(5), 24.0), Some([2560.0 - 17.0, 31.0]));
 }
 
-/// Hook W19 (docs/extending.md "Paved roads"): with a paving rule the road
-/// menu of a road of the player's has the pave button, usable while the
-/// command would be accepted (no warehouse is needed to order it); without
-/// the rule it has none. W34: without a project's picture it shows the
-/// flag-with-hammer portrait, as before.
-// spec: none (hook W19; the menu is UI-GAME-3.3's)
-#[test]
-fn a_paving_rule_adds_the_pave_button_to_the_road_menu() {
-    let road_world = |paving: Option<s2_sim::PavingRule>| {
-        let n = 10 * 10;
-        let terrain = s2_sim::map::Terrain {
-            width: 10,
-            height: 10,
-            heights: vec![0; n],
-            height_floor: -100,
-            states: vec![0; n],
-            samples: Vec::new(),
-        };
-        let rules = s2_sim::Rules {
-            paving,
-            ..s2_sim::Rules::empty()
-        };
-        let mut world = World::with_map(1, terrain, rules, PlayerId(0));
-        for at in [(2, 2), (4, 2)] {
-            world.submit(Command::PlaceFlag {
-                player: PlayerId(0),
-                at,
-            });
-        }
-        world.step();
-        world.submit(Command::BuildRoad {
-            player: PlayerId(0),
-            from: (2, 2),
-            to: (4, 2),
-        });
-        world.step();
-        world
-    };
-    let (texts, catalog) = (Texts::default(), Catalog::default());
-    let rule = s2_sim::PavingRule {
-        good: 2,
-        per_field: 1,
-        speed_percent: 130,
-    };
-    let world = road_world(Some(rule));
-    let p = road_menu(&ctx(&world, &texts, &catalog), (3, 2));
-    let pave = Action::Command(Command::PaveRoad {
-        player: PlayerId(0),
-        at: (3, 2),
-    });
-    assert!(
-        p.buttons().any(|b| *b.0 == pave),
-        "{:?}",
-        p.buttons().collect::<Vec<_>>()
-    );
-    // W34: without a project's picture, the flag-with-hammer portrait.
-    let picture = p.widgets.iter().find_map(|w| match w {
-        Widget::Button {
-            atlas,
-            rect,
-            hover,
-            action,
-            ..
-        } if *action == pave => Some((*atlas, *rect, hover.clone())),
-        _ => None,
-    });
-    assert_eq!(
-        picture,
-        Some((
-            Atlas::Elements3,
-            [368, 160, 48, 48],
-            Hover::Swap([416, 160])
-        ))
-    );
-    let plain = road_world(None);
-    let p = road_menu(&ctx(&plain, &texts, &catalog), (3, 2));
-    assert!(!p.buttons().any(|b| *b.0 == pave));
-}
-
-/// UI-GAME-11.4 (confirmed, E-trace-030): a row's icon takes the left click
-/// (marks the message read and jumps), its text does nothing on a left
-/// click; a read row shows the teal frame with the tick (`uiElements3`
-/// (168, 344)) over its icon and its text in grey; an unread row neither.
+/// UI-GAME-11.4 (confirmed): a row's icon takes the left click (marks the
+/// message read and jumps), its text does nothing on a left click; a read row
+/// shows the teal frame with the tick (`uiElements3` (168, 344)) over its icon
+/// and its text in grey; an unread row neither.
 // spec: UI-GAME-11.4
 #[test]
 fn a_read_message_shows_the_tick_and_grey_text() {
@@ -3025,8 +2811,8 @@ fn a_read_message_shows_the_tick_and_grey_text() {
     assert_eq!(row(&ui), (true, Some([120, 120, 120]), true));
 }
 
-/// UI-GAME-3.2 (seen, E-trace-030): a build menu cell's tooltip is the
-/// type's name with the player's count of it in brackets.
+/// UI-GAME-3.2 (seen): a build menu cell's tooltip is the type's name with the
+/// player's count of it in brackets.
 // spec: UI-GAME-3.2
 #[test]
 fn a_build_cell_names_the_type_and_the_count() {
@@ -3040,9 +2826,9 @@ fn a_build_cell_names_the_type_and_the_count() {
     );
 }
 
-/// UI-GAME-2.2 (seen, E-trace-030): a control's tooltip box has its top-left
-/// corner at the pointer + (25, -45), is moved left to end at the screen's
-/// right edge, and stays on the screen at the top.
+/// UI-GAME-2.2 (seen): a control's tooltip box has its top-left corner at the
+/// pointer + (25, -45), is moved left to end at the screen's right edge, and
+/// stays on the screen at the top.
 // spec: UI-GAME-2.2
 #[test]
 fn a_control_tooltip_sits_above_right_of_the_pointer() {
@@ -3058,17 +2844,15 @@ fn a_control_tooltip_sits_above_right_of_the_pointer() {
     assert_eq!(CONTROL_TOOLTIP_HEIGHT, 32.0);
 }
 
-/// UI-GAME-4.5 (b), (e), (f) (seen again in E-trace-030): the ship window's
-/// twelve cargo slots from (16, 255),
-/// six per row 56 px apart, the rows 63 px apart; Jump to port enabled
-/// while the ship has a port (a ship a script made has its first land
-/// neighbour, SHIP-2.7), disabled with `!Ship has no target port.` while it
-/// has none; in expedition mode Cancel at (8, 176) and, while it waits for
-/// orders, the six compass buttons around the porthole with their tooltips
-/// (East at (278, 118) .. NorthEast at (240, 46)); Build harbour only while
-/// SHIP-7.1 holds (none here: the map has no harbour spot; Q-1060); the two
-/// separators `uiElements3` (0, 432, 350 x 8) at (2, 232) and (2, 376)
-/// (Q-1059).
+/// UI-GAME-4.5 (b), (e), (f) (as seen): the ship window's twelve cargo slots
+/// from (16, 255), six per row 56 px apart, the rows 63 px apart; Jump to port
+/// enabled while the ship has a port (a ship a script made has its first land
+/// neighbour, SHIP-2.7), disabled with `!Ship has no target port.` while it has
+/// none; in expedition mode Cancel at (8, 176) and, while it waits for orders,
+/// the six compass buttons around the porthole with their tooltips (East at
+/// (278, 118) .. NorthEast at (240, 46)); Build harbour only while SHIP-7.1
+/// holds (none here: the map has no harbour spot); the two separators
+/// `uiElements3` (0, 432, 350 x 8) at (2, 232) and (2, 376).
 // spec: UI-GAME-4.5, SHIP-2.7, CAM-5.3
 #[test]
 fn the_ship_window_as_the_spec_lays_it_out() {
@@ -3100,8 +2884,7 @@ fn the_ship_window_as_the_spec_lays_it_out() {
         (slots[0], slots[5], slots[6]),
         ([16.0, 255.0], [296.0, 255.0], [16.0, 318.0])
     );
-    // (b) the two separators: the separator line of uiElements3, 350 wide
-    // (Q-1059).
+    // (b) the two separators: the separator line of uiElements3, 350 wide.
     let separators: Vec<[f32; 2]> = p
         .widgets
         .iter()
@@ -3153,11 +2936,10 @@ fn the_ship_window_as_the_spec_lays_it_out() {
     );
 }
 
-/// UI-GAME-5.1, MIL-ATK-1.3 (E-trace-031, catalogue part 4): with no
-/// soldiers in reach (A = 0) the attack menu keeps its title, the weak /
-/// strong pair, "Soldiers" and the four count buttons, and shows the line
-/// `!Can not attack this building!` in place of the slider, the number and
-/// ATTACK.
+/// UI-GAME-5.1, MIL-ATK-1.3 : with no soldiers in reach (A = 0) the attack menu
+/// keeps its title, the weak / strong pair, "Soldiers" and the four count
+/// buttons, and shows the line `!Can not attack this building!` in place of the
+/// slider, the number and ATTACK.
 // spec: UI-GAME-5.1, MIL-ATK-1.3
 #[test]
 fn the_attack_menu_with_no_attackers() {
@@ -3165,7 +2947,7 @@ fn the_attack_menu_with_no_attackers() {
     let (texts, catalog) = (Texts::default(), Catalog::default());
     let c = ctx(&world, &texts, &catalog);
     assert_eq!(c.world.attack_available(c.player, (10, 10)), 0);
-    let p = attack_dialog(&c, (10, 10), 0.5, false);
+    let p = attack_dialog(&c, (10, 10), 0.5, false, 0);
     let texts: Vec<&str> = p
         .widgets
         .iter()
@@ -3202,7 +2984,8 @@ fn the_attack_menu_with_no_attackers() {
 /// the clearance.
 // spec: ECO-PLACE-6.1, ECO-PLACE-6.2, ECO-PLACE-6.3, UI-GAME-3.2 (T18, T19)
 #[test]
-fn t18_military_cells_too_close_to_a_military_building() {
+#[expect(clippy::too_many_lines)]
+fn military_cells_too_close_to_a_military_building() {
     const HQ: u32 = 1;
     const BARRACKS: u32 = 2;
     const LOOKOUT: u32 = 3;
@@ -3343,9 +3126,9 @@ fn the_coins_target_shows_the_coins_made() {
     assert_eq!(coin_line(60), "(60/100)");
 }
 
-/// UI-GAME-11.1, 4.5 c (E-trace-030): a message naming a ship shows the
-/// ship's name in brackets after its text ("Ship is awaiting orders
-/// (Aurora)"); one whose ship is gone shows the text alone.
+/// UI-GAME-11.1, 4.5 c: a message naming a ship shows the ship's name in
+/// brackets after its text ("Ship is awaiting orders (Aurora)"); one whose ship
+/// is gone shows the text alone.
 // spec: UI-GAME-11.1, UI-GAME-4.5
 #[test]
 fn a_ship_message_names_the_ship() {
@@ -3374,12 +3157,12 @@ fn a_ship_message_names_the_ship() {
     assert_eq!(message_text(&c, &m), "Ship is awaiting orders");
 }
 
-/// UI-GAME-11.1, 11.4 (E-trace-032, seen): "No resources found" names its
-/// building in brackets, as "Building completed (Woodcutter's Hut)" does;
-/// a geologist's find carries the name `Scholar`, translated through the
-/// name table, "Iron ore found! (Geologist)" (Q-1068, T66), with or without
-/// a building on the field; with no `Scholar` entry the name itself shows.
-// spec: UI-GAME-11.1, UI-GAME-11.4 (T66)
+/// UI-GAME-11.1, 11.4 (seen): "No resources found" names its building in
+/// brackets, as "Building completed (Woodcutter's Hut)" does; a geologist's
+/// find carries the name `Scholar`, translated through the name table, "Iron
+/// ore found! (Geologist)" (Q-1068, T66), with or without a building on the
+/// field; with no `Scholar` entry the name itself shows.
+// spec: UI-GAME-11.1, UI-GAME-11.4 (UI-GAME T66)
 #[test]
 fn no_resources_names_its_building() {
     let world = flat_world(12, 12);
@@ -3405,10 +3188,10 @@ fn no_resources_names_its_building() {
     assert_eq!(message_text(&c, &found), "Iron ore found! (Geologist)");
 }
 
-/// UI-GAME-11.1 (E-trace-033, seen): "You are under attack! (Barracks)"
-/// names the attacked building; "Military building lost to enemy!" and
-/// "Territory lost to enemy!" name nothing, even when the lost building
-/// still stood as the message was posted.
+/// UI-GAME-11.1 (seen): "You are under attack! (Barracks)" names the attacked
+/// building; "Military building lost to enemy!" and "Territory lost to enemy!"
+/// name nothing, even when the lost building still stood as the message was
+/// posted.
 // spec: UI-GAME-11.1
 #[test]
 fn the_attack_rows_name_as_seen() {
@@ -3430,10 +3213,10 @@ fn the_attack_rows_name_as_seen() {
     assert_eq!(message_text(&c, &land), "Territory lost to enemy!");
 }
 
-/// UI-GAME-4.3 (Q-184 c; seen E-trace-033): a soldier slot shows the
-/// soldier's rank icon, the rank settler's cell of `uiElements4` (as on the
-/// settlers page, 4.4), not a ware icon of `uiElements1`: the military
-/// window draws a slot's soldier by his profession, a settler good.
+/// UI-GAME-4.3: a soldier slot shows the soldier's rank icon, the rank
+/// settler's cell of `uiElements4` (as on the settlers page, 4.4), not a ware
+/// icon of `uiElements1`: the military window draws a slot's soldier by his
+/// profession, a settler good.
 // spec: UI-GAME-4.3, UI-GAME-4.4, UI-GAME-1.6
 #[test]
 fn a_soldier_slot_shows_the_rank_icon() {
@@ -3472,13 +3255,13 @@ fn a_soldier_slot_shows_the_rank_icon() {
     ));
 }
 
-/// UI-GAME-1.8 addition (T65, E-ui-050): the build menu, the attack dialog
-/// and the ship window each pass their own frame picture, drawn 1:1 from
-/// (8, 8) at the window's origin: `uiDepot` 376 x 464, `uiMediumDialog`
-/// 480 x 224 and `uiBigDialog` 376 x 464; the title is centred at
-/// (w / 2, 14) and the close button at (w - 40, 5); each is placed by 1.9
-/// with that size (its bottom-right corner on the click).
-// spec: UI-GAME-1.8 (T65), UI-GAME-1.9
+/// UI-GAME-1.8 addition (T65): the build menu, the attack dialog and the ship
+/// window each pass their own frame picture, drawn 1:1 from (8, 8) at the
+/// window's origin: `uiDepot` 376 x 464, `uiMediumDialog` 480 x 224 and
+/// `uiBigDialog` 376 x 464; the title is centred at (w / 2, 14) and the close
+/// button at (w - 40, 5); each is placed by 1.9 with that size (its
+/// bottom-right corner on the click).
+// spec: UI-GAME-1.8 (UI-GAME T65), UI-GAME-1.9
 #[test]
 fn the_three_windows_own_frames() {
     use crate::ui::widgets::Atlas;
@@ -3526,7 +3309,7 @@ fn the_three_windows_own_frames() {
         "BUILDING SELECTION MENU",
     );
     check(
-        &attack_dialog(&c, (10, 10), 0.5, false),
+        &attack_dialog(&c, (10, 10), 0.5, false, 0),
         Atlas::MediumDialog,
         480.0,
         224.0,
@@ -3541,13 +3324,13 @@ fn the_three_windows_own_frames() {
     );
 }
 
-/// UI-GAME-4.3a (T64, Q-1091): a building window's portrait is the frame
-/// (344, 216, 88 x 88) at (22, 43) with the portrait picture, the view of
-/// the world at the building, over it: 80 x 80 at (26, 47); no icon of the
-/// type, no mask, no other art in that square.
-// spec: UI-GAME-4.3a (T64)
+/// UI-GAME-4.3a (UI-GAME T64): a building window's portrait is the frame (344,
+/// 216, 88 x 88) at (22, 43) with the portrait picture, the view of the world
+/// at the building, over it: 80 x 80 at (26, 47); no icon of the type, no mask,
+/// no other art in that square.
+// spec: UI-GAME-4.3a (UI-GAME T64)
 #[test]
-fn t64_the_portrait_is_the_world_view() {
+fn the_portrait_is_the_world_view() {
     use crate::ui::widgets::{Atlas, Picture};
     let (world, at) = hut_game();
     let (texts, catalog) = (Texts::default(), Catalog::default());
@@ -3565,4 +3348,38 @@ fn t64_the_portrait_is_the_world_view() {
         !p.widgets.iter().any(|w| matches!(w, Widget::Sprite { at, rect, .. } if inside(at) && *rect != [344, 216, 88, 88])),
         "no icon in the portrait"
     );
+}
+
+/// A project's upgrade (docs/extending.md "Upgrading a building"): the
+/// production window of a type with a next one has the upgrade button at
+/// (307, 157); without one, as every such type of the original's, it has none.
+// spec: UI-GAME-4.1a, MIL-UPG-1.2 (a project's next type)
+#[test]
+fn a_type_with_a_next_one_shows_the_upgrade_button() {
+    let texts = Texts::parse("");
+    let catalog = Catalog::default();
+    let button = |world: &World, at| {
+        let p = production_window(&ctx(world, &texts, &catalog), at);
+        p.widgets.iter().find_map(|w| match w {
+            Widget::Button {
+                action: Action::Command(Command::UpgradeBuilding { .. }),
+                at: place,
+                enabled,
+                ..
+            } => Some((*place, *enabled)),
+            _ => None,
+        })
+    };
+    let (plain, at) = hut_game_with(|_| {});
+    assert_eq!(button(&plain, at), None);
+    let (world, at) = hut_game_with(|rules| {
+        let hut = rules.building_types.iter_mut().find(|t| t.id == 4).unwrap();
+        hut.worker = Some(1);
+        hut.upgrade_to = Some(5);
+        let mut next = hut.clone();
+        next.id = 5;
+        next.upgrade_to = None;
+        rules.building_types.push(next);
+    });
+    assert_eq!(button(&world, at), Some(([307.0, 157.0], true)));
 }

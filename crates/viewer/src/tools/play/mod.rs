@@ -24,6 +24,7 @@ use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use s2_rules::RuleSet;
+use s2_sim::grid::direction::FLAG_DIRECTION;
 use s2_sim::grid::{self, Point};
 use s2_sim::view::Activity;
 use s2_sim::{Command, Placement, PlayerId, World};
@@ -31,9 +32,6 @@ use s2_sim::{Command, Placement, PlayerId, World};
 use crate::ui::game::{Context, GameUi};
 use crate::ui::render::{Hit, UiEvents, UiFrame};
 use crate::ui::widgets::{Action, Global, Panel, PanelId, Widget};
-
-/// MAP-GRID-1.6: the flag of a building is its neighbour in this direction.
-const FLAG_DIRECTION: u8 = 1;
 
 /// The rectangle a widget that takes clicks covers, as the harness aims at
 /// it (a text button: the 16 x 14 at its text's start it aims into).
@@ -347,8 +345,8 @@ pub enum Act {
     RightClick,
     /// A key pressed and released.
     Key(KeyCode, Key),
-    /// A key held for some frames, each frame's length kept (the camera
-    /// panned at full speed, GFX-VIEW-3.2, F55).
+    /// A key held for some frames, each frame's length kept (the camera panned
+    /// at full speed, GFX-VIEW-3.2).
     Hold(KeyCode, Key, u32),
     /// One notch of the mouse wheel: forward (+1) or back (-1).
     Wheel(f32),
@@ -554,9 +552,8 @@ enum Decision {
 }
 
 /// Where the system's pointer is, in the window's logical pixels: what the
-/// player sees, not what Bevy was last told (F41: the step after "Create
-/// Flag" passed on Bevy's value). On Windows `GetCursorPos`; elsewhere
-/// Bevy's own.
+/// player sees, not what Bevy was last told (the step after "Create Flag"
+/// passed on Bevy's value). On Windows `GetCursorPos`; elsewhere Bevy's own.
 #[cfg(windows)]
 fn system_pointer(
     window: &Window,
@@ -585,7 +582,7 @@ fn system_pointer(window: &Window, _: Option<&bevy::window::RawHandleWrapper>) -
 
 /// The driver: one input per frame, in `First` so the program's own input
 /// systems see them in the same frame.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn drive(
     mut play: ResMut<Play>,
     mut viewer: ResMut<crate::game::Viewer>,
@@ -846,6 +843,7 @@ pub fn drive(
 }
 
 /// The next thing to do for the current step.
+#[expect(clippy::too_many_lines)]
 fn decide(play: &mut Play, view: &PlayView) -> Decision {
     if play.phase == Phase::Releasing {
         if play.hold > 1 {

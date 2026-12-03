@@ -3,11 +3,10 @@
 
 use super::*;
 
-/// UI-GAME-6 (corrected 2026-11-15 night, E-ui-036, E-trace-028): the
-/// economy dialogs open centred on the screen on the frame `uiDepot_long`
-/// (8, 8, 368 x 503), every page at the same place; the transport page
-/// draws its background `ui_detail_transport` (8, 8, 360 x 496) at (0, 0)
-/// over the frame. The shared tab strip and reset button.
+/// UI-GAME-6: the economy dialogs open centred on the screen on the frame
+/// `uiDepot_long` (8, 8, 368 x 503), every page at the same place; the
+/// transport page draws its background `ui_detail_transport` (8, 8, 360 x 496)
+/// at (0, 0) over the frame. The shared tab strip and reset button.
 pub(crate) fn global_frame(ctx: &Ctx, title: &str, current: Global, reset: Action) -> Panel {
     let size = DEPOT_LONG_DIALOG;
     let mut p = Panel::new(PanelId::Global, global_origin(ctx, size));
@@ -47,7 +46,7 @@ pub(crate) fn global_frame(ctx: &Ctx, title: &str, current: Global, reset: Actio
     p
 }
 
-/// UI-GAME-6.1: the tools dialog.
+/// The tools dialog (UI-GAME-6.1).
 pub fn tools_dialog(ctx: &Ctx) -> Panel {
     let player = ctx.player;
     let mut p = global_frame(
@@ -93,7 +92,7 @@ pub fn tools_dialog(ctx: &Ctx) -> Panel {
 }
 
 /// UI-GAME-6.2: the military dialog. The rows' icon atlas is not named:
-/// `uiElements5`, as the pair of buttons (Q-184).
+/// `uiElements5`, as the pair of buttons.
 pub fn military_dialog(ctx: &Ctx) -> Panel {
     let player = ctx.player;
     let mut p = global_frame(
@@ -174,8 +173,8 @@ pub fn military_dialog(ctx: &Ctx) -> Panel {
     p
 }
 
-/// UI-GAME-6.3: the distribution dialog: one button per distribution
-/// table, the sliders of the chosen table's consumers with their icons.
+/// The distribution dialog: one button per distribution table, the sliders of
+/// the chosen table's consumers with their icons (UI-GAME-6.3).
 pub fn distribution_dialog(ctx: &Ctx, table: u8) -> Panel {
     let player = ctx.player;
     let mut p = global_frame(
@@ -241,7 +240,7 @@ pub(crate) const SERIES_OPTIONS: [&str; 8] = [
     "!Frags",
 ];
 
-/// UI-GAME-8.5a, 8.5b: the span options and the samples each shows.
+/// The span options and the samples each shows (UI-GAME-8.5a, 8.5b).
 pub(crate) const SPAN_OPTIONS: [(&str, usize); 4] = [
     ("!15 Minutes", 15),
     ("!1 Hour", 60),
@@ -249,31 +248,30 @@ pub(crate) const SPAN_OPTIONS: [(&str, usize); 4] = [
     ("!16 Hours", 960),
 ];
 
-/// UI-GAME-8.5g: the drop-down lists of the pages: the statistics page's
-/// series and span, the production page's span.
+/// The drop-down lists of the pages: the statistics page's series and span, the
+/// production page's span (UI-GAME-8.5g).
 pub const LIST_SERIES: u8 = 0;
 pub const LIST_SPAN: u8 = 1;
 pub const LIST_PRODUCTION_SPAN: u8 = 2;
 
-/// UI-GAME-8.5g: a drop-down list's step between its choices.
+/// A drop-down list's step between its choices (UI-GAME-8.5g).
 const OPTION_STEP: f32 = 19.0;
 
-/// UI-GAME-8.5a: the graph image, the canvas (8.5f's (x0, y0)), the
-/// players' row and the option groups.
+/// The graph image, the canvas (8.5f's (x0, y0)), the players' row and the
+/// option groups (UI-GAME-8.5a).
 const STATS_IMAGE: [f32; 2] = [18.0, 129.0];
 const STATS_CANVAS: [f32; 2] = [41.0, 153.0];
 const STATS_PLAYERS: [f32; 2] = [30.0, 45.0];
 const STATS_SERIES: [f32; 2] = [192.0, 412.0];
 const STATS_SPANS: [f32; 2] = [18.0, 412.0];
 
-/// UI-GAME-8.5 "As the original shows it" (F61, E-trace-026, T58): a
-/// statistics page's frame, drawn from the family's corner, which lies
-/// `shift` px left of the page's panel (the 7 and 10 px shifts of 8.5b and
-/// 8.5d move only the content): the tabbed `uiDepot` (8, 8, 376 x 464) for
-/// every page but the buildings page, whose frame is `uiXXLDialog_tabbed`
-/// (4, 8, 512 x 536) 1:1 (UI-GAME-8.5d, E-ui-035); the title centred on the
-/// frame's width in its header bar and the close button at (w - 40, 5)
-/// (UI-GAME-1.8).
+/// UI-GAME-8.5 "As the original shows it": a statistics page's frame, drawn
+/// from the family's corner, which lies `shift` px left of the page's panel
+/// (the 7 and 10 px shifts of 8.5b and 8.5d move only the content): the tabbed
+/// `uiDepot` (8, 8, 376 x 464) for every page but the buildings page, whose
+/// frame is `uiXXLDialog_tabbed` (4, 8, 512 x 536) 1:1 (UI-GAME-8.5d); the
+/// title centred on the frame's width in its header bar and the close button at
+/// (w - 40, 5) (UI-GAME-1.8).
 pub(crate) fn family_frame(p: &mut Panel, ctx: &Ctx, title: &str, shift: f32) {
     let wide = shift == BUILDINGS_SHIFT;
     let w = if wide {
@@ -300,8 +298,8 @@ pub(crate) fn family_frame(p: &mut Panel, ctx: &Ctx, title: &str, shift: f32) {
     );
 }
 
-/// UI-GAME-8.5b, 8.5d: the content shifts of the production and buildings
-/// pages.
+/// The content shifts of the production and buildings pages (UI-GAME-8.5b,
+/// 8.5d).
 pub const PRODUCTION_SHIFT: f32 = 7.0;
 pub const BUILDINGS_SHIFT: f32 = 10.0;
 
@@ -471,21 +469,21 @@ pub(crate) fn top_within(curves: &[Curve], n: usize) -> u32 {
         .unwrap_or(0)
 }
 
-/// UI-GAME-8.5f: one curve of a graph: its index p (p pixels lower), its
-/// colour and its samples, oldest first.
+/// One curve of a graph: its index p (p pixels lower), its colour and its
+/// samples, oldest first (UI-GAME-8.5f).
 pub(crate) struct Curve<'a> {
     pub index: usize,
     pub rgb: [f32; 3],
     pub samples: &'a std::collections::VecDeque<u32>,
 }
 
-/// UI-GAME-8.5b: where the production statistics page's parts stand.
+/// Where the production statistics page's parts stand (UI-GAME-8.5b).
 const PRODUCTION_IMAGE: [f32; 2] = [16.0, 175.0];
 const PRODUCTION_CANVAS: [f32; 2] = [49.0, 195.0];
 const PRODUCTION_SPANS: [f32; 2] = [18.0, 455.0];
 const PRODUCTION_UNMARK: [f32; 2] = [192.0, 455.0];
 
-/// UI-GAME-8.5f: the curve colours by counter.
+/// The curve colours by counter (UI-GAME-8.5f).
 const CURVE_COLOURS: [[f32; 3]; 14] = [
     [1.0, 0.0, 0.0],
     [0.5, 0.0, 0.0],
@@ -502,7 +500,7 @@ const CURVE_COLOURS: [[f32; 3]; 14] = [
     [0.5, 0.5, 0.5],
     [0.6, 0.2, 0.0],
 ];
-/// UI-GAME-8.5f: the axes' colour.
+/// The axes' colour (UI-GAME-8.5f).
 const AXIS_COLOUR: [f32; 4] = [0.1, 0.1, 0.1, 1.0];
 
 /// A one-pixel line from `from` to `to` as filled rectangles (the interface has
@@ -583,7 +581,7 @@ pub(crate) fn graph(p: &mut Panel, curves: &[Curve], top: u32, [x0, y0]: [f32; 2
     }
 }
 
-/// UI-GAME-8.5f: the production page's graph of the marked counters.
+/// The production page's graph of the marked counters (UI-GAME-8.5f).
 pub(crate) fn production_graph(
     p: &mut Panel,
     series: &[std::collections::VecDeque<u32>; 14],
@@ -685,8 +683,8 @@ pub fn production_dialog(ctx: &Ctx) -> Panel {
     p
 }
 
-/// UI-GAME-8.5: the statistics family's tab bar: (tab icon id, tooltip
-/// key, page): ids 17, 18, 19, 22, 21, 12 (Q-227 c).
+/// The statistics family's tab bar: (tab icon id, tooltip key, page): ids 17,
+/// 18, 19, 22, 21, 12 (UI-GAME-8.5).
 pub const FAMILY_TABS: [(u8, &str, Option<Global>); 6] = [
     (17, "!Player statistics", Some(Global::Statistics(0))),
     (18, "!Production statistices", Some(Global::Production)),
@@ -743,8 +741,8 @@ pub fn inventory(world: &World, player: PlayerId) -> std::collections::BTreeMap<
     all
 }
 
-/// UI-GAME-8.1: a depot page's slot `slot`: six per row, 54 px apart, rows
-/// 62 px apart from (23, 60).
+/// A depot page's slot `slot`: six per row, 54 px apart, rows 62 px apart from
+/// (UI-GAME-8.1, 23, 60).
 pub fn goods_slot(slot: usize) -> [f32; 2] {
     [
         23.0 + 54.0 * (slot % 6) as f32,
@@ -752,12 +750,11 @@ pub fn goods_slot(slot: usize) -> [f32; 2] {
     ]
 }
 
-/// UI-GAME-8.5c, 7.1: the inventory (`dialog26_0` goods, `dialog35_0`
-/// settlers): a slot per good of the page's kind by its slot number, six
-/// per row from (23, 60) in 54 x 62 cells: the `uiElements3` (0, 80,
-/// 48 x 56) button with the icon and the name as tooltip (no click action)
-/// and the sum over all the player's warehouses right-aligned at
-/// (+46, +49) in `small_no_alias_white`.
+/// The inventory (`dialog26_0` goods, `dialog35_0` settlers): a slot per good
+/// of the page's kind by its slot number, six per row from (23, 60) in 54 x 62
+/// cells: the `uiElements3` (0, 80, 48 x 56) button with the icon and the name
+/// as tooltip (no click action) and the sum over all the player's warehouses
+/// right-aligned at (+46, +49) in `small_no_alias_white` (UI-GAME-8.5c, 7.1).
 pub fn inventory_dialog(ctx: &Ctx, settlers: bool) -> Panel {
     let mut p = Panel::new(PanelId::Global, family_origin(ctx, 0.0));
     family_frame(&mut p, ctx, &ctx.t("!Inventory"), 0.0);
@@ -821,12 +818,12 @@ pub fn buildings_page_types(catalog: &Catalog) -> Vec<&crate::ui::game::Building
     cells
 }
 
-/// UI-GAME-8.5d: the period of the page's per-type tallies, logic ticks.
+/// The period of the page's per-type tallies, logic ticks (UI-GAME-8.5d).
 pub const TALLY_TICKS: u64 = 22;
 
-/// UI-GAME-8.5d: per building type of the player: finished buildings (no
-/// main or frame work left), sites, and the summed productivity of the
-/// finished ones and how many those are.
+/// Per building type of the player: finished buildings (no main or frame work
+/// left), sites, and the summed productivity of the finished ones and how many
+/// those are (UI-GAME-8.5d).
 pub fn building_counts(world: &World, player: PlayerId) -> HashMap<u32, [u32; 4]> {
     let mut counts: HashMap<u32, [u32; 4]> = HashMap::new();
     for b in world.buildings().filter(|b| b.owner == player) {
@@ -896,17 +893,17 @@ pub fn buildings_dialog(ctx: &Ctx) -> Panel {
     p
 }
 
-/// UI-GAME-8.5: the fleet's list box at (50, 85) with 11 visible rows. The
-/// list box's row height is not given (Q-185 c); 15 px rows keep the 11
-/// above the picture at y 255.
+/// UI-GAME-8.5: the fleet's list box at (50, 85) with 11 visible rows. The list
+/// box's row height is not given; 15 px rows keep the 11 above the picture at y
+/// 255.
 pub const FLEET_ROWS: usize = 11;
 pub const FLEET_FIRST: [f32; 2] = [50.0, 85.0];
 pub const FLEET_STEP: f32 = 15.0;
 
-/// UI-GAME-8.5 (T58): the statistics family's base size: every page's frame
-/// starts where a centred dialog of this size would, ((W - 512) / 2, (H -
-/// 536) / 2) (the family's position; ours never moves), whatever its own
-/// frame's size; the buildings page's frame is this size.
+/// UI-GAME-8.5: the statistics family's base size: every page's frame starts
+/// where a centred dialog of this size would, ((W - 512) / 2, (H - 536) / 2)
+/// (the family's position; ours never moves), whatever its own frame's size;
+/// the buildings page's frame is this size.
 pub const FAMILY_SIZE: [f32; 2] = [512.0, 536.0];
 
 pub(crate) fn family_origin(ctx: &Ctx, shift: f32) -> [f32; 2] {

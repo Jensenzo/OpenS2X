@@ -2,13 +2,13 @@
 //! --size WxH --out PNG [--viewer EXE] [--explored]`: our picture of a game at
 //! trace tick T with the camera the investigation read from the original (the
 //! look comparison, TOOL-trace TRACE-8, `scripts/look-compare.sh`).
-//! `--explored` draws every field as explored, for a picture the original
-//! took with fog of war off (the viewer's `--no-fog`; the game is the same,
-//! Q-290). `--paused` draws the paused view's layer over it (UI-GAME-1.11,
-//! the viewer's `--pause-layer`), for a picture the original took paused.
-//! `--profile-dir DIR` hands the viewer a folder of its own for its settings
-//! and profile file, so the player's are never written
-//! (`scripts/look-compare.sh` gives each picture an empty one).
+//! `--explored` draws every field as explored, for a picture the original took
+//! with fog of war off (the viewer's `--no-fog`; the game is the same).
+//! `--paused` draws the paused view's layer over it (UI-GAME-1.11, the viewer's
+//! `--pause-layer`), for a picture the original took paused. `--profile-dir
+//! DIR` hands the viewer a folder of its own for its settings and profile file,
+//! so the player's are never written (`scripts/look-compare.sh` gives each
+//! picture an empty one).
 //!
 //! The game is the headless one of `trace` and `hash` (same start, same
 //! state). The picture is drawn by the viewer: `--compare` (paused, the
@@ -36,6 +36,7 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
+#[expect(clippy::too_many_lines)]
 fn shot(args: &[String]) -> Result<(), String> {
     let mut start = Start::new("", s2_sim::rng::SIM_SEED as u64);
     let rest = start.options(args)?;

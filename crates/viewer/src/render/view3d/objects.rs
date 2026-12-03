@@ -11,13 +11,13 @@ pub struct Object3d;
 #[derive(Resource, Default)]
 pub struct Placements {
     pub(crate) lookup: crate::world::scene3d::Lookup,
-    /// The map's doodads: type and sample (FMT-S2M-6.1), list 1, 2, 3, each
-    /// by id (GFX-OBJ-1.4, T32).
+    /// The map's doodads: type and sample (FMT-S2M-6.1), list 1, 2, 3, each by
+    /// id (GFX-OBJ-1.4).
     pub(crate) doodads: Vec<(u32, (u32, u32))>,
-    /// GFX-OBJ-1.4 (T32): the file's deposit list (field, kind) in its
-    /// order, `None` for a save of ours.
+    /// The file's deposit list (field, kind) in its order, `None` for a save of
+    /// ours (GFX-OBJ-1.4).
     pub(crate) load_deposits: Option<Vec<(s2_sim::grid::Point, u32)>>,
-    /// GFX-OBJ-1.4 (T32): the game is a save (its flags were in the file).
+    /// GFX-OBJ-1.4: the game is a save (its flags were in the file).
     pub(crate) saved: bool,
     pub(crate) placed: std::collections::HashMap<
         (crate::world::scene3d::Kind, s2_sim::grid::Point, u32),
@@ -26,44 +26,43 @@ pub struct Placements {
     /// The deposits' version, the growth step, the borders switch, the
     /// eighth of a tick while a tree falls and the decorations' signature.
     pub(crate) drawn: Option<(u64, u64, bool, u64, u64)>,
-    /// GFX-OBJ-8.1a: house boxes by building model file.
+    /// House boxes by building model file (GFX-OBJ-8.1a).
     pub(crate) house_boxes: std::collections::HashMap<String, crate::world::decor::Box3>,
-    /// F55: the meshes of the street pass by part and square, with what each
-    /// shows (`street_parts`); a part with no vertices has no entity.
+    /// The meshes of the street pass by part and square, with what each shows
+    /// (`street_parts`); a part with no vertices has no entity.
     pub(crate) road_parts:
         std::collections::HashMap<(u8, crate::world::scene3d::RoadChunk), (u64, Option<Entity>)>,
     /// What the road meshes were last looked at for (`road_content`).
     pub(crate) road_signature: Option<u64>,
     /// Every object of the map placed again this many times (`--bench`).
     pub(crate) full_placements: u64,
-    /// F55: what the doodads were last placed for, and where each stands.
+    /// What the doodads were last placed for, and where each stands.
     pub(crate) doodad_track: Option<DoodadTrack>,
-    /// F55: the terrain cells whose heights changed since the objects were
-    /// last placed (`update_scene`).
+    /// The terrain cells whose heights changed since the objects were last
+    /// placed (`update_scene`).
     pub(crate) height_cells: Vec<usize>,
-    /// GFX-OBJ-6.2 (Q-221): the flags whose crossing has moved to crossing
-    /// texture 1.
+    /// The flags whose crossing has moved to crossing texture 1 (GFX-OBJ-6.2).
     pub(crate) donkey_crossings: std::collections::HashSet<s2_sim::grid::Point>,
-    /// GFX-OBJ-6.2a (d) (T47): where each road stops short, decided when it
-    /// was made.
+    /// GFX-OBJ-6.2a (d) (GFX-OBJ T47): where each road stops short, decided
+    /// when it was made.
     pub(crate) road_ends: crate::world::scene3d::RoadEnds,
-    /// GFX-ANIM-3.8a: the axis each felled tree turns about, and the
-    /// angle it was last drawn at while falling.
+    /// The axis each felled tree turns about, and the angle it was last drawn
+    /// at while falling (GFX-ANIM-3.8a).
     pub(crate) fall_axes: std::collections::HashMap<s2_sim::grid::Point, f32>,
     pub(crate) fall_last: std::collections::HashMap<s2_sim::grid::Point, f32>,
     /// GFX-ANIM-3.8c1: the tick the game was loaded at, if it was.
     pub(crate) loaded_at: Option<u64>,
-    /// GFX-ANIM-3.8c: the height y0 and box height h of each deposit
-    /// being removed, taken when its removal was first seen.
+    /// The height y0 and box height h of each deposit being removed, taken when
+    /// its removal was first seen (GFX-ANIM-3.8c).
     pub(crate) sinks: std::collections::HashMap<s2_sim::grid::Point, (f32, f32)>,
-    /// GFX-OBJ-1.4: each landscape-element instance's yaw and size, drawn
-    /// once when it first appears.
+    /// Each landscape-element instance's yaw and size, drawn once when it first
+    /// appears (GFX-OBJ-1.4).
     pub(crate) poses: crate::world::scene3d::Poses,
     /// GFX-OBJ-2.2a: the house renderer's slot table (a tool's play-ahead
     /// hands over its own).
     pub(crate) house_slots: crate::world::scene3d::HouseSlots,
-    /// GFX-OBJ-8.7 (2): each collapsing house's model height H, taken when
-    /// it was placed.
+    /// Each collapsing house's model height H, taken when it was placed
+    /// (GFX-OBJ-8.7 2).
     pub(crate) collapse_heights:
         std::collections::HashMap<(crate::world::scene3d::Kind, s2_sim::grid::Point, u32), f32>,
 }
@@ -77,7 +76,7 @@ impl Placements {
     }
 }
 
-/// GFX-VIEW-4: the Bevy transform of a placed model.
+/// The Bevy transform of a placed model (GFX-VIEW-4).
 pub(crate) fn placed_transform(placed: &crate::world::scene3d::Placed) -> Transform {
     let axis = world3d::to_bevy([placed.tilt_axis.cos(), 0.0, placed.tilt_axis.sin()]);
     Transform::from_translation(Vec3::from(world3d::to_bevy(placed.at)))
@@ -88,9 +87,9 @@ pub(crate) fn placed_transform(placed: &crate::world::scene3d::Placed) -> Transf
         .with_scale(Vec3::from(placed.scale))
 }
 
-/// GFX-ANIM-3.8c: the height of a model's box `b` (game frame) under the
-/// placement's rotation and scale: the eight corners turned, the
-/// axis-aligned box taken again.
+/// The height of a model's box `b` (game frame) under the placement's rotation
+/// and scale: the eight corners turned, the axis-aligned box taken again
+/// (GFX-ANIM-3.8c).
 pub(crate) fn box_height(
     b: crate::world::decor::Box3,
     placed: &crate::world::scene3d::Placed,
@@ -106,9 +105,9 @@ pub(crate) fn box_height(
     hi - lo
 }
 
-/// GFX-OBJ-8.1, 8.2, 8.4: what the building decorations depend on: the
-/// soldiers inside, the border flag's row, the occupation and the
-/// upgrades' progress.
+/// What the building decorations depend on: the soldiers inside, the border
+/// flag's row, the occupation and the upgrades' progress (GFX-OBJ-8.1, 8.2,
+/// 8.4).
 pub(crate) fn decor_signature(world: &s2_sim::World) -> u64 {
     let mut h: u64 = 0;
     let mut mix = |v: u64| h = (h ^ v).wrapping_mul(0x0100_0000_01b3);
@@ -128,7 +127,7 @@ pub(crate) fn decor_signature(world: &s2_sim::World) -> u64 {
 }
 
 /// What is on the map and no longer wanted: everything placed but the doodads
-/// that is not in `keep` (F55: the doodads go by [`DoodadTrack`]).
+/// that is not in `keep` (the doodads go by [`DoodadTrack`]).
 pub(crate) fn gone_objects<'a, K>(
     placed: impl Iterator<Item = &'a (crate::world::scene3d::Kind, K, u32)>,
     keep: &std::collections::HashSet<(crate::world::scene3d::Kind, K, u32)>,
@@ -143,11 +142,10 @@ where
         .collect()
 }
 
-/// F55: a map holds thousands of doodads (18 000 of 22 000 objects on a late
-/// game's map) and few change at a time: those a road, flag or building
-/// removed (GFX-OBJ-1.4a), on a field a site cleared (ECO-PLACE-5.3), or on
-/// ground that moved. This says which, so a road built does not place the map
-/// again.
+/// A map holds thousands of doodads (18 000 of 22 000 objects on a late game's
+/// map) and few change at a time: those a road, flag or building removed
+/// (GFX-OBJ-1.4a), on a field a site cleared (ECO-PLACE-5.3), or on ground that
+/// moved. This says which, so a road built does not place the map again.
 #[derive(Debug, Default)]
 pub(crate) struct DoodadTrack {
     removed: std::collections::BTreeMap<s2_sim::grid::Point, u8>,
@@ -225,7 +223,7 @@ impl DoodadTrack {
 /// Ticks between two redraws of growing trees.
 pub(crate) const GROWTH_TICKS: u64 = 20;
 
-/// Hook W30b: a project's tree drawn with a far version: its model's box
+/// A project's tree drawn with a far version: its model's box
 /// (x, y, z) at scale 1, the share of the view's height below which the far
 /// version shows, and which one shows now (none: not yet decided).
 #[derive(Component, Debug, Clone, PartialEq)]
@@ -235,13 +233,13 @@ pub struct ProjectTree {
     pub far: Option<bool>,
 }
 
-/// Hook W30b: a part of a project's tree: of its model or its far version.
+/// A part of a project's tree: of its model or its far version.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TreeVersion {
     pub far: bool,
 }
 
-/// Hook W30b: whether a tree of `size` (the longest side of its box as
+/// Whether a tree of `size` (the longest side of its box as
 /// placed) at `depth` before the camera is drawn by its far version: its
 /// size on the screen, `size / (span x depth)` of the view's height (`span`
 /// = 2 tan(fov / 2), the view's height at depth 1), is below `far_below`.
@@ -253,7 +251,7 @@ pub fn far_version(size: f32, depth: f32, span: f32, far_below: f32) -> bool {
 /// The main map camera's place and projection.
 type MainCamera = (&'static Transform, &'static Projection);
 
-/// Hook W30b: each frame each project tree with a far version shows the
+/// Each frame each project tree with a far version shows the
 /// version its size on the screen asks for ([`far_version`]); only a tree
 /// whose version changes is touched.
 pub fn tree_versions(
@@ -400,7 +398,7 @@ fn move_collapses(
 
 /// Bring the models on the map up to date with the world: spawn what is
 /// new, move what changed, remove what went.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn sync_objects(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
@@ -475,8 +473,8 @@ pub fn sync_objects(
         return;
     }
     // GFX-ANIM-3.8a, 3.8c: when only the eighth of a tick of a falling or
-    // sinking deposit changed, only those deposits are placed again, not
-    // every object of the map (F51).
+    // sinking deposit changed, only those deposits are placed again, not every
+    // object of the map.
     let motion_only = !viewer.world_changed
         && !signature_changed
         && placements
@@ -487,8 +485,8 @@ pub fn sync_objects(
         return;
     }
     placements.full_placements += 1;
-    // F55: the doodads are placed once, and again only the few that changed;
-    // the roads are built again when they or the ground under them changed.
+    // The doodads are placed once, and again only the few that changed; the
+    // roads are built again when they or the ground under them changed.
     let (cells_x, _) = terrain3d::cell_count(world.terrain().width, world.terrain().height);
     let height_cells: Vec<(u32, u32)> = placements
         .height_cells
@@ -605,10 +603,10 @@ pub fn sync_objects(
                 };
                 placed.tilt_axis = axis;
             }
-            // GFX-ANIM-3.8c, T11a, T11b: a deposit being removed sinks
-            // straight down by 0.05 of its box height per tick, the box
-            // taken under its matrix when the removal starts (a felled
-            // tree's lying box).
+            // GFX-ANIM-3.8c, GFX-ANIM T11a, T11b: a deposit being removed sinks
+            // straight down by 0.05 of its box height per tick, the box taken
+            // under its matrix when the removal starts (a felled tree's lying
+            // box).
             // GFX-ANIM-3.8c1: a removal under way at the load sinks nothing.
             if let Some(s2_sim::DepositState::Removing { since, gone_at }) =
                 world.deposit(field).map(|d| d.state).filter(|s| match s {
@@ -720,11 +718,11 @@ pub fn sync_objects(
                         crate::world::scene3d::rising_plane(placed.at[1], height, placed.extra[1]);
                 }
                 let transform = placed_transform(&placed);
-                // Hook W30b: a project's tree with a far version has both,
+                // A project's tree with a far version has both,
                 // one shown at a time by its size on the screen
                 // (`tree_versions`).
                 let tree_look = (placed.key.0 == crate::world::scene3d::Kind::Deposit)
-                    .then(|| placements.lookup.tree_looks.get(&placed.key.2))
+                    .then(|| placements.lookup.replaced_trees.get(&placed.key.2))
                     .flatten();
                 let far_model = tree_look.and_then(|t| t.far.as_deref()).and_then(|far| {
                     library.model(far, placed.units_per_metre, &mut meshes, &mut images)
@@ -749,9 +747,9 @@ pub fn sync_objects(
                     };
                     if let Some(material) = material {
                         let mesh = if let (false, Some(facet)) =
-                            (part.decal.is_empty(), part.facet.as_ref())
+                            (part.decal.is_empty(), part.replaced.as_ref())
                         {
-                            // Hook W30: a project model's ground, laid as
+                            // A project model's ground, laid as
                             // the decal is, in its faces' colours.
                             meshes.add(crate::render::models3d::project::ground_mesh(
                                 world.terrain(),
@@ -793,7 +791,7 @@ pub fn sync_objects(
                         parts.push((mesh, material, casts, version));
                     }
                 }
-                // Hook W30b: the far version's parts, shown instead of the
+                // The far version's parts, shown instead of the
                 // model's while the tree is small on the screen.
                 if let Some(far) = &far_model {
                     for (i, part) in far.parts.iter().enumerate() {
@@ -852,7 +850,7 @@ pub fn sync_objects(
     }
     placements.doodad_track = Some(track);
     let mut gone = gone_objects(placements.placed.keys(), &keep);
-    // F55: of the doodads, only those looked at can have gone.
+    // Of the doodads, only those looked at can have gone.
     gone.extend(changed_doodads.iter().filter_map(|&i| {
         let key = (
             crate::world::scene3d::Kind::Doodad,
@@ -876,23 +874,21 @@ pub fn sync_objects(
     if roads_changed {
         // GFX-OBJ-6.2: the donkey roads with texture 1, drawn first, the
         // other roads with texture 0 together with the flag-to-door strips
-        // (6.4, F14), and the crossings at their flags: texture 1 at a flag
-        // one of whose roads has asked for a donkey, for good (Q-221).
+        // (6.4), and the crossings at their flags: texture 1 at a flag one of
+        // whose roads has asked for a donkey, for good.
         crate::world::scene3d::update_donkey_crossings(
             &mut placements.donkey_crossings,
             crate::world::scene3d::donkey_road_ends(world),
             |p| world.flag_at(p).is_some(),
         );
-        // GFX-OBJ-6.2a (d), T47: each road's ends decided when it is made.
+        // GFX-OBJ-6.2a (d), GFX-OBJ T47: each road's ends decided when it is
+        // made.
         crate::world::scene3d::update_road_ends(&mut placements.road_ends, world);
-        // F55: only the squares whose strips or ground changed. Hook W21:
-        // with a paved look the paved roads have a part of their own.
-        let paved_look = crate::extend::render().paved_road;
-        let wanted = crate::world::scene3d::street_parts_with(
+        // Only the squares whose strips or ground changed.
+        let wanted = crate::world::scene3d::street_parts(
             world,
             &placements.donkey_crossings,
             &placements.road_ends,
-            paved_look.is_some(),
         );
         placements.road_parts.retain(|key, (_, entity)| {
             let stays = wanted.contains_key(key);
@@ -920,7 +916,6 @@ pub fn sync_objects(
                 &placements.road_ends,
                 part,
                 chunk,
-                paved_look.is_some(),
             );
             let mut made = None;
             if !street.positions.is_empty() {
@@ -931,20 +926,10 @@ pub fn sync_objects(
                     street.tangents,
                     street.indices,
                 ));
-                // Hook W21: the paved part with the project's textures,
-                // shaded as a road strip (part 1).
-                let (texture, normal, shaded_as) = match (&paved_look, part) {
-                    (Some(look), crate::world::scene3d::PAVED_PART) => {
-                        (look.texture.as_str(), look.normal.as_str(), 1)
-                    }
-                    _ => {
-                        let (t, n) = crate::world::scene3d::STREET_PARTS[usize::from(part)];
-                        (t, n, part)
-                    }
-                };
+                let (texture, normal) = crate::world::scene3d::STREET_PARTS[usize::from(part)];
                 if let Some(material) = library.street_material(
                     &mesh,
-                    shaded_as,
+                    part,
                     texture,
                     normal,
                     &mut images,

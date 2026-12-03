@@ -145,8 +145,7 @@ pub fn load_assets(
         return;
     }
     let pictures = (0..widgets::PICTURES.len() as u8).map(Atlas::Picture);
-    let projects = (0..crate::extend::project_pictures().len() as u8).map(Atlas::Project);
-    for a in ATLASES.into_iter().chain(pictures).chain(projects) {
+    for a in ATLASES.into_iter().chain(pictures) {
         let mut h = library.raw_image(a.file(), &mut images);
         if h.is_none() && library.has_root() {
             // A sheet the set does not have: a plain colour, so its buttons
@@ -276,6 +275,22 @@ pub fn statistics_pages(
     mut ui: ResMut<GameUi>,
     mut opened: MessageWriter<game::StatsMenuOpened>,
 ) {
+    // UI-GAME-5.2b: the attack dialog's refresh, every update; the UI is
+    // changed only when its check is due.
+    if let (
+        Some(Context::Attack {
+            target, checked, ..
+        }),
+        Some(world),
+    ) = (ui.context.as_ref(), viewer.world.as_ref())
+    {
+        if world.game_seconds() > *checked + 1.0 {
+            let target = *target;
+            if let Some(Context::Attack { checked, last, .. }) = ui.context.as_mut() {
+                game::attack_check(world, crate::game::PLAYER, target, checked, last);
+            }
+        }
+    }
     if let Some(event) = statistics_update(&mut ui, viewer.world.as_ref()) {
         opened.write(event);
     }
@@ -321,7 +336,7 @@ pub(crate) fn statistics_update(
 }
 
 /// The game screen's panels for this frame.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn game_frame(
     viewer: Res<crate::game::Viewer>,
     ui: Res<GameUi>,
@@ -420,24 +435,24 @@ pub fn game_frame(
     if mission.end.is_some() && ui.global_over_end {
         over_end_screen(&mut frame.panels);
     }
-    // UI-GAME-1.11 (T46): paused by the player, a layer over everything.
+    // UI-GAME-1.11: paused by the player, a layer over everything.
     if viewer.pause_key && viewer.paused {
         frame.panels.push(game::pause_layer(&ctx));
     }
 }
 
-/// UI-GAME-4.3 (E-trace-033): a building window stays open while its field
-/// holds a building of the local player.
+/// A building window stays open while its field holds a building of the local
+/// player (UI-GAME-4.3).
 pub(crate) fn building_window_stays(world: &s2_sim::World, at: s2_sim::grid::Point) -> bool {
     world
         .building_at(at)
         .is_some_and(|b| b.owner == crate::game::PLAYER)
 }
 
-/// CAM-3.6a (E-trace-032): the statistics window opened from the end screen
-/// lies over it (the end screen behind it, its buttons reachable where the
-/// window does not cover them): the global window's panel goes to the layer
-/// above the end screen.
+/// The statistics window opened from the end screen lies over it (the end
+/// screen behind it, its buttons reachable where the window does not cover
+/// them): the global window's panel goes to the layer above the end screen
+/// (CAM-3.6a).
 pub(crate) fn over_end_screen(panels: &mut [widgets::Panel]) {
     for panel in panels
         .iter_mut()
@@ -492,7 +507,7 @@ pub fn smart_cursor_target(context: &Context, panels: &[widgets::Panel]) -> Opti
 /// menu, the build menu or a building window closes (`closed_on_field`),
 /// the pointer goes onto the dialog's field (the flag), if it is on the
 /// screen.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn smart_cursor(
     viewer: Res<crate::game::Viewer>,
     ui: Res<GameUi>,
@@ -557,7 +572,7 @@ pub fn smart_cursor(
 /// DELETE and the page keys are the camera's (`view3d::camera_input`).
 /// RETURN opens the chat line (UI-GAME-12.1: in a single-player game too;
 /// cheats are typed there).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn game_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut ui: ResMut<GameUi>,
@@ -635,9 +650,9 @@ pub fn game_keys(
         // A press that finds nothing only clears the key's cursor.
         *cursor = next.map(|(_, serial)| serial);
         if let Some((at, _)) = next {
-            // UI-GAME-4.4 (E-ui-038): the `,` key's window is placed as any
-            // context window (1.9), at the mouse pointer; a depot window
-            // already open keeps its place (medium).
+            // UI-GAME-4.4: the `,` key's window is placed as any context window
+            // (1.9), at the mouse pointer; a depot window already open keeps
+            // its place (medium).
             let open_depot = matches!(ui.context, Some(game::Context::Building { at: open, .. })
                 if world.warehouse(open).is_some());
             ui.context = game::context_for(world, crate::game::PLAYER, at);
@@ -750,12 +765,11 @@ pub fn type_text(
         ui.caret = caret;
         match result {
             Edit::Typed | Edit::Deleted => events.sounds.push("uiKey0"),
-            // UI-MENU-5.3: RETURN gives the text back, ESC clears the
-            // result (a ship keeps its name; what clearing means is not
-            // given, Q-256 e).
-            // UI-GAME-4.5 c (Q-258 c): a ship's typed name is never kept: the
-            // window never reads its input back, and the text stays only
-            // until the window refreshes.
+            // UI-MENU-5.3: RETURN gives the text back, ESC clears the result (a
+            // ship keeps its name; what clearing means is not given, Q-256 e).
+            // UI-GAME-4.5 c: a ship's typed name is never kept: the window
+            // never reads its input back, and the text stays only until the
+            // window refreshes.
             Edit::Done => {
                 ui.input = None;
                 // UI-GAME-12.1, CAM-3.7: RETURN on the chat line: in a game
@@ -810,8 +824,8 @@ pub fn menu_hover(events: Res<UiEvents>, mut menu: ResMut<crate::menus::menu::Me
     }
 }
 
-/// UI-GAME-11.4: a new message plays `uiMessage1` when it is military,
-/// else `uiMessage0`, while the messages window is shown.
+/// A new message plays `uiMessage1` when it is military, else `uiMessage0`,
+/// while the messages window is shown (UI-GAME-11.4).
 pub fn message_sounds(
     viewer: Res<crate::game::Viewer>,
     ui: Res<GameUi>,
@@ -843,10 +857,9 @@ pub fn message_sounds(
     *seen = Some(now);
 }
 
-/// UI-GAME-11.4 (E-trace-030): a left click on a message row's icon marks
-/// the message read and gives its field, where the camera then jumps
-/// (GFX-VIEW-3.3, the zoom kept); a message without a field (the
-/// autosave's) moves no camera.
+/// UI-GAME-11.4: a left click on a message row's icon marks the message read
+/// and gives its field, where the camera then jumps (GFX-VIEW-3.3, the zoom
+/// kept); a message without a field (the autosave's) moves no camera.
 fn message_icon_clicked(
     read: &mut std::collections::HashSet<game::MessageKey>,
     key: game::MessageKey,
@@ -865,7 +878,7 @@ pub(crate) fn by_key(action: Action) -> (Action, bool) {
 }
 
 /// The actions fired this frame, applied.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn apply_actions(
     mut events: ResMut<UiEvents>,
     mut viewer: ResMut<crate::game::Viewer>,
@@ -950,8 +963,8 @@ pub fn apply_actions(
             viewer.open_building = false;
         }
     }
-    // UI-GAME-4.3 (E-trace-033, seen): a building's window closes by
-    // itself when the building is taken by an enemy (or is gone).
+    // UI-GAME-4.3 (seen): a building's window closes by itself when the
+    // building is taken by an enemy (or is gone).
     if let (Some(Context::Building { at, .. }), Some(world)) = (&ui.context, &viewer.world) {
         if !building_window_stays(world, *at) {
             ui.context = None;
@@ -968,8 +981,8 @@ pub fn apply_actions(
         }
         // CAM-5.3: the tutorial step that expects this widget advances;
         // CAM-5.3c: a build menu click by the cell it is in.
-        // CAM-5.3c (Q-1090): the place-flag menu at step 0x32 carries out
-        // only its Create Flag.
+        // CAM-5.3c: the place-flag menu at step 0x32 carries out only its
+        // Create Flag.
         if let Some(t) = mission.tutorial.as_mut().filter(|_| !by_key) {
             let place_flag_menu = matches!(ui.context, Some(Context::DeployFlag(_)))
                 && matches!(
@@ -1020,9 +1033,9 @@ pub fn apply_actions(
             &mut exit,
         );
     }
-    // UI-GAME-1.4 (Q-317, T67): a refused command plays `uiCancel`; free
-    // games and missions show no red text (its reason is kept 5 s for the
-    // harness, not drawn). A notice (CAM-3.2) shows for 5 seconds.
+    // UI-GAME-1.4: a refused command plays `uiCancel`; free games and missions
+    // show no red text (its reason is kept 5 s for the harness, not drawn). A
+    // notice (CAM-3.2) shows for 5 seconds.
     let now = time.elapsed_secs_f64();
     if let Some(text) = viewer.refusal.take() {
         events.sounds.push("uiCancel");
@@ -1037,8 +1050,8 @@ pub fn apply_actions(
     if ui.notice.as_ref().is_some_and(|(_, until)| *until < now) {
         ui.notice = None;
     }
-    // UI-GAME-1.4 (T67): the tutorial's red text: `uiCancel` as it is set,
-    // gone 5.0 s later.
+    // UI-GAME-1.4: the tutorial's red text: `uiCancel` as it is set, gone 5.0 s
+    // later.
     if let Some(t) = mission.tutorial.as_mut() {
         if t.error_timer((now * 1000.0) as u64) {
             events.sounds.push("uiCancel");
@@ -1052,13 +1065,12 @@ fn submit(viewer: &mut crate::game::Viewer, command: s2_sim::Command) {
     }
 }
 
-/// UI-GAME-1.10a, 1.10b: the field the pointer goes onto when a dialog
-/// closes: the deploy-flag menu's on every exit; the road menu's (Q-262 a:
-/// every exit, `!Deploy flag.` among them), the build menu's (Q-262 b: its
-/// flag or a type clicked, or a close request; its tabs keep it open) and
-/// a building window's when they close by a button, the right button or
-/// ESC. Here a click on another field opens that field's menu at once, and
-/// its own jump comes first.
+/// UI-GAME-1.10a, 1.10b: the field the pointer goes onto when a dialog closes:
+/// the deploy-flag menu's on every exit; the road menu's (every exit, `!Deploy
+/// flag.` among them), the build menu's (its flag or a type clicked, or a close
+/// request; its tabs keep it open) and a building window's when they close by a
+/// button, the right button or ESC. Here a click on another field opens that
+/// field's menu at once, and its own jump comes first.
 fn closed_on_field(last: Option<&Context>, now: Option<&Context>) -> Option<s2_sim::grid::Point> {
     match (last?, now) {
         // UI-GAME-3.1 (Q-207 h): every exit of the flag menu (its buttons,
@@ -1071,6 +1083,7 @@ fn closed_on_field(last: Option<&Context>, now: Option<&Context>) -> Option<s2_s
     }
 }
 
+#[expect(clippy::too_many_lines)]
 fn apply(
     action: &Action,
     viewer: &mut crate::game::Viewer,
@@ -1141,9 +1154,9 @@ fn apply(
                     _ => Some(Global::Buildings),
                 };
             }
-            // UI-GAME-2.5 (seen, E-trace-030): during a tutorial lesson M
-            // and the bar's minimap button do nothing; after its end (Play)
-            // they toggle the minimap.
+            // UI-GAME-2.5 (seen): during a tutorial lesson M and the bar's
+            // minimap button do nothing; after its end (Play) they toggle the
+            // minimap.
             5 if minimap_toggles(mission) => ui.minimap = !ui.minimap,
             5 => {}
             6 => {
@@ -1326,6 +1339,7 @@ fn apply(
                     target,
                     share,
                     strong,
+                    ..
                 }),
                 Some(world),
             ) = (ui.context.clone(), viewer.world.as_ref())
@@ -1367,7 +1381,7 @@ fn apply(
                 viewer.jump_request = Some(field);
             }
         }
-        // UI-GAME-11.4 (E-trace-030): a left click on the text does nothing.
+        // UI-GAME-11.4: a left click on the text does nothing.
         Action::MessageText(_) => {}
         Action::DeleteMessage(key) => {
             ui.deleted_messages.insert(*key);
@@ -1391,8 +1405,8 @@ fn apply(
     }
 }
 
-/// UI-GAME-2.5 (seen, E-trace-030): whether M and the bar's minimap button
-/// toggle the minimap: not while a tutorial lesson runs.
+/// UI-GAME-2.5 (seen): whether M and the bar's minimap button toggle the
+/// minimap: not while a tutorial lesson runs.
 fn minimap_toggles(mission: &crate::menus::campaign::MissionUi) -> bool {
     mission.tutorial.is_none()
 }
@@ -1408,8 +1422,8 @@ enum EscapeDoes {
 
 /// UI-MENU-3.1: Escape closes an open menu screen, and opens the game menu
 /// when nothing else is open; with a dialog open it closes the dialog
-/// (UI-GAME-3). CAM-3.1b (E-trace-025): with the briefing book open it
-/// closes the book, as the book's CONTINUE does (the mission panel stays).
+/// (UI-GAME-3). CAM-3.1b: with the briefing book open it closes the book, as
+/// the book's CONTINUE does (the mission panel stays).
 fn escape_does(menu_open: bool, book_open: bool, dialog_open: bool) -> EscapeDoes {
     if menu_open {
         EscapeDoes::CloseMenu
@@ -1425,7 +1439,7 @@ fn escape_does(menu_open: bool, book_open: bool, dialog_open: bool) -> EscapeDoe
 /// UI-GAME-3: a click on the map opens the context dialog of what was
 /// clicked; in road building (3.4) a click on an own flag or a field that
 /// takes a flag ends the road there. The right mouse button cancels.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn map_click(
     buttons: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -1524,9 +1538,9 @@ fn map_takes_press(buttons: &ButtonInput<MouseButton>) -> bool {
     buttons.just_pressed(MouseButton::Left) && buttons.pressed(MouseButton::Left)
 }
 
-/// UI-GAME-3, 1.10c, 9.4: a left press on the map at the screen point `at`
-/// opens the dialog of what is under it (the field, and the ship whose
-/// model is there), or in road building (3.4) takes the route there.
+/// A left press on the map at the screen point `at` opens the dialog of what is
+/// under it (the field, and the ship whose model is there), or in road building
+/// (3.4) takes the route there (UI-GAME-3, 1.10c, 9.4).
 fn map_press(
     events: &mut UiEvents,
     (hover, ship): (&crate::input::Hover, Option<usize>),
@@ -1573,7 +1587,7 @@ fn map_press(
         }
         return;
     }
-    // CAM-5.3c (Q-1090): step 0x31's click opens the place-flag menu.
+    // CAM-5.3c: step 0x31's click opens the place-flag menu.
     if step_before.is_some_and(crate::menus::campaign::opens_place_flag_menu) {
         ui.context = Some(Context::DeployFlag(field));
         ui.context_click = Some(end.to_array());
@@ -1677,8 +1691,8 @@ pub fn update_preview(
 /// The minimap picture (UI-GAME-2.5, 8.4): under the `regions` layer
 /// (each owned field in its owner's colour, alpha 0x99 on border fields and
 /// 0x55 inside) and the `cities` layer (buildings as 2 x 2 blocks, 0xAAAAAA,
-/// military 0xFF8888) lies the terrain's colour (what the game draws
-/// beneath is not said, Q-184); unexplored land is black.
+/// military 0xFF8888) lies the terrain's colour (what the game draws beneath is
+/// not said); unexplored land is black.
 pub fn update_minimap(
     viewer: Res<crate::game::Viewer>,
     ui: Res<GameUi>,
@@ -1865,14 +1879,14 @@ mod tests {
         assert_eq!(full.len(), 15);
     }
 
-    /// UI-MENU T21 (Q-1088 b): `a<b` reads `ab` (the `<` refused, no
-    /// `uiKey0`); `Grüße` and the euro key hold the Windows-1252 bytes
-    /// 47 72 FC DF 65 80; a character the code page lacks is `?`; the
-    /// restricted mode (the save name) compares the bytes, so the euro is
-    /// refused there and ü and ß are not.
+    /// UI-MENU T21: `a<b` reads `ab` (the `<` refused, no `uiKey0`); `Grüße`
+    /// and the euro key hold the Windows-1252 bytes 47 72 FC DF 65 80; a
+    /// character the code page lacks is `?`; the restricted mode (the save
+    /// name) compares the bytes, so the euro is refused there and ü and ß are
+    /// not.
     // spec: UI-MENU-5.3a, UI-MENU-5.3
     #[test]
-    fn t21_a_typed_key_is_its_code_page_byte_and_lt_is_refused() {
+    fn a_typed_key_is_its_code_page_byte_and_lt_is_refused() {
         let typed = |keys: &str, restricted: bool| {
             let mut text = String::new();
             let mut caret = 0;
@@ -1933,10 +1947,9 @@ mod tests {
         app.update();
     }
 
-    /// UI-GAME-12.1, CAM-3.7 (Q-258 e): the chat line takes the keys; RETURN
-    /// compares the line with the cheat words and applies a match; the line
-    /// closes. Another line is no cheat; the RETURN that opened the line is
-    /// not typed into it.
+    /// UI-GAME-12.1, CAM-3.7: the chat line takes the keys; RETURN compares the
+    /// line with the cheat words and applies a match; the line closes. Another
+    /// line is no cheat; the RETURN that opened the line is not typed into it.
     // spec: UI-GAME-12.1, CAM-3.7
     #[test]
     fn the_chat_line_takes_the_cheats() {
@@ -2011,10 +2024,10 @@ mod tests {
         assert!(events.actions.is_empty(), "no name is sent");
     }
 
-    /// UI-GAME-1.10c (T45): the map sees a left press that is still down
-    /// when the frame reads it; a press released within the same frame is
+    /// UI-GAME-1.10c (UI-GAME T45): the map sees a left press that is still
+    /// down when the frame reads it; a press released within the same frame is
     /// not seen, a press released and pressed again is.
-    // spec: UI-GAME-1.10c (T45)
+    // spec: UI-GAME-1.10c (UI-GAME T45)
     #[test]
     fn the_map_sees_a_press_once_a_frame() {
         let mut buttons = ButtonInput::<MouseButton>::default();
@@ -2034,12 +2047,11 @@ mod tests {
         assert!(map_takes_press(&buttons));
     }
 
-    /// UI-GAME-1.10b (Q-262 a, b; F41): the road menu and the build menu
-    /// warp onto their field on every exit that closes them (the build
-    /// menu's flag and types close it), not when a tab changes; the
-    /// deploy-flag menu on every exit; a building window when it closes;
-    /// the flag menu on every exit too, whatever the smart cursor option
-    /// (UI-GAME-3.1, Q-207 h).
+    /// UI-GAME-1.10b: the road menu and the build menu warp onto their field on
+    /// every exit that closes them (the build menu's flag and types close it),
+    /// not when a tab changes; the deploy-flag menu on every exit; a building
+    /// window when it closes; the flag menu on every exit too, whatever the
+    /// smart cursor option (UI-GAME-3.1, Q-207 h).
     // spec: UI-GAME-1.10a, UI-GAME-1.10b, UI-GAME-3.1
     #[test]
     fn the_map_menus_and_building_windows_warp_when_they_close() {
@@ -2081,9 +2093,9 @@ mod tests {
         assert_eq!(closed_on_field(None, Some(&road)), None);
     }
 
-    /// UI-GAME-2.5 (seen, E-trace-030): M and the bar's minimap button do
-    /// nothing during a tutorial lesson, and toggle the minimap in any other
-    /// game (and after a lesson's end).
+    /// UI-GAME-2.5 (seen): M and the bar's minimap button do nothing during a
+    /// tutorial lesson, and toggle the minimap in any other game (and after a
+    /// lesson's end).
     // spec: UI-GAME-2.5
     #[test]
     fn the_minimap_does_not_open_during_a_lesson() {
@@ -2097,10 +2109,9 @@ mod tests {
         assert!(minimap_toggles(&free));
     }
 
-    /// CAM-3.1b (E-trace-025): Escape closes the briefing book (not the
-    /// game menu over it); with the book closed it opens the game menu, with
-    /// a dialog open it closes the dialog, with a menu screen open it closes
-    /// that. UI-MENU-3.1.
+    /// CAM-3.1b: Escape closes the briefing book (not the game menu over it);
+    /// with the book closed it opens the game menu, with a dialog open it
+    /// closes the dialog, with a menu screen open it closes that. UI-MENU-3.1.
     // spec: CAM-3.1b, UI-MENU-3.1
     #[test]
     fn escape_closes_the_briefing_book() {
@@ -2111,10 +2122,10 @@ mod tests {
         assert_eq!(escape_does(true, true, false), EscapeDoes::CloseMenu);
     }
 
-    /// UI-GAME-11.4 (play test 16, F33): a left click on a message row's
-    /// icon marks it read and asks the camera to jump to its field; a
-    /// message without a field marks it read and moves nothing. The jump
-    /// itself keeps the zoom (GFX-VIEW-3.3, the camera rig's tests).
+    /// UI-GAME-11.4: a left click on a message row's icon marks it read and
+    /// asks the camera to jump to its field; a message without a field marks it
+    /// read and moves nothing. The jump itself keeps the zoom (GFX-VIEW-3.3,
+    /// the camera rig's tests).
     // spec: UI-GAME-11.4, GFX-VIEW-3.3
     #[test]
     fn a_message_icon_click_jumps_to_its_field() {

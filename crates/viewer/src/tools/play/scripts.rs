@@ -66,8 +66,8 @@ pub(crate) fn flag_button_offered(v: &PlayView, at: Point) -> Result<(), String>
     }
 }
 
-/// UI-GAME-1.10a (F41): the system's pointer is on the screen point of
-/// `at` (within 3 px), as a map menu leaves it when it closes.
+/// UI-GAME-1.10a: the system's pointer is on the screen point of `at` (within 3
+/// px), as a map menu leaves it when it closes.
 pub(crate) fn pointer_on(v: &PlayView, at: Point, what: &str) -> Result<(), String> {
     let p = v
         .screen(at)
@@ -80,6 +80,7 @@ pub(crate) fn pointer_on(v: &PlayView, at: Point, what: &str) -> Result<(), Stri
 
 /// The "first ten minutes" of a free game: what a player does first, each
 /// step checked against the game state.
+#[expect(clippy::too_many_lines)]
 pub fn first_ten_minutes() -> Vec<Step> {
     let place_flag_at = |name: &'static str| {
         button("the flag button", move |_, n, a, _| {
@@ -533,8 +534,8 @@ pub fn first_ten_minutes() -> Vec<Step> {
                 Ok(())
             }),
         ),
-        // UI-GAME-1.10a (play test 11): the deploy-flag menu closed, the
-        // pointer is on the new flag.
+        // UI-GAME-1.10a: the deploy-flag menu closed, the pointer is on the new
+        // flag.
         step(
             "after \"Create Flag\" the pointer is on the new flag (UI-GAME-1.10a)",
             vec![],
@@ -611,7 +612,7 @@ pub fn first_ten_minutes() -> Vec<Step> {
             10,
             Box::new(|v, n| flag_placed(v, named(n, "house_spot")?)),
         ),
-        // F41: the build menu's flag button left the pointer on the button.
+        // The build menu's flag button left the pointer on the button.
         step(
             "after the build menu's flag button the pointer is on the new flag (UI-GAME-1.10b)",
             vec![],
@@ -718,7 +719,7 @@ pub fn first_ten_minutes() -> Vec<Step> {
             10,
             Box::new(|v, n| pointer_on(v, named(n, "hq_flag")?, "the headquarters' flag")),
         ),
-        // UI-GAME-9.3, T32: the pointer on the headquarters' flag shows
+        // UI-GAME-9.3, UI-GAME T32: the pointer on the headquarters' flag shows
         // "Flag"; on the headquarters, its name (no productivity).
         step(
             "the pointer on the headquarters' flag: the tooltip \"Flag\" (UI-GAME-9.3)",
@@ -954,8 +955,8 @@ pub fn select_map() -> Vec<Step> {
                     .iter()
                     .flat_map(|p| p.widgets.iter())
                     .filter(|w| {
-                        // UI-MENU-2.1 (T22): a row is a bar button with its
-                        // name drawn over it (before: a text button).
+                        // UI-MENU-2.1: a row is a bar button with its name
+                        // drawn over it (before: a text button).
                         matches!(
                             w,
                             Widget::TextButton {
@@ -1039,6 +1040,7 @@ fn type_keys(text: &str) -> Vec<Act> {
 /// runs a while, Escape opens the game menu, Save Game the save dialog with
 /// the proposed name, the name is typed over, `!Save` writes the game and
 /// goes back to it. The script's end quits the program.
+#[expect(clippy::too_many_lines)]
 pub fn save_game() -> Vec<Step> {
     use crate::menus::menu::Screen;
     use crate::ui::widgets::{Input, MenuAction};
@@ -1371,9 +1373,10 @@ fn starts_road(_: &PlayView, _: &Named, a: &Action, _: Option<&str>) -> bool {
     matches!(a, Action::StartRoad(_))
 }
 
-/// CAM-5, T8: lesson 1 as a person plays it: from the single-player page's
+/// CAM-5, CAM T8: lesson 1 as a person plays it: from the single-player page's
 /// TUTORIAL and the lesson's button, each instruction followed with the click
 /// it asks for, to the lesson's end; then Play, and the village gets built.
+#[expect(clippy::too_many_lines)]
 pub fn tutorial_one() -> Vec<Step> {
     use crate::menus::menu::Screen;
     use crate::ui::widgets::MenuAction as M;
@@ -1726,8 +1729,9 @@ fn tab_holding(name: &'static str) -> impl Fn(&PlayView, &Named, &Action, Option
     }
 }
 
-/// CAM-5, T8: lesson 2 as a person plays it: each instruction followed with the
-/// click it asks for, in the order of CAM-5.2's table, to the lesson's end.
+/// CAM-5, CAM T8: lesson 2 as a person plays it: each instruction followed with
+/// the click it asks for, in the order of CAM-5.2's table, to the lesson's end.
+#[expect(clippy::too_many_lines)]
 pub fn tutorial_two() -> Vec<Step> {
     let mut steps = start_lesson(
         "TUTORIAL opens the lesson page for lesson 2 (UI-MENU-1.6)",
@@ -1873,8 +1877,9 @@ pub fn tutorial_two() -> Vec<Step> {
     steps
 }
 
-/// CAM-5, T8: lesson 3 as a person plays it, to its attack and the military
+/// CAM-5, CAM T8: lesson 3 as a person plays it, to its attack and the military
 /// dialog (CAM-5.1: the script's guard house, watchtower and enemy barracks).
+#[expect(clippy::too_many_lines)]
 pub fn tutorial_three() -> Vec<Step> {
     use crate::ui::widgets::Global;
     let mut steps = start_lesson(
@@ -1933,15 +1938,20 @@ pub fn tutorial_three() -> Vec<Step> {
             0x17,
         ),
         // A person waits: until a building of the player's has a soldier to spare,
-        // the dialog says 0 and its order is off.
+        // the dialog says 0 and its order is off. UI-GAME-5.2b: the dialog looks
+        // for its order once a game second, so it may come up to a second after
+        // the soldier; the step waits for the dialog, not for the soldier.
         step(
-            "soldiers can be sent at the enemy's barracks (MIL-ATK-1.4, CAM-5.1)",
+            "soldiers can be sent at the enemy's barracks (MIL-ATK-1.4, CAM-5.1, UI-GAME-5.2b)",
             vec![],
             20000,
             Box::new(|v, _| {
                 let target = crate::menus::campaign::pointer(0x17).expect("a marked field");
                 match v.world.attack_available(v.player, target) {
                     0 => Err("no soldier to spare".to_owned()),
+                    _ if v.button(&|a, _| matches!(a, Action::AttackGo)).is_none() => {
+                        Err("the dialog does not offer the attack yet".to_owned())
+                    }
                     _ => Ok(()),
                 }
             }),
@@ -1968,7 +1978,7 @@ pub fn tutorial_three() -> Vec<Step> {
             "T03_Misc_CloseDialog: its close button (CAM-5.3)",
             0x1b,
             "the close button",
-            // CAM-5.3c (T19b): the economy dialog's close.
+            // CAM-5.3c: the economy dialog's close.
             |_, _, a, _| matches!(a, Action::CloseGlobal),
         ),
         step(
@@ -1982,10 +1992,12 @@ pub fn tutorial_three() -> Vec<Step> {
     steps
 }
 
-/// CAM-5, T8: lesson 4 as a person plays it: a ship, an expedition, a harbour
-/// on the far shore (CAM-5.1: the script's harbour, shipyard and two ships).
+/// CAM-5, CAM T8: lesson 4 as a person plays it: a ship, an expedition, a
+/// harbour on the far shore (CAM-5.1: the script's harbour, shipyard and two
+/// ships).
+#[expect(clippy::too_many_lines)]
 pub fn tutorial_four() -> Vec<Step> {
-    // CAM-5.3c (T19b): the building, harbour or ship window's close.
+    // CAM-5.3c: the building, harbour or ship window's close.
     let close =
         |_: &PlayView, _: &Named, a: &Action, _: Option<&str>| matches!(a, Action::CloseContext);
     let mut steps = start_lesson(
@@ -2169,6 +2181,7 @@ fn book_through() -> Vec<Act> {
 /// is the headless test's, `crates/viewer/src/menus/campaign_tests.rs`), the
 /// victory book with the debriefing, the island map with mission 2 open, and
 /// mission 2 started from its eagle. The profile is not written (`--play`).
+#[expect(clippy::too_many_lines)]
 pub fn mission_end() -> Vec<Step> {
     use crate::menus::campaign::{unlocked, EndScreen};
     use crate::menus::menu::Screen;
@@ -2437,19 +2450,22 @@ pub fn mission_save() -> Vec<Step> {
 }
 
 /// FMT-SAV-3.12, CAM-1.1, second half: from a new start of the program, the
-/// save loaded (its state hashes as saved): the script's variables back, the
-/// goals as before, and the briefing it has read does not come again.
+/// save loaded (its state hashes as saved): the script loaded again (its
+/// saved variables, FMT-SAV-3.12a: none, mission 1 stores nothing through
+/// `sd_setValue`), the goals as before, and the briefing it has read does
+/// not come again.
 pub fn mission_load() -> Vec<Step> {
     let mut steps = load_game();
     steps.push(step(
-        "the loaded mission is as it was: script, goal, triggers, locks (CAM-1.1, FMT-SAV-3.12, T8)",
+        "the loaded mission is as it was: script, goal, triggers, locks (CAM-1.1, FMT-SAV-3.12, T8, FMT-SAV-3.12a, T18)",
         vec![],
         60,
         Box::new(|v, _| {
             if v.mission.map != "campaign01" || v.mission.kind != 1 {
                 return Err(format!("the map is {} {}", v.mission.map, v.mission.kind));
             }
-            if !v.mission.script_variables.iter().any(|(n, _)| n == "player0") {
+            // FMT-SAV-3.12a: a shipped mission's list is empty.
+            if !v.mission.script_variables.is_empty() {
                 return Err(format!("the variables are {:?}", v.mission.script_variables));
             }
             if v.mission.debriefing != ["b01_C_00", "b01_C_01"] {
@@ -2607,8 +2623,9 @@ fn headquarters_planks(v: &PlayView) -> Result<u32, String> {
 }
 
 /// CAM-4.3, ECO-HQ-2.2: a free game on High (x 4), left for the main menu; then
-/// mission 1, whose headquarters holds what setting 0 gives (Q-1002): nothing
-/// carries over from the earlier game.
+/// mission 1, whose headquarters holds what setting 0 gives: nothing carries
+/// over from the earlier game.
+#[expect(clippy::too_many_lines)]
 pub fn mission_after_free_game() -> Vec<Step> {
     use crate::menus::menu::Screen;
     use crate::ui::widgets::MenuAction as M;
@@ -2730,20 +2747,20 @@ pub fn mission_after_free_game() -> Vec<Step> {
     ]
 }
 
-/// The frames allowed while the camera pans at full speed over the late game
-/// of `panning` (F55), on this PC, held to the screen's refresh (16.7 ms): the
-/// median shows every object placed again every tick (25.6 ms before that was
-/// fixed); the others show the spikes, road meshes built again for the whole map
-/// a few times a second. A frame that just misses the refresh takes 33.3 ms, so
-/// the spikes are counted above that. Each step judges all the frames of the pan
-/// so far: taken alone, a leg over a busy part of the map runs higher.
+/// The frames allowed while the camera pans at full speed over the late game of
+/// `panning`, on this PC, held to the screen's refresh (16.7 ms): the median
+/// shows every object placed again every tick (25.6 ms before that was fixed);
+/// the others show the spikes, road meshes built again for the whole map a few
+/// times a second. A frame that just misses the refresh takes 33.3 ms, so the
+/// spikes are counted above that. Each step judges all the frames of the pan so
+/// far: taken alone, a leg over a busy part of the map runs higher.
 const PAN_MEDIAN_MS: f64 = 20.0;
 const PAN_P99_MS: f64 = 50.0;
 const PAN_WORST_MS: f64 = 150.0;
 const PAN_SPIKE_MS: f64 = 50.0;
 const PAN_SPIKES_SHARE: f64 = 0.01;
 
-/// GFX-VIEW-3.2 (F55): the arrow keys held, the camera crossing the map at full
+/// GFX-VIEW-3.2: the arrow keys held, the camera crossing the map at full
 /// speed: the frames stay short and the camera moves. A late game of computer
 /// players at speed 3 (`crates/viewer/tests/play.rs`).
 pub fn panning() -> Vec<Step> {

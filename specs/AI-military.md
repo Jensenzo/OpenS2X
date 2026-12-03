@@ -199,6 +199,11 @@ AI-construction (AI-CON-1.8).
   no material nothing happens: the target stays current and remembered, and
   the next run past the cooldown finishes it (3.2, without a penalty change
   of P). Success: P halved, cooldown 3 runs. Confidence: high (T18).
+  **P is a whole number, and "halved" drops the remainder** (2026-12-02, E-ai-101: code reading and
+  the recorded pictures: 3 becomes 1, 1 becomes 0; the same as C and A of AI-MIL-5.4). A build that
+  keeps fractions has a penalty of 0.5 or 1.5 in a cell the original holds at 0 or 1, so 4.2's cell
+  value differs there. No test case separates them in a recorded game yet; a whole-number P alone
+  changes none of the pairs' first differences (experiment build).
   **The level is worked out again at each failure (2026-11-15, E-ai-065: code reading, the heap
   dumps and the four-player recording E-trace-019):** "the level" of a re-order is not the level
   the order was made with: at every failure the handler computes the level of AI-MIL-4.3 anew for
@@ -373,7 +378,8 @@ AI-construction (AI-CON-1.8).
   the current rules: with def as the list every Storm Coast, one-player and dense comparison is
   unchanged (experiment build on top of the forty-four rules).
 - **AI-MIL-5.5 Results.** While the current target still exists, is not
-  ours and has attackers on the way, the system waits. Target gone or taken:
+  ours and has attackers on the way, **whoever's soldiers they are** (made exact 2026-12-03,
+  E-ai-107: code reading, recording, experiment build; high; T43), the system waits. Target gone or taken:
   C and A of the cell are halved; attackers gone but target still enemy: C +
   1. No candidate attacked: A + 1, and (if the attack system has no pending
   expansion request) an expansion target of kind 1 at the last candidate's
@@ -430,7 +436,11 @@ AI-construction (AI-CON-1.8).
   the player whose product is sword (the smithy; in any state, in the order of
   the computer player's building list) is looked at and counted. It is *ready*
   when **every need tied to it** (`AI-construction.md` AI-CON-2.5, the needs
-  whose consumer it is) **has a production** and its worker is in it. A
+  whose consumer it is) **has a production** and its worker is in it: **one of
+  its workers stands, not walking, on the building's own field at this moment**
+  (the test of `AI-construction.md` AI-CON-10.3 T98; clarified 2026-12-02,
+  E-ai-099, measured T41). A smith carrying his sword to the flag, or walking
+  back, is not in. A
   production exists only from its site's placement (`AI-construction.md`
   AI-CON-3.3): a need whose producer is only ordered, or whose producer's site
   is not placed yet, has none, so its consumer is not ready (corrected
@@ -450,16 +460,21 @@ AI-construction (AI-CON-1.8).
   (k starts at 1 when the computer player is activated, t0 at 0): first
   `t0 = now - 600 k` and `k = k + 1`; then, when the mean productivity (the sum
   over the count; with no smithy there is no mean and only the soldier test
-  counts) >= 0.9 or soldiers in stock < trunc(S / 48) / max(1, sword
-  producers), `k = k + 1` and a sword need is created (a new record, tied to
+  counts) >= 0.9 or soldiers in stock < trunc(S / 48) / max(1, N), `k = k + 1` and a sword need is created (a new record, tied to
   the home building). So the next pass comes 600 s after a pass without a need
   and 1200 s after one with a need (Q-166d). A smithy whose iron need never gets
   a producer (no iron smelter planned) therefore stops every later pass: no
   sword need is made after its site is placed (T20). Confidence: high (code
   E-ai-034; measured T20).
+  **N is the number of the player's sword needs that have a cell** (corrected 2026-12-03, E-ai-106:
+  code reading, recording, experiment build; high; it was read as the sword producers): a need
+  whose site is still only planned for a cell counts, a need without a cell does not. The
+  forester's and the stone and wood orders do count productions. Test T42.
 - **AI-MIL-6.3 Coins (every 647 ticks, need stage 4).** Same scheme for
   mints (inputs gold, coal; profile maximum mints), with the same readiness
-  stop over the player's mints; a coin need when the mean mint productivity
+  stop over the player's mints, **the two tests of 6.2 included: every tied need
+  has a placed production, and one of the mint's workers stands on its field**
+  (read again 2026-12-02, E-ai-103: the same two tests are called); a coin need when the mean mint productivity
   >= 0.9 (k then rises by 2 in all; no soldier test); with no mint there is no
   mean and no coin need. Confidence: high (code E-ai-034; no recording
   with a mint).
@@ -486,6 +501,15 @@ AI-construction (AI-CON-1.8).
   cell of the order's point rises by 1, so that cell's score is divided by 4 (then 9,
   ...) in every later pass, and another cell can win. When it ends for lack of
   material, K stays. Test T39.
+  **Where the cursor starts (added 2026-11-30, E-ai-095: code reading, the memory pictures of
+  E-trace-019 and the four-player recording E-trace-044; high; T40):** when the computer player is
+  activated the cursor is set to the first cell (column 0, row 0), the best score to 200 and the
+  cells per run worked out. Since a run moves the cursor on before it scores, the first run scores
+  the second cell (1, 0), and the first cell is scored only in the run that wraps: that run ends the
+  pass (the order, the catapults' switching) and then scores (0, 0) as the first cell of the next
+  pass. Every cell is therefore read one run (5 ticks) before a scan that scores the cell under its
+  cursor and then moves on would read it, while the passes end in the same ticks. It matters when a
+  military map cell changes (AI-MIL-1.1) between the two readings.
 
 ## Constants
 
@@ -509,7 +533,7 @@ AI-construction (AI-CON-1.8).
 | attack target value | (tc + 2 s - balance) / (C + 1 + A), min -100, radius 12 | | high | E-ai-003 |
 | attack need | trunc(min(5, r) x def x (o x 0.5 + 1) x 1.5), def 10 for depots | soldiers | high | E-ai-003 |
 | recruit warehouse score | 2 d - (S + B); S, B the lowest stored ware costs from the depot's flag to a smithy / brewery (sites too), each from 100 | | high | E-ai-036 |
-| weapons threshold | S x 0.0208333 / smithies, productivity 0.9 / 0.1, 600 s x k | | high | E-ai-003 |
+| weapons threshold | S x 0.0208333 / sword needs with a cell (6.2), productivity 0.9 / 0.1, 600 s x k | | high | E-ai-003 |
 | catapult score | (2 balance + score) / max(0.01, near) / (K + 1)^2 > 200; stone 20 | | medium-high | E-ai-003 |
 
 ## Test cases
@@ -531,7 +555,7 @@ AI-construction (AI-CON-1.8).
 | T9 | mode Aggressive, same but 1 soldier in stock, avail 2 | execution | attack with 2 |
 | T10 | mode Normal, need 3, avail 10 | execution | attack with 6 |
 | T11 | smithy productivity 0.05, iron stock 0 | weapon run | an iron need attached to the smithy, no sword need |
-| T12 | 1 smithy at 0.95, max smithies 2, S = 960, 5 soldiers in stock, 600 s passed | weapon run | trunc(20) / 1 = 20 > 5 and productivity >= 0.9: sword need created |
+| T12 | 1 smithy at 0.95, at most one sword need with a cell (N, 6.2), max smithies 2, S = 960, 5 soldiers in stock, 600 s passed | weapon run | trunc(20) / 1 = 20 > 5 and productivity >= 0.9: sword need created |
 | T15 | AI-MIL-4.5a: E-trace-010, the world's military list [player 0's castle (29, 51), player 1's castle (139, 51), player 1's guard house 90300 (138, 57), placed at counter 1101, finished at 5501]; player 1's cursor such that its run of counter 5508 takes the first entry | upgrade runs of 5508, 5545, 5582 | 5508: player 0's castle, nothing; 5545: player 1's castle (headquarters type), nothing; 5582: 90300 is checked (level 1 below its upgrade level, costs in stock) and upgraded: its request and its leveller take object numbers 90749, 90750 in 5582, the leveller walks out of the castle's door from trace tick 5583 (measured) |
 | T16 | AI-MIL-4.2, 4.1: E-trace-010, player 1's military building run of counter 5592 with the current target of kind 1 towards (116, 48) (`AI-construction.md` AI-CON-3.5); home field (139, 51), stored continent index 12; the top-left fields of the military-map cells (16, 6) (128, 48), (16, 5) (128, 40) and (16, 7) (128, 56) hold the stored indices 88, -1 and -1; the player's military threat in (17, 6) (castle) and (17, 7) (guard house 90300) | the best cell | (16, 6), (16, 5) and (16, 7) are not entered by the search; among the qualifying cells reached (16, 8) (top-left (128, 64), d = 20, value 100 / 80) is best: a guard-house order at (128, 64), radius 12, whose site (131, 59) is placed at counter 5898 (measured). Entering cells by a flood of walkable fields instead takes (16, 6) (d = 12): its point (128, 48) lies in a pocket of the coal mountain closed by ElevationBlocked fields, no candidate gets a route (AI-CON-5.4) and no site is found |
 | T17 | AI-MIL-3.1, 3.2, 4.1, `AI-construction.md` AI-CON-3.4, 3.5: E-trace-011 (two-player game, player 1 Weak); the cell system's coal target (116, 48) made at 484.72 s (counter 4847), the waiting list then [iron ore need 90490, coal need 90484]; the target taken at 5330; the guard house (131, 59) for it placed at counter 5898 | the slot and the next targets | the cell system's slot keeps kind 1, (116, 48), 484.72 s and the coal need stays waiting without a cell in the heap dumps of 5000, 5500, 6000 and 6500 (no coal mine is ordered: the woodcutter (140, 61) at counter 6335 is the next building, measured); the military runs of about 5903, 6214 and 6525 count the cooldown down, the run of 6836 finishes the target; the cell system's run of 6847 takes the first waiting entry, the iron ore need: target (116, 36) at 684.78 s, the waiting list [coal, iron ore] (heap dump 7000). Clearing the slot when the target is taken (old rule) re-targets the coal need at 5376, gives it the castle's cell at 5962 and places a coal mine (131, 55) at 6330 |
@@ -557,6 +581,10 @@ AI-construction (AI-CON-1.8).
 | T37 | AI-MIL-5.2 'the second score is the attacker's own' (E-ai-088): E-trace-019 (the war), computer player 3's attack run of counter 24 342; cell (5, 1): player 2's threat under construction 20, score 220, player 3's own score 0, balance 205, C 0, A 0; cell (5, 2) (holding player 2's guard house (42, 23)): under construction 0, score 510, own score 0, balance 185, C 1, A 2 (the counters and map values read from the original's heap at 24 000 and 24 500, equal to ours) | the target cell | (5, 1): (20 + 220 + 0 - 205) / 1 = 35; (5, 2): (0 + 510 + 0 - 185) / 4 = 81.25: **(5, 2)**, so player 3 attacks (42, 23) with two soldiers, from (21, 20) and (31, 21) (recorded: they leave at counter 24 343; the two attacker draws of counter 24 342). Twice the enemy's score gives (5, 1) 255 against (5, 2) 208.75, an attack on nothing (its only candidate (44, 14) has no soldier free), and the war's generator first differs at trace tick 24 343. Experiment build: the war S 24 350 -> 25 290, B 24 890 -> 26 590, G 24 343 -> 26 132; every MP_2P_Storm_Coast pair unchanged |
 | T38 | 'soldiers in stock' from the lagging player stock (E-ai-093): E-trace-019 (the war), computer player 3; its last soldier leaves its warehouses at counter 27 010 (they hold 0 from then); the recording's player stock reads 1 soldier through 27 014 and 0 from the recount of 27 015 (AI-CON-1.7, every 22 ticks) | the AI-MIL-2.2, 5.4, 5.5 and 6.2 tests from 27 010 to 27 014 | they count 1 soldier in stock; from 27 015, 0. Counting the live warehouses (0 from 27 010) shrank player 3's medium allocation at 27 014 and released soldier 19819 at 27 026, which the original does not do (experiment build: war settlers 27 030 -> 27 600; buildings and generator unchanged) |
 | T39 | AI-MIL-6.4 'a failed order marks its cell' (E-ai-094): E-trace-019 (R6, the war), computer player 3; its passes choose cell (4, 1) with 440 (balance 170, own score 100, K 0); the order's point (32, 8) lies in an unwalkable block, so the site search of counter 23 985 finds no route to any field and ends with no site at 24 018 | K of (4, 1); the next passes | K of (4, 1) is 0 in the dumps of 21 000 .. 23 000 and 1 from 24 000 on (no catapult there); its score is 110 from then, so the later passes choose another cell (in the pass of 29 084: (5, 2), 330, point (40, 16)), whose order places the catapult site 23235 on (35, 15) at counter 29 178. The orders of 20 435 .. 23 335 that ended for lack of material left K at 0. Without the rule every pass chooses (4, 1) again and fails (the war's buildings first differ at 29 180); with it (experiment build) 29 700, generator 29 248 -> 29 309, every other pair unchanged |
+| T40 | AI-MIL-6.4 (the first cell scored, added 2026-11-30, E-ai-095): E-trace-044 (MP_4P_Fight, players 1 and 2 Normal, 3 Hard), player 1, 10 x 10 cells of the military map, one cell per run. The smeltery site on (49, 60) (cell (6, 7)) is placed at counter 10 977; the map's refresh of cell (6, 7) takes it in at 11 076 (own score 410 -> 470, threat balance -125, near allocation 1, K 0; these values are the experiment build's, which places every building as the original does to counter 14 160) | the catapult pass ending at 11 194 | the scan reads cell (6, 7) at 11 074, before the refresh: (2 x -125 + 410) / 1 / 1 = 160, not above 200, no catapult order; the donkey breeding site on (61, 45) at counter 11 329, the catapult on (50, 62) only at 12 039. Reading the cell at 11 079 (score 220) files a catapult order at 11 194, places the catapult at 11 338 and the donkey breeding at 11 428. Memory pictures of E-trace-019 (three Hard players, the same map): at every picture 4 500 .. 11 500 the cell each player last scored is one further than such a scan's |
+| T41 | AI-MIL-6.2 (the worker in): E-trace-050 (the game of E-trace-041), player 1, the weapons check of counter 12 614; one smithy (120, 206), productivity 0.9499999, both its needs with a production, smithy limit 4, need stage 4, 1 230.8 s since t0 with k = 2 | the smith: working to 12 549, at the door 12 559, at the flag 12 599, half-way back (progress 0.45) at 12 609 | no sword need: the check ends there (the need count stays 128 through 12 620). Taking the smithy as ready while he walks makes a sword need at 12 614. Experiment build (with `AI-construction.md` T118): Paradise settlers / buildings / generator 12 930 / 14 390 / 14 337 -> 14 210 / 14 740 / 14 414; the_others, the four-player game, the war, Hard 150 000 (to 63 000) and Weak (to 60 000) unchanged |
+| T42 | 6.2 (E-ai-106): E-trace-038 (catapult game), player 5's check of counter 32 785: S = 1107, 21 soldiers in stock, one smithy 19137 (86, 37) of productivity 0.4, two sword needs with a cell (18470, 24490) | the check | trunc(1107 / 48) = 23, 23 / 2 = 11 <= 21: no need (the next object number, 34 259, is taken in 32 789 by something else). Dividing by the one smithy gives 23 > 21 and a need: the game differs from 33 170 instead of 36 120 |
+| T43 | 5.5 (whose attackers; E-ai-107): E-trace-044 (four players), player 1's target since its attack of counter 30 121 is (52, 24); its soldier is gone, player 3's soldiers attack the same building since 31 393 | player 1's attack passes up to counter 32 685 | it waits: no attack in 32 685. Counting only its own soldiers ends the target one pass earlier and attacks (52, 24) in 32 685 with soldier 22132: the game differs from 32 686 instead of 35 310 |
 
 ## Evidence
 
@@ -597,6 +625,12 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-088, E-trace-019 | code reading, recording, heap dumps, experiment build | (session 2026-11-25 a): the target selection's two score reads (the enemy's map, then the player's own); player 3's run of counter 24 342 and its cells' counters and map values | AI-MIL-5.2 'the second score is the attacker's own' (T37) |
 | E-ai-093, E-trace-019 | code reading, recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the stock read of the soldier count; the war's stocks table at counters 27 000 .. 27 030 | 'soldiers in stock' (T38) |
 | E-ai-094, E-trace-019 | code reading, heap dumps, experiment build | (session 2026-11-27 b2): the two places that raise a territory cell's K (the building's announce for a catapult; the catapult order's end when it ended with no site) and the outcome passed to the order's end; player 3's territory records in the dumps 2 500 .. 29 500 | AI-MIL-1.3 'what K counts', 6.4 'a failed order marks its cell' (T39) |
+| E-ai-095, E-trace-044, E-trace-019 | code reading, recording, memory pictures, experiment build | (session 2026-12-02 rec): the catapult part's activation (cursor (0, 0), best 200) and run (move on, wrap ends the pass, then score); E-trace-044 buildings table counters 10 970 .. 12 040; E-trace-019 memory pictures 4 500 .. 11 500 (each player's scan cursor and the AI's think counter) | 6.4 the first cell scored (T40) |
+| E-ai-099, E-trace-050 | recording, memory reads of the running game, code reading, experiment build | (night 2026-12-02): pictures of Paradise at 12 600 and 12 610; the smith's walk; the check's worker test | 6.2 (T41) |
+| E-ai-101, E-trace-019 | code reading, memory reads of the running game | (2026-12-02): the military squares' penalty is a whole number, halved without the remainder | 4.4 |
+| E-ai-103 | code reading | (2026-12-02): the coins check calls the weapons check's two readiness tests | 6.3 |
+| E-ai-106, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the weapons check and the count it divides by (the sum over the cells of their needs of the good); objects table at 32 779 .. 32 799 | 6.2 (T42) |
+| E-ai-107, E-trace-044 | code reading, recording, experiment build | (session 2026-12-04 points): the attack pass's first test (the target's whole attacker list); soldier 22132 at 32 619 .. 32 779 | 5.5 (T43) |
 
 ## Open questions
 

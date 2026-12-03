@@ -250,6 +250,12 @@ pub fn find_map(dir: &GameDir, name: &str) -> Option<PathBuf> {
 
 /// Every `.s2m` file below `dir` (any depth), sorted by path.
 pub fn maps_below(dir: &Path) -> Vec<PathBuf> {
+    files_below(dir, "s2m")
+}
+
+/// Every file below `dir` (any depth) with the extension `extension`
+/// (without regard to case), sorted by path.
+pub fn files_below(dir: &Path, extension: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![dir.to_path_buf()];
     while let Some(dir) = pending.pop() {
@@ -261,7 +267,7 @@ pub fn maps_below(dir: &Path) -> Vec<PathBuf> {
                 pending.push(path);
             } else if path
                 .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("s2m"))
+                .is_some_and(|e| e.eq_ignore_ascii_case(extension))
             {
                 found.push(path);
             }

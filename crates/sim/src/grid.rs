@@ -4,10 +4,12 @@
 //! toward +x, so every field has up to six neighbours. Heights live on a second
 //! lattice of the same shape, four times finer.
 
+#![warn(missing_docs)]
+
 /// A lattice point: a field `(x, y)` or a height sample `(column, row)`.
 pub type Point = (u32, u32);
 
-/// MAP-GRID-4.1: height samples per field in each direction.
+/// Height samples per field in each direction (MAP-GRID-4.1).
 pub const SAMPLES_PER_FIELD: u32 = 4;
 
 /// One of the six neighbour directions, numbered 0 to 5 as in MAP-GRID-1.2:
@@ -31,14 +33,39 @@ impl Direction {
         (index < 6).then_some(Self(index))
     }
 
+    /// The number of the direction.
     pub fn index(self) -> u8 {
         self.0
     }
 
-    /// MAP-GRID-1.2: direction `(d + 3) mod 6`.
+    /// Direction `(d + 3) mod 6` (MAP-GRID-1.2).
     pub fn opposite(self) -> Self {
         Self((self.0 + 3) % 6)
     }
+}
+
+/// The direction numbers by name, as [`Terrain::neighbour`] takes them. North is
+/// +y, so row 0 is the map's southern edge (MAP-GRID-1.6).
+///
+/// [`Terrain::neighbour`]: crate::Terrain::neighbour
+pub mod direction {
+    /// Along +x.
+    pub const EAST: u8 = 0;
+    /// To the row before, the one with the larger x of its two.
+    pub const SOUTH_EAST: u8 = 1;
+    /// To the row before, the one with the smaller x of its two.
+    pub const SOUTH_WEST: u8 = 2;
+    /// Along -x.
+    pub const WEST: u8 = 3;
+    /// To the next row, the one with the smaller x of its two.
+    pub const NORTH_WEST: u8 = 4;
+    /// To the next row, the one with the larger x of its two.
+    pub const NORTH_EAST: u8 = 5;
+    /// From a building's field to its flag (MAP-GRID-1.6).
+    pub const FLAG_DIRECTION: u8 = SOUTH_EAST;
+    /// From a flag to the field of the building it can belong to: the way back
+    /// along [`FLAG_DIRECTION`].
+    pub const BUILDING_DIRECTION: u8 = NORTH_WEST;
 }
 
 /// One step from `(x, y)` in direction `dir` (MAP-GRID-1.2), with no bounds
@@ -75,7 +102,7 @@ pub fn neighbours(point: Point, width: u32, height: u32) -> [Option<Point>; 6] {
     Direction::ALL.map(|dir| neighbour(point, dir, width, height))
 }
 
-/// MAP-GRID-4.2: the height sample that is field `(x, y)`.
+/// The height sample that is field `(x, y)` (MAP-GRID-4.2).
 pub fn field_sample(field: Point) -> Point {
     let shift = if field.1 % 2 == 1 { 2 } else { 0 };
     (
@@ -96,11 +123,10 @@ pub fn sample_field_truncating(sample: Point) -> Point {
 /// MAP-GRID-4.4: the nearest field of `sample` on a map of `width` by
 /// `height` fields: among the 5 x 5 fields around the truncated one
 /// (MAP-GRID-4.3), inside the map, the one whose own sample is the fewest
-/// sample steps away, at most 4. TRN-CARRY-7.1 (T62, E-trn-045) gives the
-/// order on ties: rows from two after the truncated field to two before,
-/// in each row columns from two after to two before, the first at the
-/// smallest distance. With none at 4 or less, the truncated field clamped
-/// into the map.
+/// sample steps away, at most 4. TRN-CARRY-7.1 gives the order on ties: rows
+/// from two after the truncated field to two before, in each row columns from
+/// two after to two before, the first at the smallest distance. With none at 4
+/// or less, the truncated field clamped into the map.
 pub fn sample_field_nearest(sample: Point, width: u32, height: u32) -> Point {
     let (tx, ty) = sample_field_truncating(sample);
     let mut best: Option<(u32, Point)> = None;
@@ -126,8 +152,8 @@ pub fn sample_field_nearest(sample: Point, width: u32, height: u32) -> Point {
     )
 }
 
-/// MAP-GRID-2.1: number of neighbour steps from `a` to `b`, ignoring
-/// obstacles.
+/// Number of neighbour steps from `a` to `b`, ignoring obstacles
+/// (MAP-GRID-2.1).
 pub fn distance(a: Point, b: Point) -> u32 {
     let dx = i64::from(b.0) - i64::from(a.0);
     let dy = (i64::from(b.1) - i64::from(a.1)).unsigned_abs();
@@ -169,14 +195,14 @@ pub fn ring(center: Point, k: u32, width: u32, height: u32) -> Vec<Point> {
     fields
 }
 
-/// MAP-GRID-3.1: the centre, then rings 1 to `radius`, inside the map.
+/// The centre, then rings 1 to `radius`, inside the map (MAP-GRID-3.1).
 pub fn area(center: Point, radius: u32, width: u32, height: u32) -> Vec<Point> {
     (0..=radius)
         .flat_map(|k| ring(center, k, width, height))
         .collect()
 }
 
-/// MAP-GRID-6.1: steepness class of a height difference, -4 to 4.
+/// Steepness class of a height difference, -4 to 4 (MAP-GRID-6.1).
 pub fn height_class(difference: i64) -> i8 {
     const LIMITS: [(i64, i8); 4] = [(2400, 4), (1200, 3), (600, 2), (200, 1)];
     for (limit, class) in LIMITS {
@@ -202,10 +228,10 @@ mod tests {
         neighbours((x, y), 80, 80)
     }
 
-    // TRN-CARRY T62 (TRN-CARRY-7.1 "its own field", E-trn-045): the
-    // war's sample (129, 85) truncates to (31, 21) but belongs to (32, 21),
-    // whose sample (130, 84) is one step away; (87, 80) belongs to (22, 20),
-    // not to (21, 20). A field's own sample is its own field.
+    // TRN-CARRY T62 (TRN-CARRY-7.1 "its own field"): the war's sample (129, 85)
+    // truncates to (31, 21) but belongs to (32, 21), whose sample (130, 84) is
+    // one step away; (87, 80) belongs to (22, 20), not to (21, 20). A field's
+    // own sample is its own field.
     // spec: MAP-GRID-4.4, TRN-CARRY-7.1 (TRN-CARRY T62)
     #[test]
     fn a_sample_belongs_to_its_nearest_field() {
@@ -222,8 +248,7 @@ mod tests {
         assert!(edge.0 < 64 && edge.1 < 64);
     }
 
-    // T1
-    // spec: MAP-GRID-1.2 (T1)
+    // spec: MAP-GRID-1.2 (MAP-GRID T1)
     #[test]
     fn neighbours_on_an_even_row() {
         assert_eq!(
@@ -239,8 +264,7 @@ mod tests {
         );
     }
 
-    // T2
-    // spec: MAP-GRID-1.2 (T2)
+    // spec: MAP-GRID-1.2 (MAP-GRID T2)
     #[test]
     fn neighbours_on_an_odd_row() {
         assert_eq!(
@@ -313,8 +337,7 @@ mod tests {
         );
     }
 
-    // T9
-    // spec: MAP-GRID-1.3 (T9)
+    // spec: MAP-GRID-1.3 (MAP-GRID T9)
     #[test]
     fn opposite_direction_steps_back() {
         for start in [(10, 10), (10, 11)] {
@@ -346,8 +369,7 @@ mod tests {
         assert_eq!(Direction::ALL.map(Direction::index), [0, 1, 2, 3, 4, 5]);
     }
 
-    // T17
-    // spec: MAP-GRID-4.2 (T17)
+    // spec: MAP-GRID-4.2 (MAP-GRID T17)
     #[test]
     fn field_to_sample() {
         assert_eq!(field_sample((45, 38)), (180, 152));
@@ -355,8 +377,7 @@ mod tests {
         assert_eq!(field_sample((79, 79)), (318, 316));
     }
 
-    // T18
-    // spec: MAP-GRID-4.3 (T18)
+    // spec: MAP-GRID-4.3 (MAP-GRID T18)
     #[test]
     fn sample_to_field_truncates() {
         assert_eq!(sample_field_truncating((182, 156)), (45, 39));
@@ -383,8 +404,7 @@ mod tests {
         }
     }
 
-    // MAP-GRID T10, T11
-    // spec: MAP-GRID-2.1 (T10, T11)
+    // spec: MAP-GRID-2.1 (MAP-GRID T10, T11)
     #[test]
     fn distances() {
         assert_eq!(distance((10, 10), (10, 10)), 0);
@@ -397,7 +417,7 @@ mod tests {
     }
 
     // MAP-GRID T12: the formula equals the breadth-first step count.
-    // spec: MAP-GRID-2.1 (T12)
+    // spec: MAP-GRID-2.1 (MAP-GRID T12)
     #[test]
     fn distance_equals_breadth_first_search() {
         let (width, height) = (60, 60);
@@ -426,8 +446,7 @@ mod tests {
         }
     }
 
-    // MAP-GRID T14, T15, T16
-    // spec: MAP-GRID-3.1, MAP-GRID-3.2, MAP-GRID-3.3 (T14, T15, T16)
+    // spec: MAP-GRID-3.1, MAP-GRID-3.2, MAP-GRID-3.3 (MAP-GRID T14, T15, T16)
     #[test]
     fn ring_order() {
         assert_eq!(
@@ -471,8 +490,7 @@ mod tests {
         assert_eq!(area((0, 0), 1, 80, 80).len(), 3);
     }
 
-    // MAP-GRID T23
-    // spec: MAP-GRID-6.1 (T23)
+    // spec: MAP-GRID-6.1 (MAP-GRID T23)
     #[test]
     fn height_classes() {
         let cases = [

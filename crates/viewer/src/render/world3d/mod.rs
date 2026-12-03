@@ -9,17 +9,16 @@
 
 use s2_sim::map::Terrain;
 
-/// MAP-GRID-5.1: world units per sample step along a row, per sample row
-/// and per raw height unit.
+/// World units per sample step along a row, per sample row and per raw height
+/// unit (MAP-GRID-5.1).
 pub const SAMPLE_STEP: f32 = 1.5;
 pub const SAMPLE_ROW_STEP: f32 = 1.299_037_5;
 pub const HEIGHT_SCALE: f32 = 0.001;
 /// MAP-GRID-5.4: the water level, raw height 0 (ships, buoys and the
 /// cameras' floor keep to it).
 pub const WATER_LEVEL: f32 = 0.0;
-/// GFX-WATER-3.3 (corrected 2026-11-09, Q-1018): the drawn water surface and
-/// the mirror's plane (2.6a) lie at raw -100, world -0.1 (MAP-GRID-5.4's
-/// note).
+/// GFX-WATER-3.3: the drawn water surface and the mirror's plane (2.6a) lie at
+/// raw -100, world -0.1 (MAP-GRID-5.4's note).
 pub const WATER_SURFACE: f32 = -100.0 * HEIGHT_SCALE;
 
 /// A point of the game frame in Bevy's frame: z negated.
@@ -104,7 +103,7 @@ impl Frame {
     }
 }
 
-/// MAP-GRID-1.2: the six neighbour offsets of a sample, directions 0 to 5.
+/// The six neighbour offsets of a sample, directions 0 to 5 (MAP-GRID-1.2).
 pub fn neighbour_offsets(row: i64) -> [(i64, i64); 6] {
     if row.rem_euclid(2) == 0 {
         [(1, 0), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1)]
@@ -227,9 +226,9 @@ fn plane_height(p: [f32; 3], a: [f32; 3], b: [f32; 3], x: f32, z: f32) -> f32 {
     p[1] - (nx * (x - p[0]) + nz * (z - p[2])) / ny
 }
 
-/// GFX-VIEW-2.2: the grid normal of a sample, from the heights of its row
-/// and column neighbours by grid index (clamped at the edge), in world
-/// units.
+/// The grid normal of a sample, from the heights of its row and column
+/// neighbours by grid index (clamped at the edge), in world units
+/// (GFX-VIEW-2.2).
 pub fn grid_normal(heights: &impl Heights, c: i64, r: i64) -> [f32; 3] {
     let (sx, sz) = (SAMPLE_STEP, SAMPLE_ROW_STEP);
     let dx = heights.world(c + 1, r) - heights.world(c - 1, r);
@@ -246,20 +245,20 @@ pub fn normalize([x, y, z]: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// GFX-VIEW-2.3: the shipped `daytimes.xml` has every entry the same, so
-/// the light is constant: elevation 50 and heading 55 degrees, ambient,
-/// light colour and the background colour.
+/// The shipped `daytimes.xml` has every entry the same, so the light is
+/// constant: elevation 50 and heading 55 degrees, ambient, light colour and the
+/// background colour (GFX-VIEW-2.3).
 pub const LIGHT_ELEVATION: f32 = 50.0;
 pub const LIGHT_HEADING: f32 = 55.0;
 pub const AMBIENT: [f32; 3] = [0.6, 0.5, 0.6];
 pub const LIGHT_COLOR: [f32; 3] = [0.9375, 0.898, 0.781];
 pub const BACKGROUND: [f32; 3] = [0.8, 0.9, 1.0];
 
-/// GFX-VIEW-2.3 (Run A): `shadowIntensity` of the shipped `daytimes.xml`.
+/// `shadowIntensity` of the shipped `daytimes.xml` (GFX-VIEW-2.3).
 pub const SHADOW_INTENSITY: f32 = 0.9;
 
-/// GFX-VIEW-2.3c: the environment clock starts at this hour in the
-/// world's first tick.
+/// The environment clock starts at this hour in the world's first tick
+/// (GFX-VIEW-2.3c).
 pub const START_HOUR: f32 = 12.0;
 
 /// GFX-VIEW-2.3c: hours the environment clock advances per second of game
@@ -278,7 +277,7 @@ pub fn advance_clock(hour: f32, step: f32, on: bool, start: f32) -> f32 {
     }
 }
 
-/// GFX-VIEW-2.3, 2.3b: the light of one hour of the day table in use.
+/// The light of one hour of the day table in use (GFX-VIEW-2.3, 2.3b).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DayLight {
     /// Degrees.
@@ -288,19 +287,19 @@ pub struct DayLight {
     pub color: [f32; 3],
     pub background: [f32; 3],
     pub shadow_intensity: f32,
-    /// GFX-VIEW-6.3, 6.3a: the skydome entry the cap carries: 0 the
-    /// clouds, 1 the stars.
+    /// The skydome entry the cap carries: 0 the clouds, 1 the stars
+    /// (GFX-VIEW-6.3, 6.3a).
     pub skydome: i32,
-    /// GFX-VIEW-6.3 (T44): the next entry's skydome, which the cap mixes in
-    /// by [`DayLight::blend`] (the same as `skydome` mixes nothing in).
+    /// GFX-VIEW-6.3: the next entry's skydome, which the cap mixes in by
+    /// [`DayLight::blend`] (the same as `skydome` mixes nothing in).
     pub next_skydome: i32,
-    /// GFX-VIEW-2.3c, 6.3: the day-time blend between the two entries.
+    /// The day-time blend between the two entries (GFX-VIEW-2.3c, 6.3).
     pub blend: f32,
 }
 
 impl DayLight {
-    /// GFX-VIEW-2.3: the shipped `daytimes.xml`, read by the game only when
-    /// no binary table exists.
+    /// The shipped `daytimes.xml`, read by the game only when no binary table
+    /// exists (GFX-VIEW-2.3).
     pub const XML: DayLight = DayLight {
         elevation: LIGHT_ELEVATION,
         heading: LIGHT_HEADING,
@@ -347,9 +346,9 @@ impl DayLight {
         })
     }
 
-    /// GFX-VIEW-6.3 (T44): the share of the next entry's sky texture in the
-    /// cap: the blend while the next entry names another skydome, else 0
-    /// (the cap shows its own texture alone).
+    /// GFX-VIEW-6.3: the share of the next entry's sky texture in the cap: the
+    /// blend while the next entry names another skydome, else 0 (the cap shows
+    /// its own texture alone).
     pub fn sky_mix(&self) -> f32 {
         if self.skydome == self.next_skydome {
             0.0
@@ -358,8 +357,8 @@ impl DayLight {
         }
     }
 
-    /// GFX-VIEW-2.3c: the light of `table` at the environment clock
-    /// `clock`, read at the clock mod 24.
+    /// The light of `table` at the environment clock `clock`, read at the clock
+    /// mod 24 (GFX-VIEW-2.3c).
     pub fn at_clock(table: &[s2_assets::daytimes::DayEntry], clock: f32) -> Option<DayLight> {
         Self::at(table, clock.rem_euclid(24.0))
     }
@@ -386,12 +385,12 @@ impl DayLight {
         light_direction(self.elevation.abs(), self.heading)
     }
 
-    /// GFX-VIEW-6.3: the moon shows while the elevation is at most 0.
+    /// The moon shows while the elevation is at most 0 (GFX-VIEW-6.3).
     pub fn moon_shown(&self) -> bool {
         moon_shown(self.elevation)
     }
 
-    /// GFX-VIEW-2.3, 2.4: the light factor D of a pixel (as [`light_d`]).
+    /// The light factor D of a pixel (GFX-VIEW-2.3, 2.4).
     pub fn light_d(&self, n_dot_l: f32, shadow: f32) -> [f32; 3] {
         let lit = n_dot_l.clamp(0.0, 1.0) * shadow;
         [0, 1, 2].map(|i| self.ambient[i] + self.color[i] * lit)
@@ -438,7 +437,7 @@ pub fn shadow_factor(elevation_deg: f32, intensity: f32) -> f32 {
     (1.0 - k * intensity).clamp(0.0, 1.0)
 }
 
-/// GFX-VIEW-2.4a: the pattern render type that draws a highlight.
+/// The pattern render type that draws a highlight (GFX-VIEW-2.4a).
 pub const SPECULAR_TYPE: u32 = 3;
 
 /// GFX-VIEW-2.4a: a type-3 pattern's highlight, added to every channel:
@@ -462,8 +461,8 @@ pub fn specular_add(
     a_n * intensity * r_dot_v.clamp(0.0, 1.0).powf(power)
 }
 
-/// GFX-VIEW-2.3: luminance of a colour (0.299, 0.587, 0.114), carried as
-/// the fourth value of the ambient and the light colour.
+/// Luminance of a colour (0.299, 0.587, 0.114), carried as the fourth value of
+/// the ambient and the light colour (GFX-VIEW-2.3).
 pub fn luminance([r, g, b]: [f32; 3]) -> f32 {
     0.299 * r + 0.587 * g + 0.114 * b
 }
@@ -478,8 +477,8 @@ pub fn light_d(n_dot_l: f32, shadow: f32) -> [f32; 3] {
     [0, 1, 2].map(|i| AMBIENT[i] + LIGHT_COLOR[i] * lit)
 }
 
-/// GFX-VIEW-6.3: the sun and moon quads of `graphics.xml`: their sizes,
-/// their distance from the camera, and their textures.
+/// The sun and moon quads of `graphics.xml`: their sizes, their distance from
+/// the camera, and their textures (GFX-VIEW-6.3).
 pub const SUN_SIZE: f32 = 30.0;
 pub const MOON_SIZE: f32 = 9.0;
 pub const SKY_SPRITE_DISTANCE: f32 = 100.0;
@@ -494,10 +493,9 @@ pub const SKY_SPRITE_PUSH: f32 = 4.5;
 /// GFX-VIEW-6.3: the centre (game frame) and side of a sun or moon quad
 /// of `size` for a camera at `camera`: at the light direction (the way the
 /// light travels, GFX-VIEW-2.3: (0, 0, 1) turned by the heading and the
-/// absolute elevation, so the sun lies below the horizon and is hidden;
-/// Q-229 d) x 100 from the camera, pushed back by [`SKY_SPRITE_PUSH`].
-/// Whether `size` is the side or half of it is not given; the side
-/// (Q-256 f).
+/// absolute elevation, so the sun lies below the horizon and is hidden) x 100
+/// from the camera, pushed back by [`SKY_SPRITE_PUSH`]. Whether `size` is the
+/// side or half of it is not given; the side (Q-256 f).
 pub fn sky_sprite(camera: [f32; 3], light: [f32; 3], size: f32) -> ([f32; 3], f32) {
     let len = (light[0] * light[0] + light[1] * light[1] + light[2] * light[2])
         .sqrt()
@@ -519,9 +517,9 @@ pub fn moon_shown(elevation_deg: f32) -> bool {
     elevation_deg <= 0.0
 }
 
-/// GFX-VIEW-6.3: the vector a sun or moon quad is placed along: (0, 0, 1)
-/// turned by the heading and the absolute elevation (the sun below the
-/// horizon by day), the moon's with the height mirrored.
+/// The vector a sun or moon quad is placed along: (0, 0, 1) turned by the
+/// heading and the absolute elevation (the sun below the horizon by day), the
+/// moon's with the height mirrored (GFX-VIEW-6.3).
 pub fn sky_sprite_direction(light: &DayLight, moon: bool) -> [f32; 3] {
     let [x, y, z] = light_direction(light.elevation.abs(), light.heading);
     [x, if moon { -y } else { y }, z]
@@ -598,9 +596,9 @@ pub const CAUSTICS_FILE: &str = "data/map/textures/caustics.tga";
 #[cfg(test)]
 pub const CAUSTICS_FRAMES: f32 = 16.0;
 
-/// GFX-WATER-2.5: at time `t` (seconds) the frame f = floor(frac(0.2 t) x
-/// 16), the frame before it, and the weight w of f in their blend:
-/// r(f) w + r(f - 1) (1 - w), w the fraction of 16 frac(0.2 t).
+/// At time `t` (seconds) the frame f = floor(frac(0.2 t) x 16), the frame
+/// before it, and the weight w of f in their blend: r(f) w + r(f - 1) (1 - w),
+/// w the fraction of 16 frac(0.2 t) (GFX-WATER-2.5).
 #[cfg(test)]
 pub fn caustics_frames(t: f32) -> (u32, u32, f32) {
     let phase = (0.2 * t).rem_euclid(1.0) * CAUSTICS_FRAMES;
@@ -634,17 +632,17 @@ pub fn caustics_scale(x: f32, y: f32, z: f32, t: f32) -> f32 {
 }
 
 #[cfg(test)]
-/// GFX-OBJ-3.3 (Run A): a settler's scalar D: N.L x lum(light) x shadow +
-/// lum(ambient).
+/// A settler's scalar D: N.L x lum(light) x shadow + lum(ambient)
+/// (GFX-OBJ-3.3).
 pub fn settler_d(n_dot_l: f32, shadow: f32) -> f32 {
     n_dot_l.clamp(0.0, 1.0) * luminance(LIGHT_COLOR) * shadow + luminance(AMBIENT)
 }
 
 #[cfg(test)]
-/// GFX-OBJ-3.3 (T41): a settler's highlight: R = normalize(2 D N + L) (N
-/// the unit normal, L the light's way down, D the scalar of
-/// [`settler_d`]), S = saturate(R . V)^16 with V toward the camera; the
-/// object shader's settler pixel does the same.
+/// GFX-OBJ-3.3: a settler's highlight: R = normalize(2 D N + L) (N the unit
+/// normal, L the light's way down, D the scalar of [`settler_d`]), S =
+/// saturate(R . V)^16 with V toward the camera; the object shader's settler
+/// pixel does the same.
 pub fn settler_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], d: f32) -> ([f32; 3], f32) {
     let r = normalize([0, 1, 2].map(|k| 2.0 * d * n[k] + l[k]));
     let s = (r[0] * v[0] + r[1] * v[1] + r[2] * v[2])
@@ -663,7 +661,7 @@ pub struct ShaderLight {
     pub ambient: [f32; 4],
 }
 
-/// GFX-VIEW-2.3: the light of the shipped `daytimes.xml` for the shaders.
+/// The light of the shipped `daytimes.xml` for the shaders (GFX-VIEW-2.3).
 #[cfg(test)]
 pub fn shader_light() -> ShaderLight {
     DayLight::XML.shader()
@@ -705,21 +703,21 @@ pub fn transform_row(m: &[[f32; 4]; 4], p: [f32; 3]) -> [f32; 3] {
     [0, 1, 2].map(|j| p[0] * m[0][j] + p[1] * m[1][j] + p[2] * m[2][j] + m[3][j])
 }
 
-/// GFX-VIEW-2.3: the direction the light travels, from the sun down.
+/// The direction the light travels, from the sun down (GFX-VIEW-2.3).
 pub fn light_direction(elevation_deg: f32, heading_deg: f32) -> [f32; 3] {
     let (e, h) = (elevation_deg.to_radians(), heading_deg.to_radians());
     [h.sin() * e.cos(), -e.sin(), h.cos() * e.cos()]
 }
 
-/// GFX-VIEW-4.1: the rotation about +y of an object facing direction `d`
-/// (MAP-GRID-1.2), in radians.
+/// The rotation about +y of an object facing direction `d` (MAP-GRID-1.2), in
+/// radians (GFX-VIEW-4.1).
 pub fn heading(direction: u8) -> f32 {
     const DEGREES: [f32; 6] = [90.0, 150.0, -150.0, -90.0, -30.0, 30.0];
     DEGREES[usize::from(direction % 6)].to_radians()
 }
 
-/// GFX-VIEW-4.1: a heading angle in the game frame as a rotation about
-/// Bevy's +y: the z flip of [`to_bevy`] turns the sense around.
+/// A heading angle in the game frame as a rotation about Bevy's +y: the z flip
+/// of [`to_bevy`] turns the sense around (GFX-VIEW-4.1).
 pub fn bevy_yaw(heading: f32) -> f32 {
     -heading
 }
@@ -739,40 +737,38 @@ pub fn step_direction(from: (u32, u32), to: (u32, u32)) -> Option<u8> {
     offsets.iter().position(|&o| o == d).map(|i| i as u8)
 }
 
-/// GFX-VIEW-3.1, 3.5: the horizontal field of view in degrees, the near
-/// and far planes, and the zoom steps.
+/// The horizontal field of view in degrees, the near and far planes, and the
+/// zoom steps (GFX-VIEW-3.1, 3.5).
 pub const FIELD_OF_VIEW: f32 = 50.0;
 pub const NEAR: f32 = 1.0;
 pub const FAR: f32 = 500.0;
 pub const MAX_ZOOM: u8 = 4;
-/// GFX-VIEW-3.1: the three yaw targets.
+/// The three yaw targets (GFX-VIEW-3.1).
 pub const YAW_LEFT: f32 = 1.5;
 pub const YAW_RIGHT: f32 = -1.5;
-/// GFX-VIEW-3.3: smoothing per frame of the yaw; the share of the old
-/// camera z kept each frame (corrected, play test 10: z eases, x and y do
-/// not).
+/// GFX-VIEW-3.3: smoothing per frame of the yaw; the share of the old camera z
+/// kept each frame (z eases, x and y do not).
 const YAW_EASE: f32 = 0.245;
 const Z_KEEP: f32 = 0.3;
-/// GFX-VIEW-3.3, 3.6 (play test 10): a jump to a field puts the target
-/// this far in front of it (game z), which brings the field to the middle
-/// of the screen.
+/// A jump to a field puts the target this far in front of it (game z), which
+/// brings the field to the middle of the screen (GFX-VIEW-3.3, 3.6).
 pub const JUMP_Z_OFFSET: f32 = 18.0;
-/// GFX-VIEW-3.6 a: the target of a game without headquarters.
+/// The target of a game without headquarters (GFX-VIEW-3.6 a).
 pub const NO_HQ_TARGET: [f32; 3] = [0.0, 10.0, -10.0];
-/// GFX-VIEW-3.3: world units of camera distance per zoom step: 0.3 x 70.
+/// World units of camera distance per zoom step: 0.3 x 70 (GFX-VIEW-3.3).
 pub const DISTANCE_PER_ZOOM: f32 = 0.3 * 70.0;
-/// GFX-VIEW-3.1: a game starts at this zoom step.
+/// A game starts at this zoom step (GFX-VIEW-3.1).
 pub const START_ZOOM: u8 = 3;
-/// GFX-VIEW-3.3: the pitch component at zoom 0, 17.46 degrees down (Q-205 a
-/// answered: the normal camera's zoom 0 is -0.3; the sky in the photo of
-/// OBS-1 comes from another camera mode).
+/// GFX-VIEW-3.3: the pitch component at zoom 0, 17.46 degrees down (Q-205 a:
+/// the normal camera's zoom 0 is -0.3; the sky in the photo of OBS-1 comes from
+/// another camera mode).
 pub const ZOOM0_PITCH: f32 = -0.3;
-/// GFX-VIEW-3.6 e: the share of the way to the wanted eye a scripted move
-/// goes each frame, and how near the wanted eye it ends.
+/// The share of the way to the wanted eye a scripted move goes each frame, and
+/// how near the wanted eye it ends (GFX-VIEW-3.6 e).
 pub const SCRIPTED_EASE: f32 = 0.125;
 pub const SCRIPTED_END: f32 = 0.1;
-/// GFX-VIEW-3.3: the view direction eases toward the rig's direction by
-/// these shares a frame, the first when the zoom changed in it.
+/// The view direction eases toward the rig's direction by these shares a frame,
+/// the first when the zoom changed in it (GFX-VIEW-3.3).
 const DIRECTION_EASE_ZOOMED: f32 = 0.9;
 const DIRECTION_EASE: f32 = 0.4;
 
@@ -802,9 +798,9 @@ pub struct CameraRig {
     last_zoom: Option<u8>,
     /// The camera's position of the last update.
     last_eye: Option<[f32; 3]>,
-    /// GFX-VIEW-3.2a: the right-button look while it lasts.
+    /// The right-button look while it lasts (GFX-VIEW-3.2a).
     look: Option<Eye>,
-    /// GFX-VIEW-3.6 e: a scripted move (camera mode 5) while it runs.
+    /// A scripted move (camera mode 5) while it runs (GFX-VIEW-3.6 e).
     scripted: bool,
 }
 
@@ -847,10 +843,10 @@ impl CameraRig {
         rig
     }
 
-    /// GFX-VIEW-3.3 (corrected, play test 10): a jump to the field at
-    /// (x, z): the target at x and z - 18 (its y follows the floor), yaw
-    /// and yaw target 0, the base direction north. The zoom is the
-    /// caller's (a game start and H set 3, a scripted move 2).
+    /// GFX-VIEW-3.3: a jump to the field at (x, z): the target at x and z - 18
+    /// (its y follows the floor), yaw and yaw target 0, the base direction
+    /// north. The zoom is the caller's (a game start and H set 3, a scripted
+    /// move 2).
     pub fn jump_to(&mut self, x: f32, z: f32) {
         self.target[0] = x;
         self.target[2] = z - JUMP_Z_OFFSET;
@@ -871,12 +867,12 @@ impl CameraRig {
         self.scripted = true;
     }
 
-    /// GFX-VIEW-3.6 e: whether a scripted move runs.
+    /// Whether a scripted move runs (GFX-VIEW-3.6 e).
     pub fn moving(&self) -> bool {
         self.scripted
     }
 
-    /// GFX-VIEW-3.2: rotate-left and rotate-right.
+    /// Rotate-left and rotate-right (GFX-VIEW-3.2).
     pub fn rotate_left(&mut self) {
         self.yaw_target = if self.yaw_target == YAW_RIGHT {
             0.0
@@ -893,7 +889,7 @@ impl CameraRig {
         };
     }
 
-    /// GFX-VIEW-3.2: zoom in and out by one step within 0 to 4.
+    /// Zoom in and out by one step within 0 to 4 (GFX-VIEW-3.2).
     pub fn zoom_in(&mut self) {
         self.zoom = self.zoom.saturating_sub(1);
     }
@@ -902,8 +898,8 @@ impl CameraRig {
         self.zoom = (self.zoom + 1).min(MAX_ZOOM);
     }
 
-    /// GFX-VIEW-3.3: pitch by zoom: the truncated zoom picks -0.3 / -0.6 /
-    /// -0.8 in the normal camera (Q-205 a answered).
+    /// GFX-VIEW-3.3: pitch by zoom: the truncated zoom picks -0.3 / -0.6 / -0.8
+    /// in the normal camera (Q-205 a).
     pub fn pitch(&self) -> f32 {
         match self.zoom {
             0 => ZOOM0_PITCH,
@@ -927,7 +923,7 @@ impl CameraRig {
         [h * (c * bx - s * bz), p, h * (c * bz + s * bx)]
     }
 
-    /// GFX-VIEW-3.2: the horizontal view direction and its right side.
+    /// The horizontal view direction and its right side (GFX-VIEW-3.2).
     pub fn axes(&self) -> ([f32; 2], [f32; 2]) {
         let [x, _, z] = self.direction();
         let length = x.hypot(z).max(1e-6);
@@ -974,10 +970,10 @@ impl CameraRig {
         self.look.is_some()
     }
 
-    /// GFX-VIEW-3.2a a: the mouse's movement (a fraction of the window a
-    /// frame) turns the view at once: yaw -10 dx radians about the vertical
-    /// axis (to the right for dx > 0), then 6 dy added to the vertical
-    /// component, clamped to +-0.9, and the direction normalised.
+    /// The mouse's movement (a fraction of the window a frame) turns the view
+    /// at once: yaw -10 dx radians about the vertical axis (to the right for
+    /// dx > 0), then 6 dy added to the vertical component, clamped to +-0.9, and
+    /// the direction normalised (GFX-VIEW-3.2a a).
     pub fn look_turn(&mut self, dx: f32, dy: f32) {
         let Some(look) = &mut self.look else { return };
         let [x, y, z] = look.direction;
@@ -1005,8 +1001,8 @@ impl CameraRig {
         }
     }
 
-    /// GFX-VIEW-3.3: one frame of the view update: the target's height
-    /// from the ground around it, the yaw easing and the camera position.
+    /// One frame of the view update: the target's height from the ground around
+    /// it, the yaw easing and the camera position (GFX-VIEW-3.3).
     pub fn update(&mut self, heights: &impl Heights) -> Eye {
         let [tx, _, tz] = self.target;
         let around = [
@@ -1112,20 +1108,20 @@ impl CameraRig {
     }
 }
 
-/// GFX-VIEW-3.2: the key pan step of a frame: min(1, dt x 25) x (5 s)^2,
-/// moved twice that along an axis.
+/// The key pan step of a frame: min(1, dt x 25) x (5 s)^2, moved twice that
+/// along an axis (GFX-VIEW-3.2).
 pub fn key_step(dt: f32, speed: f32) -> f32 {
     (dt * 25.0).min(1.0) * (5.0 * speed).powi(2)
 }
 
-/// GFX-VIEW-3.2a b: the look's arrow step of a frame, the key step without
-/// its min(1, ...) clamp: dt x 25 x (5 s)^2, moved twice that.
+/// The look's arrow step of a frame, the key step without its min(1, ...)
+/// clamp: dt x 25 x (5 s)^2, moved twice that (GFX-VIEW-3.2a b).
 pub fn look_step(dt: f32, speed: f32) -> f32 {
     dt * 25.0 * (5.0 * speed).powi(2)
 }
 
-/// GFX-VIEW-3.2: the middle-button drag factor 40 x (10 s)^2 per unit of
-/// mouse movement.
+/// The middle-button drag factor 40 x (10 s)^2 per unit of mouse movement
+/// (GFX-VIEW-3.2).
 pub fn drag_factor(speed: f32) -> f32 {
     40.0 * (10.0 * speed).powi(2)
 }
@@ -1216,7 +1212,7 @@ pub fn ray_hit(
     None
 }
 
-/// GFX-OBJ-2.3: how far a ground decal lies above the terrain.
+/// How far a ground decal lies above the terrain (GFX-OBJ-2.3).
 pub const DECAL_LIFT: f32 = 0.01;
 
 /// A mesh in the game frame: positions, normals, uvs and triangle indices.

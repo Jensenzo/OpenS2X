@@ -78,8 +78,8 @@ impl Texts {
         }
     }
 
-    /// UI-GAME-1.3: the text of a label: a `!key` with an entry gives the
-    /// entry, anything else is shown unchanged.
+    /// The text of a label: a `!key` with an entry gives the entry, anything
+    /// else is shown unchanged (UI-GAME-1.3).
     pub fn get<'a>(&'a self, label: &'a str) -> &'a str {
         if label.starts_with('!') {
             self.entries.get(label).map_or(label, String::as_str)

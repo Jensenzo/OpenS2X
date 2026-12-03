@@ -43,7 +43,7 @@ picture | docs/images/fidelity.svg | . | the README's fidelity chart, drawn by s
 # The working process (kind process) where it is a record, not a page to read
 process | specs/* | . | the specifications are the investigation's record: each rule cites the run, finding or observation behind it (specs/OBSERVED.md names who observed the original), so a reader can weigh its evidence
 process | crates/app/tests/public_check.rs | . | the check's own tests name the process words to see them refused
-process | crates/* | ^F\d+$ | code comments cite the play-test finding a change answered, as a rule cites its evidence; the pages a stranger reads (README, docs, the changelog) carry none
+process | crates/viewer/src/tools/bench.rs | ^F24$ | the key the benchmark holds, no finding
 process | LICENSE | ^Jens$ | the copyright holder's name in the licence's notice
 process | scripts/metrics.py | ^Jens$ | the specs' evidence level "observed by Jens" (specs/INVENTORY.md), which the metrics count by that name
 #

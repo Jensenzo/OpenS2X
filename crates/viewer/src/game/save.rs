@@ -22,9 +22,9 @@ use s2_sim::World;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AutosaveClock {
     last: Option<u64>,
-    /// FMT-SAV-5.2, UI-GAME-11.1: the `!Autosave...` messages (kind 7)
-    /// posted to the human player, which the messages window lists with the
-    /// simulation's.
+    /// The `!Autosave...` messages (kind 7) posted to the human player, which
+    /// the messages window lists with the simulation's (FMT-SAV-5.2,
+    /// UI-GAME-11.1).
     pub(crate) messages: Vec<s2_sim::Message>,
 }
 
@@ -52,8 +52,8 @@ impl AutosaveClock {
         self.messages.clear();
     }
 
-    /// FMT-SAV-5.2: the message `!Autosave...` (kind 7, no field) to the
-    /// human player at `tick`, shown for the 36 000 ticks of UI-GAME-11.2.
+    /// The message `!Autosave...` (kind 7, no field) to the human player at
+    /// `tick`, shown for the 36 000 ticks of UI-GAME-11.2 (FMT-SAV-5.2).
     pub(crate) fn post(&mut self, tick: u64) {
         self.messages.push(s2_sim::Message {
             tick,
@@ -113,13 +113,13 @@ impl LoadCheck {
     }
 }
 
+/// FMT-SAV-5.2, UI-GAME-11.1: the periodic autosave's message (kind 7).
+pub(crate) const AUTOSAVE_MESSAGE: &str = "Autosave...";
+
 /// Whether this run saves its game by itself (FMT-SAV-5.2, 5.3): a game,
 /// not a picture of one (`--shot`, `--compare`), in the game program, or
 /// in the map viewer with a save folder of its own (`--save-dir`), so a
 /// developer's run never writes the player's autosave.
-/// FMT-SAV-5.2, UI-GAME-11.1: the periodic autosave's message (kind 7).
-pub(crate) const AUTOSAVE_MESSAGE: &str = "Autosave...";
-
 pub(crate) fn autosaves(viewer: &crate::game::Viewer) -> bool {
     viewer.real_game
         && viewer.world.is_some()
@@ -128,8 +128,8 @@ pub(crate) fn autosaves(viewer: &crate::game::Viewer) -> bool {
         && (viewer.program_game || crate::menus::menu::save_folder_set())
 }
 
-/// SET-2.1: the autosave interval, seconds of game time (0: off): the
-/// profile's, or `--autosave`'s for this run.
+/// The autosave interval, seconds of game time (0: off): the profile's, or
+/// `--autosave`'s for this run (SET-2.1).
 pub(crate) fn interval(viewer: &crate::game::Viewer, menu: &crate::menus::menu::MenuState) -> u32 {
     viewer.autosave_interval.unwrap_or(menu.settings.autosave)
 }
@@ -267,10 +267,10 @@ mod tests {
         assert!(clock.due(200_610, 60));
     }
 
-    /// FMT-SAV-5.2 (T7), UI-GAME-11.1: the autosave posts `!Autosave...` (kind
-    /// 7, always shown, no field) to the human player; the window lists it with
-    /// the simulation's messages by arrival and for 36 000 ticks; a load
-    /// clears it.
+    /// FMT-SAV-5.2 (FMT-SAV T7), UI-GAME-11.1: the autosave posts
+    /// `!Autosave...` (kind 7, always shown, no field) to the human player; the
+    /// window lists it with the simulation's messages by arrival and for 36 000
+    /// ticks; a load clears it.
     // spec: FMT-SAV-5.2 (T7), UI-GAME-11.1, UI-GAME-11.2
     #[test]
     fn the_autosave_posts_its_message_to_the_list() {

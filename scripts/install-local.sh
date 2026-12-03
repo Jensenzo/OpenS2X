@@ -2,8 +2,8 @@
 # Installs the dist build of OpenS2X.exe for double-click play on this
 # Windows machine, from WSL:
 #   - the exe to   %USERPROFILE%\Games\s2-reborn\OpenS2X.exe (the folder
-#                  keeps the repository's name: s2-frontier's install takes
-#                  the films from it); an s2-reborn.exe from before the
+#                  keeps the repository's name: another program's install
+#                  reads the films from it); an s2-reborn.exe from before the
 #                  public name (13 Nov 2026) is removed
 #   - the game to  %USERPROFILE%\Games\S2-data\   (copied from $S2_GAME_DIR
 #                  or ~/s2/game, only on first run or with --data)

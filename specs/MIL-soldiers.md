@@ -282,7 +282,11 @@ attacking and defending are plan 4.4.
 - **MIL-SOL-6.6 Leaving.** The present soldier is released (6.2, back into the
   stock) in the tick the wanted number drops below the present number; it vanishes
   from the map in that tick (no walk). On MP_2P_Storm_Coast the computer player's
-  soldier left at trace tick 609, player 0's never (no command). Confidence: high for
+  soldier left at trace tick 609, player 0's never (no command).
+  **When he counts in the stock (added 2026-12-02, E-mil-052: the war recording and an experiment
+  build; medium, the code of his own last update was not read):** after the settlers' part of that
+  tick. A request whose turn comes earlier in the tick does not find him; one of the next ticks
+  does. Test T23. Confidence: high for
   the vanishing (measured); the computer player's reason is AI-MIL-4.6 (medium).
 ### MIL-SOL-7 Military settings (per player)
 
@@ -364,6 +368,7 @@ attacking and defending are plan 4.4.
 | T20 | 6.2 (the door wait): E-trace-019 (R6, MP_4P_Fight, players 1 .. 3 Hard), player 3's castle (26, 24), door field (25, 25); its computer player raises the castle reserve in counter 598 (`AI-military.md` AI-MIL-4.6, (598 + 15) mod 613 = 0) | the soldiers present at the door, by trace tick | 2 from 599, 3 from 629, 4 from 659, 5 from 689 (one every 30 ticks); the warehouse's take-out draw of counter 602 (ECO-DIST-1.7) is skipped for this castle (2 draws, not 3). Bringing one out every tick (5 more by 604) differs from settlers 600 and generator 603; with the door wait (experiment build): settlers 784, buildings 1156, generator 1660; every Storm Coast pair unchanged |
 | T21 | 4.7a, the harbour's soldier on the warehouse's flag: E-trace-037 (the Weak game again, every table from counter 62 950), soldier 97690 made in the castle (139, 52) for the harbour (144, 47)'s request 97689 (SHIP T36) | his rows from trace tick 63 124 | walking out (soldiers.23) from the door field (556 000, 208 000) in 63 124; on the castle's flag (140, 50) (560 000, 200 000) in 63 170, going-home state (soldiers.3) from then; standing in 63 170, 63 171, 63 172; the walk on towards the harbour at progress 0 in 63 173 (560 180 in 63 174). One walk from the door to the harbour passes the flag without a stop (the dense window's settlers first differ at 63 171). Experiment build: the dense window equal in settlers and buildings to its end (63 300); every other pair unchanged |
 | T22 | 4.7a, a worker for a harbour's request (E-trn-062): E-trace-043 (the Weak game, every table from counter 63 250), hunter 97739 made in the castle (139, 51) at counter 63423 for the harbour (144, 47) | his rows from trace tick 63 424 | walking out (workers.0) from the door field; on the castle's flag (140, 50) (560 000, 200 000) in trace tick 63 469, going-home state (workers.3) from then; standing in 63 469, 63 470, 63 471; the walk on towards the harbour at progress 0 in 63 472, moving from 63 473; in the harbour (workers.2) at 63 674 (recorded). One walk from the door to the harbour passes the flag without a stop (the Weak game's settlers first differed at 63 470). With the rule (experiment build): settlers 63 470 -> 65 979; the war, the Hard and Weak generators and every other pair unchanged |
+| T23 | 6.2, 6.6 (a released castle soldier and a request of the same tick; E-mil-052): the war (E-trace-019), player 3's castle 14168 on (26, 24); its soldier 14352 is last seen in counter 33 086 | the request for (36, 18), whose turn is 33 087, and the one for (42, 23) | in 33 087 he is gone and the stock holds one soldier; (36, 18) is not served in 33 087; (42, 23) is served in 33 089 (soldier 24 097 on his door walk at progress 0). Experiment build: war 33 090 / 33 620 / 33 118 -> 37 340 / 38 340 / 37 278 |
 
 ## Evidence
 
@@ -390,6 +395,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-mil-047, E-trace-037 | recording and experiment build | (session 2026-11-27 rec): soldier 97690's rows 63 124 .. 63 180 in E-trace-037's dense window | MIL-SOL-4.7a, T21 |
 | E-trn-062, E-trace-043 | recording, experiment build | (session 2026-11-28 rec): E-trace-043 settlers table, hunter 97739 counters 63 423 .. 63 673 | MIL-SOL-4.7a for every settler sent for a harbour's request (T22) |
 | E-trace-002 | live read of the running game | `settlers.csv.gz` (objects 90186, 90187), `specs/traces/original.s2trace.gz` ticks 1 .. 5000 | present soldiers on the door field; player 1's gone at trace tick 609 |
+| E-mil-052, E-trace-019 | recording, code reading, experiment build | (2026-12-02): soldiers 14352 and 24 097, the stocks table | 6.2, 6.6 (T23) |
 | E-sim-001 | code reading | | soldier death outside a fight (ECO-WORK-6) |
 | E-trace-013 | live read of the running game | TRACED plan R3, recorded 2026-10-27 from 01:18, MP_2P_Storm_Coast, player 1 computer Hard, every tick from counter 0, heap dumps every 500 | the Hard game tick by tick (T19) |
 | data | script | `military.lua`, `Jobs.lua`, `buildings.lua` | health, fighting time, soldier ids and cost, limits |

@@ -22,8 +22,8 @@ fn hq(world: &World, player: PlayerId) -> (u32, u32) {
 
 // AI-MISC T6: at game creation the profile is set, the home recorded and
 // the headquarters announced: one cell; the headquarters is a depot
-// (AI-CON-1.1, corrected 2026-10-24), so the depot marker set at the cell's
-// creation is cleared again (AI-CON-1.6).
+// (AI-CON-1.1), so the depot marker set at the cell's creation is cleared again
+// (AI-CON-1.6).
 // spec: AI-MISC-2.1, AI-MISC-2.2, AI-CON-1.1, AI-CON-1.6 (T6)
 #[test]
 fn activation_records_home_and_announces_the_headquarters() {
@@ -343,15 +343,14 @@ fn a_run_with_the_ai_on_is_deterministic() {
     assert_eq!(run(), run());
 }
 
-// AI-CON T82 (AI-CON-1.1, corrected 2026-10-29): a cell's corner fields are
-// its origin and the origins of the next cells to the right and below,
-// (16 cx + 16, ...), not its square's own last row and column. With the
-// headquarters on (20, 25), none of cell (0, 0)'s own corners (0, 0),
-// (15, 0), (0, 15), (15, 15) is the player's, but (16, 16) is: the cell
-// counts as owned.
+// AI-CON T82 (AI-CON-1.1): a cell's corner fields are its origin and the
+// origins of the next cells to the right and below, (16 cx + 16, ...), not its
+// square's own last row and column. With the headquarters on (20, 25), none of
+// cell (0, 0)'s own corners (0, 0), (15, 0), (0, 15), (15, 15) is the player's,
+// but (16, 16) is: the cell counts as owned.
 // spec: AI-CON-1.1 (AI-CON T82)
 #[test]
-fn t82_a_cells_corners_are_the_next_cells_origins() {
+fn a_cells_corners_are_the_next_cells_origins() {
     use s2_sim::GameSetup;
     let setup = GameSetup {
         players: vec![(P0, (20, 25))],
@@ -372,10 +371,10 @@ fn t82_a_cells_corners_are_the_next_cells_origins() {
     assert!(!crate::cells::corner_owned(&world, P0, (3, 3)));
 }
 
-// AI-2.4a (Q-376, AI-overview T83 in AI-construction.md): the construction
-// system's run does its inner parts first (the ship construction between
-// the forester and the hunter), then one last step: the 50-tick step while
-// no order is executing, else the executing order's step.
+// AI-2.4a (AI-overview T83 in AI-construction.md): the construction system's
+// run does its inner parts first (the ship construction between the forester
+// and the hunter), then one last step: the 50-tick step while no order is
+// executing, else the executing order's step.
 // spec: AI-2.4, AI-2.4a (AI-CON T83)
 #[test]
 fn the_executing_order_steps_after_the_construction_parts() {

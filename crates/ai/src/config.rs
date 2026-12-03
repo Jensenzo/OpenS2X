@@ -19,7 +19,7 @@ pub enum Mode {
     Aggressive,
 }
 
-/// AI-1.2: one row of the profile table.
+/// One row of the profile table (AI-1.2).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Profile {
     pub mode: Mode,
@@ -34,7 +34,7 @@ pub struct Profile {
     pub coin_arrangement: bool,
 }
 
-/// AI-1.3: `bp_setAiScore` and `bp_setAiThreat` of a building type.
+/// `bp_setAiScore` and `bp_setAiThreat` of a building type (AI-1.3).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Weights {
     pub score: i64,
@@ -62,7 +62,7 @@ pub struct Names {
     pub boat: u32,
     pub ship: u32,
     pub corn: u32,
-    /// AI-CON-1.1c: the underground resource the resource map leaves out.
+    /// The underground resource the resource map leaves out (AI-CON-1.1c).
     pub water: u32,
     /// The ware `donkey` and the settler `good_donkey`.
     pub donkey: u32,
@@ -143,7 +143,7 @@ impl Default for Names {
     }
 }
 
-/// Hook W12 (`docs/extending.md`, "The computer players and a project's
+/// A project's types and the computer players (`docs/extending.md`, "The computer players and a project's
 /// type"): a project's building type the computer players build for a
 /// square good none of their cells offers a square for, read from the
 /// overlay's `reborn.bp_setAiAlternative`. Not part of the original game.
@@ -160,8 +160,8 @@ pub struct AiAlternative {
     pub most: u32,
 }
 
-/// AI-MIL-1.1 (T25): the military-map score of a building type without
-/// `bp_setAiScore`.
+/// The military-map score of a building type without `bp_setAiScore`
+/// (AI-MIL-1.1).
 pub const DEFAULT_AI_SCORE: i64 = 20;
 
 /// The rules the computer opponent runs on.
@@ -185,21 +185,18 @@ pub struct AiConfig {
     /// AI-CON-1.5 flags of a good.
     pub deposits_goods: Vec<u32>,
     pub fields_goods: Vec<u32>,
-    /// ECO-PROD-7: the tool of each of the 12 slots.
+    /// The tool of each of the 12 slots (ECO-PROD-7).
     pub tool_slots: Vec<u32>,
-    /// AI-CON-3.3 (T77, Q-371): the settler goods (the professions and
-    /// soldiers; goods of type Settler), never a consumer good. The ware
-    /// groups (food, tools, weapons, ship, donkey) are consumers.
+    /// AI-CON-3.3: the settler goods (the professions and soldiers; goods of
+    /// type Settler), never a consumer good. The ware groups (food, tools,
+    /// weapons, ship, donkey) are consumers.
     pub settler_goods: Vec<u32>,
-    /// Hook W12: the building types a project's overlay created; they stay
+    /// The building types a project's overlay created; they stay
     /// out of the producer tables. Empty for the original's rules.
     pub project_types: BTreeSet<u32>,
-    /// Hook W12: the alternative producers, by the good they stand in for.
+    /// The alternative producers, by the good they stand in for.
     /// Empty for the original's rules and every overlay without one.
     pub alternatives: BTreeMap<u32, AiAlternative>,
-    /// Hook W25: when the computer players use the project's rules
-    /// (deepening, paving, recipes). Empty for the original's rules.
-    pub project_rules: s2_rules::model::AiProjectRules,
     /// Index of a building type id in `sim.building_types`.
     type_index: BTreeMap<u32, usize>,
 }
@@ -207,6 +204,7 @@ pub struct AiConfig {
 impl AiConfig {
     /// Read the weights and profiles of `rules`; `sim` is
     /// `rules.sim_rules()`.
+    #[expect(clippy::too_many_lines)]
     pub fn new(rules: &RuleSet, sim: &Rules) -> Self {
         let id = |name: &str| rules.id_named(name).unwrap_or(NONE);
         let names = Names {
@@ -282,8 +280,8 @@ impl AiConfig {
                 (
                     b.id,
                     Weights {
-                        // AI-MIL-1.1 (T25): a type without bp_setAiScore
-                        // scores 20, the type's default; the threat's is 0.
+                        // AI-MIL-1.1: a type without bp_setAiScore scores 20,
+                        // the type's default; the threat's is 0.
                         score: b.ai_score.unwrap_or(DEFAULT_AI_SCORE),
                         threat: b.ai_threat.unwrap_or(0),
                     },
@@ -298,7 +296,7 @@ impl AiConfig {
         let mut goods: Vec<u32> = rules.goods.iter().map(|g| g.id).collect();
         goods.sort_unstable();
         let mut config = Self::assemble(profiles, names, weights, priority, goods, sim);
-        // W12: a project's types and alternatives (none in the original's
+        // A project's types and alternatives (none in the original's
         // rules, so the tables stay as assembled). Two types for one good:
         // the lower type id's.
         let mut alternatives = BTreeMap::new();
@@ -320,12 +318,10 @@ impl AiConfig {
         if !rules.project_buildings.is_empty() || !alternatives.is_empty() {
             config.set_project(rules.project_buildings.clone(), alternatives);
         }
-        // W25: none in the original's rules.
-        config.project_rules = rules.ai_project.clone();
         config
     }
 
-    /// Hook W12: a project's building types (left out of the producer
+    /// A project's building types (left out of the producer
     /// tables, which are built again) and its alternative producers.
     pub fn set_project(
         &mut self,
@@ -369,7 +365,6 @@ impl AiConfig {
                 .collect(),
             project_types: BTreeSet::new(),
             alternatives: BTreeMap::new(),
-            project_rules: Default::default(),
             type_index: sim
                 .building_types
                 .iter()
@@ -386,7 +381,7 @@ impl AiConfig {
     /// order, among the mines and the fisher whose products include the
     /// good; the normal table the first among all other types. Flesh has the
     /// slaughterhouse in the normal table and no mine entry. AI-CON-1.5:
-    /// goods flags. Hook W12: a project's types are in neither table.
+    /// goods flags. A project's types are in neither table.
     fn build_tables(&mut self) {
         let n = self.names.clone();
         let mut types: Vec<&BuildingType> = self
@@ -425,7 +420,7 @@ impl AiConfig {
 
     /// AI-1.3 score and threat of a building type.
     pub fn weights_of(&self, building_type: u32) -> Weights {
-        // AI-MIL-1.1 (T25): a type's defaults, score 20 and threat 0.
+        // AI-MIL-1.1: a type's defaults, score 20 and threat 0.
         self.weights
             .get(&building_type)
             .copied()
@@ -479,7 +474,7 @@ impl AiConfig {
         }
     }
 
-    /// AI-CON-1.5: "resource goods": deposits or fields goods except corn.
+    /// "resource goods": deposits or fields goods except corn (AI-CON-1.5).
     pub fn is_resource_good(&self, good: u32) -> bool {
         good != self.names.corn
             && (self.deposits_goods.contains(&good) || self.fields_goods.contains(&good))
@@ -494,15 +489,9 @@ impl AiConfig {
     }
 
     /// The inputs of one product `product` of building type `building`: the
-    /// first recipe of a project's recipe set for the type (hook W20,
-    /// `s2_sim::Rules::recipe_sets`: the one a building works until a
-    /// player chooses another, which the computer players never do), else
-    /// its recipe (hook H6, `s2_sim::Rules::recipes`), else the product's
-    /// [`inputs`](Self::inputs). The original's rules have neither.
+    /// type's own recipe (`s2_sim::Rules::recipes`, a project's), else the
+    /// product's [`inputs`](Self::inputs).
     pub fn type_inputs(&self, building: u32, product: u32) -> &[(u32, u32)] {
-        if let Some(first) = self.sim.recipe_sets.get(&building).and_then(|s| s.first()) {
-            return &first.inputs;
-        }
         self.sim
             .recipes
             .get(&building)

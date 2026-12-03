@@ -46,9 +46,10 @@ pub enum ScriptEvent {
     Warning(String),
 }
 
-/// ECO-HQ-2.2, CAM-4.3, UI-SETUP-2.4: the start resources setting of a map of
-/// kind `kind` (CAM-1.1): written at each start, so nothing carries over from an
-/// earlier game: 1 (x 2) for a campaign mission, 2 (x 4) for a tutorial lesson.
+/// The start resources setting of a map of kind `kind` (CAM-1.1): written at
+/// each start, so nothing carries over from an earlier game: 1 (x 2) for a
+/// campaign mission, 2 (x 4) for a tutorial lesson (ECO-HQ-2.2, CAM-4.3,
+/// UI-SETUP-2.4).
 pub fn start_resources(kind: u8) -> u8 {
     match kind {
         2 => 2,
@@ -119,8 +120,8 @@ fn campaign_players(kinds: &[i32], records: &[[i32; 4]], starts: usize) -> Vec<S
         .collect()
 }
 
-/// GFX-OBJ-2.11, FMT-S2M-2.6: the colour of each player index, its own unless
-/// the players say otherwise.
+/// The colour of each player index, its own unless the players say otherwise
+/// (GFX-OBJ-2.11, FMT-S2M-2.6).
 pub fn colours(players: &[SetupPlayer]) -> [u8; 8] {
     let mut colours = std::array::from_fn(|i| i as u8);
     for p in players {
@@ -154,8 +155,8 @@ pub fn mission_of(map: &Map) -> Mission {
     Mission::new(target.min(4), triggers)
 }
 
-/// CAM-1.1: the kind of a map by its folder: 1 campaign, 2 tutorial, 0 a
-/// free game.
+/// The kind of a map by its folder: 1 campaign, 2 tutorial, 0 a free game
+/// (CAM-1.1).
 pub fn map_kind(map: &Path) -> u8 {
     let folder = map
         .parent()
@@ -214,9 +215,9 @@ pub struct MissionScript {
     /// Lua instructions run in the present call ([`INSTRUCTION_LIMIT`]).
     used: Rc<Cell<u64>>,
     out: Rc<RefCell<Vec<ScriptEvent>>>,
-    /// The globals before the script ran (the property names, `menu`,
-    /// `triggers`): not the script's variables.
-    builtins: std::collections::HashSet<String>,
+    /// The values stored by `sd_setValue`, the only variables a save keeps
+    /// (FMT-SAV-3.12a).
+    values: Rc<RefCell<std::collections::BTreeMap<String, f64>>>,
 }
 
 impl std::fmt::Debug for MissionScript {
@@ -260,8 +261,8 @@ pub const INSTRUCTION_LIMIT: u64 = 50_000_000;
 const HOOK_EVERY: u32 = 10_000;
 
 impl MissionScript {
-    /// CAM-1.1, 1.5: load `code` (named `name` in errors) with the property
-    /// scripts' good and building names as globals.
+    /// Load `code` (named `name` in errors) with the property scripts' good and
+    /// building names as globals (CAM-1.1, 1.5).
     pub fn load(code: &[u8], name: &str, rules: &RuleSet) -> Result<Self, ScriptError> {
         let lua = Lua::new_with(StdLib::NONE, LuaOptions::default())?;
         // CAM-1.1: the properties scripts' state, in which no standard
@@ -290,7 +291,23 @@ impl MissionScript {
             }
             install(&lua, &out)?;
         }
-        let builtins = global_names(&lua);
+        // FMT-SAV-3.12a (Q-100 b): `sd_setValue(name, number)` stores a value
+        // the save keeps; `sd_getValue(name)` reads it back, 0 when unknown.
+        let values = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+        {
+            let store = Rc::clone(&values);
+            let set = lua.create_function(move |_, (name, value): (String, f64)| {
+                store.borrow_mut().insert(name, value);
+                Ok(())
+            })?;
+            let store = Rc::clone(&values);
+            let get = lua.create_function(move |_, name: String| {
+                Ok(store.borrow().get(&name).copied().unwrap_or(0.0))
+            })?;
+            let globals = lua.globals();
+            globals.set("sd_setValue", set)?;
+            globals.set("sd_getValue", get)?;
+        }
         lua.load(code)
             .set_name(format!("@{name}"))
             .set_mode(ChunkMode::Text)
@@ -299,46 +316,31 @@ impl MissionScript {
             lua,
             used,
             out,
-            builtins,
+            values,
         })
     }
 
-    /// FMT-SAV-3.12, CAM-1.1: the script's variables a save keeps, as
-    /// (name, `u32` value) pairs in name order. Which globals the original
-    /// keeps is Q-100 b; here every global the script set to a whole
-    /// number from 0 to 2^32 - 1 (other values, tables and functions are
-    /// not kept).
+    /// FMT-SAV-3.12a (Q-100 b): the script's variables a save keeps: only the
+    /// values stored through `sd_setValue`, as (name, `u32` value) pairs in
+    /// name order (the save's whole numbers from 0 to 2^32 - 1). Plain Lua
+    /// globals are never saved: no shipped script calls `sd_setValue`, so a
+    /// shipped mission's list is empty.
     pub fn variables(&self) -> Vec<(String, u32)> {
-        let mut out: Vec<(String, u32)> = self
-            .lua
-            .globals()
-            .pairs::<Value, Value>()
-            .flatten()
-            .filter_map(|(key, value)| {
-                let Value::String(key) = key else { return None };
-                let key = key.to_str().ok()?.to_string();
-                if self.builtins.contains(&key) {
-                    return None;
-                }
-                let n = match value {
-                    Value::Integer(i) => i as f64,
-                    Value::Number(n) => n,
-                    _ => return None,
-                };
-                (n.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&n))
-                    .then_some((key, n as u32))
-            })
-            .collect();
-        out.sort();
-        out
+        self.values
+            .borrow()
+            .iter()
+            .filter(|(_, n)| n.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(*n))
+            .map(|(k, &n)| (k.clone(), n as u32))
+            .collect()
     }
 
-    /// FMT-SAV-3.12, CAM-1.1: a save's variables set again after the
-    /// script was loaded.
+    /// FMT-SAV-3.12a, CAM-1.1: a save's values restored for `sd_getValue`
+    /// after the script was loaded again; nothing else is touched (its
+    /// globals hold what its own top level assigns).
     pub fn set_variables(&self, variables: &[(String, u32)]) -> Result<(), ScriptError> {
-        let globals = self.lua.globals();
+        let mut values = self.values.borrow_mut();
         for (name, value) in variables {
-            globals.set(name.as_str(), f64::from(*value))?;
+            values.insert(name.clone(), f64::from(*value));
         }
         Ok(())
     }
@@ -394,19 +396,8 @@ impl MissionScript {
     }
 }
 
-/// The names of the state's globals.
-fn global_names(lua: &Lua) -> std::collections::HashSet<String> {
-    lua.globals()
-        .pairs::<Value, Value>()
-        .flatten()
-        .filter_map(|(key, _)| match key {
-            Value::String(s) => s.to_str().ok().map(|s| s.to_string()),
-            _ => None,
-        })
-        .collect()
-}
-
 /// The `menu` and `triggers` tables (CAM-1.3, 1.4).
+#[expect(clippy::too_many_lines)]
 fn install(lua: &Lua, out: &Rc<RefCell<Vec<ScriptEvent>>>) -> mlua::Result<()> {
     let menu = lua.create_table()?;
     let text = |event: fn(String) -> ScriptEvent| {
@@ -544,7 +535,7 @@ fn install(lua: &Lua, out: &Rc<RefCell<Vec<ScriptEvent>>>) -> mlua::Result<()> {
 mod start_tests {
     use super::*;
 
-    // spec: CAM-3.1a (T12)
+    // spec: CAM-3.1a (CAM T12)
     #[test]
     fn the_start_settings_give_the_target() {
         // A campaign mission 4, a lesson 0, a free game its chosen entry,
@@ -675,7 +666,7 @@ end
                 ScriptEvent::AddPicture("ui_briefing_screen_1".into()),
             ]
         );
-        // T2 (script side)
+        // CAM T2 (script side)
         assert_eq!(
             script.on_trigger("Region_K").unwrap(),
             vec![
@@ -799,25 +790,42 @@ player0 = 0
         );
     }
 
-    // FMT-SAV-3.12, CAM-1.1: the script's numbers are its variables a save
-    // keeps; set again on a script loaded anew, they are as saved.
-    // spec: FMT-SAV-3.12, CAM-1.1
+    // FMT-SAV-3.12a (FMT-SAV T18, Q-100 b): a script that stores `stage` = 3
+    // through `sd_setValue` and keeps plain globals: the save keeps the one
+    // pair (`stage`, 3); after a load `sd_getValue("stage")` gives 3, an
+    // unknown name 0, and the plain globals start from the script's own values.
+    // A script without `sd_setValue` (every shipped one) saves an empty list.
+    // spec: FMT-SAV-3.12a (T18), CAM-1.1
     #[test]
-    fn script_variables_are_kept() {
+    fn only_sd_set_values_are_kept() {
         let code = b"step = 3 big = 7.5 done = false label = 'x' t = {} \
-            function onLogicTick(s) step = step + 1 end";
+            function onLogicTick(s) step = step + 1 sd_setValue('stage', step) \
+            got = sd_getValue('stage') none = sd_getValue('never') end";
         let script = MissionScript::load(code, "v.lua", &rules()).unwrap();
-        assert_eq!(script.variables(), [("step".to_owned(), 3)]);
+        assert!(script.variables().is_empty(), "plain globals are not kept");
         script.on_logic_tick(1).unwrap();
         script.on_logic_tick(2).unwrap();
         let saved = script.variables();
-        assert_eq!(saved, [("step".to_owned(), 5)]);
-        // The property names are not variables, even when a number.
-        assert!(!saved.iter().any(|(n, _)| n == "guardHouse"));
+        assert_eq!(saved, [("stage".to_owned(), 5)]);
         let again = MissionScript::load(code, "v.lua", &rules()).unwrap();
         again.set_variables(&saved).unwrap();
         assert_eq!(again.variables(), saved);
-        again.on_logic_tick(3).unwrap();
-        assert_eq!(again.variables(), [("step".to_owned(), 6)]);
+        let get = |s: &MissionScript, name: &str| s.lua.globals().get::<f64>(name).unwrap();
+        assert_eq!(get(&again, "step"), 3.0, "the script's own value");
+        let read: f64 = again
+            .lua
+            .load("return sd_getValue('stage')")
+            .eval()
+            .unwrap();
+        assert_eq!(read, 5.0);
+        let none: f64 = again
+            .lua
+            .load("return sd_getValue('never')")
+            .eval()
+            .unwrap();
+        assert_eq!(none, 0.0);
+        // A script that never stores a value: an empty list.
+        let plain = MissionScript::load(b"player0 = 0 player1 = 1", "p.lua", &rules()).unwrap();
+        assert!(plain.variables().is_empty());
     }
 }

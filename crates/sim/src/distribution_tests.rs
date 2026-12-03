@@ -191,10 +191,9 @@ fn mines_world(kinds: &[u32], good: u32) -> World {
     w
 }
 
-// ECO-DIST T1
-// spec: ECO-DIST-2.1, ECO-DIST-2.3 (T1)
+// spec: ECO-DIST-2.1, ECO-DIST-2.3 (ECO-DIST T1)
 #[test]
-fn t1_grain_picks() {
+fn grain_picks() {
     let mut w = grain_world();
     assert_eq!(
         picks(&mut w, 0, GRAIN, 13),
@@ -216,10 +215,9 @@ fn t1_grain_picks() {
     );
 }
 
-// ECO-DIST T2
-// spec: ECO-DIST-2.3 (T2)
+// spec: ECO-DIST-2.3 (ECO-DIST T2)
 #[test]
-fn t2_grain_shares() {
+fn grain_shares() {
     let mut w = grain_world();
     let picked = picks(&mut w, 0, GRAIN, 1300);
     let n = |kind| picked.iter().filter(|&&k| k == kind).count();
@@ -229,10 +227,9 @@ fn t2_grain_shares() {
     );
 }
 
-// ECO-DIST T3
-// spec: ECO-DIST-2.1, ECO-DIST-2.3 (T3)
+// spec: ECO-DIST-2.1, ECO-DIST-2.3 (ECO-DIST T3)
 #[test]
-fn t3_food_picks_and_shares() {
+fn food_picks_and_shares() {
     let kinds = [GOLD_MINE, IRON_MINE, COAL_MINE, STONE_MINE];
     let mut w = mines_world(&kinds, FISH);
     assert_eq!(
@@ -251,10 +248,9 @@ fn t3_food_picks_and_shares() {
     );
 }
 
-// ECO-DIST T4
-// spec: ECO-DIST-2.3, ECO-DIST-2.4 (T4)
+// spec: ECO-DIST-2.3, ECO-DIST-2.4 (ECO-DIST T4)
 #[test]
-fn t4_only_present_entries_win() {
+fn only_present_entries_win() {
     let mut w = mines_world(&[COAL_MINE, GOLD_MINE], BREAD);
     assert_eq!(
         picks(&mut w, 4, BREAD, 8),
@@ -262,10 +258,9 @@ fn t4_only_present_entries_win() {
     );
 }
 
-// ECO-DIST T5
-// spec: ECO-DIST-2.3 (T5)
+// spec: ECO-DIST-2.3 (ECO-DIST T5)
 #[test]
-fn t5_coal_picks() {
+fn coal_picks() {
     let mut w = mines_world(&[ARMORY, SMELTER, MINT], COAL);
     assert_eq!(
         picks(&mut w, 5, COAL, 12),
@@ -273,10 +268,9 @@ fn t5_coal_picks() {
     );
 }
 
-// ECO-DIST T6
-// spec: ECO-DIST-2.2 (T6)
+// spec: ECO-DIST-2.2 (ECO-DIST T6)
 #[test]
-fn t6_weight_has_a_floor() {
+fn weight_has_a_floor() {
     let mut w = grain_world();
     apply_all(
         &mut w,
@@ -300,10 +294,9 @@ fn t6_weight_has_a_floor() {
     assert_eq!(r, Err(Rejection::NoSuchSetting));
 }
 
-// ECO-DIST T7
-// spec: ECO-DIST-2.2 (T7)
+// spec: ECO-DIST-2.2 (ECO-DIST T7)
 #[test]
-fn t7_reset_clears_accumulators() {
+fn reset_clears_accumulators() {
     let mut w = grain_world();
     picks(&mut w, 0, GRAIN, 13);
     apply_all(
@@ -318,9 +311,9 @@ fn t7_reset_clears_accumulators() {
 }
 
 // ECO-DIST T8: fish and bread are served from the one food table.
-// spec: ECO-DIST-2.1, ECO-DIST-2.3 (T8)
+// spec: ECO-DIST-2.1, ECO-DIST-2.3 (ECO-DIST T8)
 #[test]
-fn t8_fish_and_bread_use_the_food_table() {
+fn fish_and_bread_use_the_food_table() {
     let mut w = game(&[(HELPER, 26)]);
     consumer(&mut w, IRON_MINE, (14, 10), BREAD);
     consumer(&mut w, COAL_MINE, (14, 13), FISH);
@@ -352,10 +345,9 @@ fn construction_key_is_one_type() {
     assert_ne!(first, second);
 }
 
-// ECO-DIST T9
-// spec: ECO-DIST-4.1, ECO-DIST-4.2 (T9)
+// spec: ECO-DIST-4.1, ECO-DIST-4.2 (ECO-DIST T9)
 #[test]
-fn t9_move_rank() {
+fn a_priority_move_changes_the_ranks_between() {
     let mut w = game(&[(HELPER, 26)]);
     apply_all(
         &mut w,
@@ -395,7 +387,7 @@ fn t9_move_rank() {
 // yet its oldest plank order is chosen.
 // spec: ECO-DIST-3.3a (ECO-DIST T24)
 #[test]
-fn t24_list_0_orders_by_the_plain_rule() {
+fn list_0_orders_by_the_plain_rule() {
     let (mut w, depot, _) = depot_world(&[(HELPER, 26)]);
     assert!(w.table_of(PLANK).is_some());
     w.order(depot, PLANK);
@@ -408,14 +400,14 @@ fn t24_list_0_orders_by_the_plain_rule() {
     assert_eq!(w.pick_order(P0, PLANK, &group), Some(group[0]));
 }
 
-// ECO-DIST T26 (2.3a, E-eco-056): a list-1 plank order whose building type
-// has no entry in the planks table is never chosen: the pick is tried once
-// per entry (three here), each try adding every weight and zeroing the
-// first entry, and then no order is chosen and no stamp moves. A site's
-// plank order in the same group is chosen on the first try.
+// ECO-DIST T26 (2.3a): a list-1 plank order whose building type has no entry in
+// the planks table is never chosen: the pick is tried once per entry (three
+// here), each try adding every weight and zeroing the first entry, and then no
+// order is chosen and no stamp moves. A site's plank order in the same group is
+// chosen on the first try.
 // spec: ECO-DIST-2.3a (ECO-DIST T26), ECO-DIST-2.3
 #[test]
-fn t26_a_keyless_order_is_never_chosen() {
+fn a_keyless_order_is_never_chosen() {
     let mut w = game(&[(HELPER, 26)]);
     // The planks table as shipped: construction 1.0, metalworks 0.4,
     // shipyard 0.2 (the smelter and the mint stand in for the last two).
@@ -459,7 +451,7 @@ fn t26_a_keyless_order_is_never_chosen() {
 // the headquarters: the storehouse is served, the site's order waits.
 // spec: ECO-DIST-3.1 (ECO-DIST T23), ECO-DIST-3.3a
 #[test]
-fn t23_list_0_before_list_1() {
+fn list_0_before_list_1() {
     let (mut w, depot, _) = depot_world(&[(HELPER, 26), (PLANK, 1)]);
     let site = (14, 13);
     apply_all(&mut w, vec![place(HUT, site)]);
@@ -508,10 +500,9 @@ fn run_to_multiple(w: &mut World, period: u64) {
     }
 }
 
-// ECO-DIST T10
-// spec: ECO-DIST-1.2, ECO-DIST-1.5 (T10)
+// spec: ECO-DIST-1.2, ECO-DIST-1.5 (ECO-DIST T10)
 #[test]
-fn t10_stop_sends_the_ware_to_the_other_warehouse() {
+fn stop_sends_the_ware_to_the_other_warehouse() {
     let (mut w, depot, middle) = depot_world(&[(HELPER, 26)]);
     apply_all(
         &mut w,
@@ -531,10 +522,9 @@ fn t10_stop_sends_the_ware_to_the_other_warehouse() {
     assert!(w.warehouse_accepts(HQ, PLANK));
 }
 
-// ECO-DIST T11
 // spec: ECO-DIST-1.6 (T11), ECO-REQ-5.7 (ECO-REQ T41)
 #[test]
-fn t11_stop_redirects_a_ware_on_its_way() {
+fn stop_redirects_a_ware_on_its_way() {
     // The middle flag is nearer to the HQ than to the storehouse.
     let (mut w, depot, near) = depot_world(&[(HELPER, 26)]);
     let id = w.new_ware_at(WOOD, near, None, None);
@@ -543,7 +533,7 @@ fn t11_stop_redirects_a_ware_on_its_way() {
     // Set "stop" now: at the next t mod 3 = 0 the ware finds no next flag
     // (its warehouse no longer accepts it), at the next t mod 5 = 0 it loses
     // its destination, and at the one after it is sent to the depot
-    // (ECO-REQ-5.7 c, T41).
+    // (ECO-REQ-5.7 c, ECO-REQ T41).
     w.submit(Command::WarehouseSet {
         player: P0,
         at: HQ,
@@ -565,9 +555,9 @@ fn t11_stop_redirects_a_ware_on_its_way() {
     assert_eq!(w.ware(id).unwrap().destination, Some(w.flag_of(depot)));
 }
 
-// ECO-DIST-1.6 (revised 2026-10-24): after 200 checks the counter starts
-// again and the route is computed again; a ware that still has its way
-// keeps its destination (no re-planning every 600 ticks).
+// ECO-DIST-1.6: after 200 checks the counter starts again and the route is
+// computed again; a ware that still has its way keeps its destination (no
+// re-planning every 600 ticks).
 // spec: ECO-DIST-1.6
 #[test]
 fn recheck_counter_starts_again_after_200_checks() {
@@ -591,8 +581,7 @@ fn recheck_counter_starts_again_after_200_checks() {
         w.step();
         let ware = w.ware(id).unwrap();
         assert_eq!(ware.destination, Some(HQ_FLAG));
-        // ECO-DIST-1.6 (9d69dd5): the count reaches 200, tested before
-        // it rises.
+        // ECO-DIST-1.6: the count reaches 200, tested before it rises.
         assert!(ware.recheck <= 200 && !ware.stranded);
         started_again |= ware.recheck < last;
         last = ware.recheck;
@@ -600,14 +589,13 @@ fn recheck_counter_starts_again_after_200_checks() {
     assert!(started_again);
 }
 
-// ECO-DIST T12 (corrected 2026-10-24, Q-265): "out" on planks only, no
-// orders: a helper with one plank leaves the door at t0, t0 + 35, t0 + 70,
-// t0 + 105 and t0 + 140; the door's 30-tick wait makes the job skip the 7th
-// ticks in between without a draw (one draw per plank); the planks go to
-// the storehouse.
-// spec: ECO-DIST-1.7, ECO-DIST-1.7d (T12)
+// ECO-DIST T12: "out" on planks only, no orders: a helper with one plank leaves
+// the door at t0, t0 + 35, t0 + 70, t0 + 105 and t0 + 140; the door's 30-tick
+// wait makes the job skip the 7th ticks in between without a draw (one draw per
+// plank); the planks go to the storehouse.
+// spec: ECO-DIST-1.7, ECO-DIST-1.7d (ECO-DIST T12)
 #[test]
-fn t12_out_takes_one_unit_per_thirty_five_ticks() {
+fn out_takes_one_unit_per_thirty_five_ticks() {
     let (mut w, depot, _) = depot_world(&[(HELPER, 26), (PLANK, 5)]);
     apply_all(
         &mut w,
@@ -684,10 +672,9 @@ fn take_out_skips_a_blocked_door() {
     assert_ne!(w.rng, before);
 }
 
-// ECO-DIST T13
-// spec: ECO-DIST-1.7 (T13)
+// spec: ECO-DIST-1.7 (ECO-DIST T13)
 #[test]
-fn t13_untouched_warehouse_draws_no_random_number() {
+fn untouched_warehouse_draws_no_random_number() {
     let (mut w, _, _) = depot_world(&[(HELPER, 26)]);
     let before = w.rng.clone();
     w.take_out();
@@ -705,10 +692,9 @@ fn t13_untouched_warehouse_draws_no_random_number() {
     assert_ne!(w.rng, before);
 }
 
-// ECO-DIST T14
-// spec: ECO-DIST-1.1, ECO-DIST-1.3 (T14)
+// spec: ECO-DIST-1.1, ECO-DIST-1.3 (ECO-DIST T14)
 #[test]
-fn t14_three_clicks_cycle_the_flags() {
+fn three_clicks_cycle_the_flags() {
     let mut w = game(&[(HELPER, 26)]);
     let click = |w: &mut World| {
         apply_all(
@@ -820,10 +806,9 @@ fn wood_world() -> (World, [Point; 3]) {
     (w, at)
 }
 
-// ECO-DIST T15
-// spec: ECO-DIST-3.1, ECO-DIST-3.2, ECO-DIST-3.3, ECO-DIST-3.3b (T15)
+// spec: ECO-DIST-3.1, ECO-DIST-3.2, ECO-DIST-3.3, ECO-DIST-3.3b (ECO-DIST T15)
 #[test]
-fn t15_one_order_per_good_and_network() {
+fn one_order_per_good_and_network() {
     let (mut w, _) = wood_world();
     assert_eq!(w.orders().len(), 3);
     run_to_multiple(&mut w, 11);
@@ -883,7 +868,7 @@ fn without_a_warehouse_the_choice_goes_round_the_orders() {
 // storehouse): the headquarters sends, not the storehouse.
 // spec: ECO-REQ-5.3d (ECO-REQ T34), ECO-REQ-5.3 (b)
 #[test]
-fn t34_the_representatives_warehouse_sends() {
+fn the_representatives_warehouse_sends() {
     let mut w = game(&[(HELPER, 26)]);
     let depot = (6, 10);
     place_at(&mut w, DEPOT, depot);
@@ -967,10 +952,9 @@ fn a_claimed_ware_is_not_re_checked() {
     assert_eq!(w.ware(id).unwrap().next, Some(HQ_FLAG));
 }
 
-// ECO-DIST T16
-// spec: ECO-DIST-3.2 (T16)
+// spec: ECO-DIST-3.2 (ECO-DIST T16)
 #[test]
-fn t16_one_order_in_each_network() {
+fn one_order_in_each_network() {
     // The storehouse's network is its own: no road joins it to the HQ.
     let mut w = game(&[(HELPER, 26), (WOOD, 10)]);
     let depot = (6, 10);
@@ -993,9 +977,9 @@ fn t16_one_order_in_each_network() {
 
 // ECO-DIST T17: planks are ordered by a consumer of the table (metalworks
 // in the game).
-// spec: ECO-DIST-1.4 (T17)
+// spec: ECO-DIST-1.4 (ECO-DIST T17)
 #[test]
-fn t17_stop_does_not_stop_supplying() {
+fn stop_does_not_stop_supplying() {
     let mut w = game(&[(HELPER, 26), (PLANK, 5)]);
     consumer(&mut w, SMELTER, (14, 10), PLANK);
     let flag = w.flag_of((14, 10));
@@ -1079,9 +1063,9 @@ fn settler_out_goes_to_another_warehouse() {
 
 // ECO-DIST T20: a woodcutter taken out leaves by the door and goes to the
 // other warehouse; the door then waits 30 ticks, as after any settler sent.
-// spec: ECO-DIST-1.7a (T20)
+// spec: ECO-DIST-1.7a (ECO-DIST T20)
 #[test]
-fn t20_settler_taken_out_blocks_the_door() {
+fn settler_taken_out_blocks_the_door() {
     let (mut w, depot, _) = depot_world(&[(HELPER, 26), (WOODCUTTER, 1)]);
     apply_all(
         &mut w,
@@ -1127,7 +1111,7 @@ fn idle_road(w: &mut World, a: Point, b: Point) -> Point {
 // headquarters, the nearest warehouse of F's ware network.
 // spec: ECO-REQ-5.7, ECO-DIST-1.6, TRN-ROAD-6.6, ECO-REQ-5.1 (ECO-REQ T16a)
 #[test]
-fn t16a_a_ware_whose_road_went_loses_its_order() {
+fn a_ware_whose_road_went_loses_its_order() {
     let mut w = game(&[(HELPER, 26)]);
     let f = (13, 9);
     apply_all(&mut w, vec![Command::PlaceFlag { player: P0, at: f }]);
@@ -1170,15 +1154,15 @@ fn t16a_a_ware_whose_road_went_loses_its_order() {
         .any(|o| o.good == PLANK && o.target.at == site));
 }
 
-// ECO-REQ T46 (ECO-REQ-5.7 a, E-eco-060): the order that loses its
-// stranded ware in the pre-pass is the same order, open again as it was:
-// it keeps the stamp it got when it was chosen and its place in the order
-// the orders were made (as 5.3h's destroyed ware), not a new order with
-// stamp 0 (E-trace-038: the site (54, 104)'s plank order, so the matching
-// of 4 950 serves (66, 95), the oldest stamp).
+// ECO-REQ T46 (ECO-REQ-5.7 a): the order that loses its stranded ware in the
+// pre-pass is the same order, open again as it was: it keeps the stamp it got
+// when it was chosen and its place in the order the orders were made (as 5.3h's
+// destroyed ware), not a new order with stamp 0 (the catapult recording: the
+// site (54, 104)'s plank order, so the matching of 4 950 serves (66, 95), the
+// oldest stamp).
 // spec: ECO-REQ-5.7 (ECO-REQ T46), ECO-REQ-5.3
 #[test]
-fn t46_the_order_of_a_lost_ware_keeps_its_stamp() {
+fn the_order_of_a_lost_ware_keeps_its_stamp() {
     let mut w = game(&[(HELPER, 26)]);
     let f = (13, 9);
     apply_all(&mut w, vec![Command::PlaceFlag { player: P0, at: f }]);
@@ -1297,14 +1281,14 @@ fn a_carrier_stands_on_the_flag_after_a_delivery() {
     assert!(stood, "the plank was delivered");
 }
 
-// ECO-DIST T25 (ECO-DIST-1.7e, E-eco-055): the take-out job goes over one
-// list of every player's warehouses together, in the order they were made,
-// not player by player: player 0's second warehouse, made after player 1's
-// headquarters, draws after it (R6, counter 20475: player 3's headquarters
-// draws before player 2's storehouse).
-// spec: ECO-DIST-1.7e (T25), ECO-DIST-1.7
+// ECO-DIST T25 (ECO-DIST-1.7e): the take-out job goes over one list of every
+// player's warehouses together, in the order they were made, not player by
+// player: player 0's second warehouse, made after player 1's headquarters,
+// draws after it (R6, counter 20475: player 3's headquarters draws before
+// player 2's storehouse).
+// spec: ECO-DIST-1.7e (ECO-DIST T25), ECO-DIST-1.7
 #[test]
-fn t25_one_warehouse_list_for_all_players() {
+fn one_warehouse_list_for_all_players() {
     use crate::military_tests as mil;
     let mut w = mil::game(80, 50, &[(P0, (22, 20)), (PlayerId(1), (50, 20))]);
     let second = (22, 32);

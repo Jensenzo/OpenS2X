@@ -210,7 +210,7 @@ fn field_of(world: &s2_sim::World, thing: MapThing) -> Option<s2_sim::grid::Poin
 }
 
 /// Keep [`MapThings`] after the frame's movers and wares are placed.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn keep_map_things(
     viewer: Res<crate::game::Viewer>,
     view: Res<crate::render::view3d::View3d>,
@@ -340,7 +340,7 @@ mod tests {
         things.under_pointer.first().map(|h| h.thing)
     }
 
-    /// The hook W9 (docs/extending.md): over each thing it is the first
+    /// docs/extending.md, "Things on the map": over each thing it is the first
     /// under the pointer, a carrier with his ware; over the interface
     /// nothing; the carried ware's position goes with the carrier and is
     /// gone once it is delivered.

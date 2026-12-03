@@ -33,8 +33,8 @@ fn state(world: &World, id: usize) -> AnimalState {
     world.animal(id).unwrap().state
 }
 
-// T24: a wait of 5 lasts 6 updates; the 2nd choosing update chooses.
-// spec: ECO-FOOD-5.8, ECO-FOOD-5.9 (T24)
+// ECO-FOOD T24: a wait of 5 lasts 6 updates; the 2nd choosing update chooses.
+// spec: ECO-FOOD-5.8, ECO-FOOD-5.9 (ECO-FOOD T24)
 #[test]
 fn food_t24_waiting_then_choosing() {
     let mut world = animal_world();
@@ -52,8 +52,9 @@ fn food_t24_waiting_then_choosing() {
     assert!(matches!(state(&world, id), AnimalState::Walking { .. }));
 }
 
-// T25: at most two animals start per tick; the third uses `top` next tick.
-// spec: ECO-FOOD-5.9 (T25)
+// ECO-FOOD T25: at most two animals start per tick; the third uses `top` next
+// tick.
+// spec: ECO-FOOD-5.9 (ECO-FOOD T25)
 #[test]
 fn food_t25_two_starts_per_tick() {
     let mut world = animal_world();
@@ -99,11 +100,12 @@ fn chosen(world: &mut World, id: usize) -> Point {
     animal.walker.destination()
 }
 
-// T26 (as corrected 2026-11-13): draw N = 8 gives the 8th acceptable field
-// of the search from home. A choosing animal is registered on its own field,
-// so home is not acceptable (5.10a, Q-233; the measured T31 needs it): the
-// six neighbours, the first field of ring 2, then the second field of ring 2.
-// spec: ECO-FOOD-5.10 (T26), ECO-FOOD-5.10a, ECO-FOOD-5.13 (T31)
+// ECO-FOOD T26: draw N = 8 gives the 8th acceptable field of the search from
+// home. A choosing animal is registered on its own field, so home is not
+// acceptable (5.10a; the measured T31 needs it): the six neighbours, the first
+// field of ring 2, then the second field of ring 2.
+// spec: ECO-FOOD-5.10 (ECO-FOOD T26), ECO-FOOD-5.10a, ECO-FOOD-5.13 (ECO-FOOD
+// T31)
 #[test]
 fn food_t26_the_nth_acceptable_field() {
     let mut world = animal_world();
@@ -153,9 +155,9 @@ fn food_t48_a_field_with_a_flag_is_no_target() {
     assert_eq!(chosen(&mut world, id), ring1[1]);
 }
 
-// T27 as corrected by 5.10 (Q-240): 9 fields from home with range 6, the
-// search is centred on home; with N = 1 home itself, free, is the target.
-// spec: ECO-FOOD-5.10 (T27)
+// ECO-FOOD T27 (5.10): 9 fields from home with range 6, the search is centred
+// on home; with N = 1 home itself, free, is the target.
+// spec: ECO-FOOD-5.10 (ECO-FOOD T27)
 #[test]
 fn food_t27_far_from_home_the_search_is_centred_on_home() {
     let mut world = animal_world();
@@ -172,9 +174,9 @@ fn food_t27_far_from_home_the_search_is_centred_on_home() {
     assert_eq!(chosen(&mut world, id), home);
 }
 
-// T37: a deer at its home (48, 60), an even row, N = 1: the first
+// ECO-FOOD T37: a deer at its home (48, 60), an even row, N = 1: the first
 // neighbour in ring order, direction 5, (48, 61).
-// spec: ECO-FOOD-5.10 (T37)
+// spec: ECO-FOOD-5.10 (ECO-FOOD T37)
 #[test]
 fn food_t37_the_first_neighbour_in_ring_order() {
     let mut world = animal_world_of(70, 80);
@@ -183,9 +185,9 @@ fn food_t37_the_first_neighbour_in_ring_order() {
     assert_eq!(chosen(&mut world, id), (48, 61));
 }
 
-// T38: 3 fields from home (range 6) the search is centred on the current
-// field and bound to the fields within 6 of home.
-// spec: ECO-FOOD-5.10 (T38)
+// ECO-FOOD T38: 3 fields from home (range 6) the search is centred on the
+// current field and bound to the fields within 6 of home.
+// spec: ECO-FOOD-5.10 (ECO-FOOD T38)
 #[test]
 fn food_t38_near_home_the_search_is_centred_on_the_animal() {
     let mut world = animal_world();
@@ -213,9 +215,9 @@ fn food_t38_near_home_the_search_is_centred_on_the_animal() {
     }
 }
 
-// T28: after the walk the animal waits about three times as many updates
-// as it walked.
-// spec: ECO-FOOD-5.11, ECO-FOOD-5.8 (T28)
+// ECO-FOOD T28: after the walk the animal waits about three times as many
+// updates as it walked.
+// spec: ECO-FOOD-5.11, ECO-FOOD-5.8 (ECO-FOOD T28)
 #[test]
 fn food_t28_waits_three_times_as_long() {
     let mut world = animal_world();
@@ -269,7 +271,7 @@ fn food_5_10_avoid_buildings_and_hunted() {
 // counter (546 throughout, no countdown); released, it is waiting with
 // that counter in the release's tick and counts down from its next update,
 // with no new wait drawn and no choosing.
-// spec: ECO-FOOD-5.7 (T47)
+// spec: ECO-FOOD-5.7 (ECO-FOOD T47)
 #[test]
 fn food_t47_a_reserved_waiting_animal_keeps_its_counter() {
     let mut world = animal_world();
@@ -290,12 +292,12 @@ fn food_t47_a_reserved_waiting_animal_keeps_its_counter() {
     assert_eq!(world.rng.draws(), draws, "no draw");
 }
 
-// ECO-FOOD T67 (5.7, reserved while choosing; E-trace-041 rabbit 466484):
-// one counter holds the wait and the ticket. An animal reserved while
-// choosing with ticket 22 keeps 22 while hunted (it does not rise and the
-// animal does not choose); released, it is waiting with 22 in the
-// release's tick and counts down from its next update, drawing nothing.
-// spec: ECO-FOOD-5.7 (T67), ECO-FOOD-5.8
+// ECO-FOOD T67 (5.7, reserved while choosing; the Paradise Island recording's
+// rabbit 466484): one counter holds the wait and the ticket. An animal reserved
+// while choosing with ticket 22 keeps 22 while hunted (it does not rise and the
+// animal does not choose); released, it is waiting with 22 in the release's
+// tick and counts down from its next update, drawing nothing.
+// spec: ECO-FOOD-5.7 (ECO-FOOD T67), ECO-FOOD-5.8
 #[test]
 fn food_t67_reserved_while_choosing_keeps_its_ticket() {
     let mut world = animal_world();
@@ -334,11 +336,11 @@ fn food_t67_reserved_while_choosing_keeps_its_ticket() {
     assert_eq!(world.rng.draws(), draws, "no draw");
 }
 
-// ECO-FOOD T68 (5.7, released while standing; E-trace-040 deer 90067): an
-// animal that chose its walk with ticket 5, reserved on that walk, walks to
-// its end and stands hunted with 5; released, it is waiting with 5 in the
-// release's tick (not 0) and counts down from its next update.
-// spec: ECO-FOOD-5.7 (T68), ECO-FOOD-5.9
+// ECO-FOOD T68 (5.7, released while standing; the chinese recording's deer
+// 90067): an animal that chose its walk with ticket 5, reserved on that walk,
+// walks to its end and stands hunted with 5; released, it is waiting with 5 in
+// the release's tick (not 0) and counts down from its next update.
+// spec: ECO-FOOD-5.7 (ECO-FOOD T68), ECO-FOOD-5.9
 #[test]
 fn food_t68_released_at_its_walks_end_waits_its_ticket() {
     let mut world = animal_world();
@@ -382,7 +384,7 @@ fn food_t68_released_at_its_walks_end_waits_its_ticket() {
 // R + 2, and with no other animal choosing it chooses and walks in R + 3,
 // drawing; it spends no update in the hunted state first (R6: player 2's
 // hut torn down at 6631, its deer walking to (57, 18) at 6634).
-// spec: ECO-FOOD-5.7 (T62), ECO-FOOD-5.8, ECO-FOOD-5.9
+// spec: ECO-FOOD-5.7 (ECO-FOOD T62), ECO-FOOD-5.8, ECO-FOOD-5.9
 #[test]
 fn food_t62_released_while_standing_waits_with_0_at_once() {
     let mut world = animal_world();
@@ -484,10 +486,10 @@ fn food_5_13_animals_start_as_saved() {
     assert_eq!(a.walker.destination(), (16, 10));
 }
 
-// T65 (ECO-FOOD-5.14a, E-eco-058): an animal placed in mid-walk counts its
-// walk from the record's start clock: 0.0 (the shipped maps) is the game's
-// start; another value, as a save holds it, is the walk's start, and the
-// wait when the walk ends is computed from it.
+// ECO-FOOD T65 (ECO-FOOD-5.14a): an animal placed in mid-walk counts its walk
+// from the record's start clock: 0.0 (the shipped maps) is the game's start;
+// another value, as a save holds it, is the walk's start, and the wait when the
+// walk ends is computed from it.
 // spec: ECO-FOOD-5.14a (ECO-FOOD T65), ECO-FOOD-5.11, FMT-S2M-5.4
 #[test]
 fn food_t65_the_walk_counts_from_the_records_start_clock() {
@@ -528,10 +530,10 @@ fn clock(t: u32) -> f32 {
     (0..t).fold(0.0f32, |c, _| c + 0.1f32)
 }
 
-// T36: the clock the animals read in trace tick T is the float32 sum of
-// T - 1 terms; the world's clock after tick T (the recorded `next` column)
+// ECO-FOOD T36: the clock the animals read in trace tick T is the float32 sum
+// of T - 1 terms; the world's clock after tick T (the recorded `next` column)
 // holds T terms.
-// spec: ECO-FOOD-5.11b (T36)
+// spec: ECO-FOOD-5.11b (ECO-FOOD T36)
 #[test]
 fn food_t36_the_tick_clock() {
     let mut world = animal_world();
@@ -546,10 +548,10 @@ fn food_t36_the_tick_clock() {
     );
 }
 
-// T35: the wait from the clock values the animal read when it chose (trace
-// tick s) and when its last step completed (e): those of s - 1 and e - 1,
-// idle factor 3.0, in single precision.
-// spec: ECO-FOOD-5.11, ECO-FOOD-5.11b (T35)
+// ECO-FOOD T35: the wait from the clock values the animal read when it chose
+// (trace tick s) and when its last step completed (e): those of s - 1 and e -
+// 1, idle factor 3.0, in single precision.
+// spec: ECO-FOOD-5.11, ECO-FOOD-5.11b (ECO-FOOD T35)
 #[test]
 fn food_t35_the_wait_from_the_float_clock() {
     let cases = [
@@ -691,7 +693,7 @@ fn food_5_15_the_respawn_cursor() {
 // trees, gets one animal there: two draws, the kind (script order) and the
 // wait (deer: 0 .. 132). Rule 1: more than 4 animals homed in the cell, no
 // check; 30 trees or fewer, no check; neither draws.
-// spec: ECO-FOOD-5.15 (T34)
+// spec: ECO-FOOD-5.15 (ECO-FOOD T34)
 #[test]
 fn food_5_15_a_check_places_one_animal() {
     // A 32 x 32 map: 2 x 2 cells. The cursor from (9, 9) wraps to (0, 0)
@@ -740,4 +742,81 @@ fn food_5_15_a_check_places_one_animal() {
     world.step();
     assert_eq!(world.animals().count(), 0);
     assert_eq!(world.rng.draws() - before, 0);
+}
+
+// ECO-FOOD-5.15 T69 (step 2, the map's wood): the check reads the cell's wood
+// from the computer players' resource map as it stands, refreshed one cell
+// coordinate every 16 counts, not the trees standing now. A cell of 36 trees is
+// counted; six are felled; before the cell's coordinate is refreshed again the
+// check still sees 36 and places an animal, though only 30 trees stand.
+// Counting the trees standing refuses the cell.
+// spec: ECO-FOOD-5.15 (T69), AI-CON-1.1c
+#[test]
+fn food_5_15_t69_the_check_reads_the_lagging_map() {
+    let mut world = respawn_world(32, 32, 0);
+    world.respawn.cursor = (1, 1);
+    let forest = square((0, 0), 6);
+    plant(&mut world, forest.clone());
+    world.step();
+    for y in 0..6 {
+        world.deposits.remove(&(5, y));
+    }
+    let standing = forest.iter().filter(|&&f| world.tree_on(f)).count();
+    assert_eq!(standing, 30);
+    world.respawn.rate = 1000;
+    let animals = world.animals().count();
+    world.step();
+    assert_eq!(world.respawn.cursor, (0, 0));
+    assert_eq!(world.animals().count(), animals + 1, "the map's 36 counted");
+}
+
+// ECO-FOOD-5.15 T69, AI-CON-1.1c (AI-CON T116): the map's own refresh. On 32 x
+// 32 fields (64 squares of 4, n = 1; 4 cell coordinates) one square a tick is
+// counted again in block order (a cell's 16 squares row by row, then the next
+// cell's), and one coordinate when the count c is a multiple of 16. Trees
+// felled in cell (0, 0) are still counted until their square and then the
+// cell's coordinate have had their turn; after that the check refuses the cell.
+// spec: ECO-FOOD-5.15 (T69), AI-CON-1.1c
+#[test]
+fn food_5_15_t69_the_map_is_refreshed_square_by_square() {
+    let mut world = respawn_world(32, 32, 0);
+    plant(&mut world, square((0, 0), 6));
+    plant(&mut world, [(8, 0), (0, 8)]);
+    world.step();
+    assert_eq!(world.respawn_wood.coordinates, [38, 0, 0, 0]);
+    // Everything but 30 trees of the 6 x 6 forest is felled.
+    for f in (0..6).map(|y| (5, y)).chain([(8, 0), (0, 8)]) {
+        world.deposits.remove(&f);
+    }
+    // The count c of the tick each square, and the coordinate, was counted
+    // anew.
+    let mut seen = std::collections::BTreeMap::new();
+    let mut coordinate = None;
+    let old = world.respawn_wood.squares.clone();
+    while world.tick() < 200 {
+        let c = world.tick() + 1;
+        world.step();
+        for (i, (new, old)) in world.respawn_wood.squares.iter().zip(&old).enumerate() {
+            if new != old {
+                seen.entry(i).or_insert(c);
+            }
+        }
+        if coordinate.is_none() && world.respawn_wood.coordinates[0] == 30 {
+            coordinate = Some(c);
+        }
+    }
+    // c = 1 counted the first of the block order, c the (c - 1)th after it:
+    // in a row of 8 squares, (1, 0) is the second of the block, (2, 0) the
+    // third, (1, 1) the sixth, (0, 2) the ninth.
+    let expected = [(1, 2), (2, 3), (8 + 1, 6), (16, 9)];
+    assert_eq!(seen.into_iter().collect::<Vec<_>>(), expected);
+    // The first multiple of 16 is cell (0, 0)'s.
+    assert_eq!(coordinate, Some(16));
+    world.respawn.cursor = (1, 1);
+    world.respawn.accumulator = 0;
+    world.respawn.rate = 1000;
+    let animals = world.animals().count();
+    world.step();
+    assert_eq!(world.respawn.cursor, (0, 0));
+    assert_eq!(world.animals().count(), animals, "30 is not enough");
 }

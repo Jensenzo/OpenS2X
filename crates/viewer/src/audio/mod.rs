@@ -25,17 +25,17 @@ use crate::world::scene3d::MoverId;
 #[derive(Resource, Default)]
 pub struct SoundQueue(pub Vec<SoundRequest>);
 
-/// `--bench` (F56): the sounds started and the most playing at once, by the
-/// program's own playing of them.
+/// `--bench`: the sounds started and the most playing at once, by the program's
+/// own playing of them.
 #[derive(Resource, Default)]
 pub(crate) struct SoundStats {
     /// Sounds started since the timing began, by definition name.
     pub(crate) started: std::collections::BTreeMap<String, u32>,
     /// The most one-shot sounds playing in one frame.
     pub(crate) most_at_once: usize,
-    /// SND-2.6b: sounds lost for want of a channel.
+    /// Sounds lost for want of a channel (SND-2.6b).
     pub(crate) refused: u32,
-    /// SND-2.6b: sounds cut for a new one.
+    /// Sounds cut for a new one (SND-2.6b).
     pub(crate) cut: u32,
 }
 
@@ -47,15 +47,15 @@ struct Playing {
     /// its moving source was last seen) and what decides its volume; the
     /// music and the loops set their own.
     fired: Option<(Option<[f32; 3]>, Voice)>,
-    /// SND-2.4: the moving object a sound follows.
+    /// The moving object a sound follows (SND-2.4).
     source: Option<MoverId>,
-    /// SND-8.3: the stereo gains a positioned sound plays with.
+    /// The stereo gains a positioned sound plays with (SND-8.3).
     pan: Option<Arc<sound::PanGains>>,
     /// The volume last given to the output.
     sent: f32,
 }
 
-/// SND-2.4: where a mover is drawn now, in the game's frame.
+/// Where a mover is drawn now, in the game's frame (SND-2.4).
 fn mover_at(
     movers: Option<&crate::render::view3d::Movers>,
     transforms: &Query<&Transform>,
@@ -93,21 +93,21 @@ pub struct AudioState {
     bank: Option<Arc<SoundBank>>,
     root: Option<PathBuf>,
     files: HashMap<String, Option<Arc<[u8]>>>,
-    /// SND-2.6: the library's 32 channels.
+    /// The library's 32 channels (SND-2.6).
     channels: Channels<Playing>,
     music: Music,
     music_entity: Option<Entity>,
     /// The track being read before it starts (`MusicRead`).
     music_read: Option<MusicRead>,
-    /// SND-7.4: the ambient player and the loop playing for each sound.
+    /// The ambient player and the loop playing for each sound (SND-7.4).
     ambient_player: sound::Ambients,
     ambients: HashMap<u32, Entity>,
     steps: HashMap<u64, sound::StepClock>,
     /// The tick the footsteps were last counted for.
     step_tick: Option<u64>,
-    /// The walking settlers and carriers as of the tick and map load the
-    /// key names: id, field, whether moving, the field's point (F51: read
-    /// once a tick, not every frame).
+    /// The walking settlers and carriers as of the tick and map load the key
+    /// names: id, field, whether moving, the field's point (read once a tick,
+    /// not every frame).
     walkers: Vec<(u64, Point, bool, [f32; 3], MoverId)>,
     walkers_for: Option<(u64, u64)>,
     seen: Seen,
@@ -150,10 +150,10 @@ fn read_sound(root: Option<&std::path::Path>, file: &str) -> Option<Arc<[u8]>> {
     data
 }
 
-/// A music track read on a thread of its own: a track's file is megabytes,
-/// and reading it in the frame stalled the frame (2026-11-24, the long play:
-/// 76 ms in this system when a track started). The track starts on the
-/// frame its bytes have come, within SND-3.3's gap before a new track.
+/// A music track read on a thread of its own: a track's file is megabytes, and
+/// reading it in the frame stalled the frame (the long play: 76 ms in this
+/// system when a track started). The track starts on the frame its bytes have
+/// come, within SND-3.3's gap before a new track.
 pub(crate) struct MusicRead {
     pub(crate) file: String,
     pub(crate) looping: bool,
@@ -207,6 +207,7 @@ pub(crate) fn collapses(before: &HashSet<(Point, u32)>, now: &HashSet<(Point, u3
 /// every walking settler and carrier every 0.5 s, a tree that starts to
 /// fall, a building that goes, a catapult's shot and impact. SND-3.4:
 /// whether the player fights.
+#[expect(clippy::too_many_lines)]
 pub fn world_events(
     viewer: Res<crate::game::Viewer>,
     view: Res<crate::render::view3d::View3d>,
@@ -243,8 +244,8 @@ pub fn world_events(
         _ => 0,
     };
     state.step_tick = Some(world.tick());
-    // The world changes once a tick: the walkers and the seen things are
-    // read then, the visibility counters every frame (F51).
+    // The world changes once a tick: the walkers and the seen things are read
+    // then, the visibility counters every frame.
     let key = (world.tick(), viewer.loads);
     let new_tick = state.walkers_for != Some(key);
     if new_tick {
@@ -357,7 +358,7 @@ pub fn world_events(
     state.seen.flying = flying;
 }
 
-/// SND-3.4: the player is in a fight: one of its soldiers is in a duel.
+/// The player is in a fight: one of its soldiers is in a duel (SND-3.4).
 fn fighting(world: &s2_sim::World) -> bool {
     let mine = |id: usize| {
         world
@@ -420,7 +421,7 @@ fn distance_to(ear: [f32; 3], at: [f32; 3]) -> f32 {
 }
 
 /// Play the requested sounds, the music and the ambient emitters.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn play(
     time: Res<Time>,
     viewer: Res<crate::game::Viewer>,
@@ -947,10 +948,9 @@ pub(crate) mod output {
 mod tests {
     use super::*;
 
-    /// A track's file is read off the frame (the long play of 2026-11-24:
-    /// 76 ms in the audio system when a track started): its bytes come
-    /// through `MusicRead::ready` as read, a missing file as none, and
-    /// nothing before they have come.
+    /// A track's file is read off the frame (the long play: 76 ms in the audio
+    /// system when a track started): its bytes come through `MusicRead::ready`
+    /// as read, a missing file as none, and nothing before they have come.
     // spec: SND-3.3
     #[test]
     fn a_track_is_read_off_the_frame() {

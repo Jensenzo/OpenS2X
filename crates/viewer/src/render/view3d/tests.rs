@@ -2,12 +2,11 @@ use super::*;
 use crate::render::world3d::{CameraRig, Heights};
 use bevy::camera::CameraProjection;
 
-/// GFX-ANIM-3.8c, T11a: the lying tree's box height h (element size 1,
-/// the last angle drawn just under 1.4235 rad) for a fall along the
-/// model's own x and z axes: birch 7.413 / 7.84, broad leaf 9.17 /
-/// 9.53, fir 6.96 / 6.55. A fall between the axes gives more (birch
-/// 10.2 at 45 degrees), which the spec's ranges leave out (Q-216 b).
-/// Skipped without `S2_GAME_DIR`.
+/// GFX-ANIM-3.8c, GFX-ANIM T11a: the lying tree's box height h (element size 1,
+/// the last angle drawn just under 1.4235 rad) for a fall along the model's own
+/// x and z axes: birch 7.413 / 7.84, broad leaf 9.17 / 9.53, fir 6.96 / 6.55. A
+/// fall between the axes gives more (birch 10.2 at 45 degrees), which the
+/// spec's ranges leave out. Skipped without `S2_GAME_DIR`.
 #[test]
 fn lying_tree_box_heights() {
     let Ok(dir) = std::env::var("S2_GAME_DIR") else {
@@ -67,9 +66,9 @@ fn lying_tree_box_heights() {
     }
 }
 
-/// Hook W17: a project's factor multiplies the profile's map size (at most
+/// A project's factor multiplies the profile's map size (at most
 /// 8192 texels), and shadows off stay off; no factor is the profile's size.
-// spec: none (hook W17, docs/extending.md "The game with extensions"; the size is GFX-VIEW-2.5 d's)
+// spec: none (a project's shadow options, docs/extending.md "The game with extensions"; the size is GFX-VIEW-2.5 d's)
 #[test]
 fn a_projects_factor_scales_the_profiles_shadow_map() {
     assert_eq!(scaled_shadow_map(Some(2048), None), Some(2048));
@@ -79,20 +78,20 @@ fn a_projects_factor_scales_the_profiles_shadow_map() {
     assert_eq!(scaled_shadow_map(None, Some(2)), None);
 }
 
-/// GFX-VIEW-2.5 d (Run D): the map's size by `SHADOW QUALITY`.
+/// GFX-VIEW-2.5 d: the map's size by `SHADOW QUALITY`.
 #[test]
 fn shadow_map_sizes() {
     let got = [0.0, 0.25, 0.5, 0.75, 1.0].map(shadow_map_size);
     assert_eq!(got, [None, Some(256), Some(512), Some(1024), Some(2048)]);
 }
 
-// GFX-VIEW-2.5 e (T42): shadows are drawn while the profile's shadows switch
-// (SET-4a field 10) is on and the shader detail is 2 or more; the quality
-// only sizes the map: the switch off means none whatever the quality, a
+// GFX-VIEW-2.5 e (GFX-VIEW T42): shadows are drawn while the profile's shadows
+// switch (SET-4a field 10) is on and the shader detail is 2 or more; the
+// quality only sizes the map: the switch off means none whatever the quality, a
 // switch on with quality 0 none either, shader detail 1 none.
 // spec: GFX-VIEW-2.5, SET-4a
 #[test]
-fn t42_the_shadows_switch_decides() {
+fn the_shadows_switch_decides() {
     let scene = |switch: u32, quality: f32, detail: u32| {
         let mut s = s2_assets::cfg::SceneSettings::default();
         s.words[9] = switch;
@@ -117,17 +116,16 @@ fn t42_the_shadows_switch_decides() {
     assert!(day.direction[3] < 1.0);
 }
 
-/// SET-4b (T6): a game started with preset Medium (switch on, `SHADOW
-/// QUALITY` 0.5, shader detail high) keeps the map size and the shader
-/// level of its start; the shadows switch acts at once. `SHADOW QUALITY`
-/// moved to 0 during the game: no shadows from the next frame; moved to 1:
-/// shadows again, with the start's 512 map until the next game, which
-/// starts with 2048. A shader detail changed during the game waits for the
-/// next game too; a game started with quality 0 has no map, so a switch
-/// turned on later draws none.
+/// SET-4b (SET T6): a game started with preset Medium (switch on, `SHADOW
+/// QUALITY` 0.5, shader detail high) keeps the map size and the shader level of
+/// its start; the shadows switch acts at once. `SHADOW QUALITY` moved to 0
+/// during the game: no shadows from the next frame; moved to 1: shadows again,
+/// with the start's 512 map until the next game, which starts with 2048. A
+/// shader detail changed during the game waits for the next game too; a game
+/// started with quality 0 has no map, so a switch turned on later draws none.
 // spec: SET-4b, GFX-VIEW-2.5
 #[test]
-fn t6_the_shadows_switch_acts_at_once() {
+fn the_shadows_switch_acts_at_once() {
     use s2_assets::cfg::{field, SceneSettings, PRESET_MEDIUM};
     let mut scene = SceneSettings::default();
     scene.apply_preset(PRESET_MEDIUM);
@@ -225,12 +223,12 @@ impl Screen {
     }
 }
 
-// Picking over hills (GFX-VIEW-1.5, Q-202 a, Q-1067): a field's point drawn
-// on the screen picks that field again, at every zoom and turn of the
-// camera, over the sectors in the walk's order from the eye, wherever the
-// ray meets the field-point surface only there (a ray that meets it twice
-// picks by the list's order, tested in world3d). A flat plane at height 0
-// would pick other fields for many of them.
+// Picking over hills (GFX-VIEW-1.5, Q-202 a): a field's point drawn on the
+// screen picks that field again, at every zoom and turn of the camera, over the
+// sectors in the walk's order from the eye, wherever the ray meets the
+// field-point surface only there (a ray that meets it twice picks by the list's
+// order, tested in world3d). A flat plane at height 0 would pick other fields
+// for many of them.
 // spec: GFX-VIEW-1.5
 #[test]
 fn screen_points_over_hills_pick_their_field() {
@@ -349,11 +347,11 @@ fn a_project_follow_ends_with_the_players_input() {
     assert_eq!(view.follow, Some(s2_sim::view::SettlerRef::Settler(1)));
 }
 
-/// W10: a project's point set while O follows a settler (GFX-VIEW-3.7) is
+/// A project's point set while O follows a settler (GFX-VIEW-3.7) is
 /// not dropped: O's follow ends, the normal camera goes on from O's eye,
 /// and the project's follow takes the camera, without `cleared`. While the
 /// player looks around (GFX-VIEW-3.2a) the point is dropped as before.
-// spec: GFX-VIEW-3.7 (W10: the original's follow hands the camera to a project's point)
+// spec: GFX-VIEW-3.7 (the original's follow hands the camera to a project's point)
 #[test]
 fn a_project_point_set_while_o_follows_takes_the_camera() {
     use crate::extend::CameraFollow;
@@ -380,8 +378,8 @@ fn a_project_point_set_while_o_follows_takes_the_camera() {
     assert_eq!(none, CameraFollow::default());
 }
 
-/// F55: a round of placing removes no doodad by leaving it out; every other
-/// kind goes when it is not wanted.
+/// A round of placing removes no doodad by leaving it out; every other kind
+/// goes when it is not wanted.
 // spec: GFX-OBJ-1.3, ECO-PLACE-5.3
 #[test]
 fn doodads_left_out_of_a_round_stay() {
@@ -449,9 +447,9 @@ fn a_cell_is_rebuilt_when_a_normal_it_draws_changes() {
     );
 }
 
-/// F55: only the doodads something happened to are looked at again: on a
-/// field whose removals grew (GFX-OBJ-1.4a), on a field a site cleared
-/// (ECO-PLACE-5.3), and on or next to a terrain cell whose heights changed.
+/// Only the doodads something happened to are looked at again: on a field whose
+/// removals grew (GFX-OBJ-1.4a), on a field a site cleared (ECO-PLACE-5.3), and
+/// on or next to a terrain cell whose heights changed.
 // spec: GFX-OBJ-1.3, GFX-OBJ-1.4a, ECO-PLACE-5.3
 #[test]
 fn only_the_doodads_that_changed_are_placed_again() {
@@ -576,11 +574,11 @@ fn the_play_aheads_camera_sees_its_target() {
     assert!(!in_picture(clip, [200.0, 0.0, 13.3]), "far to the side");
 }
 
-/// GFX-VIEW-5.4 (b), (f) (Q-1031 answered): the drawn field rectangle is
-/// the union of the 4 x 4-field cells the camera sees, their ranges shared
-/// at the borders and inclusive (the last cell ends at width - 1): around
-/// the field looked at, not the whole map, on cell borders; a field just
-/// outside is not in it. A camera looking up at the sky draws no cell.
+/// GFX-VIEW-5.4 (b), (f): the drawn field rectangle is the union of the 4 x
+/// 4-field cells the camera sees, their ranges shared at the borders and
+/// inclusive (the last cell ends at width - 1): around the field looked at, not
+/// the whole map, on cell borders; a field just outside is not in it. A camera
+/// looking up at the sky draws no cell.
 // spec: GFX-VIEW-5.4
 #[test]
 fn the_drawn_rectangle_is_the_union_of_the_cells_seen() {
@@ -706,17 +704,17 @@ fn a_played_ahead_tree_falls_toward_its_woodcutter() {
     }
 }
 
-/// GFX ANIM T11a (Q-1087): one woodcutter's work at a tree begun in tick W,
-/// the game loaded at W + 20, at W + 40 and 5 ticks after the harvest: at
-/// W + 20 the tree falls from W + 30 as in play; at W + 40 it stands at the
-/// load and falls from the first tick after it (0.0044 rad after that tick,
-/// the 3.8a sequence), about the line to where he stands; loaded after the
-/// harvest it stands upright, never falls, never sinks, and is gone at its
-/// removal's end. A removal that starts after the load sinks as in play.
-/// Skipped without `S2_GAME_DIR`.
+/// GFX ANIM T11a: one woodcutter's work at a tree begun in tick W, the game
+/// loaded at W + 20, at W + 40 and 5 ticks after the harvest: at W + 20 the
+/// tree falls from W + 30 as in play; at W + 40 it stands at the load and falls
+/// from the first tick after it (0.0044 rad after that tick, the 3.8a
+/// sequence), about the line to where he stands; loaded after the harvest it
+/// stands upright, never falls, never sinks, and is gone at its removal's end.
+/// A removal that starts after the load sinks as in play. Skipped without
+/// `S2_GAME_DIR`.
 // spec: GFX-ANIM-3.8c1, GFX-ANIM-3.8a, GFX-ANIM-3.8c
 #[test]
-fn t11a_a_load_restores_no_fall_and_no_sink() {
+fn a_load_restores_no_fall_and_no_sink() {
     use crate::world::scene3d::{fall_angle_from, seen_fall_start, sink_seen, Fall};
     let Some(root) = std::env::var_os("S2_GAME_DIR") else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
@@ -822,9 +820,9 @@ fn t11a_a_load_restores_no_fall_and_no_sink() {
 /// headquarters, then the farm scene's camera of the shots run (paused): the
 /// walking leveller 90750 is seen; constructor 90640 and worker 90480, in
 /// the picture but standing, walked only on player 1's land and are not.
-// spec: GFX-VIEW-5.4 (T36a)
+// spec: GFX-VIEW-5.4 (GFX-VIEW T36a)
 #[test]
-fn t36a_the_farm_picture_after_playing_ahead_on_the_castle() {
+fn the_farm_picture_after_playing_ahead_on_the_castle() {
     let Ok(dir) = s2_assets::GameDir::from_env() else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
@@ -895,9 +893,9 @@ fn t36a_the_farm_picture_after_playing_ahead_on_the_castle() {
         )
     };
     // (in the picture, in the drawn rectangle, seen). Carrier 90554 walks
-    // below the picture's lower edge in ours at this tick (the shots run's
-    // is in it and drawn; our game is not that run's to the tick, Q-1030),
-    // but on a terrain cell the camera sees (5.4 f): walking, he is seen.
+    // below the picture's lower edge in ours at this tick (the shots run's is
+    // in it and drawn; our game is not that run's to the tick), but on a
+    // terrain cell the camera sees (5.4 f): walking, he is seen.
     let got = [90750, 90554, 90640, 90480].map(|o| (o, seen(o)));
     assert_eq!(
         got,
@@ -910,9 +908,9 @@ fn t36a_the_farm_picture_after_playing_ahead_on_the_castle() {
     );
 }
 
-/// GFX-WATER-2.6b (Q-1028): at MIRROR DETAILS n = 3 the mirror draws the
-/// land and the settlers with what they carry, not the other objects; at
-/// n = 4 everything; from a default camera the sky alone.
+/// GFX-WATER-2.6b: at MIRROR DETAILS n = 3 the mirror draws the land and the
+/// settlers with what they carry, not the other objects; at n = 4 everything;
+/// from a default camera the sky alone.
 // spec: GFX-WATER-2.6b
 #[test]
 fn mirror_draws_the_settlers_from_details_three() {
@@ -999,17 +997,17 @@ fn mean_lambert(rgba: &[u8], size: u32, l: [f32; 3], normalised: bool, count: u3
     (sum / f64::from(count)) as f32
 }
 
-/// GFX-VIEW-2.4b, T41: `z_seaground_00_n` (512 x 512) goes to the 512
+/// GFX-VIEW-2.4b, GFX-VIEW T41: `z_seaground_00_n` (512 x 512) goes to the 512
 /// array with the file's own mip levels, and with N as filtered (not
-/// normalised) its mean saturate(N . L) under the cell63 noon light is
-/// 0.567 (the original); normalised 0.629; resampled to 256 and normalised
-/// (the program before 2.4b) 0.682. Under the hour-23 light: 0.232 / 0.258
-/// / 0.231. Flat ground: T = (1, 0, 0), N = (0, 1, 0), B = T x N, so the
-/// light toward the sun in (T, B, N) is (-d.x, -d.z, -d.y).
+/// normalised) its mean saturate(N . L) under the cell63 noon light is 0.567
+/// (the original); normalised 0.629; resampled to 256 and normalised (the
+/// program before 2.4b) 0.682. Under the hour-23 light: 0.232 / 0.258 / 0.231.
+/// Flat ground: T = (1, 0, 0), N = (0, 1, 0), B = T x N, so the light toward
+/// the sun in (T, B, N) is (-d.x, -d.z, -d.y).
 /// Skipped without `S2_GAME_DIR`.
-// spec: GFX-VIEW-2.4b (T41)
+// spec: GFX-VIEW-2.4b (GFX-VIEW T41)
 #[test]
-fn t41_the_sea_grounds_normal_map_at_its_own_size() {
+fn the_sea_grounds_normal_map_at_its_own_size() {
     let Ok(dir) = std::env::var("S2_GAME_DIR") else {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
@@ -1118,12 +1116,12 @@ fn normal_maps_are_trilinear() {
     assert_eq!(d.anisotropy_clamp, 1);
 }
 
-/// GFX-VIEW-6.3 (T44): the cap's textures at hour 0.275 of the default
-/// table: T0 the stars turned by -45 degrees, T1 the clouds turned by 90,
-/// 0.275 of the clouds; at noon the clouds alone.
-// spec: GFX-VIEW-6.3 (T44)
+/// GFX-VIEW-6.3 (GFX-VIEW T44): the cap's textures at hour 0.275 of the default
+/// table: T0 the stars turned by -45 degrees, T1 the clouds turned by 90, 0.275
+/// of the clouds; at noon the clouds alone.
+// spec: GFX-VIEW-6.3 (GFX-VIEW T44)
 #[test]
-fn t44_the_caps_material_mixes_the_entries_textures() {
+fn the_caps_material_mixes_the_entries_textures() {
     let mut images = Assets::<Image>::default();
     let clouds = images.add(Image::default());
     let stars = images.add(Image::default());
@@ -1174,17 +1172,17 @@ fn the_mirror_texture_wraps() {
 
 /// GFX-VIEW-2.5 c, f (T43): the shadow test takes the pixel's own
 /// light-space depth with a constant bias and no offset along the normal.
-// spec: GFX-VIEW-2.5 (T43)
+// spec: GFX-VIEW-2.5 (GFX-VIEW T43)
 #[test]
-fn t43_the_shadow_lookup_has_no_normal_offset() {
+fn the_shadow_lookup_has_no_normal_offset() {
     let light = build::shadow_light();
     assert!(light.shadow_maps_enabled);
     assert_eq!(light.shadow_normal_bias, 0.0);
     assert_eq!(light.shadow_depth_bias, build::SHADOW_DEPTH_BIAS);
 }
 
-/// GFX-VIEW-3.2 (Q-172): the camera speed is the profile's scroll speed
-/// (SET-2 field 7), 0.25 without a file.
+/// GFX-VIEW-3.2: the camera speed is the profile's scroll speed (SET-2 field
+/// 7), 0.25 without a file.
 // spec: GFX-VIEW-3.2, SET-2
 #[test]
 fn the_camera_speed_is_the_profiles() {
@@ -1253,11 +1251,11 @@ fn the_settler_clips_with_particles() {
     assert_eq!(names, ["WorkLoop0Bulldozer", "WorkLoop0Forester"]);
 }
 
-/// Play test F15 (GFX-ANIM-6.1a b, MIL-SOL-6.2): the soldier the
-/// headquarters sends to a new barracks holds the headquarters' door open
-/// while he steps from its field out to its flag (the door's pairing is the
-/// building and its own flag, the neighbour the building faces, GFX-OBJ-2.1):
-/// a soldier is among the walkers the doors read.
+/// GFX-ANIM-6.1a b, MIL-SOL-6.2: the soldier the headquarters sends to a new
+/// barracks holds the headquarters' door open while he steps from its field out
+/// to its flag (the door's pairing is the building and its own flag, the
+/// neighbour the building faces, GFX-OBJ-2.1): a soldier is among the walkers
+/// the doors read.
 // spec: GFX-ANIM-6.1a, MIL-SOL-6.2
 #[test]
 fn a_soldier_walking_out_holds_the_door_open() {
@@ -1327,11 +1325,11 @@ fn a_soldier_walking_out_holds_the_door_open() {
     );
 }
 
-/// Hook W33 (with GFX-OBJ-8.7 (3), 8.3c): an effect's particle is drawn in
+/// A particle's colour (with GFX-OBJ-8.7 (3), 8.3c): an effect's particle is drawn in
 /// its own colour from the effect file and its alpha, whichever effect it
 /// is (a project's, the collapse dust, a clip's: one function draws all
 /// three); a quad without a particle shows nothing.
-// spec: GFX-OBJ-8.7, GFX-OBJ-8.3c, GFX-VIEW-2.6 (hook W33)
+// spec: GFX-OBJ-8.7, GFX-OBJ-8.3c, GFX-VIEW-2.6
 #[test]
 fn an_effects_particles_take_the_files_colour() {
     let mut materials = Assets::<StandardMaterial>::default();
@@ -1405,10 +1403,9 @@ fn surface_hits(heights: &impl world3d::Heights, origin: [f32; 3], direction: [f
     ts.len()
 }
 
-// GFX-VIEW-1.5 (Q-1067) walk step 1: a box against the view's six planes
-// (the camera's frustum, Bevy frame; boxes in the game frame, z turned):
-// in front and small, wholly inside; behind the eye, outside; around the
-// eye, across.
+// GFX-VIEW-1.5 walk step 1: a box against the view's six planes (the camera's
+// frustum, Bevy frame; boxes in the game frame, z turned): in front and small,
+// wholly inside; behind the eye, outside; around the eye, across.
 // spec: GFX-VIEW-1.5
 #[test]
 fn a_box_against_the_views_planes() {
@@ -1435,46 +1432,20 @@ fn a_box_against_the_views_planes() {
     assert_eq!(seen_by(&frustum, &cube(600.0, 2.0)), Seen::Outside);
 }
 
-// Hook W17b: off (the default) the map camera gets nothing more, and every
-// pixel is the original's: the shaders read the occlusion only under Bevy's
-// SCREEN_SPACE_AMBIENT_OCCLUSION definition, which only a view with the
-// component sets (1 otherwise), and only multiply the ambient term by it.
-// On: Bevy's occlusion with multisampling off; the terrain and the objects
-// draw the depth and normal prepass it needs (their own prepass shaders).
-// spec: none (hook W17b: no ambient occlusion by default, a project's on the ambient term only)
+// A map camera a project gives a prepass: the shaders write the surface's
+// own normal (screen derivatives of the world position, toward the camera)
+// in Bevy's encoding. The game's own cameras have no prepass, and the light
+// of the ground and the objects takes nothing from one: the ambient term is
+// the light's alone.
+// spec: GFX-VIEW-2.4
 #[test]
-fn ambient_occlusion_is_a_projects_option() {
-    assert!(!crate::extend::RenderOptions::default().ambient_occlusion);
-    assert!(ambient_occlusion(false).is_none());
-    let (ssao, msaa) = ambient_occlusion(true).expect("the parts");
-    assert_eq!(
-        ssao.quality_level,
-        bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::High
-    );
-    assert_eq!(msaa, bevy::render::view::Msaa::Off);
-    // The flat surface's value divided out: 1 - 1/6 at High quality, the
-    // same number in both shaders.
-    assert!((AO_FLAT - 0.8333333).abs() < 1e-6);
-    for (name, src) in [
-        ("terrain", include_str!("../shaders/terrain.wesl")),
-        ("object", include_str!("../shaders/object.wesl")),
-    ] {
-        assert!(
-            src.contains(
-                "@if(SCREEN_SPACE_AMBIENT_OCCLUSION) {\n        let p = vec2<i32>(frag.xy - view.viewport.xy);\n        ao = min(textureLoad(screen_space_ambient_occlusion_texture, p, 0i).r / AO_FLAT, 1.0);"
-            ),
-            "{name}"
-        );
-        assert!(src.contains("var ao = 1.0;"), "{name}");
-        assert!(src.contains("const AO_FLAT: f32 = 0.8333333;"), "{name}");
-    }
+fn a_prepass_writes_the_surfaces_own_normal() {
     let terrain = include_str!("../shaders/terrain.wesl");
-    assert!(terrain.contains("+ params.ambient.rgb * occlusion;"));
+    assert!(terrain.contains("        + params.ambient.rgb;\n"));
     let object = include_str!("../shaders/object.wesl");
-    assert!(object.contains("let ambient = light.ambient.rgb * occlusion;"));
-    assert!(object.contains("+ light.ambient.w * occlusion;"));
-    // Every prepass writes the surface's own normal (screen derivatives of
-    // the world position, toward the camera) in Bevy's encoding.
+    assert!(object.contains("let ambient = light.ambient.rgb;"));
+    assert!(object.contains("+ light.ambient.w;"));
+    assert!(!terrain.contains("occlusion") && !object.contains("screen_space"));
     for src in [
         include_str!("../shaders/terrain_prepass.wesl"),
         include_str!("../shaders/object_shadow.wesl"),
@@ -1486,11 +1457,10 @@ fn ambient_occlusion_is_a_projects_option() {
     }
 }
 
-// GFX-ANIM-3.8a (Q-202 c, E-gfx-077): a felled tree's top moves toward the
-// woodcutter's left as he faces it, (z, 0, -x) for the unit vector (x, 0, z)
-// from the tree to him: woodcutter at (0, 0, -3), the top toward -x; at
-// (3, 0, 0), toward -z (game frame). The axis is the scene's, the yaw of
-// the line to him.
+// GFX-ANIM-3.8a (Q-202 c): a felled tree's top moves toward the woodcutter's
+// left as he faces it, (z, 0, -x) for the unit vector (x, 0, z) from the tree
+// to him: woodcutter at (0, 0, -3), the top toward -x; at (3, 0, 0), toward -z
+// (game frame). The axis is the scene's, the yaw of the line to him.
 // spec: GFX-ANIM-3.8a
 #[test]
 fn a_felled_tree_falls_to_the_woodcutters_left() {
@@ -1525,7 +1495,7 @@ fn a_felled_tree_falls_to_the_woodcutters_left() {
     assert!((b[2] + s).abs() < 1e-5 && b[0].abs() < 1e-5, "{b:?}");
 }
 
-// spec: none (hook W30: a project building's smoke rises from its start for as long as the building works)
+// spec: none (a replaced model: a project building's smoke rises from its start for as long as the building works)
 #[test]
 fn a_project_buildings_effect_runs_while_it_works() {
     // Not working: none.
@@ -1539,10 +1509,10 @@ fn a_project_buildings_effect_runs_while_it_works() {
     assert!(building_effect_on(Some(5.0), 0.9, 500.0));
 }
 
-/// Hook W30b: a tree shows its far version while its size on the screen is
+/// A tree shows its far version while its size on the screen is
 /// below the share: a 9 m tree in a view of span 0.5246 (29.4 degrees) is
 /// 0.1 of the view's height at depth 171.6; behind the camera never.
-// spec: none (hook W30b: the far version by the size on the screen)
+// spec: none (a replaced tree: the far version by the size on the screen)
 #[test]
 fn a_tree_far_away_shows_its_far_version() {
     let span = 2.0 * (29.4f32.to_radians() * 0.5).tan();
@@ -1555,12 +1525,12 @@ fn a_tree_far_away_shows_its_far_version() {
     assert!(!far_version(9.0, 1.0e6, span, 0.0));
 }
 
-/// Hook W30b: the default switch in the game's camera (GFX-VIEW-3.3, 3.5):
+/// The default switch in the game's camera (GFX-VIEW-3.3, 3.5):
 /// in a 16:9 view a grown 10 m tree at the farthest zoom is far from the
 /// view's top to its bottom, at the default zoom full but along its far
 /// edge, at zoom 2 full everywhere; a sapling a tenth of the size is far.
 // spec: GFX-VIEW-3.3, GFX-VIEW-3.5 (the depths of the view's top, middle
-// and bottom by zoom); none (hook W30b: the default switch)
+// and bottom by zoom); none (the default switch)
 #[test]
 fn the_default_switch_by_zoom() {
     use crate::render::world3d::{vertical_fov, DISTANCE_PER_ZOOM};
@@ -1584,9 +1554,9 @@ fn the_default_switch_by_zoom() {
     assert_eq!(far(1.0, 2), [true, true, true]);
 }
 
-/// Hook W30b: `tree_versions` shows each tree's one version by the main
+/// `tree_versions` shows each tree's one version by the main
 /// camera (not the mirror's), touching only trees whose version changes.
-// spec: none (hook W30b: each tree one version, by the main camera)
+// spec: none (a replaced tree: each tree one version, by the main camera)
 #[test]
 fn tree_versions_follow_the_camera() {
     use bevy::ecs::system::RunSystemOnce;

@@ -12,6 +12,7 @@ use super::*;
 /// A map with a save game's header (`info.save`) is written with it
 /// (version 9, FMT-SAV-2.1) and its exploration in version 1, but without
 /// the game block or padding: only its map part.
+#[expect(clippy::too_many_lines)]
 pub fn write(map: &Map) -> Vec<u8> {
     let mut w = Out::default();
     let info = &map.info;

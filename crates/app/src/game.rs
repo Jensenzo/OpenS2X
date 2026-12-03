@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use s2_ai::run::Runner;
 use s2_ai::{AiConfig, AiSystem};
-use s2_assets::{s2m, GameDir};
+use s2_assets::s2m;
 use s2_sim::snap::{Reader, Writer};
 use s2_sim::{PlayerId, World};
 
@@ -31,7 +31,7 @@ pub const SNAPSHOT_VERSION: u64 = 15;
 pub struct Start {
     pub map: String,
     pub seed: u64,
-    /// ECO-HQ-2.2: the start resources setting, 0 to 3.
+    /// The start resources setting, 0 to 3 (ECO-HQ-2.2).
     pub resources: u8,
     /// The computer players, `(slot, profile)`, possibly none (`--ai
     /// none`); `None` is every player of the map with profile 2 (normal).
@@ -92,7 +92,7 @@ impl Start {
             ))?;
             (world, config, s2_ai::fixture::labels())
         } else {
-            let dir = GameDir::from_env().map_err(|e| e.to_string())?;
+            let dir = crate::game_dir().map_err(|e| e.to_string())?;
             let (rules, _) = s2_rules::load(&dir).map_err(|e| e.to_string())?;
             let file =
                 s2_assets::find_map(&dir, &self.map).ok_or(format!("no map {}", self.map))?;
@@ -231,6 +231,33 @@ pub fn is_snapshot(bytes: &[u8]) -> bool {
     bytes.starts_with(SNAPSHOT_MAGIC)
 }
 
+/// FMT-SAV-3, 3.10: a game from the original's save `file` (`.sav`): the
+/// world restored, its computer players activated and their records taken
+/// over, as the original goes on after loading it (TOOL-trace TRACE-4.6: the
+/// loaded game's recording). The start names the file as its map and the
+/// computer players by slot.
+pub fn load_original_save(file: &str) -> Result<(Start, Runner), String> {
+    let dir = crate::game_dir().map_err(|e| e.to_string())?;
+    let (rules, _) = s2_rules::load(&dir).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    let save = s2_assets::sav::load(file, &bytes).map_err(|e| format!("{file}: {e}"))?;
+    let (mut world, _) =
+        s2_rules::restore_game(&save, &rules).map_err(|e| format!("{file}: {e}"))?;
+    let slots = s2_rules::computer_players(&save);
+    let sim = rules.sim_rules()?;
+    let mut ai = AiSystem::new(AiConfig::new(&rules, &sim), &world);
+    ai.activate_all(&mut world, &slots);
+    ai.take_over(&world, &save);
+    let names: HashMap<u32, String> = rules
+        .names
+        .iter()
+        .map(|(name, &id)| (id, name.clone()))
+        .collect();
+    let mut start = Start::new(&format!("save:{file}"), 0);
+    start.slots = Some(slots);
+    Ok((start, Runner::new(world, ai, names)))
+}
+
 /// The start a game snapshot names, and the game it holds: the map and
 /// rules are loaded as for a new game (the AI's configuration and the
 /// report's names come from them), then the state is replaced by the
@@ -283,7 +310,7 @@ pub fn load_save(file: &str) -> Result<(Start, Runner), String> {
     let mut r = Reader::new(&bytes);
     let header = s2_ai::save::read_header(&mut r).map_err(|e| format!("{file}: {e}"))?;
     // A fixture is loaded as the program that wrote it; a player's save as
-    // s2-reborn, which refuses a project's (W11 b).
+    // s2-reborn, which refuses a project's.
     let mark = if header.map.starts_with("fixture:") {
         header.mark.clone()
     } else {
@@ -296,7 +323,7 @@ pub fn load_save(file: &str) -> Result<(Start, Runner), String> {
             (config, s2_ai::fixture::labels())
         }
         None => {
-            let dir = GameDir::from_env().map_err(|e| e.to_string())?;
+            let dir = crate::game_dir().map_err(|e| e.to_string())?;
             let (rules, _) = s2_rules::load(&dir).map_err(|e| e.to_string())?;
             let sim = rules.sim_rules()?;
             let names: HashMap<u32, String> = rules

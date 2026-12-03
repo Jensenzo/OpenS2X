@@ -24,6 +24,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/recording-guard.sh
+source scripts/plain-game.sh
 refuse_while_recording
 source scripts/player-files-guard.sh
 # The viewer writes its own input (its windows, a display wake) to the

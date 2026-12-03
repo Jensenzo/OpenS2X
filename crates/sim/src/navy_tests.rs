@@ -119,7 +119,7 @@ fn step_until(w: &mut World, limit: u32, done: impl Fn(&World) -> bool) -> u32 {
     panic!("not reached in {limit} ticks");
 }
 
-// SHIP-1.2, T3: docking places of a harbour whose ring has water at the
+// SHIP-1.2, SHIP T3: docking places of a harbour whose ring has water at the
 // positions 1, 2, 3: positions 1 and 3 only.
 #[test]
 fn ship_t3_docking_places_do_not_touch() {
@@ -168,10 +168,11 @@ fn ship_docks_skip_blocked_water() {
     assert_eq!(docks, [ring[5]]);
 }
 
-// T1: the ship starts Idle, searches, and docks at the harbour. SHIP-2.7
-// (T17): its route start cleared its last port position; docked, it is the
+// T1: the ship starts Idle, searches, and docks at the harbour. SHIP-2.7 (SHIP
+// T17): its route start cleared its last port position; docked, it is the
 // harbour's own field, not the docking place.
-// spec: SHIP-2.1, SHIP-2.3, SHIP-2.4, SHIP-2.5, SHIP-2.6, SHIP-2.7 (T1, T17)
+// spec: SHIP-2.1, SHIP-2.3, SHIP-2.4, SHIP-2.5, SHIP-2.6, SHIP-2.7 (SHIP T1,
+// T17)
 #[test]
 fn ship_t01_launch_search_dock() {
     let mut w = sea_world();
@@ -204,12 +205,12 @@ fn ship_t01_launch_search_dock() {
     assert_eq!(state_of(&w, s), ShipState::Idle);
 }
 
-// T25 (SHIP-2.3 5, SHIP-2.4a, Q-1074): a ship docked at its harbour with
-// nothing to do lies idle there (no search, its counter kept); a second ship
-// called to that harbour finds no free docking place and pushes the idle
-// one out: its counter the recorded 90, its link and berth dropped; it
-// then searches and tries in the twelfth update after its turn.
-// spec: SHIP-2.3, SHIP-2.4, SHIP-2.4a (T25)
+// SHIP T25 (SHIP-2.3 5, SHIP-2.4a): a ship docked at its harbour with nothing
+// to do lies idle there (no search, its counter kept); a second ship called to
+// that harbour finds no free docking place and pushes the idle one out: its
+// counter the recorded 90, its link and berth dropped; it then searches and
+// tries in the twelfth update after its turn.
+// spec: SHIP-2.3, SHIP-2.4, SHIP-2.4a (SHIP T25)
 #[test]
 fn ship_t25_an_idle_ship_stays_until_pushed_out() {
     let mut w = sea_world();
@@ -288,9 +289,9 @@ fn ship_search_takes_the_nearest_harbour() {
     assert_eq!(w.ships()[s].vessel.harbour, Some(WEST_HARBOUR));
 }
 
-// T2: a ship standing on a docking place with no harbour of its own to go
+// SHIP T2: a ship standing on a docking place with no harbour of its own to go
 // to moves to a free neighbour.
-// spec: SHIP-3.3 (T2)
+// spec: SHIP-3.3 (SHIP T2)
 #[test]
 fn ship_t02_making_room() {
     let mut w = sea_world();
@@ -332,8 +333,8 @@ fn gather_world() -> (World, usize) {
     (w, s)
 }
 
-// T4: preparing an expedition with 2 planks, 6 stones and no builder.
-// spec: SHIP-5.1, SHIP-5.2 (T4)
+// SHIP T4: preparing an expedition with 2 planks, 6 stones and no builder.
+// spec: SHIP-5.1, SHIP-5.2 (SHIP T4)
 #[test]
 fn ship_t04_gathering() {
     let (mut w, _) = gather_world();
@@ -393,12 +394,12 @@ fn ship_t04_gathering() {
     assert_eq!(w.requests(P0).len(), 1);
 }
 
-// SHIP T14 (SHIP-5.2, Q-385): the gathering pass counts all the harbour's
-// orders of a good, the served ones whose ware is on its way too, also in a
-// warehouse helper's hands; only open ones are cancelled. One of the two
-// plank orders served (its plank still with the helper at the door): the
-// next pass files none (four missing: three open, one on its way); a
-// storage trip to the harbour does not count (Q-297).
+// SHIP T14 (SHIP-5.2): the gathering pass counts all the harbour's orders of a
+// good, the served ones whose ware is on its way too, also in a warehouse
+// helper's hands; only open ones are cancelled. One of the two plank orders
+// served (its plank still with the helper at the door): the next pass files
+// none (four missing: three open, one on its way); a storage trip to the
+// harbour does not count.
 // spec: SHIP-5.2 (SHIP T14)
 #[test]
 fn ship_t14_served_orders_on_their_way_count() {
@@ -438,7 +439,7 @@ fn ship_t14_served_orders_on_their_way_count() {
         timer: 1000,
         carrying: Some(PLANK),
     });
-    // Q-297: a plank on a storage trip to the harbour is no order of it.
+    // A plank on a storage trip to the harbour is no order of it.
     let mut storage = warehouse;
     storage.storage = true;
     let flag = w.flag_of(WEST_HARBOUR);
@@ -458,13 +459,13 @@ fn ship_t14_served_orders_on_their_way_count() {
     assert_eq!(planks(&w), 3);
 }
 
-// T29a: a harbour gathering with every material, no builder set aside, one
+// SHIP T29a: a harbour gathering with every material, no builder set aside, one
 // builder in its stock and two open builder requests: at pass P the stock
-// builder is set aside, the earlier-filed open request cancelled (the
-// other kept, the queue's turn on the same request), the state stays
-// Gathering; at P + 101 Getting ship, nothing requested. With no builder
-// in stock and one request open, nothing is requested.
-// spec: SHIP-5.2a (T29a)
+// builder is set aside, the earlier-filed open request cancelled (the other
+// kept, the queue's turn on the same request), the state stays Gathering; at P
+// + 101 Getting ship, nothing requested. With no builder in stock and one
+// request open, nothing is requested.
+// spec: SHIP-5.2a (SHIP T29a)
 #[test]
 fn ship_t29a_a_stock_builder_waits_for_the_next_pass() {
     use crate::requests::{Request, Requester};
@@ -531,12 +532,12 @@ fn ship_t29a_a_stock_builder_waits_for_the_next_pass() {
     assert_eq!(w.queue, [builder(None)]);
 }
 
-// T33 (SHIP-5.2a 'no material was missing in this pass'): an expedition
-// with its builder set aside, its 4 planks and 4 of its 6 stones; the last
-// two stones are in the harbour's stock. The pass takes both and sets them
-// aside, but stays in Gathering (they were missing at its start); the next
-// pass, with nothing to set aside, goes to Getting ship.
-// spec: SHIP-5.2a (T33)
+// SHIP T33 (SHIP-5.2a 'no material was missing in this pass'): an expedition
+// with its builder set aside, its 4 planks and 4 of its 6 stones; the last two
+// stones are in the harbour's stock. The pass takes both and sets them aside,
+// but stays in Gathering (they were missing at its start); the next pass, with
+// nothing to set aside, goes to Getting ship.
+// spec: SHIP-5.2a (SHIP T33)
 #[test]
 fn ship_t33_the_pass_that_sets_aside_the_last_stones_waits() {
     let (mut w, _) = gather_world();
@@ -615,8 +616,8 @@ fn ship_t05_t06_getting_the_ship_and_loading() {
         .all(|d| d.docked.is_none()));
     run(&mut w, 2);
     assert_eq!(state_of(&w, s), ShipState::Waiting);
-    // UI-GAME-11.1, 4.5 c (E-trace-030): the message names the ship, whose
-    // name follows its text in the row ("Ship is awaiting orders (Aurora)").
+    // UI-GAME-11.1, 4.5 c: the message names the ship, whose name follows its
+    // text in the row ("Ship is awaiting orders (Aurora)").
     assert!(w.messages().iter().any(|m| m.player == P0
         && m.text == "Ship waiting for Orders"
         && m.ship == Some(s as u32)));
@@ -644,9 +645,9 @@ fn direction(w: &World, s: usize, spot: Point) -> usize {
     ))
 }
 
-// T7: of two spots in one direction the nearer is the option; a spot on
+// SHIP T7: of two spots in one direction the nearer is the option; a spot on
 // enemy land gives none.
-// spec: SHIP-6.1 (T7)
+// spec: SHIP-6.1 (SHIP T7)
 #[test]
 fn ship_t07_landing_options() {
     let (mut w, s) = voyage_world();
@@ -667,8 +668,8 @@ fn ship_t07_landing_options() {
     assert_eq!(options.iter().flatten().count(), 1, "C is on enemy land");
 }
 
-// T8, T9: go; arrive; found the harbour.
-// spec: SHIP-6.2, SHIP-6.3, SHIP-6.4, SHIP-7.1, SHIP-7.2 (T8, T9)
+// SHIP T8, T9: go; arrive; found the harbour.
+// spec: SHIP-6.2, SHIP-6.3, SHIP-6.4, SHIP-7.1, SHIP-7.2 (SHIP T8, T9)
 #[test]
 fn ship_t08_t09_go_and_found() {
     let (mut w, s) = voyage_world();
@@ -770,11 +771,11 @@ fn ship_t08_t09_go_and_found() {
     assert!(w.site(b).is_some());
 }
 
-// SHIP T20, T21 (SHIP-7.2, SHIP-2.4 corrected; E-ship-011, E-ship-012;
-// Q-1073): the ship of a founding keeps waiting in the founding's update
-// (F, never set idle); in F + 1 it turns to returning, in F + 2, standing
-// still, to searching; the search's first try comes in its second update
-// after that (F + 4), and it sails for the nearest finished harbour.
+// SHIP T20, T21 (SHIP-7.2, SHIP-2.4; Q-1073): the ship of a founding keeps
+// waiting in the founding's update (F, never set idle); in F + 1 it turns to
+// returning, in F + 2, standing still, to searching; the search's first try
+// comes in its second update after that (F + 4), and it sails for the nearest
+// finished harbour.
 // spec: SHIP-7.2 (SHIP T20, SHIP T22), SHIP-2.4 (SHIP T21), SHIP-6.5, SIM-START-4.4 (T16)
 #[test]
 fn ship_t20_t21_the_founded_ship_searches_from_returning() {
@@ -816,8 +817,8 @@ fn ship_t20_t21_the_founded_ship_searches_from_returning() {
     });
     assert!(w.late_results().iter().all(|r| r.outcome.is_ok()));
     assert!(w.site(b).is_some(), "founded");
-    // SIM-START-4.4 b (T16): the site, its record, its flag and the flag's
-    // three ids, then the builder.
+    // SIM-START-4.4 b (SIM-START T16): the site, its record, its flag and the
+    // flag's three ids, then the builder.
     assert_eq!(w.building_at(b).unwrap().serial, before);
     let (id, builder) = w
         .settlers()
@@ -847,8 +848,8 @@ fn ship_t20_t21_the_founded_ship_searches_from_returning() {
         w.step();
         assert_eq!(state_of(&w, s), state, "F + {}", k + 1);
     }
-    // T22, Q-1075 (E-ship-014): on the flag in A he stands one tick; the
-    // site has him as its builder from A + 1 (his first work step in A + 2).
+    // T22: on the flag in A he stands one tick; the site has him as its builder
+    // from A + 1 (his first work step in A + 2).
     let flag = w.flag_of(b);
     for _ in 0..200 {
         let x = w.settlers[id].as_ref().expect("still walking");
@@ -866,10 +867,89 @@ fn ship_t20_t21_the_founded_ship_searches_from_returning() {
     assert!(w.site(b).unwrap().builder.is_some());
 }
 
-// T17: a ship docked at a harbour, then loaded for an expedition: its
+// SHIP T40 (SHIP-7.2): the founded site's ground is levelled with it: after the
+// site's own height (ECO-HQ-4.8a) and its flag's ring (4.8b), each of the six
+// neighbours takes the site's height as one levelling step (4.8), in the
+// levelling order 2, 3, 4, 5, 0, 1 (ECO-HQ-4.3).
+// spec: SHIP-7.2 (SHIP T40), ECO-HQ-4.8, ECO-HQ-4.8a, ECO-HQ-4.8b
+#[test]
+fn ship_t40_the_founded_sites_ground_is_levelled_in_the_levelling_order() {
+    let (mut w, s) = voyage_world();
+    harbour(&mut w, P0, WEST_HARBOUR);
+    for x in 26..40 {
+        for y in 0..30 {
+            let i = w.terrain().index((x, y));
+            w.owners[i] = None;
+            w.explored[i] = 0;
+        }
+    }
+    let b = (28, 12);
+    // A sample grid at the spot's height, then rough ground around the
+    // spot, each neighbour at its own height.
+    let (columns, rows) = w.terrain.sample_size();
+    let base = w.terrain.height_at(b);
+    w.terrain.samples = vec![base; (columns * rows) as usize];
+    for (k, n) in w.terrain().neighbours(b).into_iter().flatten().enumerate() {
+        let sample = grid::field_sample(n);
+        w.terrain
+            .set_sample_height(sample, base + 300 * (k as i32 + 1));
+    }
+    w.ships[s].vessel.options = w.landing_options(s);
+    let d = direction(&w, s, b);
+    let go = Command::ExpeditionGo {
+        player: P0,
+        ship: s as u32,
+        direction: d as u8,
+    };
+    assert_eq!(apply(&mut w, go), Ok(()));
+    step_until(&mut w, 100, |w| state_of(w, s) == ShipState::Sailing);
+    step_until(&mut w, 2000, |w| state_of(w, s) == ShipState::Waiting);
+    // The expected ground, made by hand on a copy: 4.8a, 4.8b, then the six
+    // levelling steps in the given direction order.
+    let levelled = |order: [u8; 6]| {
+        let mut c = w.clone();
+        c.level_site_height(b);
+        let flag = c.flag_of(b);
+        c.flag_height_ring(flag);
+        let height = c.terrain.height_at(b);
+        for d in order {
+            let n = c.terrain.neighbour(b, d).expect("inside the map");
+            c.set_field_height(n, height);
+        }
+        c.terrain.samples.clone()
+    };
+    let expected = levelled([2, 3, 4, 5, 0, 1]);
+    assert_ne!(
+        expected,
+        levelled([0, 1, 2, 3, 4, 5]),
+        "the order matters on this ground"
+    );
+    w.step_then(move |_, _, _, _| {
+        vec![Command::PlanHarbour {
+            player: P0,
+            ship: s as u32,
+            records: 1,
+        }]
+    });
+    assert!(w.late_results().iter().all(|r| r.outcome.is_ok()));
+    assert!(w.site(b).is_some(), "founded");
+    let height = w.terrain.height_at(b);
+    for n in w.terrain().neighbours(b).into_iter().flatten() {
+        assert_eq!(w.terrain.height_at(n), height, "{n:?} levelled");
+    }
+    assert!(
+        w.terrain.samples == expected,
+        "every sample as the order 2..1"
+    );
+    // SHIP T22 stands: no leveller, the site levelled.
+    let site = w.site(b).unwrap();
+    assert!(site.levelled() && site.leveller.is_none());
+}
+
+// SHIP T17: a ship docked at a harbour, then loaded for an expedition: its
 // options skip the spots of the harbour's continent within 3 fields of the
 // ship, not the others.
-// spec: SHIP-2.5, SHIP-2.7, SHIP-6.1 (T17)
+// spec: SHIP-2.5, SHIP-2.7, SHIP-6.1 (SHIP T17)
 #[test]
 fn ship_t17_the_harbour_field_is_the_port() {
     let mut w = sea_world();
@@ -1000,9 +1080,9 @@ fn ship_t10_too_far_to_found() {
     );
 }
 
-// T11: cancelling a waiting expedition: the ship goes back to the nearest
+// SHIP T11: cancelling a waiting expedition: the ship goes back to the nearest
 // reachable harbour and gives the goods to its stock.
-// spec: SHIP-6.5 (T11)
+// spec: SHIP-6.5 (SHIP T11)
 #[test]
 fn ship_t11_cancel() {
     let (mut w, s) = voyage_world();
@@ -1131,9 +1211,9 @@ fn hut_orders(w: &World) -> Vec<Option<Point>> {
 // next passes serve the orders from H2's stock, which detaches them: the
 // need is gone and the hut gets its planks. The planks reach H1 one at a
 // time, so the one ship makes two trips: after the first unloading it lies
-// idle at H2 with no transfer-call link and H1 calls it back (SHIP-4.4
-// 'which link, exactly', T34).
-// spec: SHIP-4.1, SHIP-4.2, SHIP-4.3, SHIP-4.4, SHIP-4.6 (T12)
+// idle at H2 with no transfer-call link and H1 calls it back (SHIP-4.4 'which
+// link, exactly', SHIP T34).
+// spec: SHIP-4.1, SHIP-4.2, SHIP-4.3, SHIP-4.4, SHIP-4.6 (SHIP T12)
 #[test]
 fn ship_t12_transfer_between_harbours() {
     let mut w = t19_world();
@@ -1188,14 +1268,14 @@ fn ship_t12_transfer_between_harbours() {
     assert!(w.ships()[s].vessel.cargo.is_empty());
 }
 
-// T26 (SHIP-4 the passes' ticks, SHIP-4.2 a held good, SHIP-4.4
-// corrections): harbours finished before the first tick make their first
-// pass in the 102nd (no update in the finishing tick, the pass 101 updates
-// later); H2 holds helpers, so its helper need is not asked; a ship lying
-// docked at H1 is called in the pass in which a plank is ready, and nothing
-// is loaded in that pass; the next pass loads as many planks as H2's plank
-// need counts then (one requester detached in between: one plank).
-// spec: SHIP-4, SHIP-4.2, SHIP-4.4 (T26)
+// SHIP T26 (SHIP-4 the passes' ticks, SHIP-4.2 a held good, SHIP-4.4
+// corrections): harbours finished before the first tick make their first pass
+// in the 102nd (no update in the finishing tick, the pass 101 updates later);
+// H2 holds helpers, so its helper need is not asked; a ship lying docked at H1
+// is called in the pass in which a plank is ready, and nothing is loaded in
+// that pass; the next pass loads as many planks as H2's plank need counts then
+// (one requester detached in between: one plank).
+// spec: SHIP-4, SHIP-4.2, SHIP-4.4 (SHIP T26)
 #[test]
 fn ship_t26_passes_held_goods_and_the_call() {
     let mut w = t19_world();
@@ -1259,15 +1339,15 @@ fn ship_t26_passes_held_goods_and_the_call() {
     );
 }
 
-// T32 (SHIP-4.4 'which ship, exactly', narrowed by 'which link, exactly'):
+// SHIP T32 (SHIP-4.4 'which ship, exactly', narrowed by 'which link, exactly'):
 // (a) ship A sails to H1 after its own search when H1's pass finds a plank
-// ready for H2: A has no transfer-call link and is moving, so it is not
-// called; once it lies docked at H1 the next pass calls it (it stays) and a
-// later one loads it. (a') A ship sailing to H1 that already holds H1's
-// transfer-call link is called and keeps its route (no new route, the
-// walk's goal unchanged). (b) Ship B lies idle at H2 after its search,
-// free, with no transfer-call link: H1 calls it and it sails to H1.
-// spec: SHIP-4.4 (T32)
+// ready for H2: A has no transfer-call link and is moving, so it is not called;
+// once it lies docked at H1 the next pass calls it (it stays) and a later one
+// loads it. (a') A ship sailing to H1 that already holds H1's transfer-call
+// link is called and keeps its route (no new route, the walk's goal unchanged).
+// (b) Ship B lies idle at H2 after its search, free, with no transfer-call
+// link: H1 calls it and it sails to H1.
+// spec: SHIP-4.4 (SHIP T32)
 #[test]
 fn ship_t32_which_ship_a_transfer_calls() {
     let set_pass = |w: &mut World| {
@@ -1343,13 +1423,121 @@ fn ship_t32_which_ship_a_transfer_calls() {
     step_until(&mut w, 600, |w| !w.ships()[b].vessel.cargo.is_empty());
 }
 
-// T34 (SHIP-4.4 'which link, exactly', Q-1095): one ship nearer to H2 than
-// to H1, a hut on H2's island needing 4 planks, H1's warehouse holding 1
-// plank at the start and getting 1 more after each unloading at H2. The
-// ship's search docks it at H2; each of H1's calls takes it from there
-// (free, no transfer-call link, though docked at H2): 4 deliveries of one
-// plank, one after another, and the hut's orders are served.
-// spec: SHIP-4.4 (T34)
+// SHIP T38 (SHIP-4.4 'the call only sets the two links'): a searching ship that
+// a transfer calls is not made idle and gets no route: it keeps counting to its
+// try (counter 100), sails then to the nearest harbour (here the calling one),
+// lies there with the call's link and is loaded by a later pass.
+// spec: SHIP-4.4 (SHIP T38), SHIP-2.3, SHIP-2.4
+#[test]
+fn ship_t38_a_searching_ship_that_is_called_keeps_searching() {
+    let mut w = t19_world();
+    let s = ship(&mut w, P0, (16, 10));
+    step_until(&mut w, 200, |w| {
+        !w.harbour_at(WEST_HARBOUR).unwrap().transfers.is_empty()
+    });
+    // Searching, as a ship just finished (counter 9 at the call, as
+    // measured).
+    assert_eq!(state_of(&w, s), ShipState::Search);
+    assert!(!w.ships()[s].vessel.walker.is_walking());
+    w.ships[s].vessel.counter = 8;
+    stock(&mut w, WEST_HARBOUR, PLANK, 2);
+    w.harbours
+        .iter_mut()
+        .find(|h| h.at == WEST_HARBOUR)
+        .unwrap()
+        .counter = 100;
+    w.step();
+    assert_eq!(w.harbour_at(WEST_HARBOUR).unwrap().called, Some(s));
+    let v = &w.ships()[s].vessel;
+    assert_eq!(v.called, Some(WEST_HARBOUR));
+    assert_eq!(
+        state_of(&w, s),
+        ShipState::Search,
+        "the call leaves the state"
+    );
+    assert_eq!(v.counter, 9, "it counts on");
+    assert!(!v.walker.is_walking(), "no route at the call");
+    // It counts on to its try: still searching, standing, for 91 updates.
+    for _ in 0..91 {
+        w.step();
+        assert_eq!(state_of(&w, s), ShipState::Search);
+        assert!(!w.ships()[s].vessel.walker.is_walking());
+    }
+    assert_eq!(w.ships()[s].vessel.counter, 100);
+    w.step();
+    assert_eq!(
+        state_of(&w, s),
+        ShipState::ToHarbour,
+        "the try at counter 100"
+    );
+    assert_eq!(w.ships()[s].vessel.harbour, Some(WEST_HARBOUR));
+    step_until(&mut w, 400, |w| {
+        state_of(w, s) == ShipState::Idle && w.ships()[s].vessel.harbour == Some(WEST_HARBOUR)
+    });
+    assert_eq!(
+        w.ships()[s].vessel.called,
+        Some(WEST_HARBOUR),
+        "the link kept"
+    );
+    step_until(&mut w, 400, |w| !w.ships()[s].vessel.cargo.is_empty());
+}
+
+// SHIP T39 (SHIP-5.3 (5)): a searching ship called by an expedition keeps
+// searching: the call sets only its expedition-call link (the harbour waits for
+// the ship); the ship counts on to its try, sails then to the nearest harbour N
+// (not the calling H), and lying idle there its expedition-call link sends it
+// on to H.
+// spec: SHIP-5.3 (SHIP T39), SHIP-2.3, SHIP-2.4
+#[test]
+fn ship_t39_a_searching_ship_called_by_an_expedition_keeps_searching() {
+    let mut w = t19_world();
+    let s = ship(&mut w, P0, (24, 10));
+    step_until(&mut w, 200, |w| state_of(w, s) == ShipState::Search);
+    assert!(!w.ships()[s].vessel.walker.is_walking());
+    w.ships[s].vessel.counter = 10;
+    let h = w
+        .harbours
+        .iter()
+        .position(|x| x.at == WEST_HARBOUR)
+        .unwrap();
+    w.harbours[h].expedition = ExpeditionState::GettingShip;
+    w.get_ship(h);
+    assert_eq!(w.harbours[h].expedition, ExpeditionState::WaitingForShip(s));
+    let v = &w.ships()[s].vessel;
+    assert_eq!(v.expedition_call, Some(WEST_HARBOUR));
+    assert_eq!(
+        state_of(&w, s),
+        ShipState::Search,
+        "the call leaves the state"
+    );
+    assert_eq!(v.counter, 10);
+    assert!(!v.walker.is_walking(), "no route at the call");
+    for k in 0..90 {
+        w.step();
+        assert_eq!(state_of(&w, s), ShipState::Search, "counting ({k})");
+        assert!(!w.ships()[s].vessel.walker.is_walking());
+    }
+    assert_eq!(w.ships()[s].vessel.counter, 100);
+    w.step();
+    assert_eq!(state_of(&w, s), ShipState::ToHarbour, "the try");
+    assert_eq!(
+        w.ships()[s].vessel.harbour,
+        Some(EAST_HARBOUR),
+        "the nearest harbour, not the calling one"
+    );
+    step_until(&mut w, 600, |w| {
+        state_of(w, s) == ShipState::ToHarbour && w.ships()[s].vessel.harbour == Some(WEST_HARBOUR)
+    });
+    assert_eq!(w.ships()[s].vessel.expedition_call, Some(WEST_HARBOUR));
+}
+
+// SHIP T34 (SHIP-4.4 'which link, exactly'): one ship nearer to H2 than to H1,
+// a hut on H2's island needing 4 planks, H1's warehouse holding 1 plank at the
+// start and getting 1 more after each unloading at H2. The ship's search docks
+// it at H2; each of H1's calls takes it from there (free, no transfer-call
+// link, though docked at H2): 4 deliveries of one plank, one after another, and
+// the hut's orders are served.
+// spec: SHIP-4.4 (SHIP T34)
 #[test]
 fn ship_t34_one_ship_four_deliveries() {
     let mut w = t19_world_of(2, 1, 4);
@@ -1396,12 +1584,12 @@ fn gathered(w: &World) -> u32 {
         + w.open_orders(WEST_HARBOUR, PLANK)
 }
 
-// T28 (SHIP-4.3 what an order wants): H2 asks H1 for 2 planks in its first
+// SHIP T28 (SHIP-4.3 what an order wants): H2 asks H1 for 2 planks in its first
 // pass (tick 102, after H1's pass in the list order: nothing gathered yet).
-// H2's plank need then grows to 4 (H2 is not asked again, SHIP-4.2 (a)); at
-// its next pass H1 gathers for the need as it counts then: 4 (the order's
-// own count would gather 2).
-// spec: SHIP-4.3 (T28)
+// H2's plank need then grows to 4 (H2 is not asked again, SHIP-4.2 (a)); at its
+// next pass H1 gathers for the need as it counts then: 4 (the order's own count
+// would gather 2).
+// spec: SHIP-4.3 (SHIP T28)
 #[test]
 fn ship_t28_an_order_wants_the_destinations_need_now() {
     let mut w = t19_world();
@@ -1419,12 +1607,11 @@ fn ship_t28_an_order_wants_the_destinations_need_now() {
     assert_eq!(w.harbour_at(WEST_HARBOUR).unwrap().transfers[0].count, 2);
 }
 
-// T28 (SHIP-4.3 when the pass runs within the tick): the harbour's pass is
-// its building's own update, before the tick's transport jobs. H1's pass
-// is put on tick 110, a matching tick (ECO-REQ-5.1, t mod 11 = 0): the
-// plank orders it files there are matched in that same tick (one leaves the
-// open orders at once); a pass after the transport jobs would leave both
-// open until tick 121.
+// SHIP T28 (SHIP-4.3 when the pass runs within the tick): the harbour's pass is
+// its building's own update, before the tick's transport jobs. H1's pass is put
+// on tick 110, a matching tick (ECO-REQ-5.1, t mod 11 = 0): the plank orders it
+// files there are matched in that same tick (one leaves the open orders at
+// once); a pass after the transport jobs would leave both open until tick 121.
 // spec: SHIP-4.3 (T28), ECO-REQ-0.2, ECO-REQ-5.1
 #[test]
 fn ship_t28_the_pass_comes_before_the_transport_jobs() {
@@ -1451,13 +1638,12 @@ fn ship_t28_the_pass_comes_before_the_transport_jobs() {
     );
 }
 
-// T30 (SHIP-4.3 what is "already on the way", Q-1084): H2 has asked H1 for
-// 2 planks; H1 holds none and has no open order. A plank on a storage trip
-// to H1 lies at the warehouse's flag when H1's pass comes: it does not
-// count, so the pass files 2 orders (counting it would file 1). After the
-// pass H1's planks gathered for orders (stock, ordered planks on their way,
-// open orders) are 2 whether or not the matching then gives the stored
-// plank to one of them.
+// SHIP T30 (SHIP-4.3 what is "already on the way"): H2 has asked H1 for 2
+// planks; H1 holds none and has no open order. A plank on a storage trip to H1
+// lies at the warehouse's flag when H1's pass comes: it does not count, so the
+// pass files 2 orders (counting it would file 1). After the pass H1's planks
+// gathered for orders (stock, ordered planks on their way, open orders) are 2
+// whether or not the matching then gives the stored plank to one of them.
 // spec: SHIP-4.3 (T30), SHIP-5.2, ECO-REQ-5.5
 #[test]
 fn ship_t30_a_storage_trip_is_not_on_the_way() {
@@ -1520,14 +1706,14 @@ fn h1_pass(w: &mut World) {
     assert_eq!(w.harbour_at(WEST_HARBOUR).unwrap().counter, 0, "H1's pass");
 }
 
-// T31 (SHIP-4.3 'already on the way', settlers): H2 has asked H1 for a
+// SHIP T31 (SHIP-4.3 'already on the way', settlers): H2 has asked H1 for a
 // builder; H1's pass files one request, served from the warehouse, and the
 // builder walks to H1 (as a builder, then home to it). At the next pass H1
-// wants 1, holds none, has no open request and one builder walking to it:
-// it files nothing (counting only an open request would file a second). With
-// H2's need raised to 2 the pass files one; raised to 4, with that one still
-// open, it files two (one per missing settler).
-// spec: SHIP-4.3 (T31)
+// wants 1, holds none, has no open request and one builder walking to it: it
+// files nothing (counting only an open request would file a second). With H2's
+// need raised to 2 the pass files one; raised to 4, with that one still open,
+// it files two (one per missing settler).
+// spec: SHIP-4.3 (SHIP T31)
 #[test]
 fn ship_t31_a_settler_on_his_way_counts() {
     let mut w = t19_world();
@@ -1567,12 +1753,12 @@ fn ship_t31_a_settler_on_his_way_counts() {
     );
 }
 
-// T45 (ECO-REQ-5.3 a harbour as H): H1 holds a transfer order of planks for
-// H2, whose plank need is 2. H1 can spare for other users only min(A,
-// max(0, A + B - 2)): none of 2 planks in stock, one of 3. Owing all it
-// holds, H1 is no H for an order at its own flag; the warehouse of island A
-// is (it counts its stock as before).
-// spec: ECO-REQ-5.3 (T45), SHIP-4.3
+// ECO-REQ T45 (ECO-REQ-5.3 a harbour as H): H1 holds a transfer order of planks
+// for H2, whose plank need is 2. H1 can spare for other users only min(A,
+// max(0, A + B - 2)): none of 2 planks in stock, one of 3. Owing all it holds,
+// H1 is no H for an order at its own flag; the warehouse of island A is (it
+// counts its stock as before).
+// spec: ECO-REQ-5.3 (ECO-REQ T45), SHIP-4.3
 #[test]
 fn ship_t45_a_harbour_spares_what_it_does_not_owe() {
     let mut w = t19_world();
@@ -1601,12 +1787,12 @@ fn ship_t45_a_harbour_spares_what_it_does_not_owe() {
     );
 }
 
-// T19 (SHIP-4.1, Q-063): each of the hut's plank orders finds no warehouse
+// SHIP T19 (SHIP-4.1, Q-063): each of the hut's plank orders finds no warehouse
 // with planks over island B's roads and, at its turn in the ware order pass
 // (every 11 ticks, one order chosen per pass), is attached to H2 (reachable
-// from the site's flag, a ship on its sea): H2's plank need is 2. With no
-// ship on the sea no order is attached and H2 has no plank need.
-// spec: SHIP-4.1 (T19)
+// from the site's flag, a ship on its sea): H2's plank need is 2. With no ship
+// on the sea no order is attached and H2 has no plank need.
+// spec: SHIP-4.1 (SHIP T19)
 #[test]
 fn ship_t19_orders_attach_to_the_harbour() {
     let mut w = t19_world();
@@ -1626,12 +1812,12 @@ fn ship_t19_orders_attach_to_the_harbour() {
     assert!(w.harbour_at(EAST_HARBOUR).unwrap().needs.is_empty());
 }
 
-// T24 (SHIP-4.1, corrected 2026-11-21 eve): the harbour choice of a ware
-// order asks the stored ware route cost from the representative order's flag
-// (here the hut's, its network's only orders) to each eligible harbour's
-// flag: after the orders attach to H2, the store holds that pair; nothing
-// is stored for H1, which no road from the hut reaches.
-// spec: SHIP-4.1 (T24)
+// SHIP T24 (SHIP-4.1): the harbour choice of a ware order asks the stored ware
+// route cost from the representative order's flag (here the hut's, its
+// network's only orders) to each eligible harbour's flag: after the orders
+// attach to H2, the store holds that pair; nothing is stored for H1, which no
+// road from the hut reaches.
+// spec: SHIP-4.1 (SHIP T24)
 #[test]
 fn ship_t24_the_harbour_choice_asks_the_stored_cost() {
     let mut w = t19_world();
@@ -1649,13 +1835,12 @@ fn ship_t24_the_harbour_choice_asks_the_stored_cost() {
     assert_eq!(w.route_store.stored(P0, hut_flag, west), None);
 }
 
-// T19a (SHIP-4.1, Q-063 end): T19 after a ship has unloaded one plank into
-// H2. At the next pass the first plank order is served from H2: it takes
-// the plank and is detached in that step (2 -> 1, before the plank leaves
-// H2). Then the site is torn down: the second order is cancelled and
-// detached at once (1 -> 0). With H2 torn down instead, both orders are
-// detached at once.
-// spec: SHIP-4.1 (T19a)
+// SHIP T19a (SHIP-4.1, Q-063 end): T19 after a ship has unloaded one plank into
+// H2. At the next pass the first plank order is served from H2: it takes the
+// plank and is detached in that step (2 -> 1, before the plank leaves H2). Then
+// the site is torn down: the second order is cancelled and detached at once (1
+// -> 0). With H2 torn down instead, both orders are detached at once.
+// spec: SHIP-4.1 (SHIP T19a)
 #[test]
 fn ship_t19a_orders_leave_the_need() {
     let mut w = t19_world();
@@ -1714,13 +1899,13 @@ fn hut_road_has_carrier(w: &World) -> bool {
     })
 }
 
-// T27 (SHIP-4.1, Q-1079 answered: the ware network for a settler request
-// too): the hut site's builder request finds no warehouse with a builder;
-// while its road to H2 has no carrier assigned (no helper on island B) the
-// flags are in different ware networks and the request is not attached.
+// SHIP T27 (SHIP-4.1, the ware network for a settler request too): the hut
+// site's builder request finds no warehouse with a builder; while its road to
+// H2 has no carrier assigned (no helper on island B) the flags are in different
+// ware networks and the request is not attached.
 // Once a helper is in H2 and the road's carrier is sent out, the request is
 // attached at its next turn.
-// spec: SHIP-4.1 (T27)
+// spec: SHIP-4.1 (SHIP T27)
 #[test]
 fn ship_t27_a_settler_request_over_the_ware_network() {
     let mut w = t19_world_with(0);
@@ -1820,18 +2005,18 @@ fn the_continent_layer_is_the_setups_as_loaded() {
 }
 
 // SHIP T23 (SHIP-5.2, the requested builder's way): the expedition's builder
-// leaves the serving warehouse as a builder going to his site, out of the
-// door to its flag only. There, in his arrival tick A, he is sent home
-// (TRN-FREE-6.4a), his home the harbour (TRN-FREE-6.4 step 1, not the
-// warehouse he just left): he stands in A + 1 and A + 2 and starts his road
-// walk at progress 0 in A + 3, and goes into the harbour, where he is set
-// aside at once (Q-1077, reading (a)).
-// MIL-SOL T21, T22 (MIL-SOL-4.7a; E-mil-047, E-trn-062): a settler a
-// warehouse sends for a harbour's request leaves as a released one: out to
-// the warehouse's own flag only, sent home on arriving there (A), his home
-// the harbour; he stands in A, A + 1 and A + 2 and walks to the harbour from
-// A + 3 (the Weak game's soldier 97690 on the castle's flag (140, 50) in
-// 63 170, walking on at progress 0 in 63 173; the hunter 97739 likewise).
+// leaves the serving warehouse as a builder going to his site, out of the door
+// to its flag only. There, in his arrival tick A, he is sent home
+// (TRN-FREE-6.4a), his home the harbour (TRN-FREE-6.4 step 1, not the warehouse
+// he just left): he stands in A + 1 and A + 2 and starts his road walk at
+// progress 0 in A + 3, and goes into the harbour, where he is set aside at once
+// (Q-1077, reading (a)).
+// MIL-SOL T21, T22 (MIL-SOL-4.7a): a settler a warehouse sends for a harbour's
+// request leaves as a released one: out to the warehouse's own flag only, sent
+// home on arriving there (A), his home the harbour; he stands in A, A + 1 and A
+// + 2 and walks to the harbour from A + 3 (the Weak game's soldier 97690 on the
+// castle's flag (140, 50) in 63 170, walking on at progress 0 in 63 173; the
+// hunter 97739 likewise).
 // A soldier stands in his creation tick first, a worker moves in it.
 // spec: MIL-SOL-4.7a (MIL-SOL T21, MIL-SOL T22), TRN-FREE-6.4a
 #[test]
@@ -1953,11 +2138,10 @@ fn ship_t23_the_expedition_builders_way() {
     assert_eq!(count(&w, WEST_HARBOUR, BUILDER), 0);
 }
 
-// SHIP T29 (SHIP-4.8, E-ship-022): ship S idle at H1 (docked earlier, its
-// link to H1); H1 is torn down in tick t: in t nothing else happens to S,
-// from t + 1 it has no link and searches, keeping its counter, and finds H2
-// and sails there. With H2 gone too it searches every 101 ticks for good,
-// on the water, never removed.
+// SHIP T29 (SHIP-4.8): ship S idle at H1 (docked earlier, its link to H1); H1
+// is torn down in tick t: in t nothing else happens to S, from t + 1 it has no
+// link and searches, keeping its counter, and finds H2 and sails there. With H2
+// gone too it searches every 101 ticks for good, on the water, never removed.
 // spec: SHIP-4.8 (SHIP T29), SHIP-2.3, SHIP-2.4
 #[test]
 fn ship_t29_a_torn_down_harbour_sends_its_ship_searching() {
@@ -2080,12 +2264,12 @@ fn sail_out(w: &mut World, ships: &[usize]) -> (Vec<u32>, bool) {
     (done, met)
 }
 
-// T35 (SHIP-3.1 'other ships', Q-064): ships never block each other. In a
-// channel one field wide, A and B sail from its two ends to the other end:
-// they pass through each other with no wait, each arriving after as many
-// ticks as alone; with B lying still in the channel, A sails through its
-// field without stopping.
-// spec: SHIP-3.1 (T35)
+// SHIP T35 (SHIP-3.1 'other ships', Q-064): ships never block each other. In a
+// channel one field wide, A and B sail from its two ends to the other end: they
+// pass through each other with no wait, each arriving after as many ticks as
+// alone; with B lying still in the channel, A sails through its field without
+// stopping.
+// spec: SHIP-3.1 (SHIP T35)
 #[test]
 fn ship_t35_ships_pass_through_each_other() {
     let (west, east) = ((14, 10), (25, 10));
@@ -2117,14 +2301,14 @@ fn ship_t35_ships_pass_through_each_other() {
     assert_eq!(w.ships()[still].vessel.walker.at, (20, 10));
 }
 
-// T37 (SHIP-5.3 'the expedition call is a link of its own', E-ship-031):
-// the expedition call and the transfer call are two links; neither call
-// tests or clears the other's. (a) A ship S lying idle at H2 just called by
-// H1's expedition is still a free candidate for H2's transfer call, and
-// holding both it goes to H1 first; (c) a ship holding a transfer-call link
-// is not taken by an expedition; 5.5's transfer clears only the expedition
-// link, 4.5's release only the transfer link.
-// spec: SHIP-5.3 (T37), SHIP-4.4, SHIP-2.3
+// SHIP T37 (SHIP-5.3 'the expedition call is a link of its own'): the
+// expedition call and the transfer call are two links; neither call tests or
+// clears the other's. (a) A ship S lying idle at H2 just called by H1's
+// expedition is still a free candidate for H2's transfer call, and holding both
+// it goes to H1 first; (c) a ship holding a transfer-call link is not taken by
+// an expedition; 5.5's transfer clears only the expedition link, 4.5's release
+// only the transfer link.
+// spec: SHIP-5.3 (SHIP T37), SHIP-4.4, SHIP-2.3
 #[test]
 fn ship_t37_the_two_calls_two_links() {
     let index = |w: &World, at: Point| w.harbours.iter().position(|h| h.at == at).unwrap();
@@ -2240,4 +2424,52 @@ fn wares_lost_with_a_harbour_or_an_unreachable_cargo_leave_the_ledger() {
         "the unreachable entry lost"
     );
     assert_eq!(used(&w, STONE) - stones, 4, "and its stones used up");
+}
+
+const GUARD: u32 = 8;
+const PRIVATE: u32 = 0x30;
+
+// SHIP T36 (SHIP-4.1, a military building's soldier request): a guard building
+// on island B, whose roads reach H2 and no warehouse with a soldier, files its
+// soldier request. With no warehouse able to send one over land the request is
+// attached to H2 as a need of the private's good; H2 asks H1, which gathers the
+// private from the warehouse on island A (a request linked to H1), and the ship
+// brings him over to the guard. Without the attachment H2 has no soldier need
+// and the guard stays empty.
+// spec: SHIP-4.1 (SHIP T36), SHIP-4.2, SHIP-4.3, MIL-SOL-4.7
+#[test]
+fn ship_t36_a_soldier_request_goes_to_a_harbour() {
+    let mut w = sea_world();
+    let mut guard = crate::BuildingType::new(GUARD, BuildingSize::Small);
+    guard.soldier_limit = 1;
+    guard.worker_limit = 0;
+    guard.territory_range = 8;
+    guard.explore_radius = 11;
+    w.building_types.insert(GUARD, guard);
+    w.military_rules.soldiers = [Some(PRIVATE), None, None, None, None];
+    w.military_rules.max_health = [3; 5];
+    w.goods.insert(
+        PRIVATE,
+        GoodRules {
+            kind: GoodKind::Settler,
+            ..GoodRules::default()
+        },
+    );
+    warehouse(&mut w, (4, 10));
+    harbour(&mut w, P0, WEST_HARBOUR);
+    harbour(&mut w, P0, EAST_HARBOUR);
+    stock(&mut w, (4, 10), PRIVATE, 2);
+    stock(&mut w, (4, 10), HELPER, 10);
+    stock(&mut w, EAST_HARBOUR, HELPER, 10);
+    road_between(&mut w, (4, 10), WEST_HARBOUR);
+    w.put_building(P0, GUARD, BuildingSize::Small, HUT_AT, false);
+    w.complete(HUT_AT);
+    road_between(&mut w, HUT_AT, EAST_HARBOUR);
+    ship(&mut w, P0, (20, 10));
+    let attached = step_until(&mut w, 400, |w| need(w, PRIVATE) == 1);
+    assert!(attached < 400, "the soldier request is attached to H2");
+    let soldiers = |w: &World| w.military[&HUT_AT].soldiers.len();
+    step_until(&mut w, 6000, |w| soldiers(w) == 1);
+    assert_eq!(soldiers(&w), 1, "a private brought over by ship");
+    assert_eq!(count(&w, (4, 10), PRIVATE), 1);
 }

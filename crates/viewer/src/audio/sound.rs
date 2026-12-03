@@ -9,38 +9,37 @@ use s2_rules::model::{SoundType, Tribe};
 /// SND-2.3: a positioned sound is heard within this many times its 3D
 /// minimum distance; the zoom does not gate it.
 pub const AUDIBILITY_FACTOR: f32 = 30.0;
-/// SND-8.2: the 3D distances when a definition sets none.
+/// The 3D distances when a definition sets none (SND-8.2).
 pub const DEFAULT_MIN_DISTANCE: f32 = 1.0;
 pub const DEFAULT_MAX_DISTANCE: f32 = 1e9;
-/// SND-8.2: the library's roll-off factor, set once at the start.
+/// The library's roll-off factor, set once at the start (SND-8.2).
 pub const ROLL_OFF: f32 = 4.0;
-/// SND-2.6: the channels of the sound library, one pool.
+/// The channels of the sound library, one pool (SND-2.6).
 pub const CHANNELS: usize = 32;
-/// SND-2.6a: at most this many ambient loops hold a channel.
+/// At most this many ambient loops hold a channel (SND-2.6a).
 pub const MAX_AMBIENT_LOOPS: usize = 4;
 /// SND-7.4: an ambient's 2D distance when its definition sets none (all
 /// thirteen shipped ambients set 50).
 pub const AMBIENT_DISTANCE: f32 = 50.0;
-/// SND-2.6a: what the music stream asks a channel with: above every
-/// definition's priority (interface sounds reach 200), so it always gets one.
+/// What the music stream asks a channel with: above every definition's priority
+/// (interface sounds reach 200), so it always gets one (SND-2.6a).
 pub const MUSIC_PRIORITY: i64 = 256;
-/// SND-8.1: the listener sits 0.8 x the eye's height above the ground
-/// along the view.
+/// The listener sits 0.8 x the eye's height above the ground along the view
+/// (SND-8.1).
 pub const LISTENER_OFFSET: f32 = 0.8;
-/// SND-2.2, GFX-ANIM-3.6: a footstep every 0.5 s divided by the global
-/// animation speed (0.278 s) of logic time.
+/// A footstep every 0.5 s divided by the global animation speed (0.278 s) of
+/// logic time (SND-2.2, GFX-ANIM-3.6).
 pub const STEP_PERIOD: f32 = 0.5 / crate::animation::anim::GLOBAL_SPEED;
 /// GFX-ANIM-3.6: the visibility counter: +5 per frame near the camera (to
-/// 100), -3 per frame away; "near" is a squared distance of at most this
-/// (7.07 world units; F56: this was taken for the distance itself, so every
-/// settler within 50 units stepped).
+/// 100), -3 per frame away; "near" is a squared distance of at most this (7.07
+/// world units).
 pub const STEP_NEAR_SQUARED: f32 = 50.0;
-/// SND-3.4: the battle loop holds 20 s after the last fight.
+/// The battle loop holds 20 s after the last fight (SND-3.4).
 pub const BATTLE_HOLD: f64 = 20.0;
-/// SND-7.2: no pause between two tracks.
+/// No pause between two tracks (SND-7.2).
 pub const TRACK_GAP: f64 = 0.0;
 
-/// SND-1.1: a sound definition.
+/// A sound definition (SND-1.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SoundDef {
     pub name: String,
@@ -49,7 +48,7 @@ pub struct SoundDef {
     pub looping: bool,
     /// 0..1 (the definition's 0..255).
     pub volume: f32,
-    /// SND-2.6c: higher is more important.
+    /// Higher is more important (SND-2.6c).
     pub priority: i64,
     pub min_distance: f32,
     /// SND-7.4: an ambient's 2D distance D (`sn_set2DDistance`; 50 for all
@@ -98,8 +97,8 @@ impl SoundBank {
         self.by_name.get(self.by_id.get(&id)?)
     }
 
-    /// SND-3.2: the music definitions of a tribe: the music and the
-    /// percussion sets.
+    /// The music definitions of a tribe: the music and the percussion sets
+    /// (SND-3.2).
     pub fn tribe_music(&self, tribe: Tribe) -> Vec<&SoundDef> {
         let mut defs: Vec<&SoundDef> = self
             .by_name
@@ -120,12 +119,12 @@ pub const TREE_FALL: &str = "falling Tree";
 pub const CATAPULT_SHOOT: &str = "catapult shoot";
 pub const CATAPULT_IMPACT: &str = "catapult impact";
 pub const COLLAPSE: &str = "building collapsing";
-/// SND-3.1, 3.4: the menu and battle music.
+/// The menu and battle music (SND-3.1, 3.4).
 pub const MUSIC_MAIN: &str = "Intro Music";
 pub const MUSIC_BATTLE: &str = "Battle Music";
 pub const MUSIC_CREDITS: &str = "Credits Music";
-/// SND-2.2 (Q-186 a answered), CAM-3.6: the interface's briefing music
-/// (the book dialog) and the end dialog's won and lost jingles.
+/// The interface's briefing music (the book dialog) and the end dialog's won
+/// and lost jingles (SND-2.2, CAM-3.6).
 pub const MUSIC_BRIEFING: &str = "Briefing Music";
 pub const MUSIC_WON: &str = "Winning Jingle";
 pub const MUSIC_LOST: &str = "Loosing Jingle";
@@ -151,9 +150,8 @@ pub fn audible(distance_squared: f32, min_distance: f32) -> bool {
     distance_squared < reach * reach
 }
 
-/// SND-8.3: the distance factor of a 3D sound: 1 within the minimum
-/// distance, else min / (min + 4 x (dist - min)), with the distance capped at
-/// the maximum.
+/// The distance factor of a 3D sound: 1 within the minimum distance, else min /
+/// (min + 4 x (dist - min)), with the distance capped at the maximum (SND-8.3).
 pub fn distance_gain(min_distance: f32, distance: f32) -> f32 {
     let min = min_distance.max(f32::MIN_POSITIVE);
     let d = distance.min(DEFAULT_MAX_DISTANCE.max(min));
@@ -164,8 +162,8 @@ pub fn distance_gain(min_distance: f32, distance: f32) -> f32 {
     }
 }
 
-/// SND-8.3: the library holds the factor as a whole level, g x 255 cut to an
-/// integer.
+/// The library holds the factor as a whole level, g x 255 cut to an integer
+/// (SND-8.3).
 pub fn distance_level(min_distance: f32, distance: f32) -> u8 {
     (distance_gain(min_distance, distance) * 255.0) as u8
 }
@@ -249,8 +247,8 @@ pub fn panned_level(pan: u8, v: u8) -> u8 {
     ((u16::from(l) + u16::from(r)) / 2) as u8
 }
 
-/// SND-2.4, SND-8.3: a playing sound's two gains, which the game sets every
-/// audio update and the output reads as it plays.
+/// A playing sound's two gains, which the game sets every audio update and the
+/// output reads as it plays (SND-2.4, SND-8.3).
 #[derive(Debug)]
 pub struct PanGains([std::sync::atomic::AtomicU32; 2]);
 
@@ -301,7 +299,7 @@ pub struct Voice {
 }
 
 impl Voice {
-    /// SND-7.1: int(definition volume (0..255) x its type's setting).
+    /// int(definition volume (0..255) x its type's setting) (SND-7.1).
     fn units(&self, volumes: Volumes) -> f32 {
         let kind = match self.kind {
             SoundType::Music => volumes.music,
@@ -312,8 +310,8 @@ impl Voice {
         (self.volume * 255.0 * kind).floor()
     }
 
-    /// SND-8.3: the whole level of the distance, 255 for a sound without a
-    /// place.
+    /// The whole level of the distance, 255 for a sound without a place
+    /// (SND-8.3).
     fn fade(&self, distance: Option<f32>) -> f32 {
         distance.map_or(255.0, |d| f32::from(distance_level(self.min_distance, d)))
     }
@@ -367,7 +365,7 @@ pub struct Held<H> {
     pub set_aside: bool,
 }
 
-/// SND-2.6b: where a new sound goes.
+/// Where a new sound goes (SND-2.6b).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Start<H> {
     /// This channel is free.
@@ -378,7 +376,7 @@ pub enum Start<H> {
     Refused,
 }
 
-/// SND-2.6: the library's 32 channels.
+/// The library's 32 channels (SND-2.6).
 #[derive(Debug, Clone)]
 pub struct Channels<H> {
     slots: [Option<Held<H>>; CHANNELS],
@@ -396,8 +394,8 @@ impl<H> Default for Channels<H> {
 }
 
 impl<H: Clone> Channels<H> {
-    /// SND-2.6b: the channels in the ring's order, beginning after the last
-    /// one handed out.
+    /// The channels in the ring's order, beginning after the last one handed
+    /// out (SND-2.6b).
     fn ring(&self) -> impl Iterator<Item = usize> {
         let first = self.last + 1;
         (0..CHANNELS).map(move |i| (first + i) % CHANNELS)
@@ -458,9 +456,9 @@ impl<H: Clone> Channels<H> {
     }
 }
 
-/// SND-7.4: an ambient emitter of the map: its sound, where it is (game
-/// frame, its field's ground height) and its definition's volume V (0 to
-/// 255) and 2D distance D.
+/// An ambient emitter of the map: its sound, where it is (game frame, its
+/// field's ground height) and its definition's volume V (0 to 255) and 2D
+/// distance D (SND-7.4).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Emitter {
     pub sound: u32,
@@ -524,8 +522,8 @@ pub struct AmbientChanges {
     pub stop: Vec<u32>,
 }
 
-/// SND-7.4: the ambient player: up to four loops, each the nearest emitter
-/// of its sound.
+/// The ambient player: up to four loops, each the nearest emitter of its sound
+/// (SND-7.4).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Ambients {
     pub playing: Vec<AmbientLoop>,
@@ -601,7 +599,7 @@ impl Ambients {
     }
 }
 
-/// SND-1.2: one of a definition's files, uniformly.
+/// One of a definition's files, uniformly (SND-1.2).
 pub fn pick_file(def: &SoundDef, random: u64) -> Option<&str> {
     if def.files.is_empty() {
         return None;
@@ -609,8 +607,8 @@ pub fn pick_file(def: &SoundDef, random: u64) -> Option<&str> {
     Some(&def.files[(random % def.files.len() as u64) as usize])
 }
 
-/// SND-3.2: the in-game playlist: for each present player slot its
-/// tribe's music and percussion sets, without repeats.
+/// The in-game playlist: for each present player slot its tribe's music and
+/// percussion sets, without repeats (SND-3.2).
 pub fn playlist(bank: &SoundBank, tribes: &[u8]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for &t in tribes {
@@ -669,7 +667,7 @@ pub fn tribe_of(bank: &SoundBank, file: &str) -> Option<u8> {
 /// What a music command switches to, for a project (`docs/extending.md`,
 /// the music hook): a menu's or the credits' music; in a game the battle
 /// loop starting (the only looping track there, SND-3.4) or stopping, or a
-/// playlist track of the tribe `tribe` gives (SND-3.2); W13: the book's
+/// playlist track of the tribe `tribe` gives (SND-3.2); the book's
 /// briefing music and the end dialog's jingles (SND-2.2), by the
 /// definition's name.
 pub fn music_slot(
@@ -706,8 +704,8 @@ pub fn music_volume(external: bool, music: f32) -> f32 {
     }
 }
 
-/// SND-3: the music: a fixed track (menus) or the playlist, interrupted by
-/// the battle loop while the player fights.
+/// The music: a fixed track (menus) or the playlist, interrupted by the battle
+/// loop while the player fights (SND-3).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Music {
     /// The file playing and whether it is the battle loop.
@@ -724,9 +722,9 @@ impl Music {
         self.slot(file, true)
     }
 
-    /// SND-2.2: a slot's music: nothing while that file is the one set
-    /// (a jingle played to its end stays set, so it plays once), else it
-    /// replaces whatever plays.
+    /// A slot's music: nothing while that file is the one set (a jingle played
+    /// to its end stays set, so it plays once), else it replaces whatever plays
+    /// (SND-2.2).
     pub fn slot(&mut self, file: &str, looping: bool) -> Option<MusicCommand> {
         if self.current.as_ref().is_some_and(|(f, _)| f == file) {
             return None;
@@ -805,8 +803,8 @@ impl Music {
     }
 }
 
-/// GFX-ANIM-3.6: a settler's footsteps: the step accumulator (in step
-/// periods) and the visibility counter.
+/// A settler's footsteps: the step accumulator (in step periods) and the
+/// visibility counter (GFX-ANIM-3.6).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StepClock {
     accumulator: f32,
@@ -858,9 +856,9 @@ impl StepClock {
     }
 }
 
-/// GFX-ANIM-2.3: the events whose `start` the clip's clock passed going
-/// from `last` to `now` (animation seconds): every loop of a looping clip,
-/// once for a clip played once.
+/// The events whose `start` the clip's clock passed going from `last` to `now`
+/// (animation seconds): every loop of a looping clip, once for a clip played
+/// once (GFX-ANIM-2.3).
 pub fn events_crossed(
     events: &[(String, f32)],
     last: f32,
@@ -969,10 +967,10 @@ mod tests {
         );
     }
 
-    /// SND-2.2, CAM-3.6 (Q-186 a answered): the end dialog plays the won or
-    /// lost jingle once, the book dialog the briefing music; the game's
-    /// playlist comes back at once when the book closes.
-    // spec: SND-2.2, CAM-3.6, SND-3.1 (and hook W13)
+    /// SND-2.2, CAM-3.6: the end dialog plays the won or lost jingle once, the
+    /// book dialog the briefing music; the game's playlist comes back at once
+    /// when the book closes.
+    // spec: SND-2.2, CAM-3.6, SND-3.1
     #[test]
     fn the_end_dialog_and_the_book_have_their_music() {
         assert_eq!(interface_music(Some(true), false), Some((MUSIC_WON, false)));
@@ -982,7 +980,7 @@ mod tests {
         );
         assert_eq!(interface_music(None, true), Some((MUSIC_BRIEFING, true)));
         assert_eq!(interface_music(None, false), None);
-        // W13: a project hears of them as slots, by the definition's name.
+        // A project hears of them as slots, by the definition's name.
         use crate::extend::MusicSlot;
         let slot = |end, book| {
             let (name, looping) = interface_music(end, book).expect("music");
@@ -1020,7 +1018,7 @@ mod tests {
         // A jingle plays once: still set after its end, it does not restart.
         assert!(m.slot("won.mp3", false).is_some());
         assert_eq!(m.slot("won.mp3", false), None);
-        // W13: the project hears of it by the definition's name, whatever
+        // The project hears of it by the definition's name, whatever
         // the file.
         assert_eq!(
             music_slot(
@@ -1104,9 +1102,9 @@ mod tests {
     /// SND T9 (SND-8.3a): a sound at full level (v = 255) at the listener's
     /// right plays on the right only; straight ahead (n . R = 0) at 180 and
     /// 181, level 180; at n . R = 0.5 pan 192, 126 and 221, level 173.
-    // spec: SND-8.3a, SND-2.6b (T9)
+    // spec: SND-8.3a, SND-2.6b (SND T9)
     #[test]
-    fn t9_pan_law() {
+    fn pan_law() {
         assert_eq!(pan_table(0), 0);
         assert_eq!(pan_table(127), 180);
         assert_eq!(pan_table(128), 181);
@@ -1380,7 +1378,7 @@ mod tests {
     /// -5.1; forest1 reaches 100 after 20 updates.
     // spec: SND-7.4, SND-2.6a (7.T1)
     #[test]
-    fn t7_1_the_four_nearest_ambients() {
+    fn the_four_nearest_ambients() {
         let (forest, water, meadow, beach) = (1, 2, 3, 4);
         let e = |sound, x: f32| Emitter {
             sound,
@@ -1440,7 +1438,7 @@ mod tests {
     /// nearer emitter of a sound that plays takes its channel over.
     // spec: SND-7.4, SND-2.6a (7.T2)
     #[test]
-    fn t7_2_a_fifth_sound_waits_for_a_channel() {
+    fn a_fifth_sound_waits_for_a_channel() {
         let (forest, water, meadow, beach, lava) = (1, 2, 3, 4, 5);
         let e = |sound, x: f32| Emitter {
             sound,
@@ -1646,8 +1644,8 @@ mod tests {
         assert!(!step_near(eye, far));
     }
 
-    /// GFX-ANIM-3.6 (F56): near is a squared camera distance of at most 50,
-    /// 7.07 world units, not 50 units; exactly 50 is near.
+    /// GFX-ANIM-3.6: near is a squared camera distance of at most 50, 7.07
+    /// world units, not 50 units; exactly 50 is near.
     // spec: GFX-ANIM-3.6
     #[test]
     fn footsteps_are_near_within_seven_units() {
@@ -1679,9 +1677,9 @@ mod tests {
 
     /// SND T5: a Roman and a Chinese player: Rome1..4, RomePer2..4,
     /// China1..3, ChinaPer1, 1a, 1b, 2, 3. Skipped without `S2_GAME_DIR`.
-    // spec: SND-3.2, SND-7.2 (T5)
+    // spec: SND-3.2, SND-7.2 (SND T5)
     #[test]
-    fn t5_playlist() {
+    fn the_playlist_of_a_roman_and_a_chinese_player() {
         let Ok(dir) = s2_assets::GameDir::from_env() else {
             s2_assets::skip_test!("S2_GAME_DIR is not set");
             return;

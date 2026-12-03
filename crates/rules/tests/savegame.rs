@@ -31,6 +31,7 @@ fn report(name: &str, save: &sav::SaveGame) {
 // and the road carriers.
 // spec: FMT-SAV-2.1, FMT-SAV-2.2, FMT-SAV-3.1 (T5), FMT-SAV-3.4a, FMT-SAV-3.9, FMT-SAV-3.6, FMT-SAV-3.8, FMT-SAV-3.5a (T11), FMT-SAV-3.8 (T12), TRN-FREE-6.4
 #[test]
+#[expect(clippy::too_many_lines)]
 fn coastal_storm_2023_continues() {
     let name = "17-03-2023 16-40-11 Coastal Storm.sav";
     let Some((save, rules)) = load(name) else {
@@ -97,10 +98,10 @@ fn coastal_storm_2023_continues() {
     );
     assert_eq!(homeward.len(), 142 + 218 + 21 + 7 + 16 + 44);
     assert_eq!(of_one, 396);
-    // FMT-SAV-3.5a (c), TRN-FREE-6.4 step 4 (Q-1032 c answered): their
-    // going-home record keeps the wander failure count: 14 for 3 of them,
-    // 15 .. 22 for the others (the spec's "15 .. 22" leaves out the 3);
-    // every other settler going home has 0.
+    // FMT-SAV-3.5a (c), TRN-FREE-6.4 step 4: their going-home record keeps the
+    // wander failure count: 14 for 3 of them, 15 .. 22 for the others (the
+    // spec's "15 .. 22" leaves out the 3); every other settler going home has
+    // 0.
     let mut counts = std::collections::BTreeMap::new();
     for h in homeward.iter().filter(|h| h.player.0 == 1) {
         *counts.entry(h.failures).or_insert(0) += 1;
@@ -123,9 +124,10 @@ fn coastal_storm_2023_continues() {
         .iter()
         .filter(|h| h.player.0 != 1)
         .all(|h| h.failures == 0));
-    // FMT-SAV-3.8 (T12): 18 ships of player 1: numbers 0 .. 16 finished (16 in
-    // state 1 with counters 5 .. 72, number 3 in state 4 with its expedition
-    // flag and 4 + 1 + 6 goods), number 17 being built; none has a harbour.
+    // FMT-SAV-3.8 (FMT-SAV T12): 18 ships of player 1: numbers 0 .. 16 finished
+    // (16 in state 1 with counters 5 .. 72, number 3 in state 4 with its
+    // expedition flag and 4 + 1 + 6 goods), number 17 being built; none has a
+    // harbour.
     let numbers: Vec<u32> = save.saved_ships.iter().map(|s| s.number).collect();
     assert_eq!(numbers, (0..18).collect::<Vec<u32>>());
     assert!(save
@@ -147,15 +149,15 @@ fn coastal_storm_2023_continues() {
         restored.workers_on_way
     );
     assert!(restored.workers_on_way <= s2_rules::saved_workers_on_way(&save).len());
-    // (b, 2026-11-08 b): the workers on the land coming back walk to their
-    // flags; (e): its one constructor is not in a running unit.
+    // (b): the workers on the land coming back walk to their flags; (e): its
+    // one constructor is not in a running unit.
     assert_eq!(
         (restored.workers_back, restored.builder_units),
         (s2_rules::saved_workers_back(&save).len(), 0)
     );
     assert_eq!(restored.workers_back, 15);
-    // (b, e, 2026-11-09 b): the workers out at their spot or on their fine
-    // approach, and the constructors on the fine lattice, go on.
+    // (b, e): the workers out at their spot or on their fine approach, and the
+    // constructors on the fine lattice, go on.
     let outdoors = s2_rules::saved_workers_outdoors(&save);
     let walks = s2_rules::saved_builder_walks(&save);
     eprintln!(
@@ -168,13 +170,12 @@ fn coastal_storm_2023_continues() {
     );
     // Of the 22: 8 at their spot (6 farmers, 2 woodcutters), 1 woodcutter
     // approaching, 2 fishermen at the coast and a donkey breeder producing
-    // inside on his building's door field (ECO-WORK-3.8a); (2026-11-09 c)
-    // 6 on a rough walk out (two farmers sowing, a fisherman to his coast
-    // spot with k = 0, three others with k = 1), all going on; (2026-11-11,
-    // E-sav-014) 4 farmers going out to harvest (harvest step 8): 100504
-    // and 298689 on the door step onto their farm's field (leg 1; before,
-    // read as producers walking in and seated), 107387 and 111474 on the
-    // walk from the farm's field to its flag (leg 0), all going on to their
+    // inside on his building's door field (ECO-WORK-3.8a); 6 on a rough walk
+    // out (two farmers sowing, a fisherman to his coast spot with k = 0, three
+    // others with k = 1), all going on; 4 farmers going out to harvest (harvest
+    // step 8): 100504 and 298689 on the door step onto their farm's field (leg
+    // 1; before, read as producers walking in and seated), 107387 and 111474 on
+    // the walk from the farm's field to its flag (leg 0), all going on to their
     // farm's reserved grain.
     let leg = |l: u32| outdoors.iter().filter(|o| o.leg == Some(l)).count();
     assert_eq!((leg(1), leg(0)), (2, 2));
@@ -201,13 +202,15 @@ fn coastal_storm_2023_continues() {
         outdoors.len()
     );
     assert_eq!(restored.builder_walks, walks.len());
-    // (b, 2026-11-11, E-sav-014): the farmers waiting inside in their harvest
-    // step (7) go on with their wait from the saved countdown.
-    // The 9 workers in 33 whose harvest state is at step 7 go on: the 5
-    // farmers (110877, 203134, 211736, 216019, 256071), each farm with its
-    // reserved grain, and (2026-11-12, E-sav-016, T15) the 4 woodcutters
-    // (104042, 228464, 253582, 271583; countdowns 24, 28, 9, 35), no tree
-    // reserved.
+    // (b): the farmers waiting inside in their harvest step (7) go on with
+    // their wait from the saved countdown.
+    // The 9 workers in 33 whose harvest state is at step 7 go on: the 5 farmers
+    // (110877, 203134, 211736, 216019, 256071), each farm with its reserved
+    // grain, and (T15) the 4 woodcutters (104042, 228464, 253582, 271583;
+    // countdowns 24, 28, 9, 35), no tree reserved. FMT-SAV-6.2: and the 4 whose
+    // plant state is at step 7, the farmers of (36, 61), (42, 63) and (78, 82)
+    // in job state 34 (countdowns 28, 50, 3) and the forester of (83, 105)
+    // (46).
     let waiting = s2_rules::saved_workers_waiting(&save);
     for w in &waiting {
         eprintln!("  waiting {w:?}");
@@ -219,7 +222,7 @@ fn coastal_storm_2023_continues() {
         .collect();
     farms.sort();
     assert_eq!(farms, [4, 27, 34, 35, 45]);
-    assert_eq!((waiting.len(), restored.workers_waiting), (9, 9));
+    assert_eq!((waiting.len(), restored.workers_waiting), (13, 13));
     let ships = world.ships();
     assert_eq!(ships.len(), 18);
     let states: Vec<_> = ships[..17].iter().map(|s| s.vessel.state).collect();
@@ -244,9 +247,9 @@ fn coastal_storm_2023_continues() {
     assert!(ships[..17]
         .iter()
         .all(|s| s.vessel.launched && s.owner.0 == 1));
-    // TRN-FREE-6.4 step 4 (2026-11-08 b): player 1's homeless settlers (no
-    // warehouse in reach) do not die at once: they wander between their
-    // home searches, alive 100 ticks after the load.
+    // TRN-FREE-6.4 step 4: player 1's homeless settlers (no warehouse in reach)
+    // do not die at once: they wander between their home searches, alive 100
+    // ticks after the load.
     let homeless = |world: &s2_sim::World| {
         world
             .settler_views()
@@ -284,10 +287,10 @@ fn coastal_storm_2023_continues() {
     assert!(broken.is_empty(), "{broken:#?}");
 }
 
-/// FMT-SAV T5b (Q-299): a soldier's rank is its profession id and its health is on
-/// the rank's own scale; the list's `u32` is the owner. The Coastal Storm save: 2
+/// FMT-SAV T5b: a soldier's rank is its profession id and its health is on the
+/// rank's own scale; the list's `u32` is the owner. The Coastal Storm save: 2
 /// privates at 3; 70 generals, 68 at 7, 1 at 6, 1 at 5. A restored game has them.
-// spec: FMT-SAV-3.5, FMT-SAV-3.5a, FMT-SAV-3.5c (T5b)
+// spec: FMT-SAV-3.5, FMT-SAV-3.5a, FMT-SAV-3.5c (FMT-SAV T5b)
 #[test]
 fn coastal_storm_2023_soldiers_rank_and_health() {
     let name = "17-03-2023 16-40-11 Coastal Storm.sav";
@@ -397,6 +400,115 @@ fn autosave_continues_as_far_as_it_reads() {
     }
 }
 
+/// FMT-SAV T19 (FMT-SAV-3.5b): the Fight autosave (counter 36 058) holds five
+/// fishermen resting at home after bringing a fish in, with the bring-home
+/// counts 715, 693, 481, 299 and 105; each one's next trip starts in counter 36
+/// 058 + 1 112 - count (recorded), not all in the first tick after the load.
+// spec: FMT-SAV-3.5b (FMT-SAV T19), ECO-FOOD-4.6
+#[test]
+fn resting_fishermen_keep_their_saved_rest() {
+    let name = "Autosave.sav";
+    let Some((save, rules)) = load(name) else {
+        return;
+    };
+    let resting = s2_rules::saved_workers_resting(&save);
+    let expected = [
+        ((49, 15), 715),
+        ((21, 18), 693),
+        ((58, 53), 481),
+        ((23, 20), 299),
+        ((58, 50), 105),
+    ];
+    // The Fight autosave: its five fishermen.
+    let fishermen: Vec<((u32, u32), u32)> = resting
+        .iter()
+        .copied()
+        .filter(|r| expected.contains(r))
+        .collect();
+    if fishermen.len() != expected.len() {
+        s2_assets::skip_test!("not the Fight autosave of 2026-11-01: {resting:?}");
+        return;
+    }
+    let (mut world, restored) = s2_rules::restore_game(&save, &rules).unwrap();
+    let load = world.tick();
+    assert_eq!(
+        load, 36_059,
+        "the counter after the saved one (FMT-SAV-6.1)"
+    );
+    assert!(restored.workers_resting >= 5, "{restored:?}");
+    let resting_at = |w: &s2_sim::World, at: (u32, u32)| {
+        w.trace_settlers()
+            .iter()
+            .any(|r| r.field == at && r.job == "Worker.Rest")
+    };
+    let mut started: Vec<Option<u64>> = vec![None; expected.len()];
+    for _ in 0..1_100 {
+        let counter = world.tick();
+        world.step();
+        for (i, &(at, _)) in expected.iter().enumerate() {
+            if started[i].is_none() && !resting_at(&world, at) {
+                started[i] = Some(counter);
+            }
+        }
+    }
+    let want: Vec<Option<u64>> = expected
+        .iter()
+        .map(|&(_, count)| Some(36_058 + 1_112 - u64::from(count)))
+        .collect();
+    assert_eq!(started, want, "the first tick of each trip");
+}
+
+/// FMT-SAV T21, T23, T25, T26: when the Fight autosave's workers do their next
+/// thing, as recorded: the first counter in which each one is no longer in the
+/// work he was saved in.
+// spec: FMT-SAV-6.1, FMT-SAV-6.2 (FMT-SAV T21), FMT-SAV-6.6 (FMT-SAV T23), FMT-SAV-6.12, FMT-SAV-6.13 (FMT-SAV T25)
+#[test]
+fn the_workers_next_things_come_in_the_recorded_counters() {
+    let name = "Autosave.sav";
+    let Some((save, rules)) = load(name) else {
+        return;
+    };
+    if save.map.as_ref().map(|m| m.logic.tick) != Some(36_058) {
+        s2_assets::skip_test!("not the Fight autosave of 2026-11-01");
+        return;
+    }
+    let (mut world, _) = s2_rules::restore_game(&save, &rules).unwrap();
+    assert_eq!(world.tick(), 36_059);
+    // The worker's building, the work he is in at the load, the counter.
+    let expected = [
+        ((44, 61), "WaitSpot", 36_059),
+        ((57, 61), "WaitSpot", 36_098),
+        ((53, 60), "Return", 36_071),
+        ((59, 48), "AtSpot", 36_102),
+        ((49, 25), "Rest", 36_089),
+        ((19, 17), "Rest", 36_165),
+    ];
+    let work_of = |w: &s2_sim::World, at: (u32, u32)| {
+        let job = w.settlers().find_map(|(_, s)| match &s.job {
+            s2_sim::SettlerJob::Worker { target, work } if target.at == at => {
+                Some(format!("{work:?}"))
+            }
+            _ => None,
+        });
+        let job = job.expect("the building's worker");
+        job.split([' ', '{']).next().unwrap_or("").to_string()
+    };
+    for (at, work, _) in expected {
+        assert_eq!(work_of(&world, at), work, "{at:?}");
+    }
+    let mut left = [None; 6];
+    for _ in 0..120 {
+        let counter = world.tick();
+        world.step();
+        for (i, &(at, work, _)) in expected.iter().enumerate() {
+            if left[i].is_none() && work_of(&world, at) != work {
+                left[i] = Some(counter);
+            }
+        }
+    }
+    assert_eq!(left, expected.map(|e| Some(e.2)));
+}
+
 /// FMT-SAV T15a (row 16, Q-204): the Fight autosave's constructor in a
 /// running unit with (c, r) = (4, 27) goes on with it: 27 decrements in the
 /// first 27 ticks after the load, the unit's extra decrement in the 28th and
@@ -404,7 +516,7 @@ fn autosave_continues_as_far_as_it_reads() {
 /// load. Every site of the save starts from the work its file holds.
 // spec: FMT-SAV-3.5a, ECO-HQ-4.6a
 #[test]
-fn t15a_a_site_in_mid_unit_goes_on_with_its_builder() {
+fn a_site_in_mid_unit_goes_on_with_its_builder() {
     let name = "Autosave.sav";
     let Some((save, rules)) = load(name) else {
         return;
@@ -466,9 +578,9 @@ fn t15a_a_site_in_mid_unit_goes_on_with_its_builder() {
     }
 }
 
-/// The two saves of the original with a fight in progress (FMT-SAV-3.7a,
-/// E-sav-017), as the investigation named them (`S2_SAVES_DIR` pointing at
-/// a folder with them, outside the repository).
+/// The two saves of the original with a fight in progress (FMT-SAV-3.7a), as
+/// the investigation named them (`S2_SAVES_DIR` pointing at a folder with them,
+/// outside the repository).
 const FIGHT_FIRST: &str = "fight-13-11-2026 08-44-54 Keyhole.sav";
 const FIGHT_SECOND: &str = "fight-13-11-2026 08-45-44 Keyhole.sav";
 
@@ -502,12 +614,12 @@ fn fight_rows(list: &[sav::SavedFighters]) -> Vec<FightRow> {
         .collect()
 }
 
-// FMT-SAV-3.7a (T17, reading): both fight saves read to the last byte, with
-// fight lists of 2 / 2 / 1 and 1 / 2 / 0 records; the second holds attacker
-// 16592 alone and unpaired in list 1 (waiting field (33, 20), round counter
-// 21) and the duels 16600 against 18545 (counter 11, hit pending) and 17868
-// against 18560 (counter 14) in list 2.
-// spec: FMT-SAV-3.7, FMT-SAV-3.7a (T17)
+// FMT-SAV-3.7a (FMT-SAV T17, reading): both fight saves read to the last byte,
+// with fight lists of 2 / 2 / 1 and 1 / 2 / 0 records; the second holds
+// attacker 16592 alone and unpaired in list 1 (waiting field (33, 20), round
+// counter 21) and the duels 16600 against 18545 (counter 11, hit pending) and
+// 17868 against 18560 (counter 14) in list 2.
+// spec: FMT-SAV-3.7, FMT-SAV-3.7a (FMT-SAV T17)
 #[test]
 fn fight_saves_read_their_fights() {
     let (Some((first, _)), Some((second, _))) = (load_fight(FIGHT_FIRST), load_fight(FIGHT_SECOND))
@@ -554,7 +666,7 @@ fn fight_saves_read_their_fights() {
 // attack-target link is the record's target; a list-1 attacker has no
 // opponent; the soldiers' state numbers are 18 (attack), 20 (wait) or 17
 // (defend).
-// spec: FMT-SAV-3.5c, FMT-SAV-3.7a (T17)
+// spec: FMT-SAV-3.5c, FMT-SAV-3.7a (FMT-SAV T17)
 #[test]
 fn fight_saves_links_agree() {
     let (Some((first, _)), Some((second, _))) = (load_fight(FIGHT_FIRST), load_fight(FIGHT_SECOND))
@@ -643,14 +755,13 @@ fn world_fights(world: &s2_sim::World) -> Vec<WorldFight> {
         .collect()
 }
 
-// FMT-SAV-3.7a (T17): the first fight save continues with its fights where
-// they stood: the two duels (16579 against 16378, counter 12; 17868
+// FMT-SAV-3.7a (FMT-SAV T17): the first fight save continues with its fights
+// where they stood: the two duels (16579 against 16378, counter 12; 17868
 // against the interceptor 16370, counter 5) and the two attackers not yet
-// fighting (16600, counter 1; 16592, counter 9), each with its waiting
-// field, none left out. Then 497 ticks are run and the fight lists are
-// set beside the second save's (T17 expects them equal if the
-// continuation is exact; printed, not asserted: the computer players'
-// decisions are ours, not the original's).
+// fighting (16600, counter 1; 16592, counter 9), each with its waiting field,
+// none left out. Then 497 ticks are run and the fight lists are set beside the
+// second save's (T17 expects them equal if the continuation is exact; printed,
+// not asserted: the computer players' decisions are ours, not the original's).
 // spec: FMT-SAV-3.7a (T17), MIL-ATK-6.2, MIL-ATK-6.3
 #[test]
 fn fight_save_continues_its_fights() {

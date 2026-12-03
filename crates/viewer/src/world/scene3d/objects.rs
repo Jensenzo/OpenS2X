@@ -9,8 +9,8 @@ use super::*;
 #[derive(Debug, Clone, Default)]
 pub struct Lookup {
     pub buildings: HashMap<u32, String>,
-    /// GFX-OBJ-8.7 (5): per building type, the graphics name of its remains
-    /// (`bp_setRemains`, `rm_setGfxName`), the ruin it leaves.
+    /// Per building type, the graphics name of its remains (`bp_setRemains`,
+    /// `rm_setGfxName`), the ruin it leaves (GFX-OBJ-8.7 5).
     pub ruins: HashMap<u32, String>,
     pub deposits: HashMap<u32, DepositLook>,
     /// The names of goods (wares and professions) and the graphics names of
@@ -19,17 +19,17 @@ pub struct Lookup {
     pub animals: HashMap<u32, String>,
     /// Doodad types: their graphics name and whether roads remove them.
     pub doodads: HashMap<u32, (String, bool)>,
-    /// GFX-OBJ-7.4: a job's tool by their names: the first good of the
-    /// job's cost list that has an `items.xml` entry.
+    /// A job's tool by their names: the first good of the job's cost list that
+    /// has an `items.xml` entry (GFX-OBJ-7.4).
     pub tool_names: HashMap<String, String>,
-    /// Hook W30b: the deposit types drawn with a project's tree model, by
+    /// The deposit types drawn with a project's tree model, by
     /// type id (a look names its kind by the rules name, `dp_setName`).
-    pub tree_looks: HashMap<u32, crate::extend::TreeLook>,
-    /// Hook W30c: the deposit types (not trees) and doodad types drawn with
+    pub replaced_trees: HashMap<u32, crate::extend::ReplacedTree>,
+    /// The deposit types (not trees) and doodad types drawn with
     /// a project's model, by type id (a look names its kind by the rules
     /// name, `dp_setName` or `dd_setName`).
-    pub object_deposits: HashMap<u32, crate::extend::ObjectLook>,
-    pub object_doodads: HashMap<u32, crate::extend::ObjectLook>,
+    pub object_deposits: HashMap<u32, crate::extend::ReplacedObject>,
+    pub object_doodads: HashMap<u32, crate::extend::ReplacedObject>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -58,10 +58,10 @@ impl Lookup {
             .iter()
             .filter_map(|b| Some((b.id, b.gfx_name.clone()?)))
             .collect();
-        // Hook W30: a type with a project's look takes its entry.
+        // A type with a replaced model takes its entry.
         buildings.extend(models3d::project::look_gfx_names(
             rules.buildings.iter().map(|b| (b.id, b.name.as_deref())),
-            crate::extend::building_looks(),
+            crate::extend::replaced_buildings(),
         ));
         Self {
             buildings,
@@ -114,28 +114,28 @@ impl Lookup {
                 })
                 .collect(),
             tool_names,
-            tree_looks: tree_looks_by_kind(
+            replaced_trees: replaced_trees_by_kind(
                 rules.deposits.iter().map(|d| (d.id, d.name.as_deref())),
-                crate::extend::tree_looks(),
+                crate::extend::replaced_trees(),
             ),
-            object_deposits: object_looks_by_kind(
+            object_deposits: replaced_objects_by_kind(
                 rules.deposits.iter().map(|d| (d.id, d.name.as_deref())),
-                crate::extend::object_looks(),
+                crate::extend::replaced_objects(),
             ),
-            object_doodads: object_looks_by_kind(
+            object_doodads: replaced_objects_by_kind(
                 rules.doodads.iter().map(|d| (d.id, d.name.as_deref())),
-                crate::extend::object_looks(),
+                crate::extend::replaced_objects(),
             ),
         }
     }
 }
 
-/// Hook W30c: the object looks by type: a type named as a look's `object`
+/// The replaced objects by type: a type named as a replacement's `object`
 /// (the last look of a name wins; every type of that name takes it).
-pub fn object_looks_by_kind<'a>(
+pub fn replaced_objects_by_kind<'a>(
     kinds: impl IntoIterator<Item = (u32, Option<&'a str>)>,
-    looks: &[crate::extend::ObjectLook],
-) -> HashMap<u32, crate::extend::ObjectLook> {
+    looks: &[crate::extend::ReplacedObject],
+) -> HashMap<u32, crate::extend::ReplacedObject> {
     if looks.is_empty() {
         return HashMap::new();
     }
@@ -149,12 +149,12 @@ pub fn object_looks_by_kind<'a>(
         .collect()
 }
 
-/// Hook W30b: the tree looks by deposit type: a type named as a look's
+/// The replaced trees by deposit type: a type named as a replacement's
 /// `tree` (the last look of a name wins).
-pub fn tree_looks_by_kind<'a>(
+pub fn replaced_trees_by_kind<'a>(
     kinds: impl IntoIterator<Item = (u32, Option<&'a str>)>,
-    looks: &[crate::extend::TreeLook],
-) -> HashMap<u32, crate::extend::TreeLook> {
+    looks: &[crate::extend::ReplacedTree],
+) -> HashMap<u32, crate::extend::ReplacedTree> {
     kinds
         .into_iter()
         .filter_map(|(id, name)| {
@@ -183,7 +183,7 @@ pub enum Kind {
     /// GFX-OBJ-8.7 (2): a finished building's house collapsing (its
     /// serial).
     Collapse,
-    /// GFX-OBJ-8.7 (5): a ruin's model (0) and its ground decal (1).
+    /// A ruin's model (0) and its ground decal (GFX-OBJ-8.7 5, 1).
     Ruin,
 }
 
@@ -226,7 +226,7 @@ pub struct Placed {
     /// GFX-OBJ-8.4: the house whose height sets a cut house's plane
     /// (the new type's during an upgrade); its own when `None`.
     pub plane_of: Option<String>,
-    /// GFX-OBJ-8.7: which of the model's parts show.
+    /// Which of the model's parts show (GFX-OBJ-8.7).
     pub parts: Parts,
     /// GFX-OBJ-8.7 (2): a collapsing house's clock c: it is drawn lowered
     /// by H x c^2, H its model's height (taken where the model is loaded).
@@ -246,9 +246,9 @@ pub enum Parts {
 
 pub(crate) const WHITE: [f32; 4] = [1.0; 4];
 
-/// GFX-OBJ-8.7 (2), T36: a collapsing house's base height: the ground's
-/// `base` minus H x c^2 (H the house model's height, c its collapse clock,
-/// 0 .. 1): slowly at first, its top at the ground when c reaches 1.
+/// GFX-OBJ-8.7 (2), GFX-OBJ T36: a collapsing house's base height: the ground's
+/// `base` minus H x c^2 (H the house model's height, c its collapse clock, 0 ..
+/// 1): slowly at first, its top at the ground when c reaches 1.
 pub fn collapse_height(base: f32, h: f32, c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
     base - h * c * c
@@ -260,20 +260,20 @@ pub fn collapse_height(base: f32, h: f32, c: f32) -> f32 {
 pub struct Scenery<'a> {
     pub elements: &'a [s2_assets::landscape::LandscapeElement],
     pub doodads: &'a [(u32, (u32, u32))],
-    /// GFX-OBJ-8.1a: the house boxes by building model file (the `House`
-    /// mesh of its `...LOD0` file, else of the file), game frame.
+    /// The house boxes by building model file (the `House` mesh of its
+    /// `...LOD0` file, else of the file), game frame (GFX-OBJ-8.1a).
     pub house_boxes: Option<&'a HashMap<String, crate::world::decor::Box3>>,
-    /// The elements by name, where they are many and asked for often (F55).
+    /// The elements by name, where they are many and asked for often.
     pub by_name: Option<&'a HashMap<String, usize>>,
-    /// GFX-OBJ-1.4 (T32): what the loaded file gave the view, in its order.
+    /// What the loaded file gave the view, in its order (GFX-OBJ-1.4).
     pub load: Load<'a>,
     /// GFX-OBJ-2.2a: the view's slot table; without one the buildings are
     /// numbered as a view built afresh numbers them (2.2a 5).
     pub house_slots: Option<&'a HouseSlots>,
 }
 
-/// GFX-OBJ-1.4 (T32): what the file the game came from gave the view, in
-/// the file's order: the view learns of it only after the whole file is read.
+/// What the file the game came from gave the view, in the file's order: the
+/// view learns of it only after the whole file is read (GFX-OBJ-1.4).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Load<'a> {
     /// The game is a save: its road flags were in the file and come first,
@@ -289,9 +289,9 @@ pub struct Load<'a> {
     pub doodads: &'a [(u32, (u32, u32))],
 }
 
-/// GFX-OBJ-1.4 (T32): a map's or save's doodads in the order the view learns
-/// of them: list 1 by ascending id, then list 2, then list 3, each by id
-/// (FMT-S2M-6.1); type and sample.
+/// GFX-OBJ-1.4: a map's or save's doodads in the order the view learns of them:
+/// list 1 by ascending id, then list 2, then list 3, each by id (FMT-S2M-6.1);
+/// type and sample.
 pub fn load_doodads(lists: &s2_assets::s2m::Doodads) -> Vec<(u32, (u32, u32))> {
     let mut out = Vec::new();
     for list in [&lists.non_blocking, &lists.unknown, &lists.blocking] {
@@ -305,8 +305,8 @@ pub fn load_doodads(lists: &s2_assets::s2m::Doodads) -> Vec<(u32, (u32, u32))> {
     out
 }
 
-/// GFX-OBJ-1.4 (T32): a map's or save's deposit list in the file's order,
-/// those of size 0 or more (field and kind).
+/// GFX-OBJ-1.4: a map's or save's deposit list in the file's order, those of
+/// size 0 or more (field and kind).
 pub fn load_deposits(deposits: &[s2_assets::s2m::Deposit]) -> Vec<(Point, u32)> {
     deposits
         .iter()
@@ -330,13 +330,13 @@ impl Scenery<'_> {
 static VIEW_RNG: std::sync::LazyLock<std::sync::Mutex<s2_sim::rng::Rng>> =
     std::sync::LazyLock::new(|| std::sync::Mutex::new(s2_sim::rng::Rng::new(VIEW_SEED)));
 
-/// GFX-OBJ-1.4: the view generator's seed.
+/// The view generator's seed (GFX-OBJ-1.4).
 pub const VIEW_SEED: u32 = 0x5432_ACE0;
 
 /// An instance's key in the view (`Placed::key`).
 pub type InstanceKey = (Kind, Point, u32);
 
-/// GFX-OBJ-1.4: an instance's yaw (radians) and size per axis.
+/// An instance's yaw (radians) and size per axis (GFX-OBJ-1.4).
 pub type Pose = (f32, [f32; 3]);
 
 /// GFX-OBJ-1.4: the four draws of one landscape-element instance: yaw =
@@ -414,10 +414,10 @@ impl Poses {
     }
 }
 
-/// GFX-OBJ-1.4, T34: a road flag moves along world z by 1.3 x the street
-/// width (1.0): -1.3 when the hash of its field's sample (c, r) on the height
-/// lattice, i = r x (4 width + 1) + c, times 2.98105e-7 is at most 0.5, else
-/// +1.3 (32-bit arithmetic).
+/// GFX-OBJ-1.4, GFX-OBJ T34: a road flag moves along world z by 1.3 x the
+/// street width (1.0): -1.3 when the hash of its field's sample (c, r) on the
+/// height lattice, i = r x (4 width + 1) + c, times 2.98105e-7 is at most 0.5,
+/// else +1.3 (32-bit arithmetic).
 pub fn flag_shift(field: Point, width: u32) -> f32 {
     let (c, r) = s2_sim::grid::field_sample(field);
     let i = r
@@ -438,11 +438,11 @@ pub fn flag_shift(field: Point, width: u32) -> f32 {
     }
 }
 
-/// GFX-OBJ-1.4: 1.3 x the `<Street>` width of `graphics.xml` (1.0).
+/// 1.3 x the `<Street>` width of `graphics.xml` (GFX-OBJ-1.4, 1.0).
 pub const FLAG_SHIFT: f32 = 1.3;
 
-/// GFX-OBJ-1.4: an element's height at (x, z): the ground there, or the
-/// water level where `alignOnWater` is set and the ground is lower.
+/// An element's height at (x, z): the ground there, or the water level where
+/// `alignOnWater` is set and the ground is lower (GFX-OBJ-1.4).
 fn element_height(
     world: &World,
     e: &s2_assets::landscape::LandscapeElement,
@@ -494,7 +494,7 @@ pub fn deposit_size(world: &World, kind: u32, state: DepositState, look: &Deposi
 /// colour) and the deposits at their sample (TRN-FREE-5.1) with their
 /// growth (GFX-ANIM-3.8b: height s, width min(3 s, 1)). The view
 /// re-places growing trees every few ticks, not every frame.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines)]
 pub fn objects(
     world: &World,
     lookup: &Lookup,
@@ -886,22 +886,22 @@ pub fn objects(
                 None => continue,
             },
         };
-        // Hook W30b: a tree kind with a project's look: its model, with the
+        // A tree kind with a replaced model: it, with the
         // element's turn and sizes (the same draws as the original's).
-        let tree_look = lookup.tree_looks.get(&deposit.kind);
+        let tree_look = lookup.replaced_trees.get(&deposit.kind);
         if let Some(tree) = tree_look {
             file = tree.model.clone();
-            family = models3d::Family::FacetTree;
+            family = models3d::Family::ReplacedTree;
         } else if let Some(object) = lookup
             .object_deposits
             .get(&deposit.kind)
             .filter(|_| family != models3d::Family::Tree)
         {
-            // Hook W30c: a stone pile's state or a grain field with a
-            // project's look: its model, with the element's place, turn,
+            // A stone pile's state or a grain field with a
+            // replaced model: it, with the element's place, turn,
             // sizes and growing (a tree kind only by its tree look).
             file = object.model.clone();
-            family = models3d::Family::FacetObject;
+            family = models3d::Family::ReplacedObject;
         }
         // GFX-ANIM-3.8b: size 0 (being planted) draws at scale 0.
         let size = deposit_size(world, deposit.kind, deposit.state, look);
@@ -912,7 +912,7 @@ pub fn objects(
             Some(crate::extend::TreeGrowth::RootWidth) => root_width_growth(size),
             _ => growth_scale(size),
         };
-        // GFX-OBJ-1.4, T33: its fine position (TRN-FREE-5.4; a map's or
+        // GFX-OBJ-1.4, GFX-OBJ T33: its fine position (TRN-FREE-5.4; a map's or
         // save's as stored) plus the element's offset, nothing at random.
         let [x, z] = frame.sample_xz(i64::from(deposit.position.0), i64::from(deposit.position.1));
         let at = match element {
@@ -962,7 +962,7 @@ pub fn objects(
         let [x, z] = frame.sample_xz(i64::from(sample.0), i64::from(sample.1));
         let (x, z) = (x + e.offset[0], z + e.offset[1]);
         let at = [x, element_height(world, e, x, z), z];
-        // Hook W30c: a sign kind with a project's look.
+        // A sign kind with a replaced model.
         let (file, family) = object_look(lookup, sign.doodad, e);
         out.push(plain(key, file, at, yaw, scale, family, [0.0; 3]));
     }
@@ -1007,7 +1007,7 @@ fn doodad(
     let [x, z] = frame.sample_xz(i64::from(sample.0), i64::from(sample.1));
     let (x, z) = (x + e.offset[0], z + e.offset[1]);
     let at = [x, element_height(world, e, x, z), z];
-    // Hook W30c: a doodad type with a project's look.
+    // A doodad type with a replaced model.
     let (file, family) = object_look(lookup, type_id, e);
     Some(Placed {
         key,
@@ -1030,22 +1030,22 @@ fn doodad(
     })
 }
 
-/// A doodad's model and family: its element's, or (hook W30c) its type's
-/// project look in the project object family.
+/// A doodad's model and family: its element's, or its type's
+/// replaced model in the project object family.
 pub(crate) fn object_look(
     lookup: &Lookup,
     type_id: u32,
     e: &s2_assets::landscape::LandscapeElement,
 ) -> (String, models3d::Family) {
     match lookup.object_doodads.get(&type_id) {
-        Some(look) => (look.model.clone(), models3d::Family::FacetObject),
+        Some(look) => (look.model.clone(), models3d::Family::ReplacedObject),
         None => (e.mesh.clone(), models3d::Family::of_shader(&e.shader)),
     }
 }
 
-/// F55: the doodads numbered in `which` placed as [`objects`] places them, for
-/// the view, which places the few that changed: `doodads` is the map's whole
-/// list. Those not drawn now give nothing.
+/// The doodads numbered in `which` placed as [`objects`] places them, for the
+/// view, which places the few that changed: `doodads` is the map's whole list.
+/// Those not drawn now give nothing.
 pub fn some_doodads(
     world: &World,
     lookup: &Lookup,
@@ -1061,17 +1061,16 @@ pub fn some_doodads(
         .collect()
 }
 
-/// GFX-OBJ-1.4 (T32): the instances of a map or save as it is loaded, each
-/// drawing its four numbers in the order the view learns of them: a save's
-/// road flags (player 0 to 7, each in its list order); the file's deposits in
-/// its list order; the doodads, list 1, 2, 3, each by id (a doodad whose type
-/// names no element makes none); then what the game made, in the order it
-/// made it: the flags in the order they were placed (a new game's
-/// headquarters flags), then the deposits that were not in the file (field
-/// by field, a stand-in for their making order) and the geologists' signs.
-/// Instances that are not drawn now (a doodad under a road, a map tree
-/// already felled when the view starts) draw too. Returns the instances in
-/// that order.
+/// GFX-OBJ-1.4: the instances of a map or save as it is loaded, each drawing
+/// its four numbers in the order the view learns of them: a save's road flags
+/// (player 0 to 7, each in its list order); the file's deposits in its list
+/// order; the doodads, list 1, 2, 3, each by id (a doodad whose type names no
+/// element makes none); then what the game made, in the order it made it: the
+/// flags in the order they were placed (a new game's headquarters flags), then
+/// the deposits that were not in the file (field by field, a stand-in for their
+/// making order) and the geologists' signs. Instances that are not drawn now (a
+/// doodad under a road, a map tree already felled when the view starts) draw
+/// too. Returns the instances in that order.
 pub(crate) fn load_poses(
     world: &World,
     lookup: &Lookup,

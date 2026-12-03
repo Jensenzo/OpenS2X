@@ -20,7 +20,7 @@ use std::path::PathBuf;
 pub(crate) const ATTACK_LIMIT: u64 = 60_000;
 /// The player the viewer plays: the one on the map's first start position.
 pub(crate) const PLAYER: PlayerId = PlayerId(0);
-/// ECO-HQ-2.2: the start resources setting of the viewer's games.
+/// The start resources setting of the viewer's games (ECO-HQ-2.2).
 pub(crate) const START_RESOURCES: u8 = 0;
 /// ECO-time-units: a logic tick is 0.1 s.
 pub(crate) const TICKS_PER_SECOND: f32 = 10.0;
@@ -44,13 +44,13 @@ pub struct GameClock {
     pub world_seconds: f64,
 }
 
-/// ECO-TIME-2.2: the tick length in seconds.
+/// The tick length in seconds (ECO-TIME-2.2).
 pub(crate) const TICK_SECONDS: f32 = 0.1;
 
 /// ECO-TIME-1.4: the world's game time after `tick` ticks and `fraction`
 /// of the next: one tick length each. (ECO-TIME-1.10 starts a new game at
 /// -0.01 s before its first tick; the tick numbering is TOOL-trace's
-/// TRACE-4.5, Q-314.)
+/// TRACE-4.5.)
 pub fn world_seconds(tick: u64, fraction: f32) -> f64 {
     (tick as f64 + fraction.clamp(0.0, 1.0) as f64) / TICKS_PER_SECOND as f64
 }
@@ -86,11 +86,11 @@ pub(crate) struct Viewer {
     pub(crate) rules: Option<RuleSet>,
     pub(crate) terrain_colors: HashMap<u32, [f32; 3]>,
     pub(crate) deposit_kinds: HashMap<u32, DepositKind>,
-    /// The install's root, for terrain textures.
     /// The mark of this program's saves (`Extensions::project_name` and the
-    /// rules overlays, W11 b): written in every save, and a save must have
+    /// rules overlays): written in every save, and a save must have
     /// it to load.
     pub(crate) save_mark: s2_ai::save::SaveMark,
+    /// The install's root, for terrain textures.
     pub(crate) game_root: Option<PathBuf>,
     pub(crate) screenshot_dir: PathBuf,
     pub(crate) shot: Option<PathBuf>,
@@ -115,8 +115,8 @@ pub(crate) struct Viewer {
     /// The file the game's map came from (an `.s2m`, or the original's
     /// save), which a save of ours names (`save::Header::map`).
     pub(crate) map_file: Option<PathBuf>,
-    /// FMT-SAV-5.2: the periodic autosave's clock, and `--autosave`'s
-    /// interval in place of the profile's.
+    /// The periodic autosave's clock, and `--autosave`'s interval in place of
+    /// the profile's (FMT-SAV-5.2).
     pub(crate) autosave: save::AutosaveClock,
     pub(crate) autosave_interval: Option<u32>,
     /// The outcome of the last action.
@@ -133,7 +133,7 @@ pub(crate) struct Viewer {
     pub(crate) hide_interface: bool,
     /// `--compare`: the shot waits for the 3D scene, then one frame.
     pub(crate) compare: bool,
-    /// `--log-builders` (play test 10, F8).
+    /// `--log-builders`.
     pub(crate) log_builders: bool,
     /// Ticks per real tick time: 1, 2, 4, ...
     pub(crate) speed: u32,
@@ -186,8 +186,8 @@ pub(crate) struct Viewer {
     pub(crate) compact: bool,
     pub(crate) attack_run: Option<s2_rules::scenario::AttackStop>,
     pub(crate) start_resources: u8,
-    /// CAM-3.1a: the free game setup's chosen victory condition (0 to 3,
-    /// UI-SETUP-1.8), the target a new free game plays with.
+    /// The free game setup's chosen victory condition (0 to 3, UI-SETUP-1.8),
+    /// the target a new free game plays with (CAM-3.1a).
     pub(crate) start_target: u8,
     pub(crate) focus: Option<(u32, u32, f32)>,
     /// Wares then settlers a warehouse has flags for, empty without rules.
@@ -199,27 +199,27 @@ pub(crate) struct Viewer {
     /// Set when the world is a real game; without rules every field is the
     /// player's.
     pub(crate) real_game: bool,
-    /// The game came from a save (GFX-OBJ-1.4, T32: its flags were in the
-    /// file), and from a save of ours (its deposits are the world's).
+    /// The game came from a save (GFX-OBJ-1.4, its flags were in the file), and
+    /// from a save of ours (its deposits are the world's).
     pub(crate) saved_game: bool,
     pub(crate) own_save: bool,
     /// GFX-ANIM-3.8c1: the tick a save was loaded at (none for a new
     /// game): the view's trees have no fall or sink from before it.
     pub(crate) loaded_at: Option<u64>,
-    /// GFX-VIEW-5.4 (g): the settlers' seen marks of the ticks a tool
-    /// played ahead with the camera on the start view, for the view's first
-    /// frame to take over.
+    /// The settlers' seen marks of the ticks a tool played ahead with the
+    /// camera on the start view, for the view's first frame to take over
+    /// (GFX-VIEW-5.4 g).
     pub(crate) ahead_marks: Option<crate::render::view3d::PlayAhead>,
-    /// GFX-OBJ-2.2a: the house slots of those ticks, for the view to start
-    /// from.
+    /// The house slots of those ticks, for the view to start from
+    /// (GFX-OBJ-2.2a).
     pub(crate) ahead_slots: Option<crate::world::scene3d::HouseSlots>,
-    /// GFX-ANIM-3.8a: the fall axes of the trees felled in those ticks.
+    /// The fall axes of the trees felled in those ticks (GFX-ANIM-3.8a).
     pub(crate) ahead_fall_axes: std::collections::HashMap<s2_sim::grid::Point, f32>,
-    /// GFX-VIEW-2.1b (a): the heights when the map view was set up (the
-    /// game's start or load, before a tool's play-ahead): the terrain keeps
-    /// their normals outside the corner the refresh covers.
+    /// The heights when the map view was set up (the game's start or load,
+    /// before a tool's play-ahead): the terrain keeps their normals outside the
+    /// corner the refresh covers (GFX-VIEW-2.1b a).
     pub(crate) setup_terrain: Option<s2_sim::map::Terrain>,
-    /// `--no-fog`: every field drawn as explored (Q-290).
+    /// `--no-fog`: every field drawn as explored.
     pub(crate) no_fog: bool,
     /// ECO-HQ-3.6, UI-SETUP-1.8: the free game setup's "Fog of war" set to
     /// Off (the drop-down's choice when the game was started): the new
@@ -277,7 +277,7 @@ pub(crate) struct Viewer {
     pub(crate) scene: Option<String>,
     /// A field the interface asked the camera to move over.
     pub(crate) focus_request: Option<Point>,
-    /// UI-GAME-11.4: a jump to a field by the rule of GFX-VIEW-3.3.
+    /// A jump to a field by the rule of GFX-VIEW-3.3 (UI-GAME-11.4).
     pub(crate) jump_request: Option<Point>,
     /// The players of the free game the menu started (UI-SETUP-2),
     /// used by the next map load.
@@ -358,6 +358,7 @@ pub(crate) fn command_player(command: &Command) -> Option<PlayerId> {
 }
 
 /// What became of a command, for the status line.
+#[expect(clippy::too_many_lines)]
 pub(crate) fn describe_result(world: &World, result: &s2_sim::CommandResult) -> String {
     match (&result.command, result.outcome) {
         (_, Err(reason)) => format!("refused: {reason}"),
@@ -426,15 +427,6 @@ pub(crate) fn describe_result(world: &World, result: &s2_sim::CommandResult) -> 
         }
         (Command::ProductionSwitch { at, .. }, Ok(())) => {
             format!("production switch toggled at ({}, {})", at.0, at.1)
-        }
-        (Command::ChooseRecipe { at, index, .. }, Ok(())) => {
-            format!("recipe {} chosen at ({}, {})", index + 1, at.0, at.1)
-        }
-        (Command::DeepenMine { at, .. }, Ok(())) => {
-            format!("deepening ordered at ({}, {})", at.0, at.1)
-        }
-        (Command::PaveRoad { at, .. }, Ok(())) => {
-            format!("paving ordered at ({}, {})", at.0, at.1)
         }
         (
             Command::ToolWeight { .. }
@@ -518,7 +510,7 @@ pub(crate) fn site_signature(world: &World) -> (usize, u64) {
 
 /// Run the simulation in real time: 10 ticks per second (ECO-time-units),
 /// times the chosen speed; Space pauses, + and - change the speed.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn advance_world(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
@@ -533,9 +525,8 @@ pub(crate) fn advance_world(
         Option<ResMut<crate::tools::bench::FrameSpans>>,
     ),
 ) {
-    // CAM-3.5: a completed map is recorded and acknowledged. CAM-3.6
-    // (E-trace-033, E-cam-018): the world runs on behind the end screen,
-    // which holds no clock.
+    // CAM-3.5: a completed map is recorded and acknowledged. CAM-3.6: the world
+    // runs on behind the end screen, which holds no clock.
     if mission.record_completed(&mut menu.settings) {
         menu.settings.save();
     }

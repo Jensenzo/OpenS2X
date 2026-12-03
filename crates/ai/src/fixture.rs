@@ -85,6 +85,7 @@ fn building(
     t
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn rules() -> Rules {
     let mut castle = BuildingType::new(CASTLE, BuildingSize::Large);
     castle.territory_range = 9;

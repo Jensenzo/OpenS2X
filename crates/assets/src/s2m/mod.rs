@@ -9,13 +9,13 @@
 use crate::rc00::{self, Rc00Error};
 use s2_sim::grid;
 
-/// FMT-S2M-2.5: number of player indices in the header and exploration layer.
+/// Number of player indices in the header and exploration layer (FMT-S2M-2.5).
 pub const MAX_PLAYERS: usize = 8;
-/// FMT-S2M-1.5: the object id that means "none".
+/// The object id that means "none" (FMT-S2M-1.5).
 pub const NO_OBJECT: u64 = u64::MAX;
-/// FMT-S2M-4.5: the good id of a field without a resource.
+/// The good id of a field without a resource (FMT-S2M-4.5).
 pub const NO_GOOD: u32 = u32::MAX;
-/// FMT-S2M-1.8: the file is padded with zero bytes to a multiple of this.
+/// The file is padded with zero bytes to a multiple of this (FMT-S2M-1.8).
 pub const PADDING_BLOCK: usize = 128;
 
 /// Bits of the field state layer (FMT-S2M-4.4).
@@ -42,14 +42,14 @@ pub enum S2mError {
     Container(Rc00Error),
     /// The contents end before a value of `needed` bytes at `offset`.
     UnexpectedEnd { offset: usize, needed: u64 },
-    /// FMT-S2M-1.2: the marker at `offset` is not the one for `expected`.
+    /// The marker at `offset` is not the one for `expected` (FMT-S2M-1.2).
     WrongSection {
         offset: usize,
         expected: &'static str,
     },
-    /// FMT-S2M-1.6: a layout version this loader does not know.
+    /// A layout version this loader does not know (FMT-S2M-1.6).
     UnsupportedVersion { section: &'static str, version: u32 },
-    /// FMT-S2M-1.1: a `bool` that is neither 0 nor 1.
+    /// A `bool` that is neither 0 nor 1 (FMT-S2M-1.1).
     InvalidBool { offset: usize, value: u32 },
     /// A flag that is 1 in every release map is 0; what the section then
     /// contains is not specified. See Q-025.
@@ -64,16 +64,17 @@ pub enum S2mError {
         expected: u64,
         found: u64,
     },
-    /// FMT-S2M-1.3, FMT-S2M-1.4: a cursor outside the map or the height grid.
+    /// A cursor outside the map or the height grid (FMT-S2M-1.3, FMT-S2M-1.4).
     OutOfRange {
         offset: usize,
         what: &'static str,
         x: u32,
         y: u32,
     },
-    /// FMT-S2M-1.8: a non-zero byte in the padding.
+    /// A non-zero byte in the padding (FMT-S2M-1.8).
     NonZeroPadding { offset: usize },
-    /// FMT-S2M-1.8: a whole padding block or more is left after the last object.
+    /// A whole padding block or more is left after the last object
+    /// (FMT-S2M-1.8).
     TrailingData { offset: usize, len: usize },
 }
 
@@ -174,28 +175,28 @@ impl FieldPos {
 /// Map header (FMT-S2M-2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapInfo {
-    /// FMT-S2M-2.2: entry *i* belongs to player index *i*.
+    /// Entry *i* belongs to player index *i* (FMT-S2M-2.2).
     pub start_positions: Vec<FieldPos>,
     /// FMT-S2M-2.3
     pub name: String,
-    /// FMT-S2M-2.4: size in fields.
+    /// Size in fields (FMT-S2M-2.4).
     pub width: u32,
     pub height: u32,
-    /// FMT-S2M-2.5: the player's kind: 0 no player, 1 computer, 2 human.
+    /// The player's kind: 0 no player, 1 computer, 2 human (FMT-S2M-2.5).
     pub player_types: [i32; MAX_PLAYERS],
-    /// FMT-S2M-2.6: per player index: tribe, colour, team (-1 none), computer
-    /// strength.
+    /// Per player index: tribe, colour, team (-1 none), computer strength
+    /// (FMT-S2M-2.6).
     pub player_records: [[i32; 4]; MAX_PLAYERS],
     /// FMT-S2M-2.7: meanings unknown (Q-016).
     pub info_values: [i32; 3],
-    /// FMT-S2M-2.8: unique id of the map.
+    /// Unique id of the map (FMT-S2M-2.8).
     pub uuid: [u8; 16],
-    /// FMT-SAV-2.1: what a save game's header (version 9) adds.
+    /// What a save game's header (version 9) adds (FMT-SAV-2.1).
     pub save: Option<SaveHeader>,
 }
 
-/// FMT-SAV-2.1: the fields a save game's `MapInfo` adds after the UUID:
-/// version 8 a flag and the eight player names, version 9 one more value.
+/// The fields a save game's `MapInfo` adds after the UUID: version 8 a flag and
+/// the eight player names, version 9 one more value (FMT-SAV-2.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveHeader {
     pub flag: bool,
@@ -388,16 +389,16 @@ pub struct Map {
     pub logic: LogicState,
     pub triggers: Vec<Trigger>,
     pub heights: HeightGrid,
-    /// FMT-S2M-4.3: terrain pattern type id per field.
+    /// Terrain pattern type id per field (FMT-S2M-4.3).
     pub patterns: Vec<u32>,
-    /// FMT-S2M-4.4: [`state`] bits per field.
+    /// [`state`] bits per field (FMT-S2M-4.4).
     pub states: Vec<u32>,
     pub resources: Vec<Resource>,
-    /// FMT-S2M-4.6: owner player index per field, -1 for none.
+    /// Owner player index per field, -1 for none (FMT-S2M-4.6).
     pub territory: Vec<i32>,
-    /// FMT-S2M-4.7: one layer per player index.
+    /// One layer per player index (FMT-S2M-4.7).
     pub exploration: Vec<Vec<i32>>,
-    /// FMT-S2M-4.8: continent index per field, -1 for none.
+    /// Continent index per field, -1 for none (FMT-S2M-4.8).
     pub continent_of: Vec<i32>,
     pub continents: Vec<Continent>,
     /// FMT-S2M-4.8: the value after the continent list; meaning unknown.
@@ -413,8 +414,8 @@ pub struct Map {
     /// FMT-S2M-1.8: number of zero bytes after the last object; 0 for a
     /// save game.
     pub padding: usize,
-    /// FMT-SAV-2.2, 3.1: in a save game, the offset where the game block
-    /// (`Game File Logic`) starts, right after the map part.
+    /// In a save game, the offset where the game block (`Game File Logic`)
+    /// starts, right after the map part (FMT-SAV-2.2, 3.1).
     pub game_block: Option<usize>,
 }
 
@@ -425,7 +426,7 @@ impl Map {
             .then(|| field.y as usize * self.info.width as usize + field.x as usize)
     }
 
-    /// MAP-GRID-4.2: the height of a field is the value of its sample.
+    /// The height of a field is the value of its sample (MAP-GRID-4.2).
     pub fn field_height(&self, field: FieldPos) -> Option<i32> {
         self.field_index(field)?;
         self.heights.get(field.sample())
@@ -461,9 +462,8 @@ pub fn load(path: &str, file: &[u8]) -> Result<Map, S2mError> {
     }
 }
 
-/// Parse the unwrapped contents of a map file.
-/// FMT-S2M-2, FMT-SAV-2.1: only the header of a map or save game file
-/// (decoded), as the game's header cache holds it (FMT-SAV-1.4).
+/// Only the header of a map or save game file (decoded), as the game's header
+/// cache holds it (FMT-S2M-2, FMT-SAV-2.1, FMT-SAV-1.4).
 pub fn parse_info(data: &[u8]) -> Result<MapInfo, S2mError> {
     let mut r = Reader {
         data,
@@ -473,6 +473,8 @@ pub fn parse_info(data: &[u8]) -> Result<MapInfo, S2mError> {
     read_map_info(&mut r)
 }
 
+/// Parse the unwrapped contents of a map file.
+#[expect(clippy::too_many_lines)]
 pub fn parse(data: &[u8]) -> Result<Map, S2mError> {
     let mut r = Reader {
         data,
@@ -979,7 +981,7 @@ impl<'a> Reader<'a> {
         self.in_map(offset, x, y)
     }
 
-    /// FMT-S2M-1.3: a field cursor where the none cursor is allowed.
+    /// A field cursor where the none cursor is allowed (FMT-S2M-1.3).
     pub(crate) fn optional_field_cursor(&mut self) -> Result<Option<FieldPos>, S2mError> {
         let (offset, x, y) = self.cursor("PatternCursor")?;
         if (x, y) == (u32::MAX, u32::MAX) {
@@ -1111,7 +1113,7 @@ impl<'a> Reader<'a> {
         self.expect_size(offset, what, cells, u64::from(count))
     }
 
-    /// FMT-S2M-1.8: what is left must be fewer than 128 zero bytes.
+    /// What is left must be fewer than 128 zero bytes (FMT-S2M-1.8).
     pub(crate) fn padding(&self) -> Result<usize, S2mError> {
         let rest = &self.data[self.pos..];
         if rest.len() >= PADDING_BLOCK {

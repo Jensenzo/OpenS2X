@@ -7,8 +7,8 @@ use crate::grid::{self, Point};
 use crate::map::state;
 use crate::{PlayerId, Rejection, Road, World};
 
-/// TRN-ROAD-2.2: cost of the climb from X to Y by the height class of
-/// `height(Y) - height(X)`.
+/// Cost of the climb from X to Y by the height class of `height(Y) - height(X)`
+/// (TRN-ROAD-2.2).
 fn half_step_cost(class: i8) -> u32 {
     match class {
         -1 => 4,
@@ -18,13 +18,13 @@ fn half_step_cost(class: i8) -> u32 {
     }
 }
 
-/// TRN-ROAD-2.2: harbour pavement doubles the cost of stepping onto it.
+/// Harbour pavement doubles the cost of stepping onto it (TRN-ROAD-2.2).
 const HARBOR_FACTOR: u32 = 2;
-/// TRN-ROAD-7.4: the most steps of a waterway.
+/// The most steps of a waterway (TRN-ROAD-7.4).
 const WATERWAY_MAX_STEPS: usize = 6;
 
-/// SIM-START-4.3: the three transport kinds whose road networks a flag
-/// holds an id of.
+/// The three transport kinds whose road networks a flag holds an id of
+/// (SIM-START-4.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Network {
     Carrier,
@@ -33,7 +33,7 @@ pub(crate) enum Network {
 }
 
 impl World {
-    /// TRN-ROAD-2.2: cost of one road step from `a` to its neighbour `b`.
+    /// Cost of one road step from `a` to its neighbour `b` (TRN-ROAD-2.2).
     pub fn step_cost(&self, a: Point, b: Point) -> u32 {
         let (ha, hb) = (
             i64::from(self.terrain.height_at(a)),
@@ -208,9 +208,9 @@ impl World {
 
     /// AI-CON-8.1 b, 8.3 c: the computer player's road builder from its flag
     /// `from` to its flag `to`. The one-field planning stub at `from` takes a
-    /// number (SIM-START-4.4 c, Q-274); every field of the path found evens
-    /// the ground as it is added (TRN-ROAD-3.3a, built or not); the road is
-    /// made only when its steps are at most 2 x the distance of its ends.
+    /// number (SIM-START-4.4 c); every field of the path found evens the ground
+    /// as it is added (TRN-ROAD-3.3a, built or not); the road is made only when
+    /// its steps are at most 2 x the distance of its ends.
     pub(crate) fn plan_road(
         &mut self,
         player: PlayerId,
@@ -321,7 +321,7 @@ impl World {
         // SIM-START-4.2: the road's number; SIM-START-4.3: then the
         // networks it joins are renumbered.
         let number = self.new_number();
-        self.renumber_joined(path[0], path[path.len() - 1], water);
+        self.renumber_joined(player, path[0], path[path.len() - 1], water);
         let id = self.roads.len();
         let inner = path[1..path.len() - 1].to_vec();
         for &field in &inner {
@@ -347,8 +347,8 @@ impl World {
         self.changed(&inner);
     }
 
-    /// TRN-ROAD-3.1 (T26): a flag's field carries the Street state while at
-    /// least one road is attached to it, and loses it with its last road.
+    /// A flag's field carries the Street state while at least one road is
+    /// attached to it, and loses it with its last road (TRN-ROAD-3.1).
     pub(crate) fn mark_flag_streets(&mut self, flags: &[Point]) {
         for &flag in flags {
             let attached = self.flag_at(flag).is_some()
@@ -362,8 +362,8 @@ impl World {
         self.changed(flags);
     }
 
-    /// TRN-ROAD-7.2: whether a waterway may step from `q` onto `p`, with
-    /// `from` its start flag and `to` its target.
+    /// Whether a waterway may step from `q` onto `p`, with `from` its start
+    /// flag and `to` its target (TRN-ROAD-7.2).
     fn waterway_may_step(&self, from: Point, to: Point, q: Point, p: Point) -> bool {
         let terrain = &self.terrain;
         let water = |f: Point| terrain.has(f, state::WATER);
@@ -415,9 +415,9 @@ impl World {
         self.waterway_search(from, from, to)
     }
 
-    /// TRN-ROAD-7.2, 7.3: the cheapest waterway from `from` (the start
-    /// flag `flag`, or the current end of a route that starts there) to
-    /// `to`, and its cost.
+    /// The cheapest waterway from `from` (the start flag `flag`, or the current
+    /// end of a route that starts there) to `to`, and its cost (TRN-ROAD-7.2,
+    /// 7.3).
     pub(crate) fn waterway_search(
         &self,
         flag: Point,
@@ -469,8 +469,8 @@ impl World {
         Err(Rejection::NoRoute)
     }
 
-    /// TRN-ROAD-7.1: a waterway between two of the player's flags, the
-    /// first on a Coast field.
+    /// A waterway between two of the player's flags, the first on a Coast field
+    /// (TRN-ROAD-7.1).
     pub(crate) fn build_waterway(
         &mut self,
         player: PlayerId,
@@ -515,25 +515,24 @@ impl World {
                 self.retire_carrier(carrier, donkey, road.owner, &road.path);
             }
         }
-        // TRN-FREE-6.4b (T47a): a builder going home whose step in progress
-        // runs along the road has his walk cut to that step: he ends it on
-        // its point and stops there, nothing of the old walk left. (A
-        // builder still walking to a standing site is not cut; other
-        // settlers were not followed.)
+        // TRN-FREE-6.4b: a builder going home whose step in progress runs along
+        // the road has his walk cut to that step: he ends it on its point and
+        // stops there, nothing of the old walk left. (A builder still walking
+        // to a standing site is not cut; other settlers were not followed.)
         let builder = self.roles.builder;
         let along = |a: Point, b: Point| {
             road.path
                 .windows(2)
                 .any(|w| (w[0], w[1]) == (a, b) || (w[1], w[0]) == (a, b))
         };
-        // T47b (E-trn-040): one on the walk home his own home search chose
-        // is cut the same way (the excess dropped at the step's end) and
-        // chooses his way home again in his arrival tick, with no standing
-        // (`SettlerJob::Home`'s arrival short of its warehouse).
-        // T54 (E-trn-046): when the step in progress is the road's last
-        // step, onto its end flag that still stands, nothing is cut: he
-        // reaches that flag as on any road walk and goes on by 6.5 (c), the
-        // excess carried. Measured for the walk home (T47b) only.
+        // T47b: one on the walk home his own home search chose is cut the same
+        // way (the excess dropped at the step's end) and chooses his way home
+        // again in his arrival tick, with no standing (`SettlerJob::Home`'s
+        // arrival short of its warehouse).
+        // T54: when the step in progress is the road's last step, onto its end
+        // flag that still stands, nothing is cut: he reaches that flag as on
+        // any road walk and goes on by 6.5 (c), the excess carried. Measured
+        // for the walk home (T47b) only.
         let ends: Vec<Point> = [road.path[0], road.path[road.path.len() - 1]]
             .into_iter()
             .filter(|&end| self.flag_at(end).is_some())
@@ -556,11 +555,25 @@ impl World {
                     walker.road_to = None;
                     walker.held = false;
                 }
+                continue;
+            }
+            // T66: a walk home ordered earlier in this tick, its first step at
+            // progress 0 and not yet moved, counts that first step as the step
+            // in progress: cut to it, he walks it and chooses home again in its
+            // arrival tick (as T47b).
+            if walking_home {
+                if let Some((at, first)) = walker.first_step() {
+                    if !ends.contains(&first) && along(at, first) {
+                        walker.path.truncate(1);
+                        walker.pauses.clear();
+                        walker.road_to = None;
+                    }
+                }
             }
         }
         self.renumber_removed(road.owner, road.carrier.is_some());
-        // TRN-ROAD-6.1 (T26): an end flag keeps its Street while another
-        // road is attached to it.
+        // TRN-ROAD-6.1: an end flag keeps its Street while another road is
+        // attached to it.
         self.mark_flag_streets(&[road.path[0], road.path[road.path.len() - 1]]);
         self.changed(&inner);
     }
@@ -602,19 +615,25 @@ impl World {
     /// `b` joins their networks: where their ids differ, the joined network
     /// takes one fresh number, the boat network first, then the carrier
     /// network (a waterway is in the boat network only).
-    fn renumber_joined(&mut self, a: Point, b: Point, water: bool) {
+    fn renumber_joined(&mut self, owner: PlayerId, a: Point, b: Point, water: bool) {
         if !self.same_network(a, b, Network::Boat) {
             self.new_number();
+            // TRN-CARRY-5.3a: the renumberings empty the stores.
+            self.route_store.empty_all_roads(owner);
         }
-        if !water && !self.same_network(a, b, Network::Carrier) {
-            self.new_number();
+        if !self.same_network(a, b, Network::Carrier) {
+            if !water {
+                self.new_number();
+            }
+            // A waterway's writes the land ids of one end anew too.
+            self.route_store.empty_land(owner);
         }
     }
 
     /// SIM-START-4.3 b: the road `id` gets its carrier: where its two ends'
     /// donkey ids differ (the donkey network joins the roads that have a
     /// carrier), the joined network takes a fresh number. A waterway's boat
-    /// carrier joins it the same way (SIM-START-4.4 e, Q-263 c).
+    /// carrier joins it the same way (SIM-START-4.4 e).
     pub(crate) fn renumber_carried(&mut self, id: usize) {
         let Some(road) = self.roads[id].as_ref() else {
             return;
@@ -642,10 +661,12 @@ impl World {
         }
         self.new_number();
         self.new_number();
+        self.route_store.empty_land(owner);
+        self.route_store.empty_all_roads(owner);
     }
 
-    /// TRN-ROAD-6.1: the player destroys the road that has `at` as an inner
-    /// field.
+    /// The player destroys the road that has `at` as an inner field
+    /// (TRN-ROAD-6.1).
     pub(crate) fn remove_road_command(
         &mut self,
         player: PlayerId,
@@ -661,7 +682,7 @@ impl World {
         Ok(())
     }
 
-    /// TRN-ROAD-6.2: the player destroys one of his flags.
+    /// The player destroys one of his flags (TRN-ROAD-6.2).
     pub(crate) fn remove_flag_command(
         &mut self,
         player: PlayerId,
@@ -687,9 +708,9 @@ impl World {
     pub(crate) fn take_split_road(&mut self, id: usize) -> Option<(usize, Road)> {
         let road = self.roads[id].take()?;
         self.route_topology.clear();
-        // ECO-REQ-2.3a (T38): the old road's open requests lose their link
-        // in their places (the first half takes the old id); the queue
-        // deletes them on their turn.
+        // ECO-REQ-2.3a: the old road's open requests lose their link in their
+        // places (the first half takes the old id); the queue deletes them on
+        // their turn.
         self.unlink_requests(road.owner, crate::Requester::Road(id));
         self.renumber_removed(road.owner, road.carrier.is_some() || road.donkey.is_some());
         Some((id, road))
@@ -715,7 +736,7 @@ impl World {
         second.reverse();
         let (first_length, second_length) = (self.road_length(&first), self.road_length(&second));
         let first_number = self.new_number();
-        self.renumber_joined(first[0], at, road.water);
+        self.renumber_joined(road.owner, first[0], at, road.water);
         self.roads[id] = Some(Road {
             owner: road.owner,
             number: first_number,
@@ -727,7 +748,7 @@ impl World {
             water: road.water,
         });
         let second_number = self.new_number();
-        self.renumber_joined(second[0], at, road.water);
+        self.renumber_joined(road.owner, second[0], at, road.water);
         let second_id = self.roads.len();
         for &field in &second[1..second.len() - 1] {
             let i = self.terrain.index(field);
@@ -743,10 +764,8 @@ impl World {
             traffic: Default::default(),
             water: road.water,
         }));
-        // W19: both halves keep a pavement.
-        self.paving_split(road.number, first_number, second_number);
         self.streets[index] = None;
-        // TRN-ROAD-3.1 (T26): the new flag has the two halves attached.
+        // TRN-ROAD-3.1: the new flag has the two halves attached.
         self.mark_flag_streets(&[at]);
         self.route_topology.clear();
         self.split_carriers(id, second_id, at, &road);
@@ -858,7 +877,6 @@ mod tests {
         assert_eq!(world.terrain.samples, evened);
     }
 
-    // TRN T8
     // spec: TRN-ROAD-2.2 (TRN T8)
     #[test]
     fn step_costs_by_height_difference() {
@@ -878,7 +896,6 @@ mod tests {
         assert_eq!(cost_for(-2400), (10, 10));
     }
 
-    // TRN T9
     // spec: TRN-ROAD-2.2 (TRN T9)
     #[test]
     fn harbor_ground_doubles_the_step() {
@@ -935,8 +952,8 @@ mod tests {
         for &inner in &road.path[1..5] {
             assert!(world.terrain.has(inner, state::STREET));
         }
-        // TRN-ROAD-3.1 (T26): a flag with a road attached carries Street
-        // too, and loses it with its last road.
+        // TRN-ROAD-3.1 (TRN-ROAD T26): a flag with a road attached carries
+        // Street too, and loses it with its last road.
         assert!(world.terrain.has((2, 5), state::STREET));
         let removed = Command::RemoveRoad {
             player: P0,
@@ -1037,7 +1054,8 @@ mod tests {
         // TRN T11: a flag on the crossing field splits the first road...
         assert_eq!(flag(&mut world, crossing), Ok(()));
         assert_eq!(world.roads().count(), 2);
-        // TRN-ROAD-3.1 (T26): the new flag has the two halves attached.
+        // TRN-ROAD-3.1 (TRN-ROAD T26): the new flag has the two halves
+        // attached.
         assert!(world.terrain.has(crossing, state::STREET));
         // ...and both new roads end there.
         for road in world.roads() {

@@ -1,11 +1,10 @@
-// Hook W17b: the terrain's depth and normal prepass for a map camera with a
-// project's screen-space ambient occlusion. The positions as terrain.wesl
-// places them (Bevy's frame). The normal written is the surface's own, made
-// from the screen derivatives of the world position and turned toward the
-// camera, so that it agrees exactly with the depth the occlusion reads (the
-// smoothed grid normals of GFX-VIEW-2.1a do not, and made open ground look
-// occluded by some 20 %); Bevy's encoding, n x 0.5 + 0.5. Never used by
-// the original's look (no prepass on its cameras).
+// The terrain's depth and normal prepass for a map camera a project has
+// given one (the game's cameras have none: never used there). The positions
+// as terrain.wesl places them (Bevy's frame). The normal written is the
+// surface's own, made from the screen derivatives of the world position and
+// turned toward the camera, so that it agrees exactly with the depth (the
+// smoothed grid normals of GFX-VIEW-2.1a do not); Bevy's encoding,
+// n x 0.5 + 0.5.
 
 import bevy_pbr::render::mesh_functions;
 import bevy_pbr::render::view_transformations::{direction_world_to_view, position_world_to_clip};

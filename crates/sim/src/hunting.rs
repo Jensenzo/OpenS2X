@@ -15,7 +15,7 @@ use crate::{PlayerId, World};
 /// MAP-GRID-3.2: neighbour order of a flood (ring order).
 const FLOOD_ORDER: [u8; 6] = [5, 0, 1, 2, 3, 4];
 
-/// ECO-FOOD-5.7: what `animals.lua` says about an animal kind.
+/// What `animals.lua` says about an animal kind (ECO-FOOD-5.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AnimalKind {
     pub id: u32,
@@ -46,7 +46,7 @@ impl AnimalKind {
     }
 }
 
-/// ECO-FOOD-5.7: what a roaming animal is doing.
+/// What a roaming animal is doing (ECO-FOOD-5.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnimalState {
     /// Counting down updates; below 0 it starts choosing (5.8).
@@ -56,17 +56,17 @@ pub enum AnimalState {
     /// Walking since the tick clock read `since` (the bits of the float32
     /// clock, ECO-FOOD-5.11b), at `speed` (millionths of a step per tick)
     /// and with the idle time factor `idle_thousandths` of its kind.
-    /// ECO-FOOD-5.7 (T68): `ticket` is the ticket it chose the walk with,
-    /// its one counter while it walks.
+    /// ECO-FOOD-5.7: `ticket` is the ticket it chose the walk with, its one
+    /// counter while it walks.
     Walking {
         since: u32,
         speed: u32,
         idle_thousandths: u32,
         ticket: i32,
     },
-    /// Reserved by a hunter: stands still. ECO-FOOD-5.7 (T67): `counter` is
-    /// the animal's one number for its wait and its ticket as the
-    /// reservation found it; a release makes it waiting with it.
+    /// Reserved by a hunter: stands still. ECO-FOOD-5.7: `counter` is the
+    /// animal's one number for its wait and its ticket as the reservation found
+    /// it; a release makes it waiting with it.
     Hunted { counter: i32 },
 }
 
@@ -89,16 +89,16 @@ pub struct Animal {
     pub kind: u32,
     /// The field it is on (the one it last reached while walking).
     pub at: Point,
-    /// ECO-FOOD-5.7: where it was placed.
+    /// Where it was placed (ECO-FOOD-5.7).
     pub home: Point,
     pub state: AnimalState,
     pub walker: Walker,
     /// ECO-FOOD-5.2: the hut it is reserved for ("hunted" state).
     pub hunted_by: Option<Target>,
-    /// ECO-FOOD-5.2 (T59), 5.10a: when it was registered on its field: 0
-    /// from the map, else the tick it was made or its step onto the field
-    /// completed, plus 1. Of equal values the one updated first, the lower
-    /// id, was registered first.
+    /// ECO-FOOD-5.2, 5.10a: when it was registered on its field: 0 from the
+    /// map, else the tick it was made or its step onto the field completed,
+    /// plus 1. Of equal values the one updated first, the lower id, was
+    /// registered first.
     pub registered: u64,
 }
 
@@ -125,9 +125,9 @@ impl Animal {
         }
     }
 
-    /// ECO-FOOD-5.2 (T50), AI-CON-6.3: the field its current walk ends on,
-    /// its own field while it stands: where the hunter's search tests the
-    /// player's exploration.
+    /// The field its current walk ends on, its own field while it stands: where
+    /// the hunter's search tests the player's exploration (ECO-FOOD-5.2,
+    /// AI-CON-6.3).
     pub fn walk_goal(&self) -> Point {
         self.walker
             .path
@@ -139,15 +139,14 @@ impl Animal {
 }
 
 /// ECO-FOOD-5.11, 5.11b: the wait after a walk, `trunc(((t_end - t_start) x
-/// idle) x 10)` in single precision throughout; the idle factor is at
-/// least 2 (E-eco-014).
+/// idle) x 10)` in single precision throughout; the idle factor is at least 2.
 pub(crate) fn animal_wait(t_start: f32, t_end: f32, idle_thousandths: u32) -> i32 {
     let elapsed = t_end - t_start;
     let idle = idle_thousandths.max(2000) as f32 / 1000.0;
     ((elapsed * idle) * 10.0f32).trunc() as i32
 }
 
-/// ECO-FOOD-5.15: the map's respawn record (FMT-S2M-5.5).
+/// The map's respawn record (ECO-FOOD-5.15, FMT-S2M-5.5).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Respawn {
     /// Gains `rate` a tick; a check per 1000.
@@ -157,31 +156,54 @@ pub struct Respawn {
     pub cursor: (u32, u32),
 }
 
-/// ECO-FOOD-5.15: the respawn grid's cells, 16 x 16 fields, and their
-/// 4 x 4 sub-cells.
+/// ECO-FOOD-5.15 step 2, 3 (T69): the wood of the computer players'
+/// low-resolution resource map as it stands (`AI-construction.md` AI-CON-1.1c):
+/// per 4 x 4 square the wood of its deposits as at the square's last refresh (n
+/// squares a tick in block order, n = max(1, squares / 600)), and per 16 x 16
+/// cell coordinate the sum of its squares as they were at the coordinate's own
+/// refresh (one coordinate when n x c is a multiple of 16, c the count of
+/// ticks). The respawn check reads it, not the trees standing now. Empty until
+/// first used (a world of an older format builds it then from the deposits).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WoodMap {
+    pub squares: Vec<u32>,
+    pub coordinates: Vec<u32>,
+    /// The square refreshed next, in block order.
+    pub cursor: u32,
+    /// The cell coordinate refreshed next (x fastest).
+    pub coordinate_cursor: u32,
+}
+
+/// AI-CON-1.1c: squares of 4 fields; squares refreshed per tick: max(1,
+/// squares / 600); a coordinate every 16 counts.
+const WOOD_SQUARE: u32 = 4;
+const WOOD_SQUARES_PER_REFRESH: u32 = 600;
+const WOOD_COORDINATE_PERIOD: u64 = 16;
+
+/// The respawn grid's cells, 16 x 16 fields, and their 4 x 4 sub-cells
+/// (ECO-FOOD-5.15).
 const RESPAWN_CELL: u32 = 16;
 const RESPAWN_SUB: u32 = 4;
-/// ECO-FOOD-5.15: the flood's reach from a sub-cell's corner.
+/// The flood's reach from a sub-cell's corner (ECO-FOOD-5.15).
 const RESPAWN_REACH: u32 = 8;
 
 /// A ship under construction or finished (ECO-FOOD-7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ship {
     pub owner: PlayerId,
-    /// ECO-FOOD-7.3b: its building field, a Coast field.
+    /// Its building field, a Coast field (ECO-FOOD-7.3b).
     pub at: Point,
     /// ECO-FOOD-7.3b: its water field, the building field's neighbour it
     /// was started over (none for a ship made otherwise).
     pub water: Option<Point>,
-    /// ECO-FOOD-7.4a, 7.4b (T60): the work left on the frame part, then
-    /// the main part, single-precision values from 1 down to 0 (their
-    /// bits).
+    /// ECO-FOOD-7.4a, 7.4b: the work left on the frame part, then the main
+    /// part, single-precision values from 1 down to 0 (their bits).
     pub frame_work: u32,
     pub main_work: u32,
     /// ECO-FOOD-7.4a: the amount of each decrement of the work step under
     /// way (its bits), fixed when the step starts; none between steps.
     pub step_amount: Option<u32>,
-    /// SHIP-2: what the finished ship does.
+    /// What the finished ship does (SHIP-2).
     pub vessel: crate::navy::Vessel,
     /// UI-GAME-4.5 c: the name typed in the ship's window (its `ShipName`);
     /// none: the default name ([`crate::World::ship_name_index`]).
@@ -199,8 +221,8 @@ impl Ship {
         }
     }
 
-    /// ECO-FOOD-7.4b (T60): finished once both parts are 0, in the tick
-    /// of that decrement.
+    /// Finished once both parts are 0, in the tick of that decrement
+    /// (ECO-FOOD-7.4b).
     pub fn finished(&self) -> bool {
         self.frame_work == 0 && self.main_work == 0
     }
@@ -255,9 +277,9 @@ impl World {
         })
     }
 
-    /// ECO-FOOD-5.2: the first animal in flood order, by the field it is on,
-    /// whose walk's end the hut's owner has explored (T50: not its own
-    /// field, [`Animal::walk_goal`]) and no other hut has reserved.
+    /// The first animal in flood order, by the field it is on, whose walk's end
+    /// the hut's owner has explored (T50: not its own field,
+    /// [`Animal::walk_goal`]) and no other hut has reserved (ECO-FOOD-5.2).
     pub(crate) fn find_animal(&self, at: Point, owner: PlayerId, radius: u32) -> Option<usize> {
         let near: Vec<(usize, Point, u64)> = self
             .animals
@@ -297,25 +319,25 @@ impl World {
             .filter_map(|(id, a)| a.as_ref().map(|a| (id, a)))
     }
 
-    /// ECO-FOOD-5.2: the animal the hunter's hut on `at` has reserved.
+    /// The animal the hunter's hut on `at` has reserved (ECO-FOOD-5.2).
     pub fn hunted_animal(&self, at: Point) -> Option<usize> {
         self.hunted.get(&at).copied()
     }
 
-    /// ECO-FOOD-4.3: the fish field of the fisherman's hut on `at`.
+    /// The fish field of the fisherman's hut on `at` (ECO-FOOD-4.3).
     pub fn fish_field(&self, at: Point) -> Option<Point> {
         self.fish_fields.get(&at).copied()
     }
 
-    /// ECO-FOOD-7: all ships.
+    /// All ships (ECO-FOOD-7).
     pub fn ships(&self) -> &[Ship] {
         &self.ships
     }
 
     /// ECO-FOOD-5.13: an animal as the map's record holds it: waiting with
-    /// the wait left, choosing with its ticket, or walking where it was
-    /// saved (Q-233), its walk started at the record's clock value
-    /// (ECO-FOOD-5.14a, T65: 0.0 in the shipped maps, the game's start).
+    /// the wait left, choosing with its ticket, or walking where it was saved,
+    /// its walk started at the record's clock value (ECO-FOOD-5.14a, 0.0 in the
+    /// shipped maps, the game's start).
     pub(crate) fn map_animal(&self, a: &crate::MapAnimal) -> Animal {
         let mut animal = Animal::new(a.kind, a.field);
         animal.home = a.home;
@@ -424,8 +446,8 @@ impl World {
                         if !a.walker.is_walking() {
                             // 5.11, 5.11b: waits `trunc(((t_end - t_start) x
                             // idle) x 10)`, the float32 clock values taken
-                            // in double precision; the idle factor is at
-                            // least 2 (E-eco-014).
+                            // in double precision; the idle factor is at least
+                            // 2.
                             a.state = AnimalState::Waiting {
                                 left: animal_wait(f32::from_bits(since), now, idle),
                             };
@@ -452,7 +474,7 @@ impl World {
             return;
         }
         match animal.state {
-            // 5.7 (T67): released, waiting with its one counter.
+            // 5.7: released, waiting with its one counter.
             AnimalState::Hunted { counter } => {
                 animal.state = AnimalState::Waiting { left: counter }
             }
@@ -491,8 +513,7 @@ impl World {
                     animal.state = match walk {
                         Some(walk) => {
                             animal.walker.walk(walk);
-                            // 5.7 (T68): the ticket it chose with stays its
-                            // counter.
+                            // 5.7: the ticket it chose with stays its counter.
                             AnimalState::Walking {
                                 since: self.game_time,
                                 speed: kind.speed,
@@ -509,7 +530,7 @@ impl World {
         }
     }
 
-    /// ECO-FOOD-5.10: the field the animal walks to.
+    /// The field the animal walks to (ECO-FOOD-5.10).
     fn animal_target(&mut self, animal: &Animal, kind: &AnimalKind) -> Option<Point> {
         if kind.range < 0 {
             return None;
@@ -575,11 +596,10 @@ impl World {
         last
     }
 
-    /// ECO-FOOD-5.11a: the animal's walk to `target`: one step to a
-    /// neighbour without a search (5.14: no draw), else the free walk's
-    /// search with 10 more per building or site among the field stepped
-    /// from and its six neighbours (5.11a (a), for a kind that avoids
-    /// buildings), and no second try.
+    /// The animal's walk to `target`: one step to a neighbour without a search
+    /// (5.14: no draw), else the free walk's search with 10 more per building
+    /// or site among the field stepped from and its six neighbours (5.11a (a),
+    /// for a kind that avoids buildings), and no second try (ECO-FOOD-5.11a).
     fn animal_walk(&mut self, from: Point, to: Point, kind: &AnimalKind) -> Option<Vec<Point>> {
         if grid::distance(from, to) == 1 {
             return Some(vec![to]);
@@ -639,16 +659,167 @@ impl World {
                 .is_some_and(|k| k.good == wood)
     }
 
-    /// The trees on the fields of the square of `side` fields from `corner`.
-    fn trees_in(&self, corner: Point, side: u32) -> u32 {
-        let (w, h) = (self.terrain.width, self.terrain.height);
-        (corner.1..(corner.1 + side).min(h))
-            .flat_map(|y| (corner.0..(corner.0 + side).min(w)).map(move |x| (x, y)))
-            .filter(|&f| self.tree_on(f))
-            .count() as u32
+    /// The wood a deposit on `field` counts in the resource map, whatever its
+    /// state: 1 + its next-deposit links for a deposit of the trees' good, else
+    /// 0 (AI-CON-1.1c).
+    fn wood_on(&self, field: Point) -> u32 {
+        let wood = self
+            .default_tree
+            .and_then(|k| self.deposit_kinds.get(&k))
+            .and_then(|k| k.good);
+        let Some(kind) = self
+            .deposits
+            .get(&field)
+            .and_then(|d| self.deposit_kinds.get(&d.kind))
+        else {
+            return 0;
+        };
+        if wood.is_none() || kind.good != wood {
+            return 0;
+        }
+        let mut links = 0;
+        let mut next = kind.next;
+        while let Some(id) = next {
+            links += 1;
+            if links > 64 {
+                break;
+            }
+            next = self.deposit_kinds.get(&id).and_then(|k| k.next);
+        }
+        1 + links
     }
 
-    /// ECO-FOOD-5.15: one respawn check on a cell of the grid.
+    /// The wood map's squares per row and per column.
+    fn wood_squares(&self) -> (u32, u32) {
+        (
+            self.terrain.width.div_ceil(WOOD_SQUARE),
+            self.terrain.height.div_ceil(WOOD_SQUARE),
+        )
+    }
+
+    /// The wood map's cell coordinates per row and per column.
+    fn wood_coordinates(&self) -> (u32, u32) {
+        let (cols, rows) = self.wood_squares();
+        (
+            (cols * WOOD_SQUARE).div_ceil(RESPAWN_CELL),
+            (rows * WOOD_SQUARE).div_ceil(RESPAWN_CELL),
+        )
+    }
+
+    /// The wood of the square `square` counted now.
+    fn count_square_wood(&self, square: (u32, u32)) -> u32 {
+        let (w, h) = (self.terrain.width, self.terrain.height);
+        let (x0, y0) = (square.0 * WOOD_SQUARE, square.1 * WOOD_SQUARE);
+        (y0..(y0 + WOOD_SQUARE).min(h))
+            .flat_map(|y| (x0..(x0 + WOOD_SQUARE).min(w)).map(move |x| (x, y)))
+            .map(|f| self.wood_on(f))
+            .sum()
+    }
+
+    /// The cell coordinate `index` summed from its squares as they are now.
+    fn refresh_wood_coordinate(&mut self, index: u32) {
+        let (cols, rows) = self.wood_squares();
+        let (ccols, _) = self.wood_coordinates();
+        let cell = (index % ccols, index / ccols);
+        let per = RESPAWN_CELL / WOOD_SQUARE;
+        let mut sum = 0;
+        for sy in 0..per {
+            for sx in 0..per {
+                let (x, y) = (cell.0 * per + sx, cell.1 * per + sy);
+                if x < cols && y < rows {
+                    sum += self.respawn_wood.squares[(y * cols + x) as usize];
+                }
+            }
+        }
+        self.respawn_wood.coordinates[index as usize] = sum;
+    }
+
+    /// The wood map built anew from the deposits as they stand, if it is
+    /// empty (a new world, or one of an older format).
+    fn ensure_wood_map(&mut self) {
+        let (cols, rows) = self.wood_squares();
+        if self.respawn_wood.squares.len() == (cols * rows) as usize {
+            return;
+        }
+        let squares: Vec<u32> = (0..cols * rows)
+            .map(|i| self.count_square_wood((i % cols, i / cols)))
+            .collect();
+        let (ccols, crows) = self.wood_coordinates();
+        self.respawn_wood = WoodMap {
+            squares,
+            coordinates: vec![0; (ccols * crows) as usize],
+            cursor: 0,
+            coordinate_cursor: 0,
+        };
+        for index in 0..ccols * crows {
+            self.refresh_wood_coordinate(index);
+        }
+    }
+
+    /// AI-CON-1.1c, for ECO-FOOD-5.15: at the end of the tick whose count is
+    /// `c` (the computer players' refresh after their think), the next n
+    /// squares in block order and, when n x c is a multiple of 16, the next
+    /// cell coordinate.
+    pub(crate) fn refresh_wood_map(&mut self, c: u64) {
+        self.ensure_wood_map();
+        let (cols, rows) = self.wood_squares();
+        if cols * rows == 0 {
+            return;
+        }
+        let block = RESPAWN_CELL / WOOD_SQUARE;
+        let block_cols = cols.div_ceil(block);
+        let len = block_cols * rows.div_ceil(block) * block * block;
+        let n = (cols * rows / WOOD_SQUARES_PER_REFRESH).max(1);
+        for _ in 0..n {
+            let square = loop {
+                let index = self.respawn_wood.cursor;
+                self.respawn_wood.cursor = (index + 1) % len;
+                let (b, within) = (index / (block * block), index % (block * block));
+                let square = (
+                    (b % block_cols) * block + within % block,
+                    (b / block_cols) * block + within / block,
+                );
+                if square.0 < cols && square.1 < rows {
+                    break square;
+                }
+            };
+            let wood = self.count_square_wood(square);
+            self.respawn_wood.squares[(square.1 * cols + square.0) as usize] = wood;
+        }
+        let coordinates = self.respawn_wood.coordinates.len() as u32;
+        if (u64::from(n) * c).is_multiple_of(WOOD_COORDINATE_PERIOD) && coordinates > 0 {
+            let index = self.respawn_wood.coordinate_cursor;
+            self.respawn_wood.coordinate_cursor = (index + 1) % coordinates;
+            self.refresh_wood_coordinate(index);
+        }
+    }
+
+    /// ECO-FOOD-5.15: the wood the respawn check sees in the cell coordinate
+    /// `cell` (16 x 16 fields): the computer players' resource map's
+    /// (AI-CON-1.1c), as it stood at its last refresh. Read only.
+    pub fn respawn_cell_wood(&self, cell: (u32, u32)) -> u32 {
+        self.map_cell_wood(cell)
+    }
+
+    /// The wood map's cell coordinate `cell` (ECO-FOOD-5.15).
+    fn map_cell_wood(&self, cell: (u32, u32)) -> u32 {
+        let (ccols, crows) = self.wood_coordinates();
+        if cell.0 >= ccols || cell.1 >= crows {
+            return 0;
+        }
+        self.respawn_wood.coordinates[(cell.1 * ccols + cell.0) as usize]
+    }
+
+    /// The wood map's square `square` (ECO-FOOD-5.15).
+    fn map_square_wood(&self, square: (u32, u32)) -> u32 {
+        let (cols, rows) = self.wood_squares();
+        if square.0 >= cols || square.1 >= rows {
+            return 0;
+        }
+        self.respawn_wood.squares[(square.1 * cols + square.0) as usize]
+    }
+
+    /// One respawn check on a cell of the grid (ECO-FOOD-5.15).
     fn respawn_check(&mut self, cell: (u32, u32)) {
         let corner = (cell.0 * RESPAWN_CELL, cell.1 * RESPAWN_CELL);
         let in_cell = |f: Point| f.0 / RESPAWN_CELL == cell.0 && f.1 / RESPAWN_CELL == cell.1;
@@ -662,8 +833,11 @@ impl World {
         if homes > 4 {
             return;
         }
-        // 2. The cell's wood (one per tree, medium in the spec).
-        if self.trees_in(corner, RESPAWN_CELL) <= 30 {
+        // 2. The cell's wood as the computer players' resource map holds it
+        // (T69: as of the cell coordinate's last refresh, not the trees
+        // standing now).
+        self.ensure_wood_map();
+        if self.map_cell_wood(cell) <= 30 {
             return;
         }
         // 3. Sub-cells, i (x) outer, j (y) inner.
@@ -671,7 +845,9 @@ impl World {
         'cells: for i in 0..RESPAWN_CELL / RESPAWN_SUB {
             for j in 0..RESPAWN_CELL / RESPAWN_SUB {
                 let start = (corner.0 + RESPAWN_SUB * i, corner.1 + RESPAWN_SUB * j);
-                if !self.terrain.contains(start) || self.trees_in(start, RESPAWN_SUB) <= 12 {
+                // The sub-cell's wood: the map's square, as of its refresh.
+                let square = (start.0 / WOOD_SQUARE, start.1 / WOOD_SQUARE);
+                if !self.terrain.contains(start) || self.map_square_wood(square) <= 12 {
                     continue;
                 }
                 if let Some(field) = self.respawn_flood(start) {
@@ -707,10 +883,10 @@ impl World {
         self.animals.push(Some(animal));
     }
 
-    /// ECO-FOOD-5.15: the flood from a sub-cell's corner over walkable
-    /// fields within 8 of it, in the ring order of 5.10 (the start without
-    /// a walkable test): the first field that, with each of its six
-    /// neighbours, holds a tree.
+    /// The flood from a sub-cell's corner over walkable fields within 8 of it,
+    /// in the ring order of 5.10 (the start without a walkable test): the first
+    /// field that, with each of its six neighbours, holds a tree
+    /// (ECO-FOOD-5.15).
     fn respawn_flood(&self, start: Point) -> Option<Point> {
         let mut seen = BTreeSet::from([start]);
         let mut queue = VecDeque::from([start]);
@@ -816,8 +992,6 @@ impl World {
     /// ECO-PROD-3.3, 4.5: take one unit from the resource on `field`; a
     /// field that reaches 0 loses its good.
     pub(crate) fn take_unit(&mut self, field: Point) {
-        // W15: a game with deepenings keeps the field's first resource.
-        self.keep_first_resource(field);
         let index = self.terrain.index(field);
         let Some(resource) = self.resources.get(index).copied().flatten() else {
             return;

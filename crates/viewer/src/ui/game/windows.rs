@@ -5,7 +5,7 @@ use super::*;
 
 /// The button row of the building windows (`uiElements5`, 48 x 48): the
 /// `row`-th button from `origin` leftward in 50 px steps (UI-GAME-4.1a d).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn column_button(
     p: &mut Panel,
     ctx: &Ctx,
@@ -17,33 +17,8 @@ pub(crate) fn column_button(
     action: Action,
     enabled: bool,
 ) {
-    column_button_of(
-        p,
-        ctx,
-        origin,
-        row,
-        (Atlas::Elements5, sprite, hover),
-        key,
-        action,
-        enabled,
-    );
-}
-
-/// [`column_button`] with its picture's atlas: a hook's button may have a
-/// project's picture (`Extensions::button_pictures`).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn column_button_of(
-    p: &mut Panel,
-    ctx: &Ctx,
-    origin: [f32; 2],
-    row: usize,
-    (atlas, sprite, hover): (Atlas, [u32; 2], Option<[u32; 2]>),
-    key: &str,
-    action: Action,
-    enabled: bool,
-) {
     p.button(
-        atlas,
+        Atlas::Elements5,
         [sprite[0], sprite[1], 48, 48],
         hover.map_or(Hover::None, Hover::Swap),
         [origin[0] - 50.0 * row as f32, origin[1]],
@@ -69,19 +44,19 @@ pub(crate) fn slot(p: &mut Panel, ctx: &Ctx, at: [f32; 2], good: Option<u32>, co
     }
 }
 
-/// UI-GAME-6.6: the gauge's size, 312 x 24, and where the building and
-/// site windows put its top-left.
+/// The gauge's size, 312 x 24, and where the building and site windows put its
+/// top-left (UI-GAME-6.6).
 pub const GAUGE_SIZE: [f32; 2] = [312.0, 24.0];
 pub const GAUGE_AT: [f32; 2] = [136.0, 112.0];
-/// UI-GAME-6.6: the track and the fill, both of `uiElements3`.
+/// The track and the fill, both of `uiElements3` (UI-GAME-6.6).
 pub const GAUGE_TRACK: Rect = [0, 384, 312, 24];
 pub const GAUGE_FILL_Y: u32 = 408;
 
-/// UI-GAME-6.6 (T62): the gauge at value `v` (kept to 0 .. 1): the fill's
-/// rectangle of `uiElements3`, cut (not stretched) to 312 v pixels, and the
-/// label trunc(100 v + 0.5) `%`. The fill is cut at whole texels (ours: a
-/// sprite's rectangle is whole pixels; the original draws 312 v exactly, a
-/// difference under one pixel). None for an empty fill.
+/// UI-GAME-6.6: the gauge at value `v` (kept to 0 .. 1): the fill's rectangle
+/// of `uiElements3`, cut (not stretched) to 312 v pixels, and the label
+/// trunc(100 v + 0.5) `%`. The fill is cut at whole texels (ours: a sprite's
+/// rectangle is whole pixels; the original draws 312 v exactly, a difference
+/// under one pixel). None for an empty fill.
 pub fn gauge_parts(v: f32) -> (Option<Rect>, String) {
     let v = if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) };
     let width = (GAUGE_SIZE[0] * v) as u32;
@@ -90,10 +65,10 @@ pub fn gauge_parts(v: f32) -> (Option<Rect>, String) {
     (fill, label)
 }
 
-/// UI-GAME-6.6 (T62): the productivity or completion gauge, 312 x 24 at
-/// `at`: the track `uiElements3` (0, 384, 312 x 24), the fill (0, 408,
-/// 312 v x 24) from its left edge, and the percent in `light_system`
-/// centred on it, its centre 3 px above the gauge's middle.
+/// The productivity or completion gauge, 312 x 24 at `at`: the track
+/// `uiElements3` (0, 384, 312 x 24), the fill (0, 408, 312 v x 24) from its
+/// left edge, and the percent in `light_system` centred on it, its centre 3 px
+/// above the gauge's middle (UI-GAME-6.6).
 pub(crate) fn gauge(p: &mut Panel, at: [f32; 2], v: f32) {
     let (fill, label) = gauge_parts(v);
     p.sprite(Atlas::Elements3, GAUGE_TRACK, at);
@@ -112,7 +87,7 @@ pub(crate) fn gauge(p: &mut Panel, at: [f32; 2], v: f32) {
     });
 }
 
-/// UI-GAME-4: the window of an own building, by its kind.
+/// The window of an own building, by its kind (UI-GAME-4).
 pub fn building_window(ctx: &Ctx, at: Point, tab: u8) -> Option<Panel> {
     let b = ctx.world.building_at(at)?;
     if b.under_construction {
@@ -124,76 +99,7 @@ pub fn building_window(ctx: &Ctx, at: Point, tab: u8) -> Option<Panel> {
     if ctx.world.military_at(at).is_some() {
         return Some(military_window(ctx, at));
     }
-    // Hook W23: the recipe list of a type with three or more recipes.
-    if tab == RECIPES_TAB && recipe_count(ctx.world, b.building_type) >= RECIPE_LIST_FROM {
-        return Some(recipes_window(ctx, at));
-    }
     Some(production_window(ctx, at))
-}
-
-/// Hook W23: the production window's tab that lists a type's recipes.
-pub const RECIPES_TAB: u8 = 20;
-
-/// Hook W23: a type with this many recipes or more has the list; two keep
-/// the next-recipe button.
-pub const RECIPE_LIST_FROM: usize = 3;
-
-/// The recipes of a building type's set (0 without one).
-fn recipe_count(world: &s2_sim::World, building_type: u32) -> usize {
-    world.recipe_set(building_type).map_or(0, <[_]>::len)
-}
-
-/// Hook W23 (a project's, docs/extending.md "Recipes a player chooses"):
-/// the list of a type's recipes on the big panel, titled with the
-/// building's name: from y 56 a row every 40 px, each the tools window's
-/// check box (`uiElements0` (104, 104) off, (168, 104) on, 24 x 24) at x
-/// 20, marked on the recipe the building works, the product's 32 px icon at
-/// x 56, `<` at x 96, and each input's icon from x 116 every 60 px with its
-/// count beside it; a click on the box chooses the recipe
-/// (`Command::ChooseRecipe`). The close button goes back to the production
-/// window. Rows past the panel's foot are left out (ten fit).
-pub fn recipes_window(ctx: &Ctx, at: Point) -> Panel {
-    let world = ctx.world;
-    let b = world.building_at(at).expect("a building");
-    let size = BIG_DIALOG;
-    let mut p = Panel::new(PanelId::Context, context_origin(ctx, size));
-    frame(
-        &mut p,
-        ctx,
-        &title_of(ctx, b.building_type),
-        size,
-        Action::BuildingTab(0),
-    );
-    let chosen = world.chosen_recipe(at).unwrap_or(0);
-    let set = world.recipe_set(b.building_type).unwrap_or(&[]);
-    for (i, recipe) in set.iter().enumerate().take(10) {
-        let y = 56.0 + 40.0 * i as f32;
-        let on = i as u32 == chosen;
-        p.widgets.push(Widget::Button {
-            atlas: Atlas::Elements0,
-            rect: [if on { 168 } else { 104 }, 104, 24, 24],
-            hover: Hover::None,
-            pressed: Hover::None,
-            at: [20.0, y + 4.0],
-            size: None,
-            tooltip: Some(format!("Recipe {}.", i + 1)),
-            action: Action::Command(Command::ChooseRecipe {
-                player: ctx.player,
-                at,
-                index: i as u32,
-            }),
-            enabled: true,
-            selected: on,
-        });
-        good_icon(&mut p, ctx, recipe.product, [56.0, y], 32.0);
-        p.text("<", Font::Body, [96.0, y + 8.0], WHITE);
-        for (k, &(good, count)) in recipe.inputs.iter().enumerate() {
-            let x = 116.0 + 60.0 * k as f32;
-            good_icon(&mut p, ctx, good, [x, y], 32.0);
-            p.text(count.to_string(), Font::Body, [x + 34.0, y + 8.0], WHITE);
-        }
-    }
-    p
 }
 
 pub(crate) fn title_of(ctx: &Ctx, building: u32) -> String {
@@ -207,9 +113,9 @@ pub(crate) fn title_of(ctx: &Ctx, building: u32) -> String {
 }
 
 /// UI-GAME-4.3: the portrait frame (344, 216, 88 x 88) at (22, 43);
-/// UI-GAME-4.3a (T64, Q-1091): over it the portrait, the 128 x 128 view
-/// of the world at the building (`render::portrait`) stretched to 80 x 80
-/// at (26, 47), no mask, no other art.
+/// UI-GAME-4.3a: over it the portrait, the 128 x 128 view of the world at the
+/// building (`render::portrait`) stretched to 80 x 80 at (26, 47), no mask, no
+/// other art.
 pub(crate) fn portrait(p: &mut Panel, _ctx: &Ctx, _building: u32) {
     p.sprite(Atlas::Elements3, [344, 216, 88, 88], [22.0, 43.0]);
     p.widgets.push(Widget::Picture {
@@ -219,11 +125,12 @@ pub(crate) fn portrait(p: &mut Panel, _ctx: &Ctx, _building: u32) {
     });
 }
 
-/// UI-GAME-4.3a: where the portrait is drawn and its size.
+/// Where the portrait is drawn and its size (UI-GAME-4.3a).
 pub(crate) const PORTRAIT_AT: [f32; 2] = [26.0, 47.0];
 pub(crate) const PORTRAIT_SIZE: f32 = 80.0;
 
-/// UI-GAME-4.1: a production building's window.
+/// A production building's window (UI-GAME-4.1).
+#[expect(clippy::too_many_lines)]
 pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
     let world = ctx.world;
     let b = world.building_at(at).expect("a building");
@@ -238,22 +145,13 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
         size,
         Action::CloseContext,
     );
-    // UI-GAME-4.1a (g) (as the original shows it, E-trace-029): the
-    // catapult's window has the BUILDING caption and the portrait, both
-    // separators, no PRODUCT, TOOL, NEEDED GOODS or PRODUCTIVITY, and one
-    // slot, its stone, at 395 (no empty frames).
+    // UI-GAME-4.1a (g) (as the original shows it): the catapult's window has
+    // the BUILDING caption and the portrait, both separators, no PRODUCT, TOOL,
+    // NEEDED GOODS or PRODUCTIVITY, and one slot, its stone, at 395 (no empty
+    // frames).
     let catapult = kind.is_some_and(|k| k.catapult);
-    // Hook W20 (a project's, docs/extending.md "Recipes a player chooses"):
-    // a type with a recipe set shows the recipe the building works, its
-    // inputs as the needed goods and its product.
-    let chosen = world
-        .chosen_recipe(at)
-        .zip(world.recipe_set(b.building_type))
-        .and_then(|(i, set)| set.get(i as usize).map(|r| (i, set.len() as u32, r)));
     let inputs = if catapult {
         ctx.catalog.stone.into_iter().collect()
-    } else if let Some((_, _, recipe)) = chosen {
-        recipe.inputs.iter().map(|&(g, _)| g).collect()
     } else {
         ctx.catalog
             .inputs
@@ -280,8 +178,8 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
         );
         // UI-GAME-4.1a (e), (g), 6.6: the gauge is the site window's (4.2).
         gauge(&mut p, GAUGE_AT, b.productivity as f32 / 100.0);
-        // UI-GAME-4.1a (f) (E-trace-028): a type whose worker needs no tool
-        // shows no TOOL caption, slot or separator after it (the well).
+        // UI-GAME-4.1a (f): a type whose worker needs no tool shows no TOOL
+        // caption, slot or separator after it (the well).
         if tool.is_some() {
             p.centred_text(ctx.t("!TOOL"), Font::Heading, [232.0, 37.0], HEADING);
             slot(&mut p, ctx, [208.0, 43.0], tool, None);
@@ -290,9 +188,7 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
         // UI-GAME-4.1a (g): the shipyard shows the ship while it builds
         // ships (switched, ECO-PROD-1.3), else its product, the boat.
         let ships = kind.is_some_and(|k| k.switchable) && b.production.switched;
-        let product = if let Some((_, _, recipe)) = chosen {
-            Some(recipe.product)
-        } else if ships {
+        let product = if ships {
             ctx.catalog.ship
         } else {
             ctx.catalog.products.get(&b.building_type).copied()
@@ -315,10 +211,10 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
     } else {
         3
     };
-    // UI-GAME-4.1a (f) (E-trace-028): an input's count is `<stock>/<capacity>`
-    // centred under its slot on y 100 (`0/6` for a sawmill's wood); the
-    // capacity is what the building orders up to (ECO-PROD-6.1: a mine's
-    // foods 2 each, as the original's coal mine shows them, E-trace-029).
+    // UI-GAME-4.1a (f): an input's count is `<stock>/<capacity>` centred under
+    // its slot on y 100 (`0/6` for a sawmill's wood); the capacity is what the
+    // building orders up to (ECO-PROD-6.1: a mine's foods 2 each, as the
+    // original's coal mine shows them).
     for i in 0..slots {
         let good = inputs.get(i).copied();
         let x = 395.0 - 60.0 * i as f32;
@@ -420,78 +316,41 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
             true,
         );
     }
-    // W15 (a project's hook, docs/extending.md "Deepening a mine"): a mine
-    // whose type has a deepening shows a button for it in the third place,
-    // usable while the command would be accepted; its tooltip the cost.
-    if let Some(deepening) = world.deepening(b.building_type) {
-        let cost: Vec<String> = deepening
-            .costs
-            .iter()
-            .map(|&(g, n)| format!("{n} {}", ctx.good_name(g)))
-            .collect();
-        let done = world.mine_deepening(at).map_or(0, |d| d.done);
-        let tip = format!(
-            "Deepen the mine ({}). Deepened {done} of {} times.",
-            cost.join(", "),
-            deepening.most
-        );
-        let picture = crate::extend::button_pictures().and_then(|b| b.deepen.as_ref());
-        column_button_of(
+    // A type a project gave a next one (docs/extending.md "Upgrading a
+    // building"): the military window's upgrade button, in the column's third
+    // place. No such type of the original's has one.
+    if kind.is_some_and(|k| k.upgrade_to.is_some()) {
+        let upgrading = world.upgrading(at).is_some();
+        let possible = world.upgrade_target(ctx.player, at).is_ok();
+        column_button(
             &mut p,
             ctx,
             column,
             2,
-            crate::extend::button_cell(picture, crate::extend::project_pictures()),
-            &tip,
-            Action::Command(Command::DeepenMine {
+            [256, 232],
+            None,
+            if upgrading {
+                "!Upgrade Running"
+            } else if possible {
+                "!Upgrade Building"
+            } else {
+                "!Upgrade not possible"
+            },
+            Action::Command(Command::UpgradeBuilding {
                 player: ctx.player,
                 at,
             }),
-            world.can_deepen(ctx.player, at),
-        );
-    }
-    // W20: the next recipe of the set, after the last the first again; the
-    // switch's picture, in the next free place of the column. W23: with
-    // three or more recipes the button opens their list instead.
-    if let Some((index, count, _)) = chosen.filter(|&(_, n, _)| n > 1) {
-        let row = if kind.is_some_and(|k| k.switchable) {
-            3
-        } else {
-            2
-        };
-        let picture = crate::extend::button_pictures().and_then(|b| b.recipe.as_ref());
-        let (key, action) = if count as usize >= RECIPE_LIST_FROM {
-            ("Recipes.", Action::BuildingTab(RECIPES_TAB))
-        } else {
-            (
-                "Next recipe.",
-                Action::Command(Command::ChooseRecipe {
-                    player: ctx.player,
-                    at,
-                    index: (index + 1) % count,
-                }),
-            )
-        };
-        column_button_of(
-            &mut p,
-            ctx,
-            column,
-            row,
-            crate::extend::button_cell(picture, crate::extend::project_pictures()),
-            key,
-            action,
-            true,
+            possible,
         );
     }
     p
 }
 
-/// UI-GAME-4.2: a construction site's window.
+/// A construction site's window (UI-GAME-4.2).
 pub fn site_window(ctx: &Ctx, at: Point) -> Panel {
     let world = ctx.world;
     let b = world.building_at(at).expect("a building");
-    // UI-GAME-1.8 (F59): the site window's frame picture `uiMediumDialog`,
-    // 480 x 224.
+    // UI-GAME-1.8: the site window's frame picture `uiMediumDialog`, 480 x 224.
     let size = MEDIUM_DIALOG;
     let mut p = Panel::new(PanelId::Context, context_origin(ctx, size));
     frame(
@@ -510,8 +369,8 @@ pub fn site_window(ctx: &Ctx, at: Point) -> Panel {
     );
     portrait(&mut p, ctx, b.building_type);
     if let Some(site) = world.site(at) {
-        // UI-GAME-4.2, 6.6 (E-trace-028): the completion gauge; status line
-        // 1 reads `!Construction in progress...`.
+        // UI-GAME-4.2, 6.6: the completion gauge; status line 1 reads
+        // `!Construction in progress...`.
         let done = site.progress_permille(world.bulldoze_ticks()) as f32 / 1000.0;
         gauge(&mut p, GAUGE_AT, done);
         p.text(
@@ -535,10 +394,9 @@ pub fn site_window(ctx: &Ctx, at: Point) -> Panel {
                 .map(|(_, n)| n)
                 .sum();
         }
-        // UI-GAME-4.2 (E-trace-028): one slot per good still to come, the
-        // first at (380, 42), the number still needed as `x<n>` centred on
-        // (447, 73) right of it; further goods leftwards, 90 px apart (ours:
-        // only one good was seen).
+        // UI-GAME-4.2: one slot per good still to come, the first at (380, 42),
+        // the number still needed as `x<n>` centred on (447, 73) right of it;
+        // further goods leftwards, 90 px apart (ours: only one good was seen).
         let to_come: Vec<(u32, u32)> = goods
             .iter()
             .filter(|(_, need, have)| need > have)
@@ -567,22 +425,21 @@ pub fn site_window(ctx: &Ctx, at: Point) -> Panel {
     p
 }
 
-/// UI-GAME-4.1 to 4.3: the headings' x is their centre (BUILDING 64 over
-/// the portrait at 22 + 44, PRODUCT 160 and TOOL 232 over their slots,
-/// COINS 392 over the coin slot; play-test 4: drawn from the left they ran
-/// into each other, Q-208).
+/// A military building's window (UI-GAME-4.3).
 ///
-/// UI-GAME-4.3: a military building's window. The upgrade button's
-/// refusal tooltips need the map's allowed types and the larger site's
-/// test, which the simulation answers only when the command runs: the
-/// button is enabled while the type can be upgraded at all.
+/// The upgrade button's refusal tooltips need the map's allowed types and the
+/// larger site's test, which the simulation answers only when the command runs:
+/// the button is enabled while the type can be upgraded at all.
+///
+/// A heading's x is its centre: BUILDING 64 over the portrait, COINS 392 over
+/// the coin slot (UI-GAME-4.1 to 4.3).
+#[expect(clippy::too_many_lines)]
 pub fn military_window(ctx: &Ctx, at: Point) -> Panel {
     let world = ctx.world;
     let b = world.building_at(at).expect("a building");
     let kind = world.building_type(b.building_type);
     let m = world.military_at(at).expect("military");
-    // UI-GAME-4.3 (F59, E-ui-033): the frame picture `uiMedium2Dialog`,
-    // 480 x 272.
+    // UI-GAME-4.3: the frame picture `uiMedium2Dialog`, 480 x 272.
     let size = MEDIUM2_DIALOG;
     let mut p = Panel::new(PanelId::Context, context_origin(ctx, size));
     frame(
@@ -614,8 +471,8 @@ pub fn military_window(ctx: &Ctx, at: Point) -> Panel {
             .sum()
     });
     slot(&mut p, ctx, [369.0, 45.0], ctx.catalog.coin, None);
-    // UI-GAME-4.3 (F59, E-ui-033): the coin stock, a `light_system` number
-    // centred on x 392, its line top at y 98.
+    // UI-GAME-4.3: the coin stock, a `light_system` number centred on x 392,
+    // its line top at y 98.
     p.centred_text(coins.to_string(), Font::Body, [392.0, 98.0], WHITE);
     let places = kind.map_or(0, |k| k.soldier_limit) as usize;
     for i in 0..places {
@@ -712,13 +569,13 @@ pub fn military_window(ctx: &Ctx, at: Point) -> Panel {
 /// and settlers pages (a slot per good: x = 23 + (slot mod 6) x 54,
 /// y = 60 + (slot div 6) x 62, its count, the stop and out markers; a click
 /// cycles the good's flag; "For all wares." cycles every good's) and the
-/// headquarters' soldier reserve. The storehouse's destroy button is not
-/// placed by the spec (Q-184): under the tabs' row on the right.
+/// headquarters' soldier reserve. The storehouse's destroy button is not placed
+/// by the spec: under the tabs' row on the right.
+#[expect(clippy::too_many_lines)]
 pub fn depot_window(ctx: &Ctx, at: Point, tab: u8) -> Panel {
     let world = ctx.world;
     let b = world.building_at(at).expect("a building");
-    // UI-GAME-4.4 (F59, E-trace-026): the tabbed `uiDepot` frame, 376 x
-    // 464.
+    // UI-GAME-4.4: the tabbed `uiDepot` frame, 376 x 464.
     let size = DEPOT_DIALOG;
     let mut p = Panel::new(PanelId::Context, context_origin(ctx, size));
     frame(
@@ -765,14 +622,13 @@ pub fn depot_window(ctx: &Ctx, at: Point, tab: u8) -> Panel {
     match tab {
         12 => expedition_page(&mut p, ctx, at),
         11 => {
-            // UI-GAME-4.4 (as the original shows it, E-trace-028, E-trace-029;
-            // Q-1053 answered): five rows 65 px apart, Private to General:
-            // the rank's settler name left at (50, 90 + 65 k), a slider of the
-            // economy dialogs' style from x 50 to 250 under it (the rank's
-            // reserve, 0 to 15), `n/m` right-aligned on x 250 on the name's
-            // line (m the reserve, n the soldiers of the rank held for it
-            // now: those in the headquarters, at most m) and the rank's icon
-            // in a framed 48 x 48 box at (260, 82 + 65 k).
+            // UI-GAME-4.4 (as the original shows it): five rows 65 px apart,
+            // Private to General: the rank's settler name left at (50, 90 + 65
+            // k), a slider of the economy dialogs' style from x 50 to 250 under
+            // it (the rank's reserve, 0 to 15), `n/m` right-aligned on x 250 on
+            // the name's line (m the reserve, n the soldiers of the rank held
+            // for it now: those in the headquarters, at most m) and the rank's
+            // icon in a framed 48 x 48 box at (260, 82 + 65 k).
             if let Some(m) = world.military_at(at) {
                 let stock = world.stock_soldiers(at);
                 for (rank, in_stock) in stock.iter().enumerate() {
@@ -862,8 +718,8 @@ pub fn depot_window(ctx: &Ctx, at: Point, tab: u8) -> Panel {
     p
 }
 
-/// UI-GAME-4.4 (Q-1053 answered, E-trace-029): the military page's row
-/// names, the settler names of the five ranks.
+/// The military page's row names, the settler names of the five ranks
+/// (UI-GAME-4.4).
 pub(crate) const RANK_NAMES: [&str; 5] = [
     "dlg_PrivateSettler",
     "dlg_PrivateFirstClassSettler",
@@ -918,8 +774,7 @@ fn expedition_page(p: &mut Panel, ctx: &Ctx, at: Point) {
         if let Some(good) = good {
             good_icon(p, ctx, good, cell, 48.0);
         }
-        // UI-GAME-8.1a (seen, E-trace-030): before a preparation every
-        // slot reads `-/-`.
+        // UI-GAME-8.1a (seen): before a preparation every slot reads `-/-`.
         let count = if preparing {
             format!("{n}/{of}")
         } else {
@@ -932,10 +787,9 @@ fn expedition_page(p: &mut Panel, ctx: &Ctx, at: Point) {
             WHITE,
         );
     }
-    // UI-GAME-8.1a (d) (corrected tonight, E-trace-028): the label at (50,
-    // 400) reads `!Exploration is running!` while the harbour prepares an
-    // expedition, white, left edge x 45, centred on y 400 (its text in the
-    // other states was not read: none).
+    // UI-GAME-8.1a (d): the label at (50, 400) reads `!Exploration is running!`
+    // while the harbour prepares an expedition, white, left edge x 45, centred
+    // on y 400 (its text in the other states was not read: none).
     if preparing {
         p.text(
             ctx.t("!Exploration is running!"),
@@ -992,11 +846,38 @@ pub(crate) fn nearest_expedition(world: &World, player: PlayerId, at: Point) -> 
         .map(|(i, _)| i)
 }
 
+/// The last A = 0 check's time at the opening, so the opening's own refresh
+/// checks (UI-GAME-5.2b).
+pub const ATTACK_FIRST_CHECK: f32 = -1.0;
+
+/// UI-GAME-5.2b: the dialog's refresh, once in every update while it is open:
+/// when the logic clock (the game time in seconds, 0.1 a tick; it stops while
+/// paused) is more than 1.0 past the last check, A is counted again and the
+/// clock becomes the last check's time. True if it checked.
+pub fn attack_check(
+    world: &World,
+    player: PlayerId,
+    target: Point,
+    checked: &mut f32,
+    last: &mut u32,
+) -> bool {
+    let clock = world.game_seconds();
+    if clock > *checked + 1.0 {
+        *checked = clock;
+        *last = world.attack_available(player, target);
+        return true;
+    }
+    false
+}
+
 /// UI-GAME-5.1: the attack dialog. The number shown and sent follows the
 /// slider's value by 5.2 ([`attack_count`]); the presets set the value.
-pub fn attack_dialog(ctx: &Ctx, target: Point, share: f32, strong: bool) -> Panel {
-    // UI-GAME-1.8 addition (T65, E-ui-050): `uiMediumDialog` (8, 8,
-    // 480 x 224) drawn 1:1, placed by 1.9 with that size.
+/// UI-GAME-5.2b: the number from A counted afresh now; the switch to "Can not
+/// attack this building!" from `checked`, A as the last check counted it
+/// ([`attack_check`]).
+pub fn attack_dialog(ctx: &Ctx, target: Point, share: f32, strong: bool, checked: u32) -> Panel {
+    // UI-GAME-1.8 addition (T65): `uiMediumDialog` (8, 8, 480 x 224) drawn 1:1,
+    // placed by 1.9 with that size.
     let size = [ATTACK_FRAME.1[2] as f32, ATTACK_FRAME.1[3] as f32];
     let mut p = Panel::new(PanelId::Context, context_origin(ctx, size));
     frame_on(
@@ -1007,7 +888,13 @@ pub fn attack_dialog(ctx: &Ctx, target: Point, share: f32, strong: bool) -> Pane
         Action::CloseContext,
     );
     let available = ctx.world.attack_available(ctx.player, target);
-    let count = attack_count(available, share);
+    // UI-GAME-5.2b: a count fallen to 0 since the last check shows n =
+    // trunc(1.5 - v) (5.2's formula with A = 0).
+    let count = if available == 0 {
+        (1.5 - share.clamp(0.0, 1.0)) as u32
+    } else {
+        attack_count(available, share)
+    };
     p.widgets.push(Widget::Button {
         atlas: Atlas::Elements5,
         rect: [8, 456, 48, 48],
@@ -1064,11 +951,11 @@ pub fn attack_dialog(ctx: &Ctx, target: Point, share: f32, strong: bool) -> Pane
         );
     }
     p.sprite(Atlas::Elements3, [0, 432, 400, 8], [37.0, 170.0]);
-    // UI-GAME-5.1, MIL-ATK-1.3 (E-trace-031, Q-1064): with no attackers
-    // (A = 0) the line `!Can not attack this building!` where the number
-    // stands, centred on x 243 with its glyphs from y 154 (a 16 px line
-    // centred on y 160), white; no slider, number or ATTACK.
-    if available == 0 {
+    // UI-GAME-5.1, MIL-ATK-1.3: with no attackers (A = 0) the line `!Can not
+    // attack this building!` where the number stands, centred on x 243 with its
+    // glyphs from y 154 (a 16 px line centred on y 160), white; no slider,
+    // number or ATTACK.
+    if checked == 0 {
         p.centred_text(
             ctx.t("!Can not attack this building!"),
             Font::Body,
@@ -1097,13 +984,18 @@ pub fn attack_dialog(ctx: &Ctx, target: Point, share: f32, strong: bool) -> Pane
     p
 }
 
-/// UI-GAME-5.2, MIL-ATK-1.4: the slider value each count button sets.
+/// UI-GAME-5.2a: the attack dialog at every opening: the slider at v = 1 (all A
+/// soldiers) and "Use strong units first." pressed; nothing is kept from an
+/// earlier dialog, and the military dialog's soldier preference is not read.
+pub const ATTACK_OPENING: (f32, bool) = (1.0, true);
+
+/// The slider value each count button sets (UI-GAME-5.2, MIL-ATK-1.4).
 pub const ATTACK_PRESETS: [f32; 4] = [0.25, 0.5, 0.75, 1.0];
 
-/// UI-GAME-5.2 (T63, T12): the soldiers the slider's value v sends, of A
-/// available: n = trunc(v (A - 1) + 1 + 0.5), in single precision in that
-/// order, so the left end is one soldier, the right end all A, and a half
-/// rounds up. A = 0 sends none (5.1 shows the line instead).
+/// UI-GAME-5.2: the soldiers the slider's value v sends, of A available: n =
+/// trunc(v (A - 1) + 1 + 0.5), in single precision in that order, so the left
+/// end is one soldier, the right end all A, and a half rounds up. A = 0 sends
+/// none (5.1 shows the line instead).
 pub fn attack_count(available: u32, share: f32) -> u32 {
     if available == 0 {
         return 0;

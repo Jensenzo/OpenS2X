@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The version line: `OpenS2X 0.11.1`; a project that names its window
-/// says which OpenS2X it runs on, `Frontier (OpenS2X 0.11.1)`.
+/// says which OpenS2X it runs on, `My Mod (OpenS2X 0.11.1)`.
 pub(crate) fn line(window_title: &str) -> String {
     if window_title == "OpenS2X" {
         format!("OpenS2X {VERSION}")
@@ -130,7 +130,7 @@ mod tests {
             line("OpenS2X"),
             format!("OpenS2X {}", env!("CARGO_PKG_VERSION"))
         );
-        assert_eq!(line("Frontier"), format!("Frontier (OpenS2X {VERSION})"));
+        assert_eq!(line("My Mod"), format!("My Mod (OpenS2X {VERSION})"));
         let parts: Vec<&str> = VERSION.split('.').collect();
         assert_eq!(parts.len(), 3);
         assert!(parts.iter().all(|p| p.parse::<u16>().is_ok()));

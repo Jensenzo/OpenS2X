@@ -34,7 +34,7 @@ fn start(world: &World) -> AiSystem {
 // with as many ships as wanted it is switched off.
 // spec: AI-MISC-1.1 (AI-MISC T1)
 #[test]
-fn t1_shipyard_makes_ships_up_to_two_per_harbour() {
+fn shipyard_makes_ships_up_to_two_per_harbour() {
     let mut world = harbour_world();
     let mut ai = start(&world);
     ai.player_mut(P0).econ = Economy::from_counts(&[(PLANK, 20)], &[]);
@@ -59,7 +59,7 @@ fn t1_shipyard_makes_ships_up_to_two_per_harbour() {
 // AI-MISC T2: with less than 12 planks the shipyard is switched off.
 // spec: AI-MISC-1.1 (AI-MISC T2)
 #[test]
-fn t2_shipyard_waits_for_planks() {
+fn shipyard_waits_for_planks() {
     let world = harbour_world();
     let mut ai = start(&world);
     ai.player_mut(P0).econ = Economy::from_counts(&[(PLANK, 10)], &[]);
@@ -96,7 +96,7 @@ fn a_harbour_cell_gets_a_shipyard_order() {
 // idle own ship: the prepare-expedition command for that harbour.
 // spec: AI-MISC-1.2 (AI-MISC T3)
 #[test]
-fn t3_an_idle_ship_at_a_harbour_prepares_an_expedition() {
+fn an_idle_ship_at_a_harbour_prepares_an_expedition() {
     let mut world = harbour_world();
     world.debug_add_ship(P0, SEA);
     // The ship searches for a harbour and docks.
@@ -135,13 +135,13 @@ fn waiting_vessel() -> Vessel {
     v
 }
 
-// AI-MISC T4, T9 (AI-MISC-1.3 as corrected, E-ai-076): the expedition ship
-// stands still and the founding test of the ship window holds (SHIP-7.1):
-// the build-harbour command, with no draw, whatever its target (the arrival
-// cleared it). Without it the direction is drawn.
+// AI-MISC T4, T9 (AI-MISC-1.3): the expedition ship stands still and the
+// founding test of the ship window holds (SHIP-7.1): the build-harbour command,
+// with no draw, whatever its target (the arrival cleared it). Without it the
+// direction is drawn.
 // spec: AI-MISC-1.3 (AI-MISC T4, T9)
 #[test]
-fn t4_the_ship_builds_a_harbour_when_the_founding_test_holds() {
+fn the_ship_builds_a_harbour_when_the_founding_test_holds() {
     let mut v = waiting_vessel();
     let mut draws = 0;
     assert_eq!(
@@ -174,7 +174,7 @@ fn t4_the_ship_builds_a_harbour_when_the_founding_test_holds() {
 // is chosen with probability 1/2 each.
 // spec: AI-MISC-1.3 (AI-MISC T5)
 #[test]
-fn t5_the_direction_is_chosen_at_random_among_the_options() {
+fn the_direction_is_chosen_at_random_among_the_options() {
     let mut v = waiting_vessel();
     for d in [1usize, 4] {
         v.options[d] = Some(Landing {

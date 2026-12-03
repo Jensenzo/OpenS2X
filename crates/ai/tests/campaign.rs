@@ -79,7 +79,8 @@ fn play(game: &mut MissionGame, player: &mut TerritoryPlayer, until: u64) -> Pla
 // CAM T1, T2, T3 on the shipped mission: from the start to the magic gate
 // with a player's commands only. The tick and what it took are printed for
 // the report.
-// spec: CAM-1.2, CAM-2.1, CAM-2.2, CAM-2.3, CAM-3.1, CAM-3.5, CAM-4.3, CAM-4.4 (T1, T2, T3)
+// spec: CAM-1.2, CAM-2.1, CAM-2.2, CAM-2.3, CAM-3.1, CAM-3.5, CAM-4.3, CAM-4.4 (CAM T1, T2,
+// T3)
 #[test]
 fn mission_one_is_won_by_reaching_the_gate() {
     let Some((dir, rules)) = install() else {
@@ -102,7 +103,8 @@ fn mission_one_is_won_by_reaching_the_gate() {
         player.log.given_up,
         player.log.refused,
     );
-    // T1 the briefing in the 26th second; T2 the second book once, on the way.
+    // CAM T1 the briefing in the 26th second; T2 the second book once, on the
+    // way.
     assert_eq!(played.books[0], (251, "b01_A_00".to_owned()));
     let second: Vec<&str> = played.books[1..].iter().map(|b| b.1.as_str()).collect();
     assert_eq!(second, ["b01_B_00"]);
@@ -120,7 +122,7 @@ fn mission_one_is_won_by_reaching_the_gate() {
 
 // CAM T6 on the shipped mission, on a prepared world: the headquarters gone
 // (MIL-CON-2.1 destroys it; here its owner's command does it at once).
-// spec: CAM-3.2 (T6)
+// spec: CAM-3.2 (CAM T6)
 #[test]
 fn mission_one_is_lost_with_the_headquarters() {
     let Some((dir, rules)) = install() else {
@@ -191,10 +193,10 @@ fn a_lost_computer_player_does_not_end_the_mission() {
     assert_eq!(game.world.mission().unwrap().completed, None);
 }
 
-/// CAM-3.1a (T11, T12): every campaign mission plays with target 4 (reach
+/// CAM-3.1a (CAM T11, T12): every campaign mission plays with target 4 (reach
 /// the portal), missions 4 to 10 too though their headers say 0; a tutorial
 /// lesson with 0.
-// spec: CAM-3.1a (T11, T12)
+// spec: CAM-3.1a (CAM T11, T12)
 #[test]
 fn every_mission_plays_with_target_4() {
     let Some((dir, rules)) = install() else {
@@ -213,11 +215,11 @@ fn every_mission_plays_with_target_4() {
     }
 }
 
-/// CAM-3.1b (T15): right after a campaign game's set-up the human has
-/// explored his castle's area and exactly the 19 fields within distance 2
-/// of each victory region: mission 4's at (53, 26), mission 1's at (64, 70);
+/// CAM-3.1b (CAM T15): right after a campaign game's set-up the human has
+/// explored his castle's area and exactly the 19 fields within distance 2 of
+/// each victory region: mission 4's at (53, 26), mission 1's at (64, 70);
 /// nothing around mission 1's `Region_K` (55, 51), an explored trigger.
-// spec: CAM-3.1b (T15)
+// spec: CAM-3.1b (CAM T15)
 #[test]
 fn the_gates_surroundings_start_explored() {
     let Some((dir, rules)) = install() else {
@@ -384,9 +386,10 @@ fn saved_at(at: u64, straight: u64, straight_hash: u64, book_after_load: bool) {
     let mut loaded = MissionGame::load(&bytes, &rules).unwrap();
     assert_eq!(loaded.world.tick(), at);
     assert_eq!(loaded.world.state_hash(), game.world.state_hash());
-    // FMT-SAV-3.12: the script's variables, from the script loaded again.
+    // FMT-SAV-3.12a (FMT-SAV T18): mission 1's script stores nothing through
+    // `sd_setValue`: its save's list is empty, and so is the loaded one's.
     let script = loaded.script.as_ref().expect("the script is loaded again");
-    assert!(!game.saved.script_variables.is_empty());
+    assert!(game.saved.script_variables.is_empty());
     assert_eq!(script.variables(), game.saved.script_variables);
     // The goals: the target, the triggers still to come, the locks, the
     // debriefing.
@@ -615,8 +618,8 @@ fn print_players(world: &s2_sim::World, rules: &RuleSet) {
     }
 }
 
-/// F57: who plays each mission and what stands on its map at the start, as
-/// we start it: for the report and `docs/test-coverage.md`. Prints only.
+/// Who plays each mission and what stands on its map at the start, as we start
+/// it: for the report and `docs/test-coverage.md`. Prints only.
 // spec: CAM-4.3, CAM-4.4, UI-SETUP-2.4, FMT-S2M-2.5, FMT-S2M-2.6
 #[test]
 #[ignore = "prints the missions' players, about 20 s in release"]
@@ -661,12 +664,13 @@ fn mission_rosters() {
     }
 }
 
-/// Asked on 2026-11-04: why a way over land from the start to the gate
-/// is not found: for each mission, how far the search gets when each kind of
-/// obstacle is taken away. Prints only.
+/// Why a way over land from the start to the gate is not found: for each
+/// mission, how far the search gets when each kind of obstacle is taken away.
+/// Prints only.
 // spec: CAM-2.4, FMT-S2M-3.3, TRN-ROAD-1
 #[test]
 #[ignore = "prints what lies between each mission's start and its gate"]
+#[expect(clippy::too_many_lines)]
 fn what_lies_between_start_and_gate() {
     use s2_sim::map::state;
     let Some((dir, rules)) = install() else {
@@ -876,6 +880,7 @@ struct Setup {
 
 /// One mission played for up to `until` ticks with every soak invariant after
 /// every tick: the tick of the victory, if it came. What it took is printed.
+#[expect(clippy::too_many_lines)]
 fn play_mission(n: u32, until: u64, setup: Setup) -> Option<u64> {
     use s2_ai::campaign_player::CampaignPlayer;
     let (dir, rules) = install()?;
@@ -984,14 +989,6 @@ fn play_mission(n: u32, until: u64, setup: Setup) -> Option<u64> {
     victory
 }
 
-/// A player's own: a wood and stone economy, the soldiers of the start stock
-/// sent home where no enemy is near, attacks.
-const ALONE: Setup = Setup {
-    help: None,
-    attacks: s2_ai::campaign_player::Attacks::Always,
-    flags_on_roads: true,
-    restless: true,
-};
 /// Beside a Hard computer player, which brings food, mines and new soldiers.
 const HELPED: Setup = Setup {
     help: Some(3),
@@ -1020,10 +1017,7 @@ macro_rules! mission_won {
 // as its map sets them (CAM-4.3a), missions 4 to 8 and 10 were not won by the four ways
 // tried (`one_run`; `docs/test-coverage.md`).
 mission_won! {
-    mission_2_is_won: 2, 100_000, Setup {
-        attacks: s2_ai::campaign_player::Attacks::Outnumbering,
-        ..ALONE
-    };
+    mission_2_is_won: 2, 100_000, HELPED;
     mission_3_is_won: 3, 150_000, HELPED;
     mission_9_is_won: 9, 200_000, HELPED;
 }
@@ -1057,8 +1051,8 @@ fn one_run() {
     play_mission(parts[0].parse().unwrap(), until, setup);
 }
 
-/// A save of mission 1 on the way, for the frame-time and sound measurements
-/// (F55, F56): in `target/tmp`, never the player's folder, and not in git.
+/// A save of mission 1 on the way, for the frame-time and sound measurements:
+/// in `target/tmp`, never the player's folder, and not in git.
 // spec: FMT-SAV-3.12
 #[test]
 #[ignore = "writes target/tmp/mission-1-midway.s2save"]

@@ -2,9 +2,9 @@
 //! (GFX-OBJ-6).
 
 use super::*;
+use s2_sim::grid::direction::FLAG_DIRECTION;
 
-/// GFX-OBJ-6.2 (play test 10): `width` is the half width; a road is 2.0
-/// units wide.
+/// GFX-OBJ-6.2: `width` is the half width; a road is 2.0 units wide.
 pub const STREET_WIDTH: f32 = 1.0;
 pub const STREET_TEX_STRETCH: f32 = 0.25;
 pub const CROSSING_RADIUS: f32 = 2.25;
@@ -26,7 +26,7 @@ pub struct Street {
     pub indices: Vec<u32>,
 }
 
-/// GFX-OBJ-6.1: `buoyDistance` of `graphics.xml` `<Street>`.
+/// `buoyDistance` of `graphics.xml` `<Street>` (GFX-OBJ-6.1).
 pub const BUOY_DISTANCE: f32 = 1.7;
 
 /// GFX-OBJ-6.2b: the buoys of a waterway through `points` (game x, z, both
@@ -72,12 +72,11 @@ impl Street {
             .extend(other.indices.into_iter().map(|i| first + i));
     }
 
-    /// A draped strip (game frame) in Bevy's frame, [`ROAD_LIFT`] up. F60:
-    /// its triangles turned to face up as the crossing's do (the strip's
-    /// pieces come from the terrain lattice the other way round, and the
-    /// object shader lights a triangle seen from behind with its normal
-    /// turned over: the roads were lit from below, by the ambient light
-    /// alone).
+    /// A draped strip (game frame) in Bevy's frame, [`ROAD_LIFT`] up. Its
+    /// triangles are turned to face up as the crossing's do (the strip's pieces
+    /// come from the terrain lattice the other way round, and the object shader
+    /// lights a triangle seen from behind with its normal turned over: the
+    /// roads would be lit from below, by the ambient light alone).
     fn from_strip(strip: crate::world::roads::Strip) -> Self {
         Self {
             positions: strip
@@ -114,13 +113,13 @@ pub(crate) fn field_point(world: &World, field: Point) -> ([f32; 3], [f32; 3]) {
     )
 }
 
-/// GFX-OBJ-6.2a (d) "When the count is taken" (Q-1048, E-gfx-069, T47):
-/// each road's (by its fields) stopping one segment short at its start and
-/// at its end, decided when its strip is built: the count of roads at that
-/// end's flag at that moment, the road itself included, two or more. A
-/// strip is built when its road is made, and nothing else rebuilds it, so it
-/// keeps that shape while the road stands: the first road at a flag runs to
-/// the flag, every later one stops short, also after the first is gone.
+/// GFX-OBJ-6.2a (d) "When the count is taken" (T47): each road's (by its
+/// fields) stopping one segment short at its start and at its end, decided when
+/// its strip is built: the count of roads at that end's flag at that moment,
+/// the road itself included, two or more. A strip is built when its road is
+/// made, and nothing else rebuilds it, so it keeps that shape while the road
+/// stands: the first road at a flag runs to the flag, every later one stops
+/// short, also after the first is gone.
 pub type RoadEnds = HashMap<Vec<Point>, [bool; 2]>;
 
 /// [`RoadEnds`] brought up to `world`: the roads that are gone leave it; each
@@ -179,18 +178,7 @@ pub(crate) fn roads_at_flags(world: &World) -> HashMap<Point, usize> {
 /// have two fields. Waterways (6.2a f, 6.2b) draw no strip, only buoys.
 #[cfg(test)]
 pub fn streets(world: &World, donkey: bool) -> Street {
-    streets_in(world, donkey, None, &road_ends_of(world), Paved::Ignored)
-}
-
-/// Hook W21: which roads a strip part takes by their pavement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Paved {
-    /// No paved look: every road by its donkey (the original's pass).
-    Ignored,
-    /// A paved look is set: the paved roads are left to [`PAVED_PART`].
-    Left,
-    /// The paved roads only, whatever their donkey ([`PAVED_PART`]).
-    Only,
+    streets_in(world, donkey, None, &road_ends_of(world))
 }
 
 /// [`streets`] of the roads whose first field lies in `chunk` (all without),
@@ -200,7 +188,6 @@ pub(crate) fn streets_in(
     donkey: bool,
     chunk: Option<RoadChunk>,
     ends: &RoadEnds,
-    paved: Paved,
 ) -> Street {
     use crate::world::roads::{Curve, Strip};
     use s2_sim::grid::Point as P;
@@ -216,17 +203,11 @@ pub(crate) fn streets_in(
     };
     let roads = world
         .roads()
-        .filter(|r| match paved {
-            Paved::Ignored => (r.traffic.donkey_requested && !r.water) == donkey,
-            Paved::Left => {
-                (r.traffic.donkey_requested && !r.water) == donkey && !world.is_paved(r.number)
-            }
-            Paved::Only => !r.water && world.is_paved(r.number),
-        })
+        .filter(|r| (r.traffic.donkey_requested && !r.water) == donkey)
         .map(|r| (&r.path, r.water));
     let routes = world
         .routes()
-        .filter(|(_, r)| r.fields.len() > 1 && !donkey && paved != Paved::Only)
+        .filter(|(_, r)| r.fields.len() > 1 && !donkey)
         .map(|(_, r)| (&r.fields, r.water));
     let mut land = Strip::default();
     for (path, water) in roads.chain(routes) {
@@ -248,14 +229,13 @@ pub(crate) fn streets_in(
     street
 }
 
-/// GFX-OBJ-6.4 (F14): a plain road segment from every building's door flag
-/// to the building's field point (P0 the flag's, P1 the building's, with
-/// their heights): one piece with d = P1 - P0 normalised (3D) and the side
-/// s = n x d with each end's terrain normal, 2 x `width` wide, draped on
-/// the terrain (6.4 b). u runs across (0 on the P0 - s side), v along: the
-/// fraction of the way x |P1 - P0| x texStretch (1.5 at the building on
-/// flat ground). Its far half lies under the house. No crossing disc of
-/// its own.
+/// GFX-OBJ-6.4: a plain road segment from every building's door flag to the
+/// building's field point (P0 the flag's, P1 the building's, with their
+/// heights): one piece with d = P1 - P0 normalised (3D) and the side s = n x d
+/// with each end's terrain normal, 2 x `width` wide, draped on the terrain (6.4
+/// b). u runs across (0 on the P0 - s side), v along: the fraction of the way x
+/// |P1 - P0| x texStretch (1.5 at the building on flat ground). Its far half
+/// lies under the house. No crossing disc of its own.
 #[cfg(test)]
 pub fn door_strips(world: &World, _frame: &Frame) -> Street {
     door_strips_in(world, None)
@@ -269,7 +249,7 @@ fn door_strips_in(world: &World, chunk: Option<RoadChunk>) -> Street {
         if chunk.is_some_and(|c| road_chunk(building.at) != c) {
             continue;
         }
-        let Some(flag) = world.terrain().neighbour(building.at, 1) else {
+        let Some(flag) = world.terrain().neighbour(building.at, FLAG_DIRECTION) else {
             continue;
         };
         if world.flag_at(flag).is_none() {
@@ -304,10 +284,10 @@ fn door_strips_in(world: &World, chunk: Option<RoadChunk>) -> Street {
     Street::from_strip(strip)
 }
 
-/// GFX-OBJ-6.2 (Q-221): the flags whose crossing disc has moved to
-/// crossing texture 1: both end flags of every land road whose donkey has
-/// been requested. A flag keeps it for as long as it stands (the mark is
-/// never cleared); a flag that is gone leaves the set.
+/// GFX-OBJ-6.2: the flags whose crossing disc has moved to crossing texture 1:
+/// both end flags of every land road whose donkey has been requested. A flag
+/// keeps it for as long as it stands (the mark is never cleared); a flag that
+/// is gone leaves the set.
 pub fn update_donkey_crossings(
     moved: &mut std::collections::HashSet<Point>,
     donkey_road_ends: impl IntoIterator<Item = [Point; 2]>,
@@ -328,9 +308,9 @@ pub fn donkey_road_ends(world: &World) -> Vec<[Point; 2]> {
         .collect()
 }
 
-/// GFX-OBJ-6.2, 6.2a (d), 6.2c (T40): one crossing under every flag with a
-/// road (a road stops a segment short where the flag holds two or more);
-/// `donkey`: the crossings moved to crossing texture 1, else the others.
+/// GFX-OBJ-6.2, 6.2a (d), 6.2c: one crossing under every flag with a road (a
+/// road stops a segment short where the flag holds two or more); `donkey`: the
+/// crossings moved to crossing texture 1, else the others.
 /// The crossing is a hexagon of six triangles: the centre at the flag's
 /// sample point, normal up; six corners at crossingRadius in the
 /// directions (sin a, 0, cos a), a = 60, 120, .. 360 degrees, each on the
@@ -367,8 +347,7 @@ fn crossings_in(
     flags.sort_unstable();
     flags.dedup();
     let terrain = world.terrain();
-    // GFX-OBJ-6.2c (T44): the directions (MAP-GRID 0 .. 5) of each flag's
-    // waterways.
+    // GFX-OBJ-6.2c: the directions (MAP-GRID 0 .. 5) of each flag's waterways.
     let mut water: std::collections::HashMap<Point, [bool; 6]> = std::collections::HashMap::new();
     for road in world.roads().filter(|r| r.water && r.path.len() >= 2) {
         let n = road.path.len();
@@ -419,15 +398,14 @@ fn crossings_in(
     street
 }
 
-/// GFX-OBJ-6.2c (T44): a crossing's six corners (game frame, with their
-/// normals) around a flag at `centre`, its sample point: corner k (k = 0 ..
-/// 5) at 2.25 in the direction (sin a, 0, cos a), a = 60 (k + 1) degrees,
-/// on the terrain (`ground`: the height and the normal of the terrain
-/// triangle there), except a corner whose map direction k (MAP-GRID: 0
-/// east, 1 south-east, .. 5 north-east) holds a waterway (`water`): it
-/// keeps the flag's height and the normal the corner before it got ((0, 1,
-/// 0) for corner 0). The road in direction k leaves through the side from
-/// corner k to corner k + 1.
+/// GFX-OBJ-6.2c: a crossing's six corners (game frame, with their normals)
+/// around a flag at `centre`, its sample point: corner k (k = 0 .. 5) at 2.25
+/// in the direction (sin a, 0, cos a), a = 60 (k + 1) degrees, on the terrain
+/// (`ground`: the height and the normal of the terrain triangle there), except
+/// a corner whose map direction k (MAP-GRID: 0 east, 1 south-east, .. 5
+/// north-east) holds a waterway (`water`): it keeps the flag's height and the
+/// normal the corner before it got ((0, 1, 0) for corner 0). The road in
+/// direction k leaves through the side from corner k to corner k + 1.
 pub fn crossing_corners(
     centre: [f32; 3],
     water: [bool; 6],
@@ -449,10 +427,10 @@ pub fn crossing_corners(
     })
 }
 
-/// What the road meshes are made from, but for the ground (F55): the roads with
-/// their donkeys, the roads being built (TRN-ROAD-8.4), the flags and the
-/// buildings (their door strips, GFX-OBJ-6.4), as one number. The same number
-/// means the same roads.
+/// What the road meshes are made from, but for the ground: the roads with their
+/// donkeys, the roads being built (TRN-ROAD-8.4), the flags and the buildings
+/// (their door strips, GFX-OBJ-6.4), as one number. The same number means the
+/// same roads.
 pub fn road_content(world: &World) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut mix = |v: u64| h = (h ^ v).wrapping_mul(0x0100_0000_01b3);
@@ -478,9 +456,9 @@ pub fn road_content(world: &World) -> u64 {
     h
 }
 
-/// F55: the road meshes are cut into squares of this many fields, so a road built
-/// makes one small mesh again and not all the map's roads (a late map's are
-/// 300 000 vertices, 15 MB to the graphics card, each time).
+/// The road meshes are cut into squares of this many fields, so a road built
+/// makes one small mesh again and not all the map's roads (a late map's are 300
+/// 000 vertices, 15 MB to the graphics card, each time).
 pub const ROAD_CHUNK_FIELDS: u32 = 24;
 
 /// A square of the map's road meshes.
@@ -496,23 +474,6 @@ pub const STREET_PARTS: [(&str, &str); 4] = [
     ("crossing.dds", "crossing_n.dds"),
 ];
 
-/// Hook W21: the street pass's fifth part, the paved roads drawn with a
-/// project's [`crate::extend::StreetLook`] (only while one is set).
-pub const PAVED_PART: u8 = 4;
-
-/// The part of the street pass a land road is drawn in: 0 with a donkey, 1
-/// without (GFX-OBJ-6.2), [`PAVED_PART`] when it is paved and a paved look
-/// is set (hook W21).
-pub fn road_part(donkey: bool, paved: bool, paved_look: bool) -> u8 {
-    if paved && paved_look {
-        PAVED_PART
-    } else if donkey {
-        0
-    } else {
-        1
-    }
-}
-
 /// The square a field's road, flag or building is drawn with.
 pub fn road_chunk(field: Point) -> RoadChunk {
     (field.0 / ROAD_CHUNK_FIELDS, field.1 / ROAD_CHUNK_FIELDS)
@@ -526,44 +487,24 @@ pub fn street_part(
     ends: &RoadEnds,
     part: u8,
     chunk: RoadChunk,
-    paved_look: bool,
 ) -> Street {
-    let paved = if paved_look {
-        Paved::Left
-    } else {
-        Paved::Ignored
-    };
     match part {
-        0 => streets_in(world, true, Some(chunk), ends, paved),
+        0 => streets_in(world, true, Some(chunk), ends),
         1 => {
-            let mut plain = streets_in(world, false, Some(chunk), ends, paved);
+            let mut plain = streets_in(world, false, Some(chunk), ends);
             plain.append(door_strips_in(world, Some(chunk)));
             plain
         }
-        PAVED_PART => streets_in(world, false, Some(chunk), ends, Paved::Only),
         _ => crossings_in(world, frame, moved, part == 3, Some(chunk)),
     }
 }
 
-#[cfg(test)]
 /// Every mesh the street pass has now, with a number for what it shows but for
 /// the ground: the same number means the same strips on the same ground.
 pub fn street_parts(
     world: &World,
     moved: &std::collections::HashSet<Point>,
     road_ends: &RoadEnds,
-) -> std::collections::BTreeMap<(u8, RoadChunk), u64> {
-    street_parts_with(world, moved, road_ends, false)
-}
-
-/// [`street_parts`] with a paved look set or not (hook W21): with one, a
-/// paved road is in [`PAVED_PART`], so a road becoming paved changes the
-/// numbers of both its parts.
-pub fn street_parts_with(
-    world: &World,
-    moved: &std::collections::HashSet<Point>,
-    road_ends: &RoadEnds,
-    paved_look: bool,
 ) -> std::collections::BTreeMap<(u8, RoadChunk), u64> {
     let mut out = std::collections::BTreeMap::new();
     let mut add = |part: u8, at: Point, values: &mut dyn Iterator<Item = u64>| {
@@ -578,11 +519,7 @@ pub fn street_parts_with(
     let counts = roads_at_flags(world);
     let shared = |p: &Point| u64::from(counts.get(p).copied().unwrap_or(0) >= 2);
     for road in world.roads().filter(|r| !r.water) {
-        let part = road_part(
-            road.traffic.donkey_requested,
-            world.is_paved(road.number),
-            paved_look,
-        );
+        let part = u8::from(!road.traffic.donkey_requested);
         let ends = road_ends.get(&road.path).map_or(
             [
                 shared(&road.path[0]),
@@ -611,7 +548,7 @@ pub fn street_parts_with(
         );
     }
     for building in world.buildings() {
-        let Some(flag) = world.terrain().neighbour(building.at, 1) else {
+        let Some(flag) = world.terrain().neighbour(building.at, FLAG_DIRECTION) else {
             continue;
         };
         if world.flag_at(flag).is_some() {
@@ -632,8 +569,8 @@ pub fn street_parts_with(
 }
 
 /// The squares with a road, a flag or a building's door strip on or next to one
-/// of the terrain cells `(column, row)` (F55): ground that moved elsewhere leaves
-/// their meshes as they are.
+/// of the terrain cells `(column, row)`: ground that moved elsewhere leaves their
+/// meshes as they are.
 pub fn road_chunks_on_cells(
     world: &World,
     cells: &[(u32, u32)],

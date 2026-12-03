@@ -24,49 +24,23 @@ pub(crate) const USAGE: &str =
   --assets <dir>          a folder laid out like the install whose files
                           take the place of the install's (repeatable, the
                           last wins; docs/extending.md)
-  --building-model <type>=<file>[,site=<gfx>][,smoke=<effect>]
-                          draw the building type <type> (its rules name)
-                          with a project's .glb model (hook W30; the file
-                          below the install or an --assets folder, e.g.
-                          Spring=data/buildings/facets.glb,site=Lumberjack,
-                          smoke=Smoke; repeatable; docs/extending.md)
-  --tree-model <kind>=<file>[,far=<file>][,far-below=<share>][,growth=root]
-                          draw the tree kind <kind> (its rules name, e.g.
-                          BirchA) with a project's .glb model and its far
-                          version, drawn below <share> of the view's height
-                          (default 0.25); growth=root: a young tree's width
-                          by the square root of its size (hook W30b;
-                          repeatable; docs/extending.md)
-  --object-model <name>=<file>
-                          draw the map object kind <name> (a stone pile's
-                          state, the grain field, a decoration or a sign by
-                          its rules name, e.g. StoneResourceA01, Field01,
-                          bush01, Coal (few)) with a project's .glb model
-                          (hook W30c; repeatable; docs/extending.md)
-  --figure-model <kind>=<file>[,far=<file>][,far-below=<share>]
-                          draw the settler kind <kind> (its rules name, e.g.
-                          Carrier) as a project's .glb figure of rigid parts
-                          with its own clips, and its far version below
-                          <share> of the view's height (default 0.04; hook
-                          W30d; repeatable; docs/extending.md)
-  --ground-study <hard|blend|clear|ragged|ragged-flat|calm>=<palette.json>
-                          development: a study of the ground cut into flat
-                          facets in a project palette's colours (not a
-                          hook; render/ground_study.rs)
-  --air <misty-morning|golden-sun|dusk-lights|storm>[@low|@medium|@high][:<part>,...]
-                          development: one of four made-up settings of
-                          hook W35 (fog, mist, shafts, hours, weather,
-                          cloud shadows, lights at night), only the parts
-                          named (fog, mist, shafts, hours, clouds,
-                          lights); not a look for the original
-                          (render/air_presets.rs)
-  --look-study <storybook|cel|ink|miniature|facets|papercut|origtoy|cel2>[:<a>,<b>,<c>]
-                          development: the whole map picture in another art
-                          direction (lighting, colour, outlines; the
-                          interface as it is), with up to three numbers of
-                          the look's (not a hook; render/look_study.rs);
-                          origtoy and cel2 change the models' materials
-                          (render/look_materials.rs)
+  --replace-model <target>:<name>=<file>[,<option>...]
+                          draw a model of the game with a project's .glb
+                          (below the install or an --assets folder;
+                          repeatable, a later one of a name wins;
+                          docs/extending.md, \"Replacing a model\").
+                          The targets, each by its rules name:
+                          building:Spring, tree:BirchA,
+                          object:bush01 (a stone pile's state, the grain
+                          field, a decoration, a sign), figure:Carrier; or a
+                          model file of the install,
+                          file:data/map/objects/flag.GR2.
+                          Options: keep-image-size; a building's
+                          site=<graphics name>, smoke=<effect>; a tree's and
+                          a figure's far=<file>, far-below=<share of the
+                          view's height>; a tree's growth=root; a figure's
+                          clip=<the engine's>:<the file's>, hand=<node>,
+                          load=<item>:<file>, own-load, out-of-step
   --rules-overlay <file>  a Lua file run after the property scripts
                           (repeatable; docs/extending.md)
   --screenshot-dir <dir>  where F12 saves screenshots (default: screens)
@@ -174,7 +148,7 @@ pub(crate) const USAGE: &str =
                           is in this step (e.g. AtSpot, Approach, TakeWare)
   --until-door <type>     with --run: play on until a settler walks through
                           the door of the player's first building of that
-                          type (its door opens in the first frame; F52)
+                          type (its door opens in the first frame)
   --until-felled <ticks>  with --run: play on until a tree of the player's
                           was felled that many ticks ago, the camera on it
                           (the sinking tree, GFX-ANIM-3.8c)
@@ -261,21 +235,8 @@ pub(crate) struct Options {
     pub(crate) write_test_set: Option<PathBuf>,
     /// `--rules-overlay`: Lua run after the property scripts.
     pub(crate) rules_overlays: Vec<PathBuf>,
-    /// `--building-model`: building types drawn with a project's model
-    /// (hook W30).
-    pub(crate) building_looks: Vec<crate::extend::BuildingLook>,
-    /// Hook W30b: `--tree-model`.
-    pub(crate) tree_looks: Vec<crate::extend::TreeLook>,
-    /// Hook W30c: `--object-model`.
-    pub(crate) object_looks: Vec<crate::extend::ObjectLook>,
-    /// Hook W30d: `--figure-model`.
-    pub(crate) figure_looks: Vec<crate::extend::FigureLook>,
-    /// `--ground-study` (a development switch).
-    pub(crate) ground_study: Option<crate::render::ground_study::Study>,
-    /// `--look-study` (a development switch).
-    pub(crate) look_study: Option<crate::render::look_study::Look>,
-    /// `--air` (a development switch: hook W35's made-up settings).
-    pub(crate) air: Option<crate::extend::Air>,
+    /// `--replace-model`: models of the game drawn from a project's files.
+    pub(crate) models: Vec<crate::extend::ModelReplacement>,
     pub(crate) screenshot_dir: PathBuf,
     pub(crate) shot: Option<PathBuf>,
     /// `--shot-after`: frames on screen before the shot.
@@ -292,7 +253,7 @@ pub(crate) struct Options {
     pub(crate) bench_report: Option<PathBuf>,
     /// `--bench-vsync`: the benchmark's frames held to the refresh.
     pub(crate) bench_vsync: bool,
-    /// `--bench-pan`: the benchmark holds the arrow keys (F55).
+    /// `--bench-pan`: the benchmark holds the arrow keys.
     pub(crate) bench_pan: bool,
     /// `--bench-seconds`: the benchmark's length in seconds.
     pub(crate) bench_seconds: Option<u32>,
@@ -307,7 +268,7 @@ pub(crate) struct Options {
     /// `--mute`: all volumes 0 for this run.
     pub(crate) mute: bool,
     /// `--bench-drag`: the benchmark drags the camera with the middle button,
-    /// this many pixels a frame (F55).
+    /// this many pixels a frame.
     pub(crate) bench_drag: Option<f32>,
     pub(crate) overlay: bool,
     pub(crate) model: Option<String>,
@@ -410,6 +371,7 @@ pub(crate) fn parse_args(game: bool) -> Result<Options, String> {
     parse_from(game, std::env::args().skip(1))
 }
 
+#[expect(clippy::too_many_lines)]
 pub(crate) fn parse_from(
     game: bool,
     args: impl IntoIterator<Item = String>,
@@ -430,13 +392,7 @@ pub(crate) fn parse_from(
         content: None,
         write_test_set: None,
         rules_overlays: Vec::new(),
-        building_looks: Vec::new(),
-        tree_looks: Vec::new(),
-        object_looks: Vec::new(),
-        figure_looks: Vec::new(),
-        ground_study: None,
-        look_study: None,
-        air: None,
+        models: Vec::new(),
         screenshot_dir: PathBuf::from("screens"),
         shot: None,
         shot_after: SHOT_SETTLE_FRAMES,
@@ -536,17 +492,7 @@ pub(crate) fn parse_from(
             "--content" => options.content = Some(value()?.into()),
             "--write-test-set" => options.write_test_set = Some(value()?.into()),
             "--rules-overlay" => options.rules_overlays.push(value()?.into()),
-            "--building-model" => options.building_looks.push(building_look(&value()?)?),
-            "--tree-model" => options.tree_looks.push(tree_look(&value()?)?),
-            "--object-model" => options.object_looks.push(object_look(&value()?)?),
-            "--figure-model" => options.figure_looks.push(figure_look(&value()?)?),
-            "--ground-study" => {
-                options.ground_study = Some(crate::render::ground_study::from_option(&value()?)?)
-            }
-            "--air" => options.air = Some(crate::render::air_presets::from_option(&value()?)?),
-            "--look-study" => {
-                options.look_study = Some(crate::render::look_study::from_option(&value()?)?)
-            }
+            "--replace-model" => options.models.push(replaced_model(&value()?)?),
             "--screenshot-dir" => options.screenshot_dir = value()?.into(),
             "--save-dir" => options.save_dir = Some(value()?.into()),
             "--profile-dir" => options.profile_dir = Some(value()?.into()),
@@ -805,99 +751,65 @@ pub(crate) fn parse_from(
     Ok(options)
 }
 
-/// `--building-model <type>=<file>[,site=<gfx>][,smoke=<effect>]` (hook W30).
-pub(crate) fn building_look(text: &str) -> Result<crate::extend::BuildingLook, String> {
-    let bad = || format!("--building-model {text}: <type>=<file>[,site=<gfx>][,smoke=<effect>]");
-    let mut fields = text.split(',');
-    let (building, model) = fields
-        .next()
-        .and_then(|f| f.split_once('='))
-        .ok_or_else(bad)?;
-    if building.is_empty() || model.is_empty() {
-        return Err(bad());
-    }
-    let mut look = crate::extend::BuildingLook::new(building, model);
-    for field in fields {
-        match field.split_once('=') {
-            Some(("site", v)) if !v.is_empty() => look.site_of = Some(v.into()),
-            Some(("smoke", v)) if !v.is_empty() => look.smoke = Some(v.into()),
-            _ => return Err(bad()),
-        }
-    }
-    Ok(look)
-}
-
-/// `--tree-model <kind>=<file>[,far=<file>][,far-below=<share>][,growth=root]`
-/// (hook W30b).
-pub(crate) fn tree_look(text: &str) -> Result<crate::extend::TreeLook, String> {
+/// `--replace-model <target>:<name>=<file>[,<option>...]`. A name may hold
+/// spaces and brackets (`Coal (few)`), not `=`.
+pub(crate) fn replaced_model(text: &str) -> Result<crate::extend::ModelReplacement, String> {
+    use crate::extend::{ModelReplacement, TreeGrowth};
     let bad = || {
-        format!("--tree-model {text}: <kind>=<file>[,far=<file>][,far-below=<share>][,growth=root]")
+        format!(
+            "--replace-model {text}: <building|tree|object|figure|file>:<name>=<file>[,<option>...]"
+        )
     };
     let mut fields = text.split(',');
-    let (tree, model) = fields
+    let (target, model) = fields
         .next()
         .and_then(|f| f.split_once('='))
         .ok_or_else(bad)?;
-    if tree.is_empty() || model.is_empty() {
+    let (kind, name) = target.split_once(':').ok_or_else(bad)?;
+    if name.is_empty() || model.is_empty() {
         return Err(bad());
     }
-    let mut look = crate::extend::TreeLook::new(tree, model);
+    let mut out = match kind {
+        "building" => ModelReplacement::building(name, model),
+        "tree" => ModelReplacement::tree(name, model),
+        "object" => ModelReplacement::object(name, model),
+        "figure" => ModelReplacement::figure(name, model),
+        "file" => ModelReplacement::file(name, model),
+        _ => return Err(bad()),
+    };
+    let o = &mut out.options;
+    // `<a>:<b>`, both given.
+    let pair = |v: &str| {
+        v.split_once(':')
+            .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .ok_or_else(bad)
+    };
     for field in fields {
         match field.split_once('=') {
-            Some(("far", v)) if !v.is_empty() => look.far = Some(v.into()),
+            Some(("far", v)) if !v.is_empty() => out.far = Some(v.into()),
             Some(("far-below", v)) => {
-                look.far_below = v
-                    .parse::<f32>()
-                    .ok()
-                    .filter(|f| f.is_finite() && *f >= 0.0)
-                    .ok_or_else(bad)?;
+                let share = v.parse::<f32>().ok();
+                out.far_below = Some(
+                    share
+                        .filter(|f| f.is_finite() && *f >= 0.0)
+                        .ok_or_else(bad)?,
+                );
             }
-            Some(("growth", "root")) => look.growth = crate::extend::TreeGrowth::RootWidth,
-            Some(("growth", "original")) => look.growth = crate::extend::TreeGrowth::Original,
+            None if field == "keep-image-size" => out.keep_image_size = true,
+            Some(("site", v)) if !v.is_empty() => o.site_of = Some(v.into()),
+            Some(("smoke", v)) if !v.is_empty() => o.smoke = Some(v.into()),
+            Some(("growth", "root")) => o.growth = TreeGrowth::RootWidth,
+            Some(("growth", "original")) => o.growth = TreeGrowth::Original,
+            Some(("clip", v)) => o.clips.push(pair(v)?),
+            Some(("hand", v)) if !v.is_empty() => o.hand = Some(v.into()),
+            Some(("load", v)) => o.loads.push(pair(v)?),
+            None if field == "own-load" => o.own_load = true,
+            None if field == "out-of-step" => o.out_of_step = true,
             _ => return Err(bad()),
         }
     }
-    Ok(look)
-}
-
-/// `--object-model <name>=<file>` (hook W30c). The name may hold spaces
-/// and brackets (`Coal (few)`), not `=`.
-pub(crate) fn object_look(text: &str) -> Result<crate::extend::ObjectLook, String> {
-    match text.split_once('=') {
-        Some((object, model)) if !object.is_empty() && !model.is_empty() => {
-            Ok(crate::extend::ObjectLook::new(object, model))
-        }
-        _ => Err(format!("--object-model {text}: <name>=<file>")),
-    }
-}
-
-/// `--figure-model <kind>=<file>[,far=<file>][,far-below=<share>]` (hook
-/// W30d).
-pub(crate) fn figure_look(text: &str) -> Result<crate::extend::FigureLook, String> {
-    let bad = || format!("--figure-model {text}: <kind>=<file>[,far=<file>][,far-below=<share>]");
-    let mut fields = text.split(',');
-    let (figure, model) = fields
-        .next()
-        .and_then(|f| f.split_once('='))
-        .ok_or_else(bad)?;
-    if figure.is_empty() || model.is_empty() {
-        return Err(bad());
-    }
-    let mut look = crate::extend::FigureLook::new(figure, model);
-    for field in fields {
-        match field.split_once('=') {
-            Some(("far", v)) if !v.is_empty() => look.far = Some(v.into()),
-            Some(("far-below", v)) => {
-                look.far_below = v
-                    .parse::<f32>()
-                    .ok()
-                    .filter(|f| f.is_finite() && *f >= 0.0)
-                    .ok_or_else(bad)?;
-            }
-            _ => return Err(bad()),
-        }
-    }
-    Ok(look)
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -935,8 +847,8 @@ mod tests {
         assert!(map.compare && map.save.is_none());
         let file = parse_from(false, ["--compare", "x/m.S2M"].map(String::from)).unwrap();
         assert_eq!(file.map.as_deref(), Some(Path::new("x/m.S2M")));
-        // A picture of a game the original played with fog of war off
-        // (Q-290): every field drawn as explored.
+        // A picture of a game the original played with fog of war off: every
+        // field drawn as explored.
         let open = parse_from(false, ["--compare", "m", "--no-fog"].map(String::from)).unwrap();
         assert!(open.no_fog && !map.no_fog);
         // A picture the original took paused: the paused view's layer.
@@ -945,8 +857,8 @@ mod tests {
         assert!(paused.pause_layer && !map.pause_layer);
     }
 
-    /// `--bench-vsync`: the benchmark's frames held to the screen's
-    /// refresh, as a player sees the game (F51).
+    /// `--bench-vsync`: the benchmark's frames held to the screen's refresh, as
+    /// a player sees the game.
     // spec: none (the frame-time benchmark's options, docs/test-coverage.md)
     #[test]
     fn bench_options() {

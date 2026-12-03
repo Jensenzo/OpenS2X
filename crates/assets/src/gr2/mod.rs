@@ -18,20 +18,20 @@ pub use model::{
     Vertices,
 };
 
-/// GFX-GR2-1.1: 32-bit pointers, little endian.
+/// 32-bit pointers, little endian (GFX-GR2-1.1).
 pub const MAGIC: [u8; 16] = [
     0xB8, 0x67, 0xB0, 0xCA, 0xF8, 0x6D, 0xB1, 0x0F, 0x84, 0x72, 0x8C, 0x7E, 0x5E, 0x19, 0x00, 0x1E,
 ];
-/// GFX-GR2-1.2: offset of the file info.
+/// Offset of the file info (GFX-GR2-1.2).
 const INFO_OFFSET: usize = 32;
-/// GFX-GR2-1.3: 11 u32 per section.
+/// 11 u32 per section (GFX-GR2-1.3).
 const SECTION_RECORD: usize = 44;
-/// GFX-GR2-1.5: bytes per fixup.
+/// Bytes per fixup (GFX-GR2-1.5).
 const FIXUP_RECORD: usize = 12;
-/// GFX-GR2-3.1: bytes per member record.
+/// Bytes per member record (GFX-GR2-3.1).
 const MEMBER_RECORD: u32 = 32;
 
-/// GFX-GR2-1.4: section compression.
+/// Section compression (GFX-GR2-1.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compression {
     None,
@@ -51,7 +51,7 @@ impl Compression {
     }
 }
 
-/// GFX-GR2-1.3: a section table entry.
+/// A section table entry (GFX-GR2-1.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SectionInfo {
     pub compression: Compression,
@@ -67,7 +67,7 @@ pub struct SectionInfo {
     pub marshal_count: u32,
 }
 
-/// GFX-GR2-1.1, 1.2: the header and file info.
+/// The header and file info (GFX-GR2-1.1, 1.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Header {
     pub header_size: u32,
@@ -138,7 +138,7 @@ fn u32_at(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
 }
 
-/// GFX-GR2-1: read the header and section table of an unwrapped file.
+/// Read the header and section table of an unwrapped file (GFX-GR2-1).
 pub fn read_header(data: &[u8]) -> Result<Header, Gr2Error> {
     if data.get(..16) != Some(&MAGIC[..]) {
         return Err(Gr2Error::NotGr2);
@@ -190,11 +190,11 @@ pub fn read_header(data: &[u8]) -> Result<Header, Gr2Error> {
 pub struct RawFile {
     pub header: Header,
     pub sections: Vec<Vec<u8>>,
-    /// GFX-GR2-1.5: per section, the pointer slots and where they point.
+    /// Per section, the pointer slots and where they point (GFX-GR2-1.5).
     pointers: Vec<HashMap<u32, Ref>>,
 }
 
-/// GFX-GR2-1 to 3: expand every section and apply the fixups.
+/// Expand every section and apply the fixups (GFX-GR2-1 to 3).
 pub fn read_raw(data: &[u8]) -> Result<RawFile, Gr2Error> {
     let header = read_header(data)?;
     let mut sections = Vec::with_capacity(header.sections.len());
@@ -255,7 +255,7 @@ pub fn read_raw(data: &[u8]) -> Result<RawFile, Gr2Error> {
     })
 }
 
-/// GFX-GR2-3.2: member types.
+/// Member types (GFX-GR2-3.2).
 pub mod member {
     pub const END: u32 = 0;
     pub const INLINE: u32 = 1;
@@ -281,7 +281,7 @@ pub mod member {
     pub const EMPTY_REFERENCE: u32 = 22;
 }
 
-/// GFX-GR2-3.1: a member of a type definition.
+/// A member of a type definition (GFX-GR2-3.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub kind: u32,
@@ -330,7 +330,7 @@ impl RawFile {
         Ok(rest[..end].iter().map(|&b| char::from(b)).collect())
     }
 
-    /// GFX-GR2-3.1: the members of the type definition at `at`.
+    /// The members of the type definition at `at` (GFX-GR2-3.1).
     pub fn members(&self, at: Ref) -> Result<Vec<Member>, Gr2Error> {
         let mut members = Vec::new();
         let mut record = at;
@@ -364,7 +364,7 @@ impl RawFile {
         }
     }
 
-    /// GFX-GR2-3.2: bytes one member takes in an object.
+    /// Bytes one member takes in an object (GFX-GR2-3.2).
     pub fn member_size(&self, m: &Member) -> Result<u32, Gr2Error> {
         use member::*;
         let one = match m.kind {

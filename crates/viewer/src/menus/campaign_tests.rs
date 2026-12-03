@@ -37,10 +37,10 @@ fn install() -> Option<(s2_assets::GameDir, RuleSet, Texts)> {
     Some((dir, rules, texts))
 }
 
-/// CAM-1.3c (Q-1055 answered): the book's title is the map's name looked
-/// up in the interface texts, in capitals: `campaign01` gives MISSION 1 (as
-/// the original's picture), `MP_2P_Storm_Coast` Coastal Storm; a lesson
-/// without a key shows its name. With the install's texts where it is set.
+/// CAM-1.3c: the book's title is the map's name looked up in the interface
+/// texts, in capitals: `campaign01` gives MISSION 1 (as the original's
+/// picture), `MP_2P_Storm_Coast` Coastal Storm; a lesson without a key shows
+/// its name. With the install's texts where it is set.
 // spec: CAM-1.3c
 #[test]
 fn the_book_title_is_the_maps_text() {
@@ -62,9 +62,9 @@ fn the_book_title_is_the_maps_text() {
     }
 }
 
-/// UI-GAME-4.4 (Q-1053 answered): the headquarters' military page's row
-/// names are the soldier settlers' names, entries of the install's texts
-/// (the interface reads `info.txt` for them). Skipped without `S2_GAME_DIR`.
+/// UI-GAME-4.4: the headquarters' military page's row names are the soldier
+/// settlers' names, entries of the install's texts (the interface reads
+/// `info.txt` for them). Skipped without `S2_GAME_DIR`.
 // spec: UI-GAME-4.4
 #[test]
 fn the_rank_names_are_in_the_install_texts() {
@@ -240,13 +240,12 @@ fn mission_one_victory_opens_mission_two() {
     assert_eq!(ui.book, None);
 }
 
-/// CAM-1.3c (T18; E-cam-012, E-trace-028): the book dialog on 1024 x 768:
-/// the frame `uiBriefing` (0, 0, 728 x 568) 1:1 at the centred corner (148,
-/// 100); the arrows at (210, 430) and (300, 430), the previous one off on
-/// the first page; the label `1/2`; CONTINUE at (190, 465). CAM-3.6: a
-/// campaign defeat is the book without CONTINUE, arrows or label, with EXIT
-/// MAP at (190, 487).
-// spec: CAM-1.3c (T18), CAM-3.6, CAM-3.6b
+/// CAM-1.3c (CAM T18): the book dialog on 1024 x 768: the frame `uiBriefing`
+/// (0, 0, 728 x 568) 1:1 at the centred corner (148, 100); the arrows at (210,
+/// 430) and (300, 430), the previous one off on the first page; the label
+/// `1/2`; CONTINUE at (190, 465). CAM-3.6: a campaign defeat is the book
+/// without CONTINUE, arrows or label, with EXIT MAP at (190, 487).
+// spec: CAM-1.3c (CAM T18), CAM-3.6, CAM-3.6b
 #[test]
 fn the_book_dialog_at_its_places() {
     let texts = Texts::parse("!CONTINUE\tCONTINUE\n!EXIT MAP\tExit map\n");
@@ -296,7 +295,7 @@ fn the_book_dialog_at_its_places() {
 
 // CAM T6: the headquarters gone on a prepared world: the defeat screen,
 // nothing recorded, mission 2 stays locked and the main menu follows.
-// spec: CAM-3.2, CAM-3.6, CAM-4.2 (T6)
+// spec: CAM-3.2, CAM-3.6, CAM-4.2 (CAM T6)
 #[test]
 fn mission_one_defeat_records_nothing() {
     let Some((dir, rules, texts)) = install() else {
@@ -411,9 +410,9 @@ fn every_mission_starts_with_its_briefing_and_goal() {
         // The next page, then CONTINUE closes it and the game goes on.
         assert_eq!(enabled(&panel[0], &MenuAction::BookPage(1)), Some(true));
         assert_eq!(ui.close_book(), None);
-        // UI-GAME-2.4 (E-trace-028): the panel's target line, no
-        // `(VICTORY)` before the portal; CAM-3.1a: every mission plays with
-        // target 4, missions 4 to 10 too.
+        // UI-GAME-2.4: the panel's target line, no `(VICTORY)` before the
+        // portal; CAM-3.1a: every mission plays with target 4, missions 4 to 10
+        // too.
         let goal = goal_panel(&game.world, &rules, &texts);
         let line = "!MissionTarget: Reach the portal";
         assert!(shows(&goal, texts.get(line)), "{name}: {:?}", shown(&goal));
@@ -528,11 +527,11 @@ fn the_expedition_lesson_asks_for_the_expedition_tab() {
     assert_eq!(expects(0x05, &Action::BuildingTab(9)), Some(false));
 }
 
-/// CAM-5.3c (Q-100 b in part, E-cam-011): the build menu's SelectPage steps
-/// (0x15, 0x25, 0x48, 0x4b) take only the medium buildings tab, and a wrong
-/// click shows `T01_ERROR_SelectStreetIcon`; other steps' wrong clicks show
+/// CAM-5.3c (Q-100 b in part): the build menu's SelectPage steps (0x15, 0x25,
+/// 0x48, 0x4b) take only the medium buildings tab, and a wrong click shows
+/// `T01_ERROR_SelectStreetIcon`; other steps' wrong clicks show
 /// `T01_ERROR_SelectMarkedButton`.
-// spec: CAM-5.3c (T19)
+// spec: CAM-5.3c (CAM T19)
 #[test]
 fn a_page_step_takes_only_the_medium_tab() {
     use crate::menus::campaign::{expects, wrong_click_error};
@@ -544,17 +543,16 @@ fn a_page_step_takes_only_the_medium_tab() {
         assert_eq!(wrong_click_error(step), "T01_ERROR_SelectStreetIcon");
     }
     assert_eq!(wrong_click_error(0x10), "T01_ERROR_SelectMarkedButton");
-    // T19b (E-cam-014): the harbour's page choice (5) is a page step too.
+    // CAM T19b: the harbour's page choice (5) is a page step too.
     assert_eq!(wrong_click_error(0x05), "T01_ERROR_SelectStreetIcon");
 }
 
-/// CAM-5.3c (Q-100 b, E-cam-011; stand-ins row 6): every step takes its one
-/// control by its number: the flag menu's build-road button at the
-/// SelectCreateStreet steps, its call-geologist button at 0x3c (no other
-/// command, no closing), the bar's construction-view button at 0x1e and
-/// 0x33 and its economy button at 0x19 (not another dialog), the button's
-/// click and not its key (SPACE, L).
-// spec: CAM-5.3c (T19, T19b)
+/// CAM-5.3c (Q-100 b; stand-ins row 6): every step takes its one control by its
+/// number: the flag menu's build-road button at the SelectCreateStreet steps,
+/// its call-geologist button at 0x3c (no other command, no closing), the bar's
+/// construction-view button at 0x1e and 0x33 and its economy button at 0x19
+/// (not another dialog), the button's click and not its key (SPACE, L).
+// spec: CAM-5.3c (CAM T19, T19b)
 #[test]
 fn each_step_takes_its_one_control_by_its_number() {
     use crate::menus::campaign::{expects, Tutorial};
@@ -596,11 +594,11 @@ fn each_step_takes_its_one_control_by_its_number() {
     assert_eq!(t.step, 0x1f);
 }
 
-/// CAM-5.2a (E-trace-028): an explaining step's window is the game menu's
-/// frame at the top near the middle with Cancel (190, 376) and Continue
-/// (190, 401); a step that waits for a click is the production window's
-/// frame at the top right, 5 px from the edge, with Cancel (289, 167), and a
-/// wrong click's error stands in red under the text.
+/// CAM-5.2a: an explaining step's window is the game menu's frame at the top
+/// near the middle with Cancel (190, 376) and Continue (190, 401); a step that
+/// waits for a click is the production window's frame at the top right, 5 px
+/// from the edge, with Cancel (289, 167), and a wrong click's error stands in
+/// red under the text.
 // spec: CAM-5.2a, CAM-5.3
 #[test]
 fn the_tutorial_windows_two_forms() {
@@ -633,12 +631,12 @@ fn the_tutorial_windows_two_forms() {
     assert!(red, "the error in red");
 }
 
-/// UI-GAME-1.4 (T67, E-ui-052): a click on another field than the marked
-/// one sets `T01_ERROR_SelectMarkedPosition`; it is drawn in the tutorial's
-/// panel in pure red, `light_system` (not outlined), with nothing filled
-/// behind it; setting it plays `uiCancel` once, and the text is gone 5.0 s
-/// later. A free game's refused command shows no text.
-// spec: UI-GAME-1.4 (T67)
+/// UI-GAME-1.4 (UI-GAME T67): a click on another field than the marked one sets
+/// `T01_ERROR_SelectMarkedPosition`; it is drawn in the tutorial's panel in
+/// pure red, `light_system` (not outlined), with nothing filled behind it;
+/// setting it plays `uiCancel` once, and the text is gone 5.0 s later. A free
+/// game's refused command shows no text.
+// spec: UI-GAME-1.4 (UI-GAME T67)
 #[test]
 fn the_tutorials_red_text() {
     use crate::ui::widgets::Font;
@@ -762,12 +760,12 @@ fn two_player_world() -> s2_sim::World {
     s2_sim::World::new_game(1, terrain, rules, &setup)
 }
 
-// CAM-3.6a (T20a, E-cam-015): the end screen's rows from (140, 190), 25 px
-// apart: "Player #n:" at x 140 in its player's colour (E-trace-032), the
-// human's name at 230, Team n at 400, the
-// player's own result at 500; the result VICTORY or DEFEAT on (374, 110);
+// CAM-3.6a (CAM T20a): the end screen's rows from (140, 190), 25 px apart:
+// "Player
+// #n:" at x 140 in its player's colour, the human's name at 230, Team n at 400,
+// the player's own result at 500; the result VICTORY or DEFEAT on (374, 110);
 // the title the map's name's text centred on (374, 74).
-// spec: CAM-3.6a (T20a), CAM-1.3c
+// spec: CAM-3.6a (CAM T20a), CAM-1.3c
 #[test]
 fn the_end_screens_rows_stand_in_four_columns() {
     let world = two_player_world();
@@ -792,7 +790,7 @@ fn the_end_screens_rows_stand_in_four_columns() {
     };
     assert_eq!(at("Player #1:"), [[140.0, 190.0]]);
     assert_eq!(at("Player #2:"), [[140.0, 215.0]]);
-    // E-trace-032: each label in its player's colour.
+    // Each label in its player's colour.
     let colour = |text: &str| {
         panel.widgets.iter().find_map(|w| match w {
             Widget::Text {
@@ -814,10 +812,10 @@ fn the_end_screens_rows_stand_in_four_columns() {
     assert!(shown(&panel).iter().any(|t| t == "MP_2P_STORM_COAST"));
 }
 
-// CAM-3.6a (T20b, Q-1057): the human in slot 1, computer players in slots
-// 2 and 4, slot 3 closed: three rows closed up at y 190, 215 and 240,
-// numbered #1, #2 and #4; the computer players named with `!AI`.
-// spec: CAM-3.6a (T20b)
+// CAM-3.6a (CAM T20b): the human in slot 1, computer players in slots 2 and 4,
+// slot 3 closed: three rows closed up at y 190, 215 and 240, numbered #1, #2
+// and #4; the computer players named with `!AI`.
+// spec: CAM-3.6a (CAM T20b)
 #[test]
 fn the_end_screen_names_computer_players_ai() {
     let n = 40 * 40;
@@ -875,13 +873,12 @@ fn the_end_screen_names_computer_players_ai() {
     assert_eq!(at("KI"), [[230.0, 215.0], [230.0, 240.0]]);
 }
 
-// CAM-3.6c (T20a, E-cam-015): the defeat screen on the book: the book's
-// title, DEFEAT, the lost text in the text box at (150, 120), the lost
-// picture, only EXIT MAP at CONTINUE's place (190, 465); no page arrows,
-// page label or CONTINUE.
-// spec: CAM-3.6c (T20a), CAM-1.3c
+// CAM-3.6c (CAM T20a): the defeat screen on the book: the book's title, DEFEAT,
+// the lost text in the text box at (150, 120), the lost picture, only EXIT MAP
+// at CONTINUE's place (190, 465); no page arrows, page label or CONTINUE.
+// spec: CAM-3.6c (CAM T20a), CAM-1.3c
 #[test]
-fn t20a_the_defeat_screen_is_the_book_with_exit_map_only() {
+fn the_defeat_screen_is_the_book_with_exit_map_only() {
     let texts = Texts::parse("!DEFEAT\tDEFEAT\n!You have lost the Map!\tYou have lost the Map!\n");
     let book = Book {
         picture: Some("ui_briefing_screen_lost".into()),
@@ -918,11 +915,11 @@ fn t20a_the_defeat_screen_is_the_book_with_exit_map_only() {
     )));
 }
 
-// CAM-1.3c (T19a, E-cam-013): a missing text key gives the key itself, so a
-// lesson without a key of its name shows its map name in capitals.
-// spec: CAM-1.3c (T19a)
+// CAM-1.3c (CAM T19a): a missing text key gives the key itself, so a lesson
+// without a key of its name shows its map name in capitals.
+// spec: CAM-1.3c (CAM T19a)
 #[test]
-fn t19a_a_lesson_without_a_key_shows_its_map_name() {
+fn a_lesson_without_a_key_shows_its_map_name() {
     let texts = Texts::parse("tutorial01\tTutorial 1\n");
     assert_eq!(
         book_title(&texts, "tutorial01").to_uppercase(),
@@ -936,15 +933,15 @@ fn t19a_a_lesson_without_a_key_shows_its_map_name() {
     }
 }
 
-// CAM-5.3c (T19b, E-cam-014): the dialogs' steps take one control each: the
-// shipyard's switch (2), the building window's close (3), the harbour's
-// expedition tab (5), its start button (6), its close (7), the attack button
-// (0x18), the economy dialog's military tab (0x1a) and its close (0x1b); a
-// wrong click on a page-choice step (5, 0x1a) shows the street-icon error,
-// on the others the marked-button error.
-// spec: CAM-5.3c (T19b)
+// CAM-5.3c (CAM T19b): the dialogs' steps take one control each: the shipyard's
+// switch (2), the building window's close (3), the harbour's expedition tab
+// (5), its start button (6), its close (7), the attack button (0x18), the
+// economy dialog's military tab (0x1a) and its close (0x1b); a wrong click on a
+// page-choice step (5, 0x1a) shows the street-icon error, on the others the
+// marked-button error.
+// spec: CAM-5.3c (CAM T19b)
 #[test]
-fn t19b_each_dialog_step_takes_its_one_control() {
+fn each_dialog_step_takes_its_one_control() {
     use crate::ui::widgets::Global;
     let p = PlayerId(0);
     let at = (10, 10);
@@ -1017,10 +1014,10 @@ fn three_players() -> s2_sim::World {
     s2_sim::World::new_game(1, terrain, rules, &setup)
 }
 
-// CAM-3.6a (E-trace-032, seen): a free game won with `INeedSomeHelp` (CAM-3.7)
-// shows VICTORY and the target's text, but the cheat marks no player won:
-// the human's row has no VICTORY, nor have the computer players still in the
-// game (the result column at x 500 is empty).
+// CAM-3.6a (seen): a free game won with `INeedSomeHelp` (CAM-3.7) shows VICTORY
+// and the target's text, but the cheat marks no player won: the human's row has
+// no VICTORY, nor have the computer players still in the game (the result
+// column at x 500 is empty).
 // spec: CAM-3.6a, CAM-3.7
 #[test]
 fn after_the_cheat_no_row_shows_victory() {
@@ -1056,11 +1053,11 @@ fn after_the_cheat_no_row_shows_victory() {
         .all(|w| !matches!(w, Widget::Text { at, .. } if at[0] == 500.0)));
 }
 
-// CAM-3.6a (E-trace-032, seen): the end screen's Statistics button opens the
-// ordinary statistics window (UI-GAME-8.5a) over the end screen, which stays
-// behind it: the window takes a click where it lies over the end screen's
-// buttons; elsewhere the end screen's buttons are reached; a window open
-// before the end screen lies under it.
+// CAM-3.6a (seen): the end screen's Statistics button opens the ordinary
+// statistics window (UI-GAME-8.5a) over the end screen, which stays behind it:
+// the window takes a click where it lies over the end screen's buttons;
+// elsewhere the end screen's buttons are reached; a window open before the end
+// screen lies under it.
 // spec: CAM-3.6a, UI-GAME-8.5a
 #[test]
 fn statistics_open_over_the_end_screen() {
@@ -1152,7 +1149,7 @@ fn statistics_open_over_the_end_screen() {
 /// UI-GAME-11.1 (Q-1068, T66): the name a find carries, `Scholar`, is
 /// "Geologist" in the install's English name table. Skipped without
 /// `S2_GAME_DIR`.
-// spec: UI-GAME-11.1 (T66)
+// spec: UI-GAME-11.1 (UI-GAME T66)
 #[test]
 fn the_geologists_name_is_in_the_install_texts() {
     let Some((_, _, texts)) = install() else {
@@ -1161,10 +1158,10 @@ fn the_geologists_name_is_in_the_install_texts() {
     assert_eq!(texts.name(crate::ui::game::GEOLOGIST_NAME), "Geologist");
 }
 
-// UI-GAME-4.3 (E-trace-033, seen): a building's window closes by itself when
-// the building is taken: it stays only while its field holds a building of
-// the local player (here player 0's headquarters; player 1's, as a taken
-// building would be, and an empty field close it).
+// UI-GAME-4.3 (seen): a building's window closes by itself when the building is
+// taken: it stays only while its field holds a building of the local player
+// (here player 0's headquarters; player 1's, as a taken building would be, and
+// an empty field close it).
 // spec: UI-GAME-4.3
 #[test]
 fn a_taken_buildings_window_closes() {
@@ -1184,12 +1181,12 @@ fn a_taken_buildings_window_closes() {
     assert!(!crate::ui::building_window_stays(&world, (20, 20)));
 }
 
-// CAM-3.6a (T20c, E-trace-033, seen): on a defeat the end screen's CONTINUE
-// is disabled but keeps its label's colour: its bar is the end screen's,
-// drawn with the normal face darkened to about 55/77 of its values, no
-// hover, no click; Statistics and EXIT MAP on the same bar, enabled. Other
-// disabled dialog bars keep the pressed face and the grey label.
-// spec: CAM-3.6a (T20c), UI-MENU-1.4
+// CAM-3.6a (CAM T20c, seen): on a defeat the end screen's CONTINUE is disabled
+// but keeps its label's colour: its bar is the end screen's, drawn with the
+// normal face darkened to about 55/77 of its values, no hover, no click;
+// Statistics and EXIT MAP on the same bar, enabled. Other disabled dialog bars
+// keep the pressed face and the grey label.
+// spec: CAM-3.6a (CAM T20c), UI-MENU-1.4
 #[test]
 fn a_disabled_continue_keeps_its_label() {
     use crate::ui::render::bar_look;

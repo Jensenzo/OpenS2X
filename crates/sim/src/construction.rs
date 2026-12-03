@@ -9,30 +9,31 @@
 //! workers there.
 
 use crate::float::Bits;
+use crate::grid::direction::{FLAG_DIRECTION, NORTH_EAST, SOUTH_WEST};
 use std::collections::BTreeSet;
 
 use crate::grid::{self, Point};
 use crate::{movement, BuildingSize, BuildingType, PlayerId, Rejection, SettlerJob, Tick, World};
 
-/// ECO-HQ-4.3: levelling progress per step, added to an f32 (TOOL-trace's
-/// `levelled`, FMT-SAV's `VillageBulldozing`), so six steps sum to
-/// 1.0199999 and the third reads 0.50999999.
+/// Levelling progress per step, added to an f32 (TOOL-trace's `levelled`,
+/// FMT-SAV's `VillageBulldozing`), so six steps sum to 1.0199999 and the third
+/// reads 0.50999999 (ECO-HQ-4.3).
 const LEVELLING_STEP: f32 = 0.17;
-/// ECO-HQ-4.3: levelling is complete at 1.0.
+/// Levelling is complete at 1.0 (ECO-HQ-4.3).
 pub(crate) const LEVELLING_DONE: f32 = 1.0;
-/// ECO-HQ-4.6: a work unit is one work step at each of the four
-/// construction positions.
+/// A work unit is one work step at each of the four construction positions
+/// (ECO-HQ-4.6).
 const STEPS_PER_UNIT: u32 = 4;
-/// ECO-HQ-4.6b: lattice steps of the approach walk, north-east.
+/// Lattice steps of the approach walk, north-east (ECO-HQ-4.6b).
 const APPROACH_STEPS: u32 = 3;
-/// FMT-SAV-3.5a (e, Q-1037): a saved constructor's first number at step 13
-/// is the approach's leg: this one on the way out, 2 on the way back.
+/// A saved constructor's first number at step 13 is the approach's leg: this
+/// one on the way out, 2 on the way back (FMT-SAV-3.5a e).
 const APPROACH_OUT: u32 = 1;
-/// ECO-HQ-4.8: samples within this many lattice steps of the levelled
-/// field's sample take the building field's height.
+/// Samples within this many lattice steps of the levelled field's sample take
+/// the building field's height (ECO-HQ-4.8).
 const LEVELLED_SAMPLES: u32 = 2;
-/// ECO-HQ-4.8a: a new site's height is the mean of the fields within this
-/// distance of it.
+/// A new site's height is the mean of the fields within this distance of it
+/// (ECO-HQ-4.8a).
 const SITE_MEAN_RADIUS: u32 = 2;
 
 /// A leveller at work on a site (ECO-HQ-4.3).
@@ -41,7 +42,7 @@ const SITE_MEAN_RADIUS: u32 = 2;
 /// (`docs/api.md`); this type may change in any release.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leveller {
-    /// SIM-START-4.2: the settler's object number.
+    /// The settler's object number (SIM-START-4.2).
     pub number: u32,
     /// Ticks left of the bulldoze action; 0 when none is running
     /// (ECO-WORK-2.1).
@@ -51,8 +52,8 @@ pub struct Leveller {
     pub walker: crate::movement::Walker,
 }
 
-/// ECO-HQ-4.3: the site's direction counter starts at direction 2.
-const FIRST_LEVEL_DIRECTION: u8 = 2;
+/// The site's direction counter starts at direction 2 (ECO-HQ-4.3).
+const FIRST_LEVEL_DIRECTION: u8 = SOUTH_WEST;
 
 /// The builder of a site (ECO-HQ-4.4).
 ///
@@ -60,7 +61,7 @@ const FIRST_LEVEL_DIRECTION: u8 = 2;
 /// (`docs/api.md`); this type may change in any release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Builder {
-    /// SIM-START-4.2: the settler's object number.
+    /// The settler's object number (SIM-START-4.2).
     pub number: u32,
     /// Decrements done in the current work unit (ECO-HQ-4.6a: 221 a unit).
     pub unit_ticks: u32,
@@ -69,17 +70,17 @@ pub struct Builder {
     /// Ticks of the current unit so far (TRN-FREE-5.5c).
     pub clock: u32,
     /// The unit's tick at which each of the four work steps starts, after
-    /// the walk to its construction position (ECO-HQ-4.6); [`NOT_YET`]
-    /// until that walk has ended (ECO-HQ-4.6b step 4, T24).
+    /// the walk to its construction position (ECO-HQ-4.6); `NOT_YET` until that
+    /// walk has ended (ECO-HQ-4.6b step 4).
     pub starts: [u32; 4],
     /// TRN-MOVE-2.5: his walk under way or last walked (an approach leg or
     /// a unit's walk between positions).
     pub walk: movement::LatticeWalk,
     /// The height sample the builder stands on, during a unit the one it
-    /// started on; `None` until its first walk, when it stands on the
-    /// site's flag (Q-125).
+    /// started on; `None` until its first walk, when it stands on the site's
+    /// flag.
     pub at: Option<Point>,
-    /// ECO-HQ-4.6b: where the builder is before a unit.
+    /// Where the builder is before a unit (ECO-HQ-4.6b).
     pub approach: Approach,
 }
 
@@ -103,8 +104,8 @@ pub enum Approach {
     Choose,
 }
 
-/// TRN-FREE-6.4b (T33): a builder's approach walk under way: its start, its
-/// far point, the ticks of its two legs and the ticks walked.
+/// A builder's approach walk under way: its start, its far point, the ticks of
+/// its two legs and the ticks walked (TRN-FREE-6.4b).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ApproachLeft {
     pub from: Point,
@@ -179,7 +180,7 @@ pub fn work_schedule(frame: u32, main: u32, unit: u32, worth: u32) -> (u32, u32)
 }
 
 /// ECO-HQ-4.6, 4.7: the remaining work (frame, main), each 1 at the start,
-/// after `done` decrements, counted as [`work_schedule`] counts them. For
+/// after `done` decrements, counted as `work_schedule` counts them. For
 /// the view only (GFX-OBJ-2.6: the site's pieces and the rising house); the
 /// game state keeps the whole decrement count.
 pub fn remaining_work(frame: u32, main: u32, unit: u32, worth: u32, done: u32) -> (f32, f32) {
@@ -248,26 +249,26 @@ fn schedule(kind: &BuildingType, construct_ticks: u32) -> (u32, (u32, u32)) {
 }
 
 impl crate::Rules {
-    /// ECO-CAT-1.6, 2: the ticks of builder work a building type takes (the
-    /// frame done after the first number of decrements, the building after
-    /// the second), excluding walking and levelling.
+    /// The ticks of builder work a building type takes (the frame done after
+    /// the first number of decrements, the building after the second),
+    /// excluding walking and levelling (ECO-CAT-1.6, 2).
     pub fn construction_work_ticks(&self, building_type: u32) -> Option<(u32, u32)> {
         let kind = self.building_types.iter().find(|t| t.id == building_type)?;
         Some(schedule(kind, self.settings.construct_ticks).1)
     }
 }
 
-/// ECO-HQ-4.1: a building under construction.
+/// A building under construction (ECO-HQ-4.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConstructionSite {
     pub size: BuildingSize,
-    /// ECO-HQ-4.2: whether the site had to be levelled.
+    /// Whether the site had to be levelled (ECO-HQ-4.2).
     pub levelling_needed: bool,
     /// ECO-HQ-4.3: levelling progress, an f32 kept as its bits (0.17 a
     /// step); complete at 1.0. [`ConstructionSite::levelling`] reads it.
     pub levelling_bits: u32,
-    /// ECO-HQ-4.3: the site's direction counter, the neighbour the current
-    /// levelling step levels: 2, 3, 4, 5, 0, 1.
+    /// The site's direction counter, the neighbour the current levelling step
+    /// levels: 2, 3, 4, 5, 0, 1 (ECO-HQ-4.3).
     pub level_direction: u8,
     pub leveller: Option<Leveller>,
     pub builder: Option<Builder>,
@@ -278,20 +279,20 @@ pub struct ConstructionSite {
     pub delivered: Vec<(u32, u32)>,
     /// Materials lying at the site, not used yet.
     pub on_site: Vec<(u32, u32)>,
-    /// ECO-HQ-4.6a: decrements of remaining work done so far, one per tick
-    /// of work.
+    /// Decrements of remaining work done so far, one per tick of work
+    /// (ECO-HQ-4.6a).
     pub work_done: u32,
-    /// [`work_schedule`]: the frame is done after `frame_end` decrements,
+    /// `work_schedule`: the frame is done after `frame_end` decrements,
     /// the building after `work_total`.
     pub frame_end: u32,
     pub work_total: u32,
     /// Decrements of one work unit (221).
     pub unit_ticks: u32,
-    /// ECO-REQ-1.2, 1.3: a leveller or builder has been sent and is on its
-    /// way.
+    /// A leveller or builder has been sent and is on its way (ECO-REQ-1.2,
+    /// 1.3).
     pub leveller_on_way: bool,
     pub builder_on_way: bool,
-    /// ECO-REQ-4.1: the material orders have been filed.
+    /// The material orders have been filed (ECO-REQ-4.1).
     pub orders_filed: bool,
 }
 
@@ -431,7 +432,7 @@ impl ConstructionSite {
         needed.saturating_sub(count_of(lying, good))
     }
 
-    /// ECO-HQ-4.3: the levelling progress, 0 to 1 and a little more.
+    /// The levelling progress, 0 to 1 and a little more (ECO-HQ-4.3).
     pub fn levelling(&self) -> f32 {
         f32::from_bits(self.levelling_bits)
     }
@@ -546,8 +547,8 @@ impl ConstructionSite {
 }
 
 impl World {
-    /// ECO-HQ-4.2: levelling is needed for medium, large and harbour
-    /// buildings whose field differs in height from one of its neighbours.
+    /// Levelling is needed for medium, large and harbour buildings whose field
+    /// differs in height from one of its neighbours (ECO-HQ-4.2).
     pub(crate) fn needs_levelling(&self, at: Point, size: BuildingSize) -> bool {
         let levelled_size = matches!(
             size,
@@ -563,7 +564,7 @@ impl World {
                 .any(|n| self.terrain.height_at(n) != height)
     }
 
-    /// ECO-HQ-4.1: the site of the building just placed on `at`.
+    /// The site of the building just placed on `at` (ECO-HQ-4.1).
     pub(crate) fn start_construction(&mut self, at: Point) {
         let building = *self.building_at(at).expect("a building on the site");
         let kind = self
@@ -583,8 +584,8 @@ impl World {
         }
     }
 
-    /// ECO-HQ-4.1: the construction of a building of type `kind` and size
-    /// class `size` on `at`.
+    /// The construction of a building of type `kind` and size class `size` on
+    /// `at` (ECO-HQ-4.1).
     pub(crate) fn new_site(
         &self,
         at: Point,
@@ -621,18 +622,18 @@ impl World {
         self.sites.get(&at)
     }
 
-    /// ECO-PLACE-5.3 (T16, T17): the fields whose map decorations a site, or
-    /// a start castle in the first update, has removed from the world. They
-    /// stay removed when the site is torn down before it is finished.
+    /// ECO-PLACE-5.3: the fields whose map decorations a site, or a start
+    /// castle in the first update, has removed from the world. They stay
+    /// removed when the site is torn down before it is finished.
     pub fn decorations_cleared(&self) -> &BTreeSet<Point> {
         &self.decorations_cleared
     }
 
-    /// ECO-PLACE-5.3 (T16): of the site's or building's footprint fields on
-    /// `at` and its flag field, those whose map decorations are gone (all
-    /// of them once its site, or as a start castle the first update, has
-    /// cleared them; none while a levelled site's leveller is still on his
-    /// way, before the first update or where nothing stands).
+    /// ECO-PLACE-5.3: of the site's or building's footprint fields on `at` and
+    /// its flag field, those whose map decorations are gone (all of them once
+    /// its site, or as a start castle the first update, has cleared them; none
+    /// while a levelled site's leveller is still on his way, before the first
+    /// update or where nothing stands).
     pub fn decoration_cleared_fields(&self, at: Point) -> Vec<Point> {
         let size = match (self.site(at), self.building_at(at)) {
             (Some(site), _) => site.size,
@@ -645,18 +646,18 @@ impl World {
             .collect()
     }
 
-    /// ECO-PLACE-5.3: a site's footprint fields and its flag field.
+    /// A site's footprint fields and its flag field (ECO-PLACE-5.3).
     fn decoration_fields(&self, at: Point, size: BuildingSize) -> Vec<Point> {
         let mut fields = self.footprint_of(at, size);
-        if let Some(flag) = self.terrain.neighbour(at, 1) {
+        if let Some(flag) = self.terrain.neighbour(at, FLAG_DIRECTION) {
             fields.push(flag);
         }
         fields
     }
 
-    /// ECO-PLACE-5.3 (T16): the site on `at` removes the map decorations of
-    /// its footprint and flag fields, for good: with its placement when it
-    /// needs no levelling, else as its leveller arrives.
+    /// The site on `at` removes the map decorations of its footprint and flag
+    /// fields, for good: with its placement when it needs no levelling, else as
+    /// its leveller arrives (ECO-PLACE-5.3).
     pub(crate) fn clear_decorations(&mut self, at: Point) {
         let Some(size) = self.sites.get(&at).map(|s| s.size) else {
             return;
@@ -665,9 +666,9 @@ impl World {
         self.decorations_cleared.extend(fields);
     }
 
-    /// ECO-PLACE-5.3 (T17, Q-295): in the first update the buildings placed
-    /// finished at the start (the castles) remove the map decorations of
-    /// their footprint and flag fields, as a site does.
+    /// In the first update the buildings placed finished at the start (the
+    /// castles) remove the map decorations of their footprint and flag fields,
+    /// as a site does (ECO-PLACE-5.3).
     pub(crate) fn clear_start_decorations(&mut self) {
         let start: Vec<(Point, BuildingSize)> = self.buildings().map(|b| (b.at, b.size)).collect();
         for (at, size) in start {
@@ -686,7 +687,7 @@ impl World {
     pub fn builder_pose(&self, at: Point) -> Option<BuilderPose> {
         let site = self.sites.get(&at)?;
         let builder = site.builder?;
-        let flag = self.terrain.neighbour(at, 1).unwrap_or(at);
+        let flag = self.terrain.neighbour(at, FLAG_DIRECTION).unwrap_or(at);
         let here = builder.at.unwrap_or_else(|| grid::field_sample(flag));
         if !builder.in_unit {
             // ECO-HQ-4.6b step 2 (GFX-OBJ-2.6d): waiting for material he
@@ -750,11 +751,10 @@ impl World {
     /// toward zero) of the six samples around its direction-1 neighbour, in
     /// ring order, using values already changed. Water, Coast and ElevationBlocked are not
     /// recomputed. Returns the fields whose placement is recomputed: those
-    /// within 3 of `field` (through [`World::changed`]'s radius 2).
-    /// TRN-MOVE-2.1a (T14): a height near `field` is about to change: every
-    /// settler's and carrier's walk ordered and not yet stepping keeps the
-    /// heights of its first step as they are now (those at its order: none
-    /// changed since, or they were kept then).
+    /// within 3 of `field` (through [`World::changed`]'s radius 2). TRN-MOVE-2.1a: a
+    /// height near `field` is about to change: every settler's and carrier's walk ordered
+    /// and not yet stepping keeps the heights of its first step as they are now (those at
+    /// its order: none changed since, or they were kept then).
     fn keep_first_step_heights(&mut self, field: Point) {
         let terrain = &self.terrain;
         let keep = |w: &mut crate::movement::Walker| {
@@ -784,9 +784,9 @@ impl World {
         }
         if !self.terrain.samples.is_empty() {
             for sample in grid::ring(center, LEVELLED_SAMPLES + 1, columns, rows) {
-                // Q-271: the six samples around the one a step from P in
-                // direction 1, reached from P by one step in each direction
-                // 0 .. 5 in turn (the last is P), those inside the map.
+                // The six samples around the one a step from P in direction 1,
+                // reached from P by one step in each direction 0 .. 5 in turn
+                // (the last is P), those inside the map.
                 let mut at = (sample.0 as i32, sample.1 as i32);
                 let (mut sum, mut count) = (0i64, 0i64);
                 for dir in grid::Direction::ALL {
@@ -872,9 +872,9 @@ impl World {
             // ECO-HQ-4.2a: levelled (progress 1) by the first building update,
             // which goes on to the frame part.
             self.sites.get_mut(&at).expect("a site").levelling_bits = LEVELLING_DONE.bits();
-            // MIL-UPG-2.2a (T9): an upgrade's update does one part: this one
-            // marks the levelling; the builder request is the next. The
-            // orders' tick (T10): its material orders are filed in this one.
+            // MIL-UPG-2.2a: an upgrade's update does one part: this one marks
+            // the levelling; the builder request is the next. The orders' tick
+            // (T10): its material orders are filed in this one.
             if self.upgrades.contains_key(&at) {
                 self.file_site_orders(at);
                 return;
@@ -902,9 +902,9 @@ impl World {
         }
     }
 
-    /// ECO-REQ-4.1: the site on `at` orders every material unit once, as
-    /// soon as levelling is complete: in the leveller's last step (T29),
-    /// else in the site's first update.
+    /// The site on `at` orders every material unit once, as soon as levelling
+    /// is complete: in the leveller's last step (T29), else in the site's first
+    /// update (ECO-REQ-4.1).
     pub(crate) fn file_site_orders(&mut self, at: Point) {
         let Some(site) = self.sites.get(&at) else {
             return;
@@ -950,9 +950,9 @@ impl World {
         self.clear_decorations(at);
     }
 
-    /// ECO-HQ-4.3a (Q-247): the leveller's walk from one field to the next
-    /// is the settlers' free walk: one step to a neighbour, else the free
-    /// walk's route with its draws (TRN-FREE-3.2a).
+    /// The leveller's walk from one field to the next is the settlers' free
+    /// walk: one step to a neighbour, else the free walk's route with its draws
+    /// (ECO-HQ-4.3a, TRN-FREE-3.2a).
     fn leveller_path(&mut self, from: Point, to: Point) -> Vec<Point> {
         self.free_walk(from, to, 0).unwrap_or_else(|| vec![to])
     }
@@ -1015,9 +1015,9 @@ impl World {
                 None,
                 leveller.number,
             );
-            // ECO-REQ-4.1 (T29): the site files its material orders in this
-            // last step, so the matching of this tick sees them; the builder
-            // request comes in its next update (ECO-REQ-1.3).
+            // ECO-REQ-4.1: the site files its material orders in this last
+            // step, so the matching of this tick sees them; the builder request
+            // comes in its next update (ECO-REQ-1.3).
             self.file_site_orders(at);
             return;
         }
@@ -1037,6 +1037,7 @@ impl World {
     /// the remaining work falls once (ECO-HQ-4.6a); the next unit is chosen
     /// in the tick after the previous one ended. ECO-REQ-0.2: in the
     /// constructors' list of the settlers' part.
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn build(&mut self, at: Point) {
         let (plank, stone) = (self.plank, self.stone);
         let Some(snapshot) = self.sites.get(&at).and_then(|s| s.builder) else {
@@ -1048,8 +1049,8 @@ impl World {
         let mut builder = snapshot;
         let speed = self.settings.settler_speed;
         if !builder.in_unit {
-            // Step 2: the approach, out and back; TRN-MOVE-2.5 (T14): each
-            // step's rate from the heights when it starts.
+            // Step 2: the approach, out and back; TRN-MOVE-2.5: each step's
+            // rate from the heights when it starts.
             match builder.approach {
                 Approach::Pending => {
                     // T28: a walk out with no step (he stands on its far
@@ -1076,8 +1077,7 @@ impl World {
                     if !back && builder.walk.is_done(&self.terrain) {
                         // The out leg has ended: the walk back is ordered,
                         // from where it ended (its far point; a save's walk
-                        // out, Q-1037: its target) to the flag field's
-                        // sample.
+                        // out, its target) to the flag field's sample.
                         let (_, _, flag_sample) = self.approach_points(at, builder.at);
                         let out = builder.walk.to;
                         builder.walk =
@@ -1127,12 +1127,11 @@ impl World {
         let action = self.settings.construct_ticks;
         let tick = builder.clock;
         builder.clock += 1;
-        // TRN-FREE-5.5, ECO-HQ-4.6b step 4 (T24): the walk to position i is
-        // ordered in the tick after the unit was chosen, each later one in
-        // the tick after the action before; its steps' rates are those of
-        // the heights when each starts (TRN-MOVE-2.5); the action starts in
-        // the tick the walk ends, one tick after the order for a walk with
-        // no step (Q-125).
+        // TRN-FREE-5.5, ECO-HQ-4.6b step 4: the walk to position i is ordered
+        // in the tick after the unit was chosen, each later one in the tick
+        // after the action before; its steps' rates are those of the heights
+        // when each starts (TRN-MOVE-2.5); the action starts in the tick the
+        // walk ends, one tick after the order for a walk with no step.
         if let Some(i) = builder.starts.iter().position(|&s| s == NOT_YET) {
             let ordered = if i == 0 {
                 1
@@ -1140,7 +1139,7 @@ impl World {
                 builder.starts[i - 1] + action
             };
             if tick == ordered {
-                let flag = self.terrain.neighbour(at, 1).unwrap_or(at);
+                let flag = self.terrain.neighbour(at, FLAG_DIRECTION).unwrap_or(at);
                 let from = match i {
                     0 => builder.at.unwrap_or_else(|| grid::field_sample(flag)),
                     _ => samples[i - 1],
@@ -1185,19 +1184,19 @@ impl World {
         }
     }
 
-    /// FMT-SAV-3.5a (e, Q-1033 answered 2026-11-08 c): the builder of a
-    /// save's site in a running unit (`step` 10, ECO-HQ-4.6b step 4) with
-    /// `ordered` (c) construction positions ordered so far and `left` (r)
-    /// ticks left of the current step's action: he is at, or walking to,
-    /// position c - 1. r = the action's length: walking there; 0 < r below
-    /// it: working there, r decrements left (the first in the first tick
-    /// after the load), then the walk to position c (after position 3 the
-    /// extra decrement and the unit's end, 4.6a); r = 0: the step is over,
-    /// the next update orders that walk or ends the unit. The unit's material
-    /// is taken. The earlier steps' start ticks are made up (as if each walk
-    /// between positions took one tick), and a walk to a position starts from
-    /// the one before (its progress is not read, Q-257 e). `None` for c = 0
-    /// (no walk ordered yet) or past 4, or r above the action's length.
+    /// FMT-SAV-3.5a (e): the builder of a save's site in a running unit (`step`
+    /// 10, ECO-HQ-4.6b step 4) with `ordered` (c) construction positions
+    /// ordered so far and `left` (r) ticks left of the current step's action:
+    /// he is at, or walking to, position c - 1. r = the action's length:
+    /// walking there; 0 < r below it: working there, r decrements left (the
+    /// first in the first tick after the load), then the walk to position c
+    /// (after position 3 the extra decrement and the unit's end, 4.6a); r = 0:
+    /// the step is over, the next update orders that walk or ends the unit. The
+    /// unit's material is taken. The earlier steps' start ticks are made up (as
+    /// if each walk between positions took one tick), and a walk to a position
+    /// starts from the one before (its progress is not read, Q-257 e). `None`
+    /// for c = 0 (no walk ordered yet) or past 4, or r above the action's
+    /// length.
     pub(crate) fn resumed_unit(
         &self,
         at: Point,
@@ -1214,7 +1213,7 @@ impl World {
         // walk on (or makes the extra decrement after position 3).
         let done = action - left;
         let samples = self.construction_samples(at);
-        let flag = self.terrain.neighbour(at, 1).unwrap_or(at);
+        let flag = self.terrain.neighbour(at, FLAG_DIRECTION).unwrap_or(at);
         let flag_sample = grid::field_sample(flag);
         let mut builder = Builder::arrived(number);
         builder.in_unit = true;
@@ -1244,20 +1243,19 @@ impl World {
         Some(builder)
     }
 
-    /// FMT-SAV-3.5a (e, 2026-11-09, Q-257): the site's builder on a walk on
-    /// the fine lattice goes on with it from the saved point and progress,
-    /// the running step at its saved rate (TRN-MOVE-2.5). Before a unit
-    /// (step 13, the approach) `first` is the approach's leg (Q-1037): on
-    /// the way back (2) the walk ends at its target, the flag field's sample,
-    /// where he then chooses his first unit in the same tick (ECO-HQ-4.6b
-    /// step 3); on the way out (1) its end orders the walk back to the flag
-    /// field's sample (step 2), and he chooses when that ends; in a
-    /// unit, walking to a construction position (step 10, r = 55), it is the
-    /// walk [`Self::resumed_unit`] ordered, to the same position from the
-    /// same start (to position 0: from where he stood before the unit, on
-    /// position 3 after an earlier one). False when the saved walk is not
-    /// the straight lattice line from its start to its target (TRN-FREE-5.1),
-    /// or not that unit's walk.
+    /// FMT-SAV-3.5a (e, Q-257): the site's builder on a walk on the fine
+    /// lattice goes on with it from the saved point and progress, the running
+    /// step at its saved rate (TRN-MOVE-2.5). Before a unit (step 13, the
+    /// approach) `first` is the approach's leg: on the way back (2) the walk
+    /// ends at its target, the flag field's sample, where he then chooses his
+    /// first unit in the same tick (ECO-HQ-4.6b step 3); on the way out (1) its
+    /// end orders the walk back to the flag field's sample (step 2), and he
+    /// chooses when that ends; in a unit, walking to a construction position
+    /// (step 10, r = 55), it is the walk [`Self::resumed_unit`] ordered, to the
+    /// same position from the same start (to position 0: from where he stood
+    /// before the unit, on position 3 after an earlier one). False when the
+    /// saved walk is not the straight lattice line from its start to its target
+    /// (TRN-FREE-5.1), or not that unit's walk.
     pub(crate) fn resume_builder_walk(
         &mut self,
         at: Point,
@@ -1329,10 +1327,10 @@ impl World {
         legs[0].2 + legs[1].2
     }
 
-    /// TRN-FREE-6.4b (T34, Q-286): the site's builder's work walk from one
-    /// construction position to the next, if one is under way (ECO-HQ-4.6b
-    /// step 4): the walk with the steps it has walked, its progress and the
-    /// rate of the step in progress.
+    /// The site's builder's work walk from one construction position to the
+    /// next, if one is under way (ECO-HQ-4.6b step 4): the walk with the steps
+    /// it has walked, its progress and the rate of the step in progress
+    /// (TRN-FREE-6.4b).
     pub(crate) fn work_walk_left(&self, at: Point) -> Option<movement::LatticeWalk> {
         let builder = self.sites.get(&at)?.builder?;
         if !builder.in_unit {
@@ -1344,8 +1342,8 @@ impl World {
         }
     }
 
-    /// TRN-FREE-6.4b (T33): the site's builder's approach walk, if one is
-    /// under way (ECO-HQ-4.6b step 2).
+    /// TRN-FREE-6.4b: the site's builder's approach walk, if one is under way
+    /// (ECO-HQ-4.6b step 2).
     pub(crate) fn approach_left(&self, at: Point) -> Option<ApproachLeft> {
         let builder = self.sites.get(&at)?.builder?;
         if builder.in_unit {
@@ -1384,12 +1382,12 @@ impl World {
     /// its far point 3 lattice steps in direction 5 from the sample of the
     /// field he stands on, and its end, the flag field's sample.
     fn approach_points(&self, at: Point, from: Option<Point>) -> (Point, Point, Point) {
-        let flag = self.terrain.neighbour(at, 1).unwrap_or(at);
+        let flag = self.terrain.neighbour(at, FLAG_DIRECTION).unwrap_or(at);
         let flag_sample = grid::field_sample(flag);
         let here = from.unwrap_or(flag_sample);
         let (columns, rows) = self.terrain.sample_size();
         let mut out = grid::field_sample(grid::sample_field_truncating(here));
-        let north_east = grid::Direction::new(5).expect("direction 5");
+        let north_east = grid::Direction::new(NORTH_EAST).expect("a direction");
         for _ in 0..APPROACH_STEPS {
             out = grid::neighbour(out, north_east, columns, rows).unwrap_or(out);
         }
@@ -1413,21 +1411,21 @@ impl World {
         ]
     }
 
-    /// TRN-FREE-5.5a, 5.5b: the four construction positions (height
-    /// samples) of the building on `at`: the sample of its flag field plus
-    /// the owner's tribe's offset for each index, no odd-row correction.
+    /// The four construction positions (height samples) of the building on
+    /// `at`: the sample of its flag field plus the owner's tribe's offset for
+    /// each index, no odd-row correction (TRN-FREE-5.5a, 5.5b).
     pub fn construction_samples(&self, at: Point) -> [Point; 4] {
         let building = self.building_at(at).expect("a building");
         let tribe = self.tribe(building.owner);
-        // MIL-UPG-2.3a (T7): an upgrade's builder works at the positions of
-        // the type the building keeps until completion, not the target's.
+        // MIL-UPG-2.3a: an upgrade's builder works at the positions of the type
+        // the building keeps until completion, not the target's.
         let offsets = self
             .building_types
             .get(&building.building_type)
             .map_or([(0, 0); 4], |t| {
                 t.construction_positions[usize::from(tribe.min(2))]
             });
-        let flag = self.terrain.neighbour(at, 1).unwrap_or(at);
+        let flag = self.terrain.neighbour(at, FLAG_DIRECTION).unwrap_or(at);
         let (c, r) = grid::field_sample(flag);
         let (columns, rows) = self.terrain.sample_size();
         offsets.map(|(x, y)| {
@@ -1438,8 +1436,8 @@ impl World {
         })
     }
 
-    /// ECO-HQ-4.7: the builder is released and goes home, and the building
-    /// is finished.
+    /// The builder is released and goes home, and the building is finished
+    /// (ECO-HQ-4.7).
     fn finish_building(&mut self, at: Point) {
         self.finish_building_after(at, 0);
     }
@@ -1448,13 +1446,13 @@ impl World {
     /// the tick `delay` ticks after this one (the tick after his step's
     /// action, which he works to its end).
     fn finish_building_after(&mut self, at: Point, delay: Tick) {
-        // TRN-FREE-6.4a (T24): from the sample he stands on, back to the
-        // point of the site's flag, then home over the roads.
+        // TRN-FREE-6.4a: from the sample he stands on, back to the point of the
+        // site's flag, then home over the roads.
         let stand = self.builder_pose(at).map(|pose| pose.sample());
         let site = self.sites.remove(&at).expect("a site");
         let owner = self.building_at(at).expect("a site's building").owner;
         if let Some(builder) = site.builder {
-            let flag = self.terrain.neighbour(at, 1).unwrap_or(at);
+            let flag = self.terrain.neighbour(at, FLAG_DIRECTION).unwrap_or(at);
             let builder_role = self.roles.builder;
             let id = self.send_home_after_steps(owner, builder_role, flag, stand, builder.number);
             if let Some(Some(s)) = id.map(|id| &mut self.settlers[id]) {
@@ -1462,14 +1460,12 @@ impl World {
                     *begun += delay;
                 }
             }
-            // MIL-UPG-1.2, 2.4 (T8): linked to the construction until his
-            // release.
+            // MIL-UPG-1.2, 2.4: linked to the construction until his release.
             self.builder_links.insert(at, self.tick + delay);
         }
         if self.upgrades.contains_key(&at) {
-            // MIL-UPG-2.4 (T8): the type changes in the building's update
-            // once no builder is linked (`update_buildings`), at once when
-            // none is.
+            // MIL-UPG-2.4: the type changes in the building's update once no
+            // builder is linked (`update_buildings`), at once when none is.
             if !self.builder_links.contains_key(&at) {
                 let to = self.upgrades.remove(&at).expect("an upgrade");
                 self.change_building_type(at, to);
@@ -1543,7 +1539,7 @@ impl World {
         let site = self.sites.get_mut(&at).expect("a site");
         if workers {
             if site.levelling_needed && !site.levelled() && site.leveller.is_none() {
-                let flag = self.terrain.neighbour(at, 1).unwrap_or(at);
+                let flag = self.terrain.neighbour(at, FLAG_DIRECTION).unwrap_or(at);
                 // SIM-START-4.2: a settler made.
                 let number = self.new_number();
                 self.leveller_arrives(at, flag, number);
@@ -1639,7 +1635,7 @@ mod tests {
     // them cleared.
     // spec: ECO-PLACE-5.3 (ECO-PLACE T16)
     #[test]
-    fn t16_sites_clear_their_decorations() {
+    fn sites_clear_their_decorations() {
         let at = (7, 7);
         let flag = flat(16, 16).neighbour(at, 1).unwrap();
         let mut world = site_world(flat(16, 16));
@@ -1681,7 +1677,7 @@ mod tests {
     // back (not measured: the spec's "removed from the world").
     // spec: ECO-PLACE-5.3 (ECO-PLACE T16)
     #[test]
-    fn t16_a_removed_site_leaves_its_decorations_gone() {
+    fn a_removed_site_leaves_its_decorations_gone() {
         let at = (7, 7);
         let flag = flat(16, 16).neighbour(at, 1).unwrap();
         let mut world = site_world(flat(16, 16));
@@ -1706,7 +1702,7 @@ mod tests {
         assert_eq!(copy.decorations_cleared(), world.decorations_cleared());
     }
 
-    // UI-GAME-11.1, T33: a finished building gives its owner the misc
+    // UI-GAME-11.1, UI-GAME T33: a finished building gives its owner the misc
     // message "Building constructed" at its field, naming its type.
     #[test]
     fn finished_building_message() {
@@ -1732,9 +1728,9 @@ mod tests {
     // to the direction-2 neighbour); then every neighbour has the site's
     // height. The supply command comes before the buildings' update, so the
     // first walk advances in the command's tick already.
-    // spec: ECO-HQ-4.2, ECO-HQ-4.3, ECO-HQ-4.3a (T6), ECO-HQ-4.8a
+    // spec: ECO-HQ-4.2, ECO-HQ-4.3, ECO-HQ-4.3a (ECO-HQ T6), ECO-HQ-4.8a
     #[test]
-    fn t6_levelling() {
+    fn levelling_takes_six_steps_with_a_walk_before_each() {
         let (mut world, at) = uneven_sawmill_site();
         let site = world.site(at).unwrap();
         assert!(!site.levelled());
@@ -1764,7 +1760,8 @@ mod tests {
     // nothing is drawn, then or later; the site levels its neighbours in the
     // order 2, 3, 4, 5, 0, 1; between the steps he walks one field (23 ticks
     // on the level) and bulldozes 55.
-    // spec: ECO-HQ-4.3, ECO-HQ-4.3a (T21, T22, T-level-2, T-level-3, T-level-4)
+    // spec: ECO-HQ-4.3, ECO-HQ-4.3a (ECO-HQ T21, T22, T-level-2, T-level-3,
+    // T-level-4)
     #[test]
     fn levelling_draws_nothing_and_follows_the_counter() {
         for burnt in [0, 1, 2, 3, 4, 5] {
@@ -1808,12 +1805,12 @@ mod tests {
         }
     }
 
-    // ECO-HQ-4.3 (T21): each step adds 0.17 to the site's levelling
+    // ECO-HQ-4.3 (ECO-HQ T21): each step adds 0.17 to the site's levelling
     // progress, an f32 (TOOL-trace's `levelled`, FMT-SAV's
-    // `VillageBulldozing`): the third step reads 0.50999999, just below
-    // 0.51, so the trace row is 509 (the original's rows of trace ticks 732
-    // to 809), and the sixth, 1.0199999, completes it.
-    // spec: ECO-HQ-4.3 (T21, T-level-2)
+    // `VillageBulldozing`): the third step reads 0.50999999, just below 0.51,
+    // so the trace row is 509 (the original's rows of trace ticks 732 to 809),
+    // and the sixth, 1.0199999, completes it.
+    // spec: ECO-HQ-4.3 (ECO-HQ T21, T-level-2)
     #[test]
     fn levelling_progress_is_a_float32_sum() {
         let (mut world, at) = uneven_sawmill_site();
@@ -1845,9 +1842,9 @@ mod tests {
     }
 
     // ECO-HQ T7: a small building needs no levelling.
-    // spec: ECO-HQ-4.2 (T7)
+    // spec: ECO-HQ-4.2 (ECO-HQ T7)
     #[test]
-    fn t7_small_buildings_need_no_levelling() {
+    fn small_buildings_need_no_levelling() {
         let at = (7, 7);
         let mut terrain = flat(16, 16);
         set_height(&mut terrain, at, 300);
@@ -1886,7 +1883,7 @@ mod tests {
     // decrements, with the approach walk and the one-tick steps of
     // ECO-HQ-4.6b.
     #[test]
-    fn t8_building_time() {
+    fn building_time() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         assert_eq!(building(&mut world, SAWMILL, at), Ok(()));
@@ -1942,10 +1939,10 @@ mod tests {
         ));
     }
 
-    // ECO-HQ-4.6b steps 3 and 4 (E-trace-005, builder 90202 at the hunter's
-    // site, trace ticks 842 and 843): in the tick the first unit is chosen
-    // he stands on the flag field's sample; in the next the walk to position
-    // 0 starts there at progress 0. The next unit starts from position 3.
+    // ECO-HQ-4.6b steps 3 and 4 (builder 90202 at the hunter's site, trace
+    // ticks 842 and 843): in the tick the first unit is chosen he stands on the
+    // flag field's sample; in the next the walk to position 0 starts there at
+    // progress 0. The next unit starts from position 3.
     // spec: ECO-HQ-4.6b, TRN-FREE-5.5
     #[test]
     fn the_first_units_walk_starts_on_the_flag_sample() {
@@ -1986,7 +1983,7 @@ mod tests {
     // position 1 slows the walk there.
     // spec: ECO-HQ-4.6b (ECO-HQ T24), TRN-MOVE-2.5
     #[test]
-    fn t24_a_units_walk_takes_the_heights_when_it_starts() {
+    fn a_units_walk_takes_the_heights_when_it_starts() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         let kind = world.building_types.get_mut(&SAWMILL).unwrap();
@@ -2018,7 +2015,7 @@ mod tests {
     // 110, the frame done at 221, main 0.504545 at 332.
     // spec: ECO-HQ-4.7, GFX-OBJ-2.6 (GFX-OBJ T3b)
     #[test]
-    fn t3b_progress() {
+    fn progress_after_k_decrements() {
         let left = |k| remaining_work(1, 1, 221, 220, k);
         assert_eq!(left(0), (1.0, 1.0));
         let (frame, main) = left(110);
@@ -2037,7 +2034,7 @@ mod tests {
     // time (TRN-FREE-5.1), each step's float32 progress growing by 0.09 a
     // tick on the level with the excess carried (TRN-MOVE-2.5: 12 ticks to
     // the first sample, 0.08 into the second), and his field stays the flag
-    // field (E-trace-002 trace ticks 291 to 359).
+    // field (the first recording, trace ticks 291 to 359).
     // spec: ECO-HQ-4.6b, TRN-FREE-5.1, TRN-MOVE-2.5
     #[test]
     fn waiting_builder_walks_out_and_back() {
@@ -2099,9 +2096,9 @@ mod tests {
 
     // ECO-HQ T9: with only the planks the frame is built, then the builder
     // waits until a stone comes.
-    // spec: ECO-HQ-4.5, ECO-HQ-4.7 (T9)
+    // spec: ECO-HQ-4.5, ECO-HQ-4.7 (ECO-HQ T9)
     #[test]
-    fn t9_waits_for_material() {
+    fn waits_for_material() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         assert_eq!(building(&mut world, SAWMILL, at), Ok(()));
@@ -2144,7 +2141,7 @@ mod tests {
     // position 0 of 0 ticks.
     // spec: ECO-HQ-4.6a, ECO-HQ-4.6b, TRN-FREE-5.5 (T16, T17)
     #[test]
-    fn t16_t17_approach_unit_and_first_step() {
+    fn approach_unit_and_first_step() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         assert_eq!(building(&mut world, SAWMILL, at), Ok(()));
@@ -2171,7 +2168,7 @@ mod tests {
     // fall n ticks after it was ordered.
     // spec: ECO-HQ-4.6a, TRN-FREE-5.3 (T17)
     #[test]
-    fn t17_walk_to_position_zero() {
+    fn walk_to_position_zero() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         // Position 0 two lattice steps from the flag's sample (23 ticks,
@@ -2195,9 +2192,9 @@ mod tests {
 
     // ECO-HQ T18: after a unit that ended in E, the next material is taken
     // in E + 1 and the walk to position 0 is ordered in E + 2.
-    // spec: ECO-HQ-4.6b (T18)
+    // spec: ECO-HQ-4.6b (ECO-HQ T18)
     #[test]
-    fn t18_next_unit_follows_the_end_of_the_previous() {
+    fn next_unit_follows_the_end_of_the_previous() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         assert_eq!(building(&mut world, SAWMILL, at), Ok(()));
@@ -2219,9 +2216,9 @@ mod tests {
     // ECO-HQ T19: without material the approach repeats, in the tick after
     // each failed choice; a unit starts at the first choice from the arrival
     // of the material on.
-    // spec: ECO-HQ-4.6b, ECO-HQ-4.5 (T19)
+    // spec: ECO-HQ-4.6b, ECO-HQ-4.5 (ECO-HQ T19)
     #[test]
-    fn t19_approach_repeats_until_material_is_there() {
+    fn approach_repeats_until_material_is_there() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         assert_eq!(building(&mut world, SAWMILL, at), Ok(()));
@@ -2238,14 +2235,14 @@ mod tests {
         assert_eq!(chosen, start + 137);
     }
 
-    // ECO-HQ T28 (4.6b step 2, a walk out with no step; E-trace-040 builder
-    // 90888): a builder standing on the approach's far point (the flag
+    // ECO-HQ T28 (4.6b step 2, a walk out with no step; the chinese recording's
+    // builder 90888): a builder standing on the approach's far point (the flag
     // sample + (1, 3), a chinese position 3) with no material on site: the
     // empty walk out is ordered in T and ends in T + 1, the walk back is
     // ordered in T + 1 and first moves in T + 2.
-    // spec: ECO-HQ-4.6b (T28)
+    // spec: ECO-HQ-4.6b (ECO-HQ T28)
     #[test]
-    fn t28_a_walk_out_with_no_step_takes_a_tick() {
+    fn a_walk_out_with_no_step_takes_a_tick() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         assert_eq!(building(&mut world, SAWMILL, at), Ok(()));
@@ -2352,9 +2349,9 @@ mod tests {
     // ECO-HQ T11: a hut with 2 planks: unit 1 takes a plank when it starts,
     // the frame completes in unit 1's last tick, the building in unit 2's
     // last tick (442 work ticks).
-    // spec: ECO-HQ-4.5, ECO-HQ-4.6, ECO-HQ-4.7 (T11)
+    // spec: ECO-HQ-4.5, ECO-HQ-4.6, ECO-HQ-4.7 (ECO-HQ T11)
     #[test]
-    fn t11_hut_work() {
+    fn hut_work() {
         let at = (7, 7);
         let mut world = site_world(flat(16, 16));
         assert_eq!(building(&mut world, HUT_2, at), Ok(()));
@@ -2377,9 +2374,9 @@ mod tests {
     // ECO-HQ T12: a levelling step sets the 19 samples within 2 lattice
     // steps of the neighbour's sample to the site's height; the ring at 3
     // is averaged; ElevationBlocked and Water stay as they were.
-    // spec: ECO-HQ-4.8 (T12)
+    // spec: ECO-HQ-4.8 (ECO-HQ T12)
     #[test]
-    fn t12_levelling_heights() {
+    fn levelling_heights() {
         let at = (7, 7);
         let mut terrain = flat(16, 16);
         let (columns, rows) = terrain.sample_size();
@@ -2413,9 +2410,9 @@ mod tests {
     // the first step is still rated level (0.045, the heights at the
     // order); the walk's next step and a walk ordered after the change see
     // the new heights.
-    // spec: TRN-MOVE-2.1a (T14), TRN-MOVE-1.3
+    // spec: TRN-MOVE-2.1a (TRN-MOVE T14), TRN-MOVE-1.3
     #[test]
-    fn t14_the_first_step_is_rated_at_the_order() {
+    fn the_first_step_is_rated_at_the_order() {
         let mut world = site_world(flat(16, 16));
         let (from, ahead) = ((5, 8), (5, 7));
         let settler = world.dying_settler(P0, 0, from, 7);

@@ -174,7 +174,7 @@ pub fn distance(side: f32, fov: f32) -> f32 {
 /// picture is the one taken when the window was built; the camera stays on
 /// while the window is open only because a new view's pipelines may take a
 /// few frames to be ready.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn aim(
     mut commands: Commands,
     viewer: Res<crate::game::Viewer>,
