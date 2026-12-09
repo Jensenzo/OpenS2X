@@ -36,7 +36,9 @@ close the program is to the original; it is never the source of a rule.
 - A rule is cited in one form, whole: `TRN-CARRY-2.4`. Not `2.4` alone and not
   `CARRY-2.4`.
 - A test case of a spec is cited with its spec: `TRN-CARRY T37`. In program code
-  only where no numbered rule says the same.
+  only where no numbered rule says the same. Within one line the spec is named
+  once: `TRN-CARRY T37, T38` and `TRN-CARRY-2.4 (T37)`. `scripts/style-check.py`
+  counts a case number with no spec before it in its line.
 - Every test names what it checks in its tag, `// spec: TRN-CARRY-2.4`, or says
   `// spec: none (what it checks)` (`scripts/spec-coverage.py`).
 
@@ -87,6 +89,8 @@ players must not use, in their `clippy.toml`.
 A function that has to break a limit carries `#[expect(clippy::too_many_lines)]`
 or the like, never `allow`: an `expect` becomes an error once it is no longer
 needed. Do not add one to new code to get it past the check.
+`scripts/style-check.py` counts the `too_many_lines` and `too_many_arguments`
+exceptions, and their number may only go down.
 
 ## Commits
 

@@ -126,18 +126,18 @@ every machine.
 
 | Directory | Job | Main parts |
 |---|---|---|
-| `app/` | the program: command-line options and usage, the Bevy app with its plugins and system order, the game folder | `mod.rs` (`run`), `options.rs` |
+| `app/` | the program: command-line options and usage, the Bevy app with its plugins and system order, the game folder | `mod.rs` (`run`, the start's steps), `options.rs`, `systems.rs` (the systems' order) |
 | `game/` | the running game: the viewer's state, the game clock and the step of the world with its computer players, loading a map or save | `mod.rs`, `load.rs`, `names.rs` |
 | `input/` | the 2D view's hover and camera keys, the 2D/3D switch, the debug mode's keyboard editing | `mod.rs`, `edit.rs` |
 | `render/` | drawing: the 3D view (`view3d/`: materials, scene build, camera and picking, overlays, objects, movers, building animations), terrain, models (`models3d/`), textures, colours, world geometry (`world3d/`), the 2D map view (`scene.rs`, `view2d.rs`, `terrain.rs`), the ship window's view, shaders | |
 | `world/` | scene building: what the 3D view draws from the simulation (`scene3d/`: objects, movers, streets), decorations, roads, ware stacks, carried items, ships | |
 | `animation/` | clips, poses and skinning, which clip a settler plays, object animations | |
 | `ui/` | the in-game interface (`game/`: context dialogs, building windows, global dialogs, HUD), widgets, drawing of the UI, the debug panels (`economy.rs`, `military.rs`, `info.rs`) | |
-| `menus/` | main menu and setup pages (`menu/`), campaign and tutorial, the settings file | |
+| `menus/` | main menu and setup pages (`menu/`), campaign and tutorial (`campaign/`: book, end screens, tutorial), the settings file | |
 | `extend/` | the extension points a project built on the program uses (`docs/extending.md`) | `mod.rs` (`Extensions`) |
 | `audio/` | sound playback and sound definitions | |
 | `films/` | the films and subtitles | |
-| `tools/` | the play harness (`play/`), colour probe, model view, screenshots and `--compare`, the `--scene` set-ups | |
+| `tools/` | the play harness (`play/`, its scripts in `play/scripts/`), colour probe, model view, screenshots and `--compare`, the `--scene` set-ups | |
 
 The viewer is one crate. Splitting it would make the state its parts share
 (`Viewer`, the model library, the interface's state) a public API between them;

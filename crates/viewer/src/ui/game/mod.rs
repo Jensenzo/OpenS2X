@@ -19,10 +19,12 @@ use std::collections::HashMap;
 
 use s2_assets::lang::Texts;
 use s2_sim::grid::Point;
-use s2_sim::{BuildingSize, Command, Placement, PlayerId, World};
+use s2_sim::{BuildingSize, Placement, PlayerId, World};
 
+use crate::ui::military;
+use crate::ui::widgets::{self, Focus, Input};
 use crate::ui::widgets::{
-    Action, Atlas, Font, Global, Hover, Panel, PanelId, Rect, SliderKind, Widget, HEADING, WHITE,
+    Action, Atlas, Font, Global, Hover, HudButton, Panel, PanelId, Rect, Widget,
 };
 
 /// A building type as the menus show it.
@@ -264,7 +266,7 @@ pub struct GameUi {
     /// The tick road building was started in, until the route exists.
     pub road_since: Option<u64>,
     /// UI-GAME-1.4: a refused action's reason and when it goes (seconds); not
-    /// drawn (only the tutorial shows red text, T67).
+    /// drawn (only the tutorial shows red text, UI-GAME T67).
     pub error: Option<(String, f64)>,
     /// CAM-3.2: a notice and when it goes (seconds).
     pub notice: Option<(String, f64)>,
@@ -276,7 +278,7 @@ pub struct GameUi {
     /// SND-4.1, UI-GAME-12.2: the text input that has the keys;
     /// UI-MENU-5.3: its caret (characters left of it) and the caret's look
     /// this draw (`.` on every other draw).
-    pub input: Option<crate::ui::widgets::Input>,
+    pub input: Option<Input>,
     pub caret: usize,
     pub caret_dot: bool,
     /// UI-GAME-12.1: the creation number of the building the , (0) and the
@@ -401,8 +403,8 @@ pub struct StatsMenuOpened {
 
 impl GameUi {
     /// The input with the keys, with its caret (UI-MENU-5.3).
-    pub fn focus(&self) -> Option<crate::ui::widgets::Focus> {
-        self.input.map(|input| crate::ui::widgets::Focus {
+    pub fn focus(&self) -> Option<Focus> {
+        self.input.map(|input| Focus {
             input,
             caret: self.caret,
             dot: self.caret_dot,
@@ -410,16 +412,8 @@ impl GameUi {
     }
 }
 
-/// UI-GAME-12.1: the building the . (`military`) or , key jumps to, from the
-/// key's cursor `cursor` (the creation number of the building it last jumped
-/// to). The list is all the player's buildings in creation order; the press
-/// starts at the cursor's building (with no cursor the player's first) and
-/// takes the first later one, wrapping to the list's start (the cursor's own
-/// building last), that is finished and of the key's types: barracks, guard
-/// house, tower and fortress (not the watchtower or the catapult), or
-/// headquarters, storehouse and harbour. `back` (SHIFT) walks the other way.
-/// `None` when the cursor's building is gone or nothing qualifies: the press
-/// only clears the cursor.
+/// The building the . (`military`) or , key jumps to from the key's cursor
+/// `cursor`; `None` when the press only clears the cursor (UI-GAME-12.1).
 pub fn next_jump(
     world: &World,
     player: PlayerId,
@@ -427,6 +421,16 @@ pub fn next_jump(
     cursor: Option<u32>,
     back: bool,
 ) -> Option<(Point, u32)> {
+    // UI-GAME-12.1: the building the . (`military`) or , key jumps to, from the
+    // key's cursor `cursor` (the creation number of the building it last jumped
+    // to). The list is all the player's buildings in creation order; the press
+    // starts at the cursor's building (with no cursor the player's first) and
+    // takes the first later one, wrapping to the list's start (the cursor's own
+    // building last), that is finished and of the key's types: barracks, guard
+    // house, tower and fortress (not the watchtower or the catapult), or
+    // headquarters, storehouse and harbour. `back` (SHIFT) walks the other way.
+    // `None` when the cursor's building is gone or nothing qualifies: the press
+    // only clears the cursor.
     let mut list: Vec<&s2_sim::Building> =
         world.buildings().filter(|b| b.owner == player).collect();
     list.sort_unstable_by_key(|b| b.serial);
@@ -492,7 +496,7 @@ pub struct Ctx<'a> {
     pub posted_messages: &'a [s2_sim::Message],
     /// The ships' names, and the text input that has the keys (UI-GAME-4.5).
     pub ship_names: &'a std::collections::BTreeMap<usize, String>,
-    pub focus: Option<crate::ui::widgets::Focus>,
+    pub focus: Option<Focus>,
     /// The statistics page's span option (UI-GAME-8.5a).
     pub statistics_span: u8,
     /// The player portraits released on the statistics page (UI-GAME-8.5f).
@@ -561,7 +565,7 @@ pub fn hud(ctx: &Ctx) -> Panel {
             Hover::Swap([sx, 352]),
             [x, y],
             Some(ctx.t(key)),
-            Action::Hud(i as u8 + 1),
+            Action::Hud(HudButton::BAR[i]),
             i != 7,
         );
     }
@@ -692,7 +696,7 @@ fn frame_title(p: &mut Panel, ctx: &Ctx, title: &str, width: f32, close: Action)
         title.to_uppercase(),
         Font::Big,
         [width / 2.0, 14.0],
-        crate::ui::widgets::TITLE,
+        widgets::TITLE,
     );
     p.button(
         Atlas::Elements3,
@@ -849,9 +853,7 @@ pub fn chat_line(ctx: &Ctx, line: &str) -> Panel {
             rgba: [1.0, 1.0, 1.0, 1.0],
         });
     } else {
-        let focus = ctx
-            .focus
-            .filter(|f| f.input == crate::ui::widgets::Input::Chat);
+        let focus = ctx.focus.filter(|f| f.input == Input::Chat);
         let caret = focus.map_or(line.chars().count(), |f| f.caret.min(line.chars().count()));
         let left: String = line.chars().take(caret).collect();
         let right: String = line.chars().skip(caret).collect();
@@ -925,7 +927,7 @@ fn context_on_field(world: &World, player: PlayerId, field: Point) -> Option<Con
         if b.owner == player {
             return Some(Context::Building { at: field, tab: 9 });
         }
-        if crate::ui::military::attackable(world, player, field) {
+        if military::attackable(world, player, field) {
             // UI-GAME-5.2a: every opening builds the dialog afresh, the slider
             // at 1 (all soldiers) and strong first.
             let (share, strong) = ATTACK_OPENING;

@@ -56,7 +56,7 @@ impl World {
                     if settler.carrying.is_some() {
                         self.hold_join(settler.number);
                     }
-                    // T35: his walk out starts in the tick the ware is
+                    // ECO-REQ T35: his walk out starts in the tick the ware is
                     // admitted; there is no fixed wait at the door (usually
                     // t + 2: the bar raised at t + 1, admitted at t + 2).
                     settler.walker = self.walker_leaving(warehouse.at, vec![flag]);

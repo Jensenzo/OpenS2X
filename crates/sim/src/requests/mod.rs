@@ -328,7 +328,7 @@ impl World {
 
     /// One tick of the buildings of all players in one pass, then the one
     /// request queue (ECO-REQ-0.1).
-    pub(crate) fn update_players(&mut self) {
+    pub(crate) fn update_players(&mut self, ruins_before: usize) {
         // The set of buildings does not change while they are updated (only
         // commands add or remove them, and removals are skipped below). The
         // game's one building list is in creation order: by object number.
@@ -340,6 +340,9 @@ impl World {
             .collect();
         buildings.sort_unstable();
         self.update_buildings(buildings.into_iter().map(|(_, at)| at).collect());
+        // MIL-CON-4.1a, ECO-REQ-0.2: the ruins burn down after the buildings,
+        // before the request queue and the settlers.
+        self.burn_ruins(ruins_before);
         self.process_requests();
     }
 
@@ -387,8 +390,6 @@ impl World {
         self.update_search(at);
         // MIL-SOL, MIL-PROM, TER-2.1
         self.update_military_building(at);
-        // MIL-CON-5.2
-        self.update_catapult(at);
         let index = self.terrain.index(at);
         let building = self.buildings[index].as_mut().expect("a building");
         // ECO-OUT-3.11: every 600 ticks productivity falls by 0.05; the count

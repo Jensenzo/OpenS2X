@@ -168,11 +168,63 @@ fn ship_docks_skip_blocked_water() {
     assert_eq!(docks, [ring[5]]);
 }
 
-// T1: the ship starts Idle, searches, and docks at the harbour. SHIP-2.7 (SHIP
-// T17): its route start cleared its last port position; docked, it is the
+// SHIP T43 (SHIP-1.2, the start first): the docking-place walk tests the
+// ring's start field (3 steps in direction 4) first, then the field after each
+// of the 18 steps, and does not test the start again; with the start and the
+// field after the first step both Water, the start becomes the docking place.
+// spec: SHIP-1.2 (SHIP T43)
+#[test]
+fn ship_t43_the_dock_walk_tests_its_start_first() {
+    let mut terrain = flat(40, 30);
+    let at = (20, 15);
+    let ring = grid::ring(at, 3, 40, 30);
+    let start = ring[17];
+    for f in [start, ring[0]] {
+        set(&mut terrain, f, state::WATER);
+    }
+    let mut w = world(terrain);
+    harbour(&mut w, P0, at);
+    let docks: Vec<Point> = w
+        .harbour_at(at)
+        .unwrap()
+        .docks
+        .iter()
+        .map(|d| d.field)
+        .collect();
+    assert_eq!(docks, [start]);
+}
+
+// SHIP T44 (SHIP-2.1, ECO-FOOD-7.3b): a finished ship starts on the water
+// field it was started over, not on a Water field searched again around its
+// Coast field.
+// spec: SHIP-2.1 (SHIP T44), ECO-FOOD-7.3b
+#[test]
+fn ship_t44_the_ship_starts_on_its_water_field() {
+    let mut w = sea_world();
+    let water_around = |w: &World, coast| -> Vec<Point> {
+        grid::ring(coast, 1, 40, 30)
+            .into_iter()
+            .filter(|&f| w.terrain().has(f, state::WATER))
+            .collect()
+    };
+    let coast = [(13, 10), (13, 11)]
+        .into_iter()
+        .find(|&c| water_around(&w, c).len() > 1)
+        .expect("a Coast field with two Water neighbours");
+    let water = water_around(&w, coast);
+    let s = ship(&mut w, P0, coast);
+    w.ships[s].water = Some(water[water.len() - 1]);
+    w.ships[s].vessel.launched = false;
+    w.step();
+    assert!(w.ships()[s].vessel.launched);
+    assert_eq!(w.ships()[s].vessel.walker.at, water[water.len() - 1]);
+}
+
+// SHIP T1: the ship starts Idle, searches, and docks at the harbour. SHIP-2.7 (SHIP
+// SHIP T17): its route start cleared its last port position; docked, it is the
 // harbour's own field, not the docking place.
 // spec: SHIP-2.1, SHIP-2.3, SHIP-2.4, SHIP-2.5, SHIP-2.6, SHIP-2.7 (SHIP T1,
-// T17)
+// SHIP T17)
 #[test]
 fn ship_t01_launch_search_dock() {
     let mut w = sea_world();
@@ -287,6 +339,34 @@ fn ship_search_takes_the_nearest_harbour() {
     let s = ship(&mut w, P0, (16, 10));
     step_until(&mut w, 400, |w| state_of(w, s) == ShipState::ToHarbour);
     assert_eq!(w.ships()[s].vessel.harbour, Some(WEST_HARBOUR));
+}
+
+// A harbour counts as reachable by sea only with a docking place free of both
+// a reservation and a docked ship: with the near harbour's one place docked
+// at, or reserved, the searching ship sails for the far harbour.
+// spec: SHIP-1.3, SHIP-2.4
+#[test]
+fn a_harbour_with_every_dock_taken_is_not_reachable() {
+    for docked in [true, false] {
+        let mut w = sea_world();
+        harbour(&mut w, P0, EAST_HARBOUR);
+        harbour(&mut w, P0, WEST_HARBOUR);
+        let west = w
+            .harbours
+            .iter()
+            .position(|h| h.at == WEST_HARBOUR)
+            .expect("the west harbour");
+        for dock in &mut w.harbours[west].docks {
+            if docked {
+                dock.docked = Some(99);
+            } else {
+                dock.reserved = Some(99);
+            }
+        }
+        let s = ship(&mut w, P0, (16, 10));
+        step_until(&mut w, 400, |w| state_of(w, s) == ShipState::ToHarbour);
+        assert_eq!(w.ships()[s].vessel.harbour, Some(EAST_HARBOUR), "{docked}");
+    }
 }
 
 // SHIP T2: a ship standing on a docking place with no harbour of its own to go
@@ -563,7 +643,7 @@ fn ship_t33_the_pass_that_sets_aside_the_last_stones_waits() {
     assert_eq!(w.harbours[h].expedition, ExpeditionState::GettingShip);
 }
 
-// T5, T6: with everything there the next pass gets a ship; when it is
+// SHIP T5, T6: with everything there the next pass gets a ship; when it is
 // docked the goods and the builder go aboard.
 // spec: SHIP-5.3, SHIP-5.4, SHIP-5.5, UI-GAME-11.1 (T5, T6)
 #[test]
@@ -596,7 +676,7 @@ fn ship_t05_t06_getting_the_ship_and_loading() {
         ExpeditionState::WaitingForShip(s)
     );
     assert_eq!(w.ships()[s].vessel.expedition_call, Some(WEST_HARBOUR));
-    // T6: the tick the ship is docked there the transfer is done.
+    // SHIP T6: the tick the ship is docked there the transfer is done.
     step_until(&mut w, 3000, |w| {
         w.harbour_at(WEST_HARBOUR).unwrap().expedition == ExpeditionState::Inactive
     });
@@ -737,7 +817,7 @@ fn ship_t08_t09_go_and_found() {
             .count()
             >= 1
     );
-    // T9: the ship is closer than 5 fields to the spot.
+    // SHIP T9: the ship is closer than 5 fields to the spot.
     assert!(grid::distance(landing.field, b) < 5);
     assert_eq!(
         apply(
@@ -750,7 +830,7 @@ fn ship_t08_t09_go_and_found() {
         Ok(())
     );
     let site = w.site(b).expect("a harbour site");
-    // T22: the builder walks from the site's field to its flag first.
+    // SHIP T22: the builder walks from the site's field to its flag first.
     assert!(site.builder_on_way);
     assert_eq!(site.delivered, [(PLANK, 4), (STONE, 6)]);
     assert_eq!(w.building_at(b).unwrap().owner, P0);
@@ -789,7 +869,7 @@ fn ship_t20_t21_the_founded_ship_searches_from_returning() {
         }
     }
     let b = (28, 12);
-    // Rough ground around the spot (T22: levelled at the founding anyway).
+    // Rough ground around the spot (SHIP T22: levelled at the founding anyway).
     for (k, n) in w.terrain().neighbours(b).into_iter().flatten().enumerate() {
         crate::test_support::set_height(&mut w.terrain, n, 1500 * (k as i32 % 2));
     }
@@ -806,7 +886,7 @@ fn ship_t20_t21_the_founded_ship_searches_from_returning() {
     step_until(&mut w, 2000, |w| state_of(w, s) == ShipState::Waiting);
     // Founded in the late part of tick F, as the computer player does
     // (AI-2.1a; a command at a tick's start meets the ship's update after
-    // it in the same tick), with one record of its (T16).
+    // it in the same tick), with one record of its (SIM-START T16).
     let before = w.next_object();
     w.step_then(move |_, _, _, _| {
         vec![Command::PlanHarbour {
@@ -830,7 +910,7 @@ fn ship_t20_t21_the_founded_ship_searches_from_returning() {
     assert_eq!(builder.walker.at, b);
     assert_eq!(builder.walker.destination(), w.flag_of(b));
     assert_eq!(state_of(&w, s), ShipState::Waiting, "F: still waiting");
-    // T22: the site levelled from its creation, though its ground is not
+    // SHIP T22: the site levelled from its creation, though its ground is not
     // level.
     let site = w.site(b).unwrap();
     assert!(
@@ -848,7 +928,7 @@ fn ship_t20_t21_the_founded_ship_searches_from_returning() {
         w.step();
         assert_eq!(state_of(&w, s), state, "F + {}", k + 1);
     }
-    // T22: on the flag in A he stands one tick; the site has him as its builder
+    // SHIP T22: on the flag in A he stands one tick; the site has him as its builder
     // from A + 1 (his first work step in A + 2).
     let flag = w.flag_of(b);
     for _ in 0..200 {
@@ -988,7 +1068,7 @@ fn ship_t17_the_harbour_field_is_the_port() {
     assert!(spots.contains(&near), "{spots:?}");
 }
 
-// T18: an expedition ship's arrival: its port is the first land neighbour
+// SHIP T18: an expedition ship's arrival: its port is the first land neighbour
 // of the stop field in the order of directions 4, 5, 0, 1, 2, 3; a field
 // with six Water neighbours gives none, and no harbour can be founded.
 // spec: SHIP-2.7, SHIP-6.4, SHIP-7.1 (T18), UI-GAME-4.5
@@ -1042,7 +1122,7 @@ fn ship_t18_the_first_land_neighbour() {
     assert!(!w.can_found_harbour(P0, s));
 }
 
-// T10: five fields away is too far.
+// SHIP T10: five fields away is too far.
 // spec: SHIP-7.1 (T10), UI-GAME-4.5
 #[test]
 fn ship_t10_too_far_to_found() {
@@ -1148,12 +1228,12 @@ fn t19_world() -> World {
     t19_world_with(2)
 }
 
-/// T19's world with `helpers` helpers in H2's stock.
+/// SHIP T19's world with `helpers` helpers in H2's stock.
 fn t19_world_with(helpers: u32) -> World {
     t19_world_of(helpers, 3, 2)
 }
 
-/// T19's world with `helpers` helpers in H2's stock, `planks` planks in
+/// SHIP T19's world with `helpers` helpers in H2's stock, `planks` planks in
 /// H1's warehouse and a hut needing `hut_planks` planks.
 fn t19_world_of(helpers: u32, planks: u32, hut_planks: u32) -> World {
     let mut w = sea_world();
@@ -1205,7 +1285,7 @@ fn hut_orders(w: &World) -> Vec<Option<Point>> {
         .collect()
 }
 
-// T12: a harbour whose island needs planks gets them from another harbour's
+// SHIP T12: a harbour whose island needs planks gets them from another harbour's
 // network by ship: the hut's two plank orders attach to H2 (SHIP-4.1), H2
 // asks H1, the planks are gathered, shipped and unloaded into H2, and the
 // next passes serve the orders from H2's stock, which detaches them: the
@@ -1672,6 +1752,46 @@ fn ship_t30_a_storage_trip_is_not_on_the_way() {
     assert!(w.wares[plank].is_some());
     assert_eq!(count(&w, WEST_HARBOUR, PLANK), 0);
     assert_eq!(gathered(&w), 2);
+}
+
+// SHIP T41 (SHIP-4.3 the ship's cargo, 4.4 after the loading) on a small map: H1
+// loads the 2 planks H2 needs. The transfer order stays in H1's list and,
+// the 2 being aboard, H1's passes order nothing. With a third requester at H2
+// the next pass orders 1 plank. H2's need entry ends (its requesters taken
+// off one by one): the transfer order goes, the plank's order stays.
+// spec: SHIP-4.3, SHIP-4.4 (T41), ECO-REQ-5.3
+#[test]
+fn ship_t41_after_the_loading() {
+    let mut w = t19_world();
+    let s = ship(&mut w, P0, (20, 10));
+    w.warehouses
+        .get_mut(&WEST_HARBOUR)
+        .expect("H1")
+        .add(PLANK, 2);
+    step_until(&mut w, 4000, |w| !w.ships()[s].vessel.cargo.is_empty());
+    let h1 = |w: &World| {
+        let transfers = &w.harbour_at(WEST_HARBOUR).unwrap().transfers;
+        transfers.iter().filter(|t| t.good == PLANK).count()
+    };
+    assert_eq!(w.ships()[s].vessel.cargo[0].goods, [(PLANK, 2)]);
+    assert_eq!((h1(&w), need(&w, PLANK)), (1, 2), "the order stays");
+    // The ship holds still with its cargo; H1's next pass.
+    let hold = |w: &mut World| {
+        let h = w.harbours.iter_mut().find(|h| h.at == WEST_HARBOUR);
+        h.expect("H1").counter = 100;
+        w.step();
+    };
+    hold(&mut w);
+    assert_eq!(gathered(&w), 0, "2 needed, 2 aboard");
+    w.attach_need(EAST_HARBOUR, PLANK);
+    hold(&mut w);
+    assert_eq!(gathered(&w), 1, "3 needed, 2 aboard");
+    for left in (0..3).rev() {
+        assert_eq!(h1(&w), 1);
+        w.detach_need(EAST_HARBOUR, PLANK);
+        assert_eq!(need(&w, PLANK), left);
+    }
+    assert_eq!((h1(&w), gathered(&w)), (0, 1));
 }
 
 /// H1's open builder requests.
@@ -2200,7 +2320,7 @@ fn ship_t29_a_torn_down_harbour_sends_its_ship_searching() {
     assert!((9..=11).contains(&tries), "{tries} searches in 1010 ticks");
 }
 
-/// T35's world: land everywhere but a channel of Water one field wide,
+/// SHIP T35's world: land everywhere but a channel of Water one field wide,
 /// the row y = 10 from x = 14 to x = 25.
 fn channel_world() -> World {
     let mut w = sea_world();
@@ -2472,4 +2592,57 @@ fn ship_t36_a_soldier_request_goes_to_a_harbour() {
     step_until(&mut w, 6000, |w| soldiers(w) == 1);
     assert_eq!(soldiers(&w), 1, "a private brought over by ship");
     assert_eq!(count(&w, (4, 10), PRIVATE), 1);
+}
+
+// SHIP T42 (SHIP-4.4, the release at the end of the pass): a harbour's pass
+// in which no order reaches its called ship releases the ship, whether it lies
+// there or still sails there. Ship B, called by H1 from H2, sails to H1; at
+// H1's next pass no plank is in stock, so B loses the call on both sides while
+// sailing. It keeps its route, docks at H1 and lies idle there with no call.
+// spec: SHIP-4.4 (SHIP T42)
+#[test]
+fn ship_t42_a_called_ship_still_sailing_is_released() {
+    let mut w = t19_world();
+    let b = ship(&mut w, P0, (24, 10));
+    step_until(&mut w, 600, |w| {
+        state_of(w, b) == ShipState::Idle && w.ships()[b].vessel.harbour == Some(EAST_HARBOUR)
+    });
+    step_until(&mut w, 400, |w| {
+        !w.harbour_at(WEST_HARBOUR).unwrap().transfers.is_empty()
+    });
+    stock(&mut w, WEST_HARBOUR, PLANK, 2);
+    step_until(&mut w, 300, |w| {
+        w.harbour_at(WEST_HARBOUR).unwrap().called.is_some()
+    });
+    assert_eq!(w.harbour_at(WEST_HARBOUR).unwrap().called, Some(b));
+    w.step();
+    assert_eq!(state_of(&w, b), ShipState::ToHarbour, "sails to H1");
+    let goal = w.ships()[b].vessel.walker.destination();
+    // Nothing ready at the next pass.
+    let planks = count(&w, WEST_HARBOUR, PLANK);
+    let store = w.warehouses.get_mut(&WEST_HARBOUR).unwrap();
+    for _ in 0..planks {
+        store.take(PLANK);
+    }
+    w.harbours
+        .iter_mut()
+        .find(|h| h.at == WEST_HARBOUR)
+        .unwrap()
+        .counter = 100;
+    w.step();
+    assert!(w.ships()[b].vessel.walker.is_walking(), "still sailing");
+    assert_eq!(
+        w.harbour_at(WEST_HARBOUR).unwrap().called,
+        None,
+        "released while it sails"
+    );
+    assert_eq!(w.ships()[b].vessel.called, None);
+    assert_eq!(state_of(&w, b), ShipState::ToHarbour);
+    assert_eq!(w.ships()[b].vessel.walker.destination(), goal, "same route");
+    step_until(&mut w, 600, |w| !w.ships()[b].vessel.walker.is_walking());
+    w.step();
+    w.step();
+    assert_eq!(state_of(&w, b), ShipState::Idle, "lies idle at H1");
+    assert_eq!(w.ships()[b].vessel.harbour, Some(WEST_HARBOUR));
+    assert_eq!(w.ships()[b].vessel.called, None);
 }

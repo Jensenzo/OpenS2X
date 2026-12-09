@@ -16,6 +16,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use crate::extend;
+use crate::game::{InfoText, Viewer};
+use crate::render::models3d::{self, IntoBevy};
+use crate::render::portrait::PortraitCamera;
+use crate::render::ship_view::ShipCamera;
+use crate::render::view3d::{MapCamera3d, MirrorCamera3d, View3d};
+use crate::render::world3d::{self, CameraRig, Eye, Frame, Heights};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
@@ -122,9 +129,9 @@ struct FlatGround;
 
 const SHOT_GROUND_RAW: i32 = 20_000;
 
-impl crate::render::world3d::Heights for FlatGround {
-    fn frame(&self) -> crate::render::world3d::Frame {
-        crate::render::world3d::Frame::new(64, 64)
+impl Heights for FlatGround {
+    fn frame(&self) -> Frame {
+        Frame::new(64, 64)
     }
 
     fn raw(&self, _c: u32, _r: u32) -> i32 {
@@ -136,30 +143,32 @@ impl crate::render::world3d::Heights for FlatGround {
 /// dry ground, at zoom step `zoom`, once it has settled (the z easing and
 /// the base direction converge within a few frames). In the game frame,
 /// relative to the field's point.
-pub fn game_eye(zoom: u8) -> crate::render::world3d::Eye {
-    let mut rig = crate::render::world3d::CameraRig::start(Some([0.0, 0.0]));
-    rig.zoom = zoom.min(crate::render::world3d::MAX_ZOOM);
+pub fn game_eye(zoom: u8) -> Eye {
+    let mut rig = CameraRig::start(Some([0.0, 0.0]));
+    rig.zoom = zoom.min(world3d::MAX_ZOOM);
     let mut eye = rig.update(&FlatGround);
     for _ in 0..60 {
         eye = rig.update(&FlatGround);
     }
-    eye.position[1] -= SHOT_GROUND_RAW as f32 * crate::render::world3d::HEIGHT_SCALE;
+    eye.position[1] -= SHOT_GROUND_RAW as f32 * world3d::HEIGHT_SCALE;
     eye
 }
 
-/// GFX-GR2-5.1: a model names its textures by file name, found by base
-/// name in the game data. Five names are in two folders each, with other
-/// pictures (`EselTextue.dds` in `animals` and `character/donkey`, and
-/// `l_ground_00`, `l_rock_00_n`, `m_rock_01`, `z_rock_00` in `map/objects`
-/// and `map/textures`). Which one a model gets was decided by the order the
-/// file system lists the folders, so the same files drew a rock in another
-/// colour from an NTFS copy than from the Linux one. A model takes the copy
-/// in its own folder and no other (`ModelLibrary::texture_path`); the index
-/// keeps the first by path for what is not a model's texture. Returns the
-/// index and the names with copies.
+/// The index of the game data's textures by base name, and the names found in
+/// more than one folder (GFX-GR2-5.1).
 pub fn texture_index(
     mut found: Vec<PathBuf>,
 ) -> (HashMap<String, PathBuf>, HashMap<String, Vec<PathBuf>>) {
+    // GFX-GR2-5.1: a model names its textures by file name, found by base
+    // name in the game data. Five names are in two folders each, with other
+    // pictures (`EselTextue.dds` in `animals` and `character/donkey`, and
+    // `l_ground_00`, `l_rock_00_n`, `m_rock_01`, `z_rock_00` in `map/objects`
+    // and `map/textures`). Which one a model gets was decided by the order the
+    // file system lists the folders, so the same files drew a rock in another
+    // colour from an NTFS copy than from the Linux one. A model takes the copy
+    // in its own folder and no other (`ModelLibrary::texture_path`); the index
+    // keeps the first by path for what is not a model's texture. Returns the
+    // index and the names with copies.
     found.sort_by_key(|p| p.to_string_lossy().replace('\\', "/").to_ascii_lowercase());
     let mut textures = HashMap::new();
     let mut copies: HashMap<String, Vec<PathBuf>> = HashMap::new();
@@ -206,7 +215,7 @@ impl ModelView {
         let (mut textures, mut texture_copies) = texture_index(found_textures);
         // A project's asset folders: their textures take the place of the
         // install's of the same name (docs/extending.md).
-        for folder in crate::extend::asset_folders() {
+        for folder in extend::asset_folders() {
             let mut pending = vec![folder.clone()];
             while let Some(dir) = pending.pop() {
                 let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -330,7 +339,7 @@ pub fn parts_with(
         let normals: Vec<[f32; 3]> = if v.normals.len() == v.count {
             v.unit_normals()
                 .into_iter()
-                .map(|n| crate::render::world3d::normalize(normal(n)))
+                .map(|n| world3d::normalize(normal(n)))
                 .collect()
         } else {
             vec![[0.0, 1.0, 0.0]; v.count]
@@ -470,22 +479,22 @@ type SwitchedCamera = (
     Entity,
     &'static mut Camera,
     Has<ModelCamera>,
-    Has<crate::render::view3d::MapCamera3d>,
+    Has<MapCamera3d>,
 );
 
 /// The cameras that switch themselves: the ship window's, the building
 /// portrait's (`portrait::aim`) and the water's mirror camera.
 type SelfSwitched = (
-    Without<crate::render::ship_view::ShipCamera>,
-    Without<crate::render::portrait::PortraitCamera>,
-    Without<crate::render::view3d::MirrorCamera3d>,
+    Without<ShipCamera>,
+    Without<PortraitCamera>,
+    Without<MirrorCamera3d>,
 );
 
 /// On entering or leaving the model view: the active camera and the camera
 /// the info panel is drawn on.
 pub fn switch_cameras(
     mode: Res<State<ViewMode>>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     mut cameras: Query<SwitchedCamera, SelfSwitched>,
     mut commands: Commands,
     panels: Query<(Entity, Option<&UiTargetCamera>), RootPanels>,
@@ -514,7 +523,7 @@ pub fn switch_cameras(
 }
 
 /// Counts frames in the model view, so that `--shot` works there too.
-pub fn count_frames(mut viewer: ResMut<crate::game::Viewer>) {
+pub fn count_frames(mut viewer: ResMut<Viewer>) {
     viewer.frames_since_load += 1;
 }
 
@@ -597,16 +606,13 @@ pub fn load_model(
     };
     // `--model-shots`: the game's frame and a building's heading.
     let (parts, rotation) = if view.shots.is_some() {
-        let basis = crate::render::models3d::basis_conversion(model.art_tool.as_ref(), 1.0);
-        let parts = crate::render::models3d::converted_parts(
-            &model,
-            crate::render::models3d::IntoBevy::into_bevy(basis),
-        );
+        let basis = models3d::basis_conversion(model.art_tool.as_ref(), 1.0);
+        let parts = models3d::converted_parts(&model, IntoBevy::into_bevy(basis));
         let building = path
             .components()
             .any(|c| c.as_os_str().eq_ignore_ascii_case("buildings"));
         let rotation = if building {
-            Quat::from_rotation_y(crate::render::world3d::bevy_yaw(
+            Quat::from_rotation_y(world3d::bevy_yaw(
                 (s2_assets::model_tables::DEFAULT_BUILDING_HEADING as f32).to_radians(),
             ))
         } else {
@@ -717,16 +723,16 @@ pub fn game_camera(
     let Some(shots) = &view.shots else { return };
     let (transform, projection, camera) = &mut *camera;
     let eye = game_eye(shots.zoom);
-    let position = Vec3::from(crate::render::world3d::to_bevy(eye.position));
-    let direction = Vec3::from(crate::render::world3d::to_bevy(eye.direction));
+    let position = Vec3::from(world3d::to_bevy(eye.position));
+    let direction = Vec3::from(world3d::to_bevy(eye.direction));
     **transform = Transform::from_translation(position).looking_to(direction, Vec3::Y);
     let aspect = window.width() / window.height().max(1.0);
-    let fov = crate::render::world3d::vertical_fov(aspect);
+    let fov = world3d::vertical_fov(aspect);
     if let Projection::Perspective(p) = &mut **projection {
-        if (p.fov - fov).abs() > 1e-6 || p.near != crate::render::world3d::NEAR {
+        if (p.fov - fov).abs() > 1e-6 || p.near != world3d::NEAR {
             p.fov = fov;
-            p.near = crate::render::world3d::NEAR;
-            p.far = crate::render::world3d::FAR;
+            p.near = world3d::NEAR;
+            p.far = world3d::FAR;
         }
     }
     if !matches!(camera.clear_color, ClearColorConfig::Custom(c) if c == SHOT_BACKGROUND) {
@@ -790,7 +796,7 @@ pub fn model_shots(
 /// The info panel in the model view (none in `--model-shots`).
 pub fn model_info(
     view: Res<ModelView>,
-    info: Single<(&mut Text, &mut Visibility), With<crate::game::InfoText>>,
+    info: Single<(&mut Text, &mut Visibility), With<InfoText>>,
 ) {
     let (mut text, mut visibility) = info.into_inner();
     if view.shots.is_some() {

@@ -154,6 +154,18 @@ fn never_called_functions() {
     assert_eq!(report.calls.len(), 136);
 }
 
+/// ECO-TIME-2.2: no shipped script calls `cfg_setGameSpeed`, so the rule
+/// set of the shipped game keeps the built-in tick length of 0.1 s.
+// spec: ECO-TIME-2.2
+#[test]
+fn the_shipped_scripts_keep_the_built_in_tick_length() {
+    let Some((rules, report)) = load() else {
+        return;
+    };
+    assert_eq!(report.call_count("cfg_setGameSpeed"), 0);
+    assert_eq!(rules.settings.game_speed, None);
+}
+
 // spec: LUA-PROP-2.1, FMT-S2M-1.7 (T7)
 #[test]
 fn map_ids_resolve() {
@@ -239,7 +251,7 @@ fn specialist_rules_for_the_simulation() {
     assert_eq!(thresholds, [1, 3, 6]);
 }
 
-// T9: every call passes three numbers (a nil colour is an error). Some
+// LUA-PROP T9: every call passes three numbers (a nil colour is an error). Some
 // patterns get their colour more than once; the last call wins.
 // spec: LUA-PROP-7, LUA-PROP-2.5 (LUA-PROP T9)
 #[test]

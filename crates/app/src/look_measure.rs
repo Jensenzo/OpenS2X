@@ -22,7 +22,7 @@ pub type Regions = &'static [(&'static str, [u32; 4])];
 
 /// The scene's regions, by the camera's name (the stem's last part): x, y,
 /// w, h in a 2560 x 1440 picture. The single "water" box of cell63 is
-/// replaced by the depth bins (T20); the farm's "dirt" box is dropped (it
+/// replaced by the depth bins (GFX-WATER T20); the farm's "dirt" box is dropped (it
 /// measured the doodads' poses and a building).
 pub const SCENES: [(&str, Regions); 3] = [
     (
@@ -51,7 +51,7 @@ pub const SCENES: [(&str, Regions); 3] = [
     ),
 ];
 
-/// T20's depth bins as the masks number them (grey value): the bins of
+/// GFX-WATER T20's depth bins as the masks number them (grey value): the bins of
 /// sea ground at or below 0 (1 and 2, above 0, are not water).
 pub const BINS: [(u8, &str); 8] = [
     (3, "-0.05 .. 0"),
@@ -64,11 +64,11 @@ pub const BINS: [(u8, &str); 8] = [
     (10, "below -3"),
 ];
 
-/// A mask pixel (i, j) is the picture's pixel (4i, 4j) (T20: every 4th
+/// A mask pixel (i, j) is the picture's pixel (4i, 4j) (GFX-WATER T20: every 4th
 /// pixel in both directions).
 const MASK_STEP: u32 = 4;
 
-/// Fewer samples than this in a bin: shown, not judged (T20: "too few").
+/// Fewer samples than this in a bin: shown, not judged (GFX-WATER T20: "too few").
 const FEW: u64 = 50;
 
 /// GFX-WATER-2.6c: the original's interface in a picture of `width` x `height`
@@ -98,7 +98,7 @@ pub fn on_interface(r: [u32; 4], width: u32, height: u32) -> bool {
         .any(|&[x0, y0, x1, y1]| x < x1 && x + w > x0 && y < y1 && y + h > y0)
 }
 
-/// T20: the mean colour of each depth bin's samples (the picture's pixel
+/// GFX-WATER T20: the mean colour of each depth bin's samples (the picture's pixel
 /// (4i, 4j) for the mask's (i, j) holding the bin's number), samples on the
 /// interface left out, and their count; in [`BINS`]' order.
 pub fn bin_means(picture: &Picture, mask: &Picture) -> Vec<([f64; 3], u64)> {
@@ -134,7 +134,7 @@ pub fn within_3(original: [f64; 3], ours: [f64; 3]) -> bool {
 }
 
 /// [`within_3`], except that a channel whose original mean is below 30 levels
-/// passes within 1 level (T20).
+/// passes within 1 level (GFX-WATER T20).
 pub fn within_3_or_level(original: [f64; 3], ours: [f64; 3]) -> bool {
     (0..3).all(|c| {
         if original[c] < 30.0 {

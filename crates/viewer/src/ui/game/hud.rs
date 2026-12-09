@@ -2,7 +2,16 @@
 //! tooltips and labels, the screen frame, errors and the speed indicator
 //! (UI-GAME-2, 4.5, 9, 11).
 
-use super::*;
+use super::{bar_origin, context_origin, frame_on, slot, title_of, Ctx, GameUi, SHIP_FRAME};
+use crate::render::models3d;
+use crate::ui::widgets::{self, Align, Input, Picture};
+use crate::ui::widgets::{
+    Action, Atlas, Font, Hover, HudButton, Panel, PanelId, Rect, Widget, HEADING, WHITE,
+};
+use crate::world::ships;
+use s2_assets::lang::Texts;
+use s2_sim::grid::Point;
+use s2_sim::{Command, PlayerId, Ship, World};
 
 /// A message as the window keeps it: its tick, field and text (UI-GAME-11.1).
 pub type MessageKey = (u64, Point, &'static str);
@@ -260,7 +269,7 @@ pub fn minimap(ctx: &Ctx, borders: bool) -> Panel {
     p.sprite(Atlas::Game, [688, 320, 336, 320], [0.0, 0.0]);
     p.text(ctx.t("!Map"), Font::Big, [128.0, 21.0], WHITE);
     p.widgets.push(Widget::Picture {
-        picture: crate::ui::widgets::Picture::Minimap,
+        picture: Picture::Minimap,
         at: [30.0, 36.0],
         size: 265.0,
     });
@@ -275,7 +284,7 @@ pub fn minimap(ctx: &Ctx, borders: bool) -> Panel {
         at: [274.0, 258.0],
         size: None,
         tooltip: Some(ctx.t("!Show/Hide Borders.")),
-        action: Action::Hud(20),
+        action: Action::Hud(HudButton::Borders),
         enabled: true,
         selected: borders,
     });
@@ -287,7 +296,7 @@ pub fn minimap(ctx: &Ctx, borders: bool) -> Panel {
         // 24 x 24 top-left at (w - 29, 19), (297, 9) from the frame.
         [297.0, 9.0],
         Some(ctx.t("!Close this dialog.")),
-        Action::Hud(5),
+        Action::Hud(HudButton::Minimap),
         true,
     );
     p
@@ -297,7 +306,6 @@ pub fn minimap(ctx: &Ctx, borders: bool) -> Panel {
 /// buttons and the two separators (b), the name and fleet arrows (c, d), the twelve
 /// cargo slots (e) and in expedition mode Cancel, Build harbour where one
 /// can be founded and the six compass buttons around the porthole (f).
-#[expect(clippy::too_many_lines)]
 pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
     let ship = ctx.world.ships().get(index)?;
     // UI-GAME-1.8 addition (T65): `uiBigDialog` (8, 8, 376 x 464) drawn 1:1,
@@ -316,7 +324,7 @@ pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
     // `uiElements5` (0, 40, 200 x 192) at (88, 40), whose glass lets it
     // through.
     p.widgets.push(Widget::Picture {
-        picture: crate::ui::widgets::Picture::ShipView,
+        picture: Picture::ShipView,
         at: SHIP_VIEW_AT,
         size: SHIP_VIEW_SIZE,
     });
@@ -326,6 +334,22 @@ pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
         [88.0, 40.0],
         [200.0, 192.0],
     );
+    name_and_fleet_arrows(&mut p, ctx, index);
+    // UI-GAME-4.5 (b): the two separators, the other windows' separator line
+    // cut 350 wide.
+    p.sprite(Atlas::Elements3, [0, 432, 350, 8], [2.0, 232.0]);
+    p.sprite(Atlas::Elements3, [0, 432, 350, 8], [2.0, 376.0]);
+    cargo_slots(&mut p, ctx, ship);
+    if ship.vessel.expedition {
+        expedition_buttons(&mut p, ctx, ship, index);
+    }
+    jump_buttons(&mut p, ctx, ship);
+    Some(p)
+}
+
+/// The name's label over the text input, and the arrows to the previous
+/// and next ship of the fleet beside it (UI-GAME-4.5 c, d).
+fn name_and_fleet_arrows(p: &mut Panel, ctx: &Ctx, index: usize) {
     // UI-GAME-4.5: the name: its label over the text input, the arrows to
     // the previous and next ship of the fleet beside it.
     p.text(
@@ -337,19 +361,19 @@ pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
     // UI-MENU-5.3 style 2. UI-GAME-4.5 c: what was typed stays in the input
     // until the window refreshes (an arrow click, reopening); the window
     // never reads it back, so the ship keeps its default name.
-    let input = crate::ui::widgets::Input::ShipName(index);
+    let input = Input::ShipName(index);
     let name = match ctx.ship_names.get(&index) {
         Some(draft) => draft.clone(),
         None => ship_name(ctx, index),
     };
     p.text_input(
         input,
-        crate::ui::widgets::INPUT_STYLE_2,
+        widgets::INPUT_STYLE_2,
         &name,
         [104.0, 400.0],
         ctx.focus,
     );
-    let fleet = crate::world::ships::fleet(ctx.world, ctx.player);
+    let fleet = ships::fleet(ctx.world, ctx.player);
     let place = fleet.iter().position(|&i| i == index);
     for (rect, at, step, right) in [
         ([40, 152], [84.0, 400.0], -1, false),
@@ -371,10 +395,11 @@ pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
             other.is_some(),
         );
     }
-    // UI-GAME-4.5 (b): the two separators, the other windows' separator line
-    // cut 350 wide.
-    p.sprite(Atlas::Elements3, [0, 432, 350, 8], [2.0, 232.0]);
-    p.sprite(Atlas::Elements3, [0, 432, 350, 8], [2.0, 376.0]);
+}
+
+/// The twelve cargo slots with their amounts: the goods in the ship's
+/// cargo and those aboard, each good once (UI-GAME-4.5 e).
+fn cargo_slots(p: &mut Panel, ctx: &Ctx, ship: &Ship) {
     // UI-GAME-4.5 (e): the label at (16, 248), twelve slots from (16, 255),
     // six per row 56 px apart, the second row 63 px lower, each amount
     // centred at (+24, +53); no click action.
@@ -402,7 +427,7 @@ pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
     for i in 0..12 {
         let at = [16.0 + 56.0 * (i % 6) as f32, 255.0 + 63.0 * (i / 6) as f32];
         let entry = goods.get(i).copied();
-        slot(&mut p, ctx, at, entry.map(|(g, _)| g), None);
+        slot(p, ctx, at, entry.map(|(g, _)| g), None);
         if let Some((_, n)) = entry {
             p.centred_text(
                 n.to_string(),
@@ -412,58 +437,62 @@ pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
             );
         }
     }
+}
+
+/// The expedition's buttons: Cancel at (8, 176); Build harbour at (305, 176)
+/// exactly while a harbour can be founded where the ship waits (SHIP-7.1; a
+/// ship a mission's script made has a last port position from its
+/// creation, SHIP-2.7); while it waits for orders, the six compass buttons
+/// around the porthole, each enabled when a landing place lies that way
+/// (UI-GAME-4.5 f).
+fn expedition_buttons(p: &mut Panel, ctx: &Ctx, ship: &Ship, index: usize) {
     let id = index as u32;
     let player = ctx.player;
-    // UI-GAME-4.5 (f): in expedition mode, Cancel at (8, 176); Build harbour
-    // at (305, 176) exactly while a harbour can be founded where the ship
-    // waits (SHIP-7.1; a ship a mission's script made has a last port
-    // position from its creation, SHIP-2.7, so it is no exception); while
-    // it waits for orders, the six compass buttons around the porthole,
-    // each enabled when a landing place lies that way.
-    if ship.vessel.expedition {
+    p.button(
+        Atlas::Elements5,
+        [448, 40, 48, 48],
+        Hover::Swap([448, 136]),
+        [8.0, 176.0],
+        Some(ctx.t("!Cancel expedition mode.")),
+        Action::Command(Command::ExpeditionStop { player, ship: id }),
+        true,
+    );
+    if ctx.world.can_found_harbour(player, index) {
         p.button(
             Atlas::Elements5,
-            [448, 40, 48, 48],
-            Hover::Swap([448, 136]),
-            [8.0, 176.0],
-            Some(ctx.t("!Cancel expedition mode.")),
-            Action::Command(Command::ExpeditionStop { player, ship: id }),
+            [352, 88, 48, 48],
+            Hover::Swap([352, 184]),
+            [305.0, 176.0],
+            Some(ctx.t("!Construct harbor.")),
+            Action::Command(Command::ExpeditionBuildHarbor { player, ship: id }),
             true,
         );
-        if ctx.world.can_found_harbour(player, index) {
-            p.button(
-                Atlas::Elements5,
-                [352, 88, 48, 48],
-                Hover::Swap([352, 184]),
-                [305.0, 176.0],
-                Some(ctx.t("!Construct harbor.")),
-                Action::Command(Command::ExpeditionBuildHarbor { player, ship: id }),
-                true,
-            );
-        }
-        if ship.vessel.step().next.is_none() {
-            for (d, (key, x, at)) in COMPASS.iter().enumerate() {
-                p.widgets.push(Widget::Button {
-                    atlas: Atlas::Elements5,
-                    rect: [*x, 0, 40, 40],
-                    hover: Hover::Swap([x + 240, 0]),
-                    pressed: Hover::None,
-                    at: *at,
-                    size: None,
-                    tooltip: Some(ctx.t(key)),
-                    action: Action::Command(Command::ExpeditionGo {
-                        player,
-                        ship: id,
-                        direction: d as u8,
-                    }),
-                    enabled: ship.vessel.options[d].is_some(),
-                    selected: false,
-                });
-            }
+    }
+    if ship.vessel.step().next.is_none() {
+        for (d, (key, x, at)) in COMPASS.iter().enumerate() {
+            p.widgets.push(Widget::Button {
+                atlas: Atlas::Elements5,
+                rect: [*x, 0, 40, 40],
+                hover: Hover::Swap([x + 240, 0]),
+                pressed: Hover::None,
+                at: *at,
+                size: None,
+                tooltip: Some(ctx.t(key)),
+                action: Action::Command(Command::ExpeditionGo {
+                    player,
+                    ship: id,
+                    direction: d as u8,
+                }),
+                enabled: ship.vessel.options[d].is_some(),
+                selected: false,
+            });
         }
     }
-    // UI-GAME-4.5 (b): Jump to port, enabled while the ship has a port, else
-    // disabled with `!Ship has no target port.`; Jump to ship.
+}
+
+/// Jump to port, enabled while the ship has a port, else disabled with
+/// `!Ship has no target port.`; Jump to ship (UI-GAME-4.5 b).
+fn jump_buttons(p: &mut Panel, ctx: &Ctx, ship: &Ship) {
     let port = ship.vessel.port;
     p.button(
         Atlas::Elements5,
@@ -487,7 +516,6 @@ pub fn ship_window(ctx: &Ctx, index: usize) -> Option<Panel> {
         Action::Focus(ship.position()),
         true,
     );
-    Some(p)
 }
 
 /// UI-GAME-4.5 (f): the compass buttons in direction order 0 .. 5: their
@@ -522,7 +550,7 @@ pub fn ship_name_in(world: &World, texts: &Texts, index: usize) -> String {
     if let Some(name) = &ship.name {
         return name.clone();
     }
-    let tribe = crate::render::models3d::TRIBE_NAMES[usize::from(world.tribe(ship.owner)).min(2)];
+    let tribe = models3d::TRIBE_NAMES[usize::from(world.tribe(ship.owner)).min(2)];
     let k = world.ship_name_index(index).unwrap_or(0);
     texts.name(&format!("{tribe}ShipName{k}")).to_owned()
 }
@@ -747,7 +775,7 @@ pub fn pause_layer(ctx: &Ctx) -> Panel {
         font: Font::Body,
         at: [w / 2.0, h / 2.0],
         colour: WHITE,
-        align: crate::ui::widgets::Align::Centre,
+        align: Align::Centre,
     });
     p
 }

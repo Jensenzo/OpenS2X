@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use s2_assets::sav::{SaveGame, SavedBuilding};
+use s2_assets::sav::{state, SaveGame, SavedBuilding};
 use s2_sim::{RestoredBuilding, RestoredSoldier};
 
 use super::{player, point};
@@ -78,11 +78,19 @@ fn soldiers(save: &SaveGame) -> HashMap<u64, RestoredSoldier> {
         .iter()
         .filter_map(|s| {
             let points = s.live_points?;
+            // FMT-SAV-3.5a (b2): listed, but in state 4 still on his way in.
+            let on_way = (s.state == state::GOING_TO_WORK)
+                .then(|| {
+                    let next = s.movement.rough[1].filter(|_| s.movement.progress >= 0.0);
+                    Some((super::current_field(s)?, next.map(point)))
+                })
+                .flatten();
             let soldier = RestoredSoldier {
                 number: Some(s.id as u32),
                 profession: s.profession,
                 health: points.health.round().max(0.0) as u32,
                 healing: points.healing,
+                on_way,
             };
             Some((s.id, soldier))
         })

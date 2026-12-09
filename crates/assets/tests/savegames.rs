@@ -1,4 +1,4 @@
-//! Test cases of `specs/FMT-savegame.md` for the header (T1, T5), run
+//! Test cases of `specs/FMT-savegame.md` for the header (FMT-SAV T1, T5), run
 //! against the player's own saves in `S2_SAVES_DIR` (`<Documents>\S2\saves`).
 //! When it is unset each test prints a note and passes without checking
 //! anything.
@@ -33,7 +33,7 @@ fn check(name: &str, size: Option<usize>) {
     assert_eq!(info.name, "MP_2P_Storm_Coast");
     assert_eq!((info.width, info.height), (170, 170));
     // FMT-SAV-2.2: the map part reads with `Map Exploration` version 1, up
-    // to the game block (T2).
+    // to the game block (FMT-SAV T2).
     let map = s2m::parse(&data).unwrap_or_else(|e| panic!("{name}: {e}"));
     let start = map.game_block.expect("a save has a game block");
     assert!(map.logic.tick > 0);
@@ -47,7 +47,7 @@ fn check(name: &str, size: Option<usize>) {
 }
 
 // FMT-SAV T5: the 2023 save, 0x6b6180 bytes decoded.
-// spec: FMT-SAV-2.1 (FMT-SAV T1)
+// spec: FMT-SAV-2.1 (FMT-SAV T1), FMT-SAV-1.2
 #[test]
 fn coastal_storm_header() {
     check("17-03-2023 16-40-11 Coastal Storm.sav", Some(0x6b6180));
@@ -66,7 +66,7 @@ fn autosave_header() {
 // `VillageConstruction` and a `VillageBulldozing` after the target type; its
 // one remains record holds a `Blocking`. Checked only while `Autosave.sav` is
 // that file (the game rewrites it).
-// spec: FMT-SAV-3.4a, FMT-SAV-3.4b (FMT-SAV T7a)
+// spec: FMT-SAV-3.4a, FMT-SAV-3.4b (FMT-SAV T7a), FMT-SAV-3.4
 #[test]
 fn autosave_of_2049_with_a_running_upgrade() {
     let Some(dir) = std::env::var_os("S2_SAVES_DIR") else {

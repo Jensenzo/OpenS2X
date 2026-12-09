@@ -543,6 +543,26 @@ pub fn free_walk(
     })
 }
 
+/// TRN-FREE-2.8, the mark after a failed start: the free walk of a settler
+/// whose last walk could not start is searched with every field passable at
+/// once, with no first try; read out as [`free_walk`].
+#[track_caller]
+pub fn free_walk_anywhere(
+    terrain: &Terrain,
+    rng: &mut crate::Rng,
+    from: Point,
+    to: Point,
+) -> Option<FreeRoute> {
+    let caller = std::panic::Location::caller();
+    SCRATCH.with(|scratch| {
+        let mut scratch = scratch.borrow_mut();
+        scratch
+            .search(terrain, from, to, true, &|_| 0)
+            .then(|| route_from_labels(terrain, rng, caller, &scratch, from, to))
+            .flatten()
+    })
+}
+
 /// ECO-FOOD-5.11a: an animal's walk: the free walk's search and read-out
 /// with `extra` of the field stepped from added to the cost of each step
 /// (5.11a (a)), and no second try with every field passable. The draws are
@@ -1113,6 +1133,35 @@ mod tests {
         terrain
     }
 
+    // TRN-MOVE-2.6 (the carrier of live trace 1), with 1.2: a step's progress
+    // grows each tick by the base speed times the slope factor over a
+    // distance of 1: 0.045 on the level, 0.027 on a class-2 climb. A walk of
+    // one field shows no progress when it is ordered, arrives in its 23rd
+    // tick (level) or 38th (class 2), and the excess is dropped on arrival.
+    // spec: TRN-MOVE-2.6, TRN-MOVE-1.2
+    #[test]
+    fn progress_per_tick_and_the_arrival_of_one_field() {
+        let level = flat(10, 4);
+        let mut walker = Walker::new((0, 1));
+        walker.walk(straight((0, 1), 1));
+        assert_eq!(walker.progress_millionths(), 0);
+        walker.advance(&level, SPEED, |_| true);
+        assert_eq!(walker.progress_millionths(), 45_000);
+        let climb = two_fields(1000, 1601);
+        let mut climber = Walker::new((1, 1));
+        climber.walk([(2, 1)]);
+        climber.advance(&climb, SPEED, |_| true);
+        assert_eq!(climber.progress_millionths(), 27_000);
+        assert_eq!(one_step(&level, (0, 1), (1, 1)), 23);
+        assert_eq!(one_step(&climb, (1, 1), (2, 1)), 38);
+        for _ in 1..23 {
+            walker.advance(&level, SPEED, |_| true);
+        }
+        assert_eq!(walker.at, (1, 1));
+        assert!(!walker.is_walking());
+        assert_eq!(walker.progress_millionths(), 0);
+    }
+
     // TRN-MOVE T4 to T6
     // spec: TRN-MOVE-1.3 (TRN-MOVE T4 to T6)
     #[test]
@@ -1179,6 +1228,24 @@ mod tests {
             assert_eq!(r.fields.len(), 6);
             assert_eq!(*r.fields.last().unwrap(), (8, 3));
             assert_eq!(walk_ticks(&terrain, SPEED, (2, 3), &r.fields), 134);
+        }
+    }
+
+    // TRN-FREE-4.1: a free walk's route is walked step by step as a road
+    // walk is: on level ground 1, 2, 3 and 4 fields take 23, 45, 67 and 89
+    // ticks.
+    // spec: TRN-FREE-4.1, TRN-FREE-1.1
+    #[test]
+    fn a_free_walk_takes_23_45_67_89_ticks() {
+        let terrain = flat(20, 8);
+        for (fields, ticks) in [(1, 23), (2, 45), (3, 67), (4, 89)] {
+            let r = route(&terrain, 3, (2, 3), (2 + fields, 3));
+            assert_eq!(r.fields.len(), fields as usize);
+            assert_eq!(
+                walk_ticks(&terrain, SPEED, (2, 3), &r.fields),
+                ticks,
+                "{fields}"
+            );
         }
     }
 

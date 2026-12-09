@@ -100,11 +100,12 @@ impl World {
         health: u32,
     ) {
         self.attackers.retain(|r| r.soldier != number);
-        // MIL-ATK-4.4, MIL-SOL-4.4: with his errand over and no home link
-        // (released, or the building gone) he has no link left and goes to a
-        // warehouse in this tick.
+        // With his errand over and no home link (released, or the building
+        // gone) he has no link left and is sent home in this tick, by the
+        // whole of going home: the steps before the home search, then every
+        // try of the search (MIL-ATK-4.4 T55, MIL-SOL-4.4, TRN-FREE-6.4a).
         if !self.linked_to_home(home, number) {
-            self.plan_home_excluding(settler, None);
+            self.start_leaving(settler);
             return;
         }
         let at_door = settler.walker.at == home.at && !settler.walker.is_walking();
@@ -112,7 +113,7 @@ impl World {
             self.rejoin(settler, number, home, health);
             return;
         }
-        // T32, T52: wherever he starts, to his building's flag first.
+        // MIL-ATK T32, T52: wherever he starts, to his building's flag first.
         if self.walk_home_to_flag(settler, home) {
             settler.job = SettlerJob::Attack {
                 home,
@@ -120,8 +121,9 @@ impl World {
                 step: AttackStep::Home,
             };
         } else {
+            // No walk to his building's flag: sent home the same way (MIL-ATK T55).
             self.leave_home_list(home, number);
-            self.plan_home_excluding(settler, None);
+            self.start_leaving(settler);
         }
     }
 
@@ -462,14 +464,13 @@ impl World {
 
     /// Starts the wait job of an attacker standing on a field who has just been
     /// paired by the checks of MIL-ATK-4.4 (MIL-ATK-4.3).
-    ///
-    /// The field may be a meeting field or a waiting field where he stood
-    /// unpaired. The job clears his field and searches again from where he
-    /// stands, leaving out his new opponent's records. If it finds the field he
-    /// stands on, nothing changes; if it finds another, he walks there and
-    /// makes his offset step on arriving (6.1a), as an attacker paired at the
-    /// door does.
     fn wait_start_search(&mut self, settler: &mut Settler, record: usize) {
+        // The field may be a meeting field or a waiting field where he stood
+        // unpaired. The job clears his field and searches again from where he
+        // stands, leaving out his new opponent's records. If it finds the field he
+        // stands on, nothing changes; if it finds another, he walks there and
+        // makes his offset step on arriving (6.1a), as an attacker paired at the
+        // door does.
         let at = settler.walker.at;
         let kept = self.attackers[record].field;
         self.attackers[record].field = None;

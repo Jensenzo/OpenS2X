@@ -1,6 +1,19 @@
 //! The 3D camera (GFX-VIEW-3) and picking the field under the pointer (GFX-VIEW-1.5).
 
-use super::*;
+use super::{MapCamera3d, Movers, Sky3d, SkySpriteParts, View3d};
+use crate::audio::sound;
+use crate::extend::{CameraFollow, InterfaceClaims};
+use crate::game::{self, Viewer};
+use crate::input::Hover;
+use crate::menus::menu::MenuState;
+use crate::render::models3d::{self, ModelLibrary};
+use crate::render::terrain3d;
+use crate::render::world3d;
+use crate::render::world3d::Frame;
+use crate::ui::game::MapPick;
+use crate::world::decor::Box3;
+use crate::world::scene3d;
+use bevy::prelude::*;
 use s2_sim::grid::direction::FLAG_DIRECTION;
 
 /// The 3D camera's transform and projection.
@@ -10,9 +23,9 @@ pub(crate) type CameraParts = (&'static mut Transform, &'static mut Projection);
 /// projection of GFX-VIEW-3.5.
 #[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn place_camera(
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     mut view: ResMut<View3d>,
-    mut follow: ResMut<crate::extend::CameraFollow>,
+    mut follow: ResMut<CameraFollow>,
     camera: Single<CameraParts, (With<MapCamera3d>, Without<Sky3d>)>,
     window: Single<&Window>,
     mut sky: Query<&mut Transform, (With<Sky3d>, Without<MapCamera3d>)>,
@@ -88,7 +101,7 @@ pub fn place_camera(
         let (forward, _) = view.rig.axes();
         // A felled tree (`--until-felled`) above the centre: it may lie
         // toward the camera.
-        let back = if viewer.until_felled.is_some() || viewer.until_falling.is_some() {
+        let back = if viewer.until.felled.is_some() || viewer.until.falling.is_some() {
             20.0
         } else {
             4.0 + 3.0 * f32::from(view.rig.zoom)
@@ -110,11 +123,7 @@ pub fn place_camera(
     }
     let [ex, ey, ez] = eye.position;
     let above = ey - world3d::ground_height(world.terrain(), ex, ez);
-    view.ear = Some(crate::audio::sound::listener(
-        eye.position,
-        eye.direction,
-        above,
-    ));
+    view.ear = Some(sound::listener(eye.position, eye.direction, above));
     let position = Vec3::from(world3d::to_bevy(eye.position));
     let direction = Vec3::from(world3d::to_bevy(eye.direction));
     *camera = Transform::from_translation(position).looking_to(direction, Vec3::Y);
@@ -247,7 +256,7 @@ pub(crate) fn rig_state(rig: &world3d::CameraRig) -> [f32; 4] {
 /// project sets while O already follows a settler (no point of its own was
 /// followed in the last frame) ends O's follow instead: the normal
 /// camera goes on from O's eye (GFX-VIEW-3.7) and follows the point.
-pub(crate) fn follow_target(view: &mut View3d, follow: &mut crate::extend::CameraFollow) {
+pub(crate) fn follow_target(view: &mut View3d, follow: &mut CameraFollow) {
     let Some(target) = follow.target else {
         view.placed = None;
         return;
@@ -269,23 +278,15 @@ pub(crate) fn follow_target(view: &mut View3d, follow: &mut crate::extend::Camer
 
 /// `--watch`: where the worker of the player's first building of the
 /// watched type is (game frame), if there is one.
-pub(crate) fn watched(
-    viewer: &crate::game::Viewer,
-    world: &s2_sim::World,
-    frame: &Frame,
-) -> Option<[f32; 3]> {
+pub(crate) fn watched(viewer: &Viewer, world: &s2_sim::World, frame: &Frame) -> Option<[f32; 3]> {
     // `--until-felled`: the player's felled tree.
-    if viewer.until_felled.is_some() || viewer.until_falling.is_some() {
+    if viewer.until.felled.is_some() || viewer.until.falling.is_some() {
         let (_, d) = world.deposits().find(|(f, _)| {
             (world.fall_of(*f).is_some() || world.felling_began(*f).is_some())
-                && world.field_owner(*f) == Some(crate::game::PLAYER)
+                && world.field_owner(*f) == Some(game::PLAYER)
         })?;
         let [x, z] = frame.sample_xz(i64::from(d.position.0), i64::from(d.position.1));
-        return Some([
-            x,
-            crate::render::world3d::ground_height(world.terrain(), x, z),
-            z,
-        ]);
+        return Some([x, world3d::ground_height(world.terrain(), x, z), z]);
     }
     let wanted = viewer.watch.as_ref()?;
     // `--watch Carrier`: the first road carrier with a ware (screenshots of
@@ -296,12 +297,12 @@ pub(crate) fn watched(
                 v.activity,
                 s2_sim::view::Activity::Carrier { retired: false, .. }
             ) && v.carrying.is_some()
-                && v.player == crate::game::PLAYER
+                && v.player == game::PLAYER
         })?;
-        return Some(crate::world::scene3d::walker_point(world, frame, &carrier.walk, None).0);
+        return Some(scene3d::walker_point(world, frame, &carrier.walk, None).0);
     }
     let building = world.buildings().find(|b| {
-        b.owner == crate::game::PLAYER
+        b.owner == game::PLAYER
             && viewer
                 .building_names
                 .get(&b.building_type)
@@ -311,15 +312,15 @@ pub(crate) fn watched(
         matches!(v.activity, s2_sim::view::Activity::Worker { building: b, .. } if b == building.at)
     })?;
     let at = match &settler.fine {
-        Some(fine) => crate::world::scene3d::fine_point(world, frame, fine).0,
-        None => crate::world::scene3d::walker_point(world, frame, &settler.walk, None).0,
+        Some(fine) => scene3d::fine_point(world, frame, fine).0,
+        None => scene3d::walker_point(world, frame, &settler.walk, None).0,
     };
     Some(at)
 }
 
 /// GFX-VIEW-3.2: the options' camera speed s is the profile's scroll speed
 /// (`SET-settings.md` SET-2 field 7; 0.25 without a file).
-pub(crate) fn camera_speed(menu: &crate::menus::menu::MenuState) -> f32 {
+pub(crate) fn camera_speed(menu: &MenuState) -> f32 {
     menu.settings.cfg.user.scroll_speed
 }
 
@@ -329,8 +330,8 @@ pub(crate) fn camera_speed(menu: &crate::menus::menu::MenuState) -> f32 {
 /// the 2D view). GFX-VIEW-3.2a: the right button held is the look mode.
 #[expect(clippy::too_many_arguments)]
 pub fn camera_input(
-    viewer: Res<crate::game::Viewer>,
-    menu: Res<crate::menus::menu::MenuState>,
+    viewer: Res<Viewer>,
+    menu: Res<MenuState>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
@@ -339,17 +340,22 @@ pub fn camera_input(
     mut window: Single<&mut Window>,
     mut cursor: Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
     mut view: ResMut<View3d>,
+    claims: Res<InterfaceClaims>,
 ) {
     // GFX-VIEW-3.6 e: while a scripted move runs no camera input is read.
     if !view.active || view.rig.moving() {
         return;
     }
+    // Over a project's panel the wheel and the right button are the
+    // panel's, as the original's windows are for the left button.
+    let claimed = window.cursor_position().is_some_and(|c| claims.contains(c));
+    let wheel = if claimed { 0.0 } else { scroll.delta.y };
     // GFX-VIEW-3.7: while following, only the pose keys: PAGE DOWN or the
     // wheel up goes ahead, PAGE UP or the wheel down behind, and from behind
     // ends the follow.
     if view.follow.is_some() && !viewer.debug {
-        let ahead = keys.just_pressed(KeyCode::PageDown) || scroll.delta.y > 0.0;
-        let back = keys.just_pressed(KeyCode::PageUp) || scroll.delta.y < 0.0;
+        let ahead = keys.just_pressed(KeyCode::PageDown) || wheel > 0.0;
+        let back = keys.just_pressed(KeyCode::PageUp) || wheel < 0.0;
         view.follow_keys(ahead, back);
         return;
     }
@@ -357,7 +363,9 @@ pub fn camera_input(
     // GFX-VIEW-3.2a: the look lasts while the right button is held (not
     // while a settler is followed); on release the look is dropped and the
     // pointer shown again where it was kept.
-    let look = buttons.pressed(MouseButton::Right) && view.follow.is_none();
+    let look = buttons.pressed(MouseButton::Right)
+        && view.follow.is_none()
+        && (view.rig.looking() || !claimed);
     if !look && view.rig.looking() {
         view.rig.look_end();
         cursor.visible = true;
@@ -380,35 +388,10 @@ pub fn camera_input(
     // UI-GAME-12.1 (O): any camera input ends following a settler.
     let before = (view.rig.target, view.rig.zoom, view.rig.yaw_target);
     let rig = &mut view.rig;
-    let pressed = |codes: [KeyCode; 2]| codes.iter().any(|&code| keys.pressed(code));
-    let key_a = if viewer.attack_hover {
-        KeyCode::ArrowLeft
-    } else {
-        KeyCode::KeyA
-    };
     // UI-GAME-12.1: the game scrolls with the arrows alone (letters are
     // its dialog keys); the viewer's debug mode has WASD as well.
     let letters = viewer.debug;
-    let mut forward = 0.0;
-    let mut right = 0.0;
-    if pressed([KeyCode::ArrowUp, KeyCode::ArrowUp])
-        || letters && pressed([KeyCode::KeyW, KeyCode::KeyW])
-    {
-        forward += 1.0;
-    }
-    if pressed([KeyCode::ArrowDown, KeyCode::ArrowDown])
-        || letters && pressed([KeyCode::KeyS, KeyCode::KeyS])
-    {
-        forward -= 1.0;
-    }
-    if pressed([KeyCode::ArrowRight, KeyCode::ArrowRight])
-        || letters && pressed([KeyCode::KeyD, KeyCode::KeyD])
-    {
-        right += 1.0;
-    }
-    if pressed([KeyCode::ArrowLeft, KeyCode::ArrowLeft]) || letters && pressed([key_a, key_a]) {
-        right -= 1.0;
-    }
+    let (right, forward) = pan_keys(&keys, letters, viewer.attack_hover);
     if forward != 0.0 || right != 0.0 {
         let step = 2.0 * world3d::key_step(time.delta_secs(), camera_speed(&menu));
         rig.pan(&frame, right * step, forward * step);
@@ -421,36 +404,12 @@ pub fn camera_input(
         let dy = motion.delta.y / window.height().max(1.0);
         rig.pan(&frame, -dx * factor, dy * factor);
     }
-    if scroll.delta.y > 0.0 {
+    if wheel > 0.0 {
         rig.zoom_in();
-    } else if scroll.delta.y < 0.0 {
+    } else if wheel < 0.0 {
         rig.zoom_out();
     }
-    // UI-GAME-12.1: INSERT / DELETE turn the camera, PAGE DOWN / PAGE UP
-    // zoom in / out; the debug mode keeps its Page Up / Page Down turning
-    // (Insert and Delete are its ship keys). GFX-VIEW-3.2a: the frame the
-    // look starts in skips the zoom keys.
-    if letters {
-        if keys.just_pressed(KeyCode::PageUp) {
-            rig.rotate_left();
-        }
-        if keys.just_pressed(KeyCode::PageDown) {
-            rig.rotate_right();
-        }
-    } else {
-        if keys.just_pressed(KeyCode::Insert) {
-            rig.rotate_left();
-        }
-        if keys.just_pressed(KeyCode::Delete) {
-            rig.rotate_right();
-        }
-        if !look && keys.just_pressed(KeyCode::PageDown) {
-            rig.zoom_in();
-        }
-        if !look && keys.just_pressed(KeyCode::PageUp) {
-            rig.zoom_out();
-        }
-    }
+    turn_and_zoom_keys(rig, &keys, letters, look);
     if (view.rig.target, view.rig.zoom, view.rig.yaw_target) != before {
         view.end_follow();
     }
@@ -459,6 +418,62 @@ pub fn camera_input(
     if look {
         view.rig.look_start();
         cursor.visible = false;
+    }
+}
+
+/// The panning keys held, as (right, forward), each -1, 0 or 1: the
+/// arrows, and with `letters` W, S, D and A (A only when not over an enemy
+/// building, where the left arrow stands in for it) (GFX-VIEW-3.2,
+/// UI-GAME-12.1).
+fn pan_keys(keys: &ButtonInput<KeyCode>, letters: bool, attack_hover: bool) -> (f32, f32) {
+    let held =
+        |arrow: KeyCode, letter: KeyCode| keys.pressed(arrow) || letters && keys.pressed(letter);
+    let key_a = if attack_hover {
+        KeyCode::ArrowLeft
+    } else {
+        KeyCode::KeyA
+    };
+    let axis = |plus: bool, minus: bool| f32::from(u8::from(plus)) - f32::from(u8::from(minus));
+    let forward = axis(
+        held(KeyCode::ArrowUp, KeyCode::KeyW),
+        held(KeyCode::ArrowDown, KeyCode::KeyS),
+    );
+    let right = axis(
+        held(KeyCode::ArrowRight, KeyCode::KeyD),
+        held(KeyCode::ArrowLeft, key_a),
+    );
+    (right, forward)
+}
+
+/// INSERT / DELETE turn the camera, PAGE DOWN / PAGE UP zoom in / out; the
+/// debug mode (`letters`) keeps its Page Up / Page Down turning, as Insert
+/// and Delete are its ship keys. The frame the look starts in skips the
+/// zoom keys (UI-GAME-12.1, GFX-VIEW-3.2a).
+fn turn_and_zoom_keys(
+    rig: &mut world3d::CameraRig,
+    keys: &ButtonInput<KeyCode>,
+    letters: bool,
+    look: bool,
+) {
+    let (left, right) = if letters {
+        (KeyCode::PageUp, KeyCode::PageDown)
+    } else {
+        (KeyCode::Insert, KeyCode::Delete)
+    };
+    if keys.just_pressed(left) {
+        rig.rotate_left();
+    }
+    if keys.just_pressed(right) {
+        rig.rotate_right();
+    }
+    if letters || look {
+        return;
+    }
+    if keys.just_pressed(KeyCode::PageDown) {
+        rig.zoom_in();
+    }
+    if keys.just_pressed(KeyCode::PageUp) {
+        rig.zoom_out();
     }
 }
 
@@ -504,11 +519,11 @@ fn look_frame(
 /// meets the ground (GFX-VIEW-1.4), and the nearest field of that point is
 /// taken (as the 2D view takes it).
 pub fn hover_3d(
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     window: Single<&Window>,
     camera: Single<(&Camera, &Transform), With<MapCamera3d>>,
-    mut hover: ResMut<crate::input::Hover>,
+    mut hover: ResMut<Hover>,
 ) {
     if !view.active {
         return;
@@ -537,7 +552,7 @@ pub fn hover_3d(
 
 /// What the pointer is over on the map this frame (UI-GAME-9.3).
 #[derive(Resource, Default)]
-pub struct MapHover(pub Option<crate::ui::game::MapPick>);
+pub struct MapHover(pub Option<MapPick>);
 
 /// Where a ray along `direction` from `origin` enters the box `centre` +-
 /// `half` (Bevy frame), as the distance along the ray.
@@ -567,10 +582,10 @@ pub(crate) fn ray_box(origin: Vec3, direction: Vec3, centre: Vec3, half: Vec3) -
 /// its size over its field point).
 #[expect(clippy::too_many_arguments)]
 pub fn pick_map(
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     movers: Res<Movers>,
-    hover: Res<crate::input::Hover>,
+    hover: Res<Hover>,
     window: Single<&Window>,
     camera: Single<(&Camera, &Transform), With<MapCamera3d>>,
     transforms: Query<&Transform, Without<MapCamera3d>>,
@@ -592,7 +607,7 @@ pub fn pick_map(
         return;
     };
     let (origin, direction) = (ray.origin, ray.direction.as_vec3());
-    let player = crate::game::PLAYER;
+    let player = game::PLAYER;
     let site_owner = |at: (u32, u32)| world.building_at(at).map(|b| b.owner);
     let mut best: Option<(f32, MapPick)> = None;
     for (id, state) in &movers.states {
@@ -669,13 +684,13 @@ pub struct ShipHover(pub Option<usize>);
 /// A ship is never found from its field.
 #[expect(clippy::too_many_arguments)]
 pub fn pick_ship(
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     movers: Res<Movers>,
     window: Single<&Window>,
     camera: Single<(&Camera, &Transform), With<MapCamera3d>>,
     transforms: Query<&GlobalTransform, Without<MapCamera3d>>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut picked: ResMut<ShipHover>,
@@ -703,8 +718,7 @@ pub fn pick_ship(
         let Ok(t) = transforms.get(state.entity) else {
             continue;
         };
-        let tribe =
-            crate::render::models3d::TRIBE_NAMES[usize::from(world.tribe(ship.owner)).min(2)];
+        let tribe = models3d::TRIBE_NAMES[usize::from(world.tribe(ship.owner)).min(2)];
         let Some(entry) = library
             .tables
             .ships
@@ -733,7 +747,7 @@ pub(crate) fn ray_model(
     origin: Vec3,
     direction: Vec3,
     place: &GlobalTransform,
-    bounds: crate::world::decor::Box3,
+    bounds: Box3,
 ) -> Option<f32> {
     let lo = Vec3::from(world3d::to_bevy(bounds[0]));
     let hi = Vec3::from(world3d::to_bevy(bounds[1]));
@@ -785,5 +799,60 @@ mod pick_tests {
         assert!(ray_model(bow, down, &turned, bounds).is_none());
         // Off to the side: outside the sphere.
         assert!(ray_model(Vec3::new(20.0, 13.0, 10.0), down, &place, bounds).is_none());
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    fn held(codes: &[KeyCode]) -> ButtonInput<KeyCode> {
+        let mut keys = ButtonInput::default();
+        for &code in codes {
+            keys.press(code);
+        }
+        keys
+    }
+
+    // The game pans with the arrows alone; the debug mode adds W, S, D and A,
+    // and over an enemy building A is the attack key, not a pan.
+    // spec: GFX-VIEW-3.2, UI-GAME-12.1
+    #[test]
+    fn the_arrows_pan_and_the_letters_only_in_the_debug_mode() {
+        let up_left = held(&[KeyCode::ArrowUp, KeyCode::ArrowLeft]);
+        assert_eq!(pan_keys(&up_left, false, false), (-1.0, 1.0));
+        let letters = held(&[KeyCode::KeyS, KeyCode::KeyD, KeyCode::KeyA]);
+        assert_eq!(pan_keys(&letters, false, false), (0.0, 0.0));
+        assert_eq!(pan_keys(&letters, true, false), (0.0, -1.0));
+        assert_eq!(pan_keys(&letters, true, true), (1.0, -1.0));
+        let both = held(&[KeyCode::ArrowUp, KeyCode::ArrowDown]);
+        assert_eq!(pan_keys(&both, false, false), (0.0, 0.0));
+    }
+
+    // INSERT / DELETE turn and PAGE DOWN / PAGE UP zoom in the game; the
+    // debug mode turns with Page Up / Page Down; the look's first frame
+    // skips the zoom keys.
+    // spec: UI-GAME-12.1, GFX-VIEW-3.2a
+    #[test]
+    fn insert_and_delete_turn_and_the_page_keys_zoom() {
+        let pose = |rig: &world3d::CameraRig| (rig.zoom, rig.yaw_target);
+        let start = world3d::CameraRig::new(10.0, 10.0);
+        let mut rig = start.clone();
+        turn_and_zoom_keys(&mut rig, &held(&[KeyCode::PageDown]), false, false);
+        assert_ne!(rig.zoom, start.zoom, "the game zooms");
+        assert_eq!(rig.yaw_target, start.yaw_target);
+        let mut rig = start.clone();
+        turn_and_zoom_keys(&mut rig, &held(&[KeyCode::PageDown]), false, true);
+        assert_eq!(pose(&rig), pose(&start), "not in the look's first frame");
+        let mut rig = start.clone();
+        turn_and_zoom_keys(&mut rig, &held(&[KeyCode::PageDown]), true, false);
+        assert_eq!(rig.zoom, start.zoom, "the debug mode turns");
+        assert_ne!(rig.yaw_target, start.yaw_target);
+        let mut rig = start.clone();
+        turn_and_zoom_keys(&mut rig, &held(&[KeyCode::Delete]), false, false);
+        assert_ne!(rig.yaw_target, start.yaw_target, "the game turns");
+        let mut rig = start.clone();
+        turn_and_zoom_keys(&mut rig, &held(&[KeyCode::Delete]), true, false);
+        assert_eq!(pose(&rig), pose(&start), "Delete is a ship key in debug");
     }
 }

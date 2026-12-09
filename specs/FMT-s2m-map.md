@@ -317,7 +317,9 @@ order (row by row, `x` fastest).
     (-1.0 when not walking), carry-over into the next step, progress per tick
     of the current or last step (0.0 if it never took one; otherwise the
     animal's speed, 0.045 or 0.18 in the maps). See `TRN-settler-movement.md`
-    TRN-MOVE-2 for how these are used.
+    TRN-MOVE-2 for how these are used. A step in progress at the start goes on at this
+    stored value, which for a deer (0.18) is not its kind's speed (`ECO-food-mining.md`
+    ECO-FOOD-5.13, T72).
   - `i32` the animal's state (0 waiting, 1 choosing, 2 walking; ECO-FOOD-5.7),
     `i32` its counter (the wait left in state 0, the ticket in state 1;
     0 .. several hundred), object id (none). A game starts the animal in exactly

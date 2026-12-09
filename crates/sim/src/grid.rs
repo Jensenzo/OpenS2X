@@ -172,27 +172,39 @@ pub fn distance(a: Point, b: Point) -> u32 {
 /// leaving out positions outside a `width` x `height` map (MAP-GRID-3.3).
 /// Ring 0 is the centre itself.
 pub fn ring(center: Point, k: u32, width: u32, height: u32) -> Vec<Point> {
-    let inside = |(x, y): (i32, i32)| {
-        let (x, y) = (u32::try_from(x).ok()?, u32::try_from(y).ok()?);
-        (x < width && y < height).then_some((x, y))
-    };
+    ring_positions(center, k)
+        .into_iter()
+        .filter_map(|at| inside(at, width, height))
+        .collect()
+}
+
+/// The field at the position `(x, y)` when it lies in a `width` x `height`
+/// map.
+pub fn inside((x, y): (i32, i32), width: u32, height: u32) -> Option<Point> {
+    let (x, y) = (u32::try_from(x).ok()?, u32::try_from(y).ok()?);
+    (x < width && y < height).then_some((x, y))
+}
+
+/// MAP-GRID-3.2: the positions of ring `k` around `center` in visiting order,
+/// those outside the map included.
+pub fn ring_positions(center: Point, k: u32) -> Vec<(i32, i32)> {
     let start = (center.0 as i32, center.1 as i32);
     if k == 0 {
-        return inside(start).into_iter().collect();
+        return vec![start];
     }
     let toward_4 = Direction(4);
     let mut at = start;
     for _ in 0..k {
         at = step(at.0, at.1, toward_4);
     }
-    let mut fields = Vec::with_capacity(6 * k as usize);
+    let mut positions = Vec::with_capacity(6 * k as usize);
     for dir in Direction::ALL {
         for _ in 0..k {
             at = step(at.0, at.1, dir);
-            fields.extend(inside(at));
+            positions.push(at);
         }
     }
-    fields
+    positions
 }
 
 /// The centre, then rings 1 to `radius`, inside the map (MAP-GRID-3.1).
@@ -280,7 +292,7 @@ mod tests {
         );
     }
 
-    // T3..T8, MAP-GRID-1.4
+    // MAP-GRID T3..T8, MAP-GRID-1.4
     #[test]
     fn edges_do_not_wrap() {
         assert_eq!(
@@ -385,6 +397,23 @@ mod tests {
         assert_eq!(sample_field_truncating((183, 159)), (45, 39));
         // Before the first field of an odd row.
         assert_eq!(sample_field_truncating((1, 4)), (0, 1));
+    }
+
+    // The lattice has one sample column and row more than four per field:
+    // they only close the surface, so no field of the map owns them.
+    // spec: MAP-GRID-4.6, MAP-GRID-4.1
+    #[test]
+    fn the_closing_samples_lie_beyond_the_last_field() {
+        let terrain = crate::test_support::flat(80, 64);
+        assert_eq!(terrain.sample_size(), (321, 257));
+        // The last column of an even row and the last row.
+        assert_eq!(sample_field_truncating((320, 0)), (80, 0));
+        assert_eq!(sample_field_truncating((0, 256)), (0, 64));
+        assert!(!terrain.contains(sample_field_truncating((320, 0))));
+        assert!(!terrain.contains(sample_field_truncating((0, 256))));
+        // The last field's own sample lies before them.
+        assert_eq!(field_sample((79, 62)), (316, 248));
+        assert_eq!(field_sample((79, 63)), (318, 252));
     }
 
     // MAP-GRID-4.2: one field step is four sample steps in the same direction.

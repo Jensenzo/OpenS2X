@@ -103,6 +103,128 @@ fn allocation_grows_with_soldiers_in_stock() {
     assert_eq!(ai.player_mut(P0).settings_countdown, 49);
 }
 
+// AI-MIL-2.1: the attack strength and the intercepting factor come from the
+// profile in every settings run, also in the runs whose allocation the
+// countdown holds back; nothing in the run touches the recruit count, which
+// keeps its 10.
+// spec: AI-MIL-2.1, MIL-ATK-7.4
+#[test]
+fn every_settings_run_sets_the_profiles_strength_and_defenders() {
+    let world = world(&[0]);
+    let mut config = config();
+    config.profiles[1].attack_strength = 0.75;
+    config.profiles[1].intercepting = 0.5;
+    let mut ai = start_with(&world, config, 2);
+    recount_stock(&mut ai, &world);
+    ai.player_mut(P0).statistic = (1, 128);
+    for run in 0..3 {
+        let (_, commands) = ai.with_ctx(&world, P0, |p, ctx| p.military_settings(ctx));
+        assert!(
+            commands.contains(&Command::MilitaryAttackStrength {
+                player: P0,
+                thousandths: 750
+            }),
+            "run {run}"
+        );
+        assert!(
+            commands.contains(&Command::MilitaryDefenders {
+                player: P0,
+                thousandths: 500
+            }),
+            "run {run}"
+        );
+        assert!(
+            commands.iter().all(|c| matches!(
+                c,
+                Command::MilitaryAllocation { .. }
+                    | Command::MilitaryAttackStrength { .. }
+                    | Command::MilitaryDefenders { .. }
+                    | Command::MilitaryDefenseType { .. }
+            )),
+            "{commands:?}"
+        );
+    }
+    assert_eq!(world.military_settings(P0).recruit_count, 10);
+}
+
+// AI-MIL T44 (2.0): a computer player whose cells hold no castle or
+// storehouse (a harbour alone does not count) skips its whole settings run:
+// no command, and the countdown stays (four players: player 2 after its last
+// storehouse went keeps its allocation).
+// spec: AI-MIL-2.0 (AI-MIL T44)
+#[test]
+fn ai_mil_t44_no_settings_without_a_castle_or_storehouse() {
+    let world = world(&[0]);
+    let mut config = config();
+    config.profiles[1].attack_strength = 0.75;
+    let mut ai = start_with(&world, config, 2);
+    recount_stock(&mut ai, &world);
+    ai.player_mut(P0).statistic = (1, 128);
+    for r in ai.player_mut(P0).records.values_mut() {
+        if r.category == crate::player::Category::Depot {
+            r.category = crate::player::Category::Harbour;
+        }
+    }
+    let before = ai.player_mut(P0).settings_countdown;
+    let (_, commands) = ai.with_ctx(&world, P0, |p, ctx| p.military_settings(ctx));
+    assert!(commands.is_empty(), "{commands:?}");
+    assert_eq!(ai.player_mut(P0).settings_countdown, before);
+}
+
+// AI-MIL T42 (6.2): the soldier test divides by the player's sword needs
+// that have a cell, not by its sword productions (the catapult game, player
+// 5: one smithy, two sword needs with a cell: 23 / 2 = 11, no need).
+// spec: AI-MIL-6.2 (AI-MIL T42)
+#[test]
+fn ai_mil_t42_the_divisor_is_the_needs_with_a_cell() {
+    let mut plan = crate::plan::Plan::default();
+    let (sword, cell) = (7, (2, 3));
+    let a = plan.add_need(sword, Some((10, 10)), 0.0);
+    let b = plan.add_need(sword, Some((10, 10)), 0.0);
+    plan.add_need(sword, Some((10, 10)), 0.0);
+    for id in [a, b] {
+        plan.needs.iter_mut().find(|n| n.id == id).unwrap().cell = Some(cell);
+    }
+    plan.add_production(sword, cell, Some(a));
+    assert_eq!(plan.soldier_divisor(sword), 2);
+}
+
+// AI-MIL T42 (6.2), the soldier test itself: one smithy doing neither little
+// nor much (0.5), S = 384 (S x 0.0208333 = 7), two sword needs with a cell
+// and one sword production, the smithy's. Divided by the two needs the bar is 3: 5 soldiers
+// in stock ask for no sword, 2 do (divided by the one production the bar
+// would be 7, and 5 would ask).
+// spec: AI-MIL-6.2 (AI-MIL T42)
+#[test]
+fn ai_mil_t42_the_soldier_test_divides_by_the_needs_with_a_cell() {
+    let swords_after = |soldiers: u32| {
+        let (mut world, mut ai) = weapons_world();
+        for _ in 0..6100 {
+            world.step();
+        }
+        let p = ai.player_mut(P0);
+        p.statistic = (world.tick(), 384);
+        p.econ = Economy::from_counts(&[(SOLDIER[0], soldiers)], &[]);
+        let a = p.plan.add_need(SWORD, Some((10, 10)), 0.0);
+        let b = p.plan.add_need(SWORD, Some((10, 10)), 0.0);
+        for id in [a, b] {
+            p.plan.need_mut(id).unwrap().cell = Some((2, 3));
+        }
+        // The smithy's is the one sword production.
+        assert_eq!(p.plan.producers(SWORD), 1);
+        let snapshot = finished_snapshot(&world, (24, 22), 50);
+        ai.with_snapshot(&world, P0, &snapshot, |p, ctx| p.weapon_production(ctx));
+        ai.player_mut(P0)
+            .plan
+            .needs
+            .iter()
+            .filter(|n| n.good == SWORD)
+            .count()
+    };
+    assert_eq!(swords_after(5), 2, "5 soldiers: above the bar of 3");
+    assert_eq!(swords_after(2), 3, "2 soldiers: a sword need");
+}
+
 // AI-MIL T29 (AI-MIL-2.2, the countdown): a change sets the countdown to 50
 // and every run first lowers it by 1 and tests only when it is 0 or below,
 // so with soldiers in stock above S / 128 at every run the allocation
@@ -161,13 +283,13 @@ fn building_type() {
         building_for(&config, create(10, false, false).max(0)),
         Some(BARRACKS)
     );
-    // T4: enemy at 30, coal within 4 squares, stone 10: -2 + 2 = 0, a barracks;
+    // AI-MIL T4: enemy at 30, coal within 4 squares, stone 10: -2 + 2 = 0, a barracks;
     // after one failure -1: no smaller building.
     let lv = create(30, true, false);
     assert_eq!(lv, 0);
     assert_eq!(building_for(&config, lv.max(0)), Some(BARRACKS));
     assert_eq!(building_for(&config, lv.max(0) - 1), None);
-    // T4b: enemy at exactly 24 (read literally), coal, stone 10: 1 + 2 = 3, a
+    // AI-MIL T4b: enemy at exactly 24 (read literally), coal, stone 10: 1 + 2 = 3, a
     // fortress; after one failure 2, a tower.
     let lv = create(24, true, false);
     assert_eq!(lv, 3);
@@ -220,7 +342,7 @@ fn castle_settings_follow_the_enemy_distance() {
 }
 
 // AI-MIL T7: target cell: enemy score 40, construction threat 0, balance 10, C
-// = 1, A = 2; the attacker's own score in the cell 0 (T37: the second score is
+// = 1, A = 2; the attacker's own score in the cell 0 (AI-MIL T37: the second score is
 // his own, not the enemy's again): (0 + 40 + 0 - 10) / 4 = 7.5; with an own
 // score of 40, 17.5.
 // spec: AI-MIL-5.2 (AI-MIL T7, T37)
@@ -243,7 +365,7 @@ fn the_second_score_is_the_attackers_own() {
     let (p2, p3) = (PlayerId(2), PlayerId(3));
     let alive = [false, false, true, true];
     let mut maps = vec![MilitaryMap::new(64, 64); 4];
-    // The attacker's threat beside both cells opens them (T31).
+    // The attacker's threat beside both cells opens them (AI-MIL T31).
     maps[3].set(
         (4, 1),
         MilCell {
@@ -342,6 +464,85 @@ fn an_enemy_headquarters_in_range_is_always_a_candidate() {
     assert!(candidate_seen(true, Some(1000)));
 }
 
+// AI-MIL T43 (5.5, whose attackers): the system waits while the target has
+// attackers on the way, whoever's soldiers they are (four players: player 1
+// waits while player 3's soldiers attack its target (52, 24)). Here player 0's
+// last target is player 1's headquarters: with nobody attacking it the result
+// is taken (C + 1, the target dropped); while player 2's soldiers attack it,
+// player 0 waits and C stays.
+// spec: AI-MIL-5.5 (AI-MIL T43)
+#[test]
+fn ai_mil_t43_anyones_attackers_keep_the_target() {
+    let (p1, p2) = (PlayerId(1), PlayerId(2));
+    let target = (60, 20);
+    let starts = [(P0, (20, 20)), (p1, target), (p2, (60, 40))];
+    let mut world = crate::fixture::world_with_starts(
+        1,
+        &starts,
+        &Extras::default(),
+        crate::fixture::rules(),
+        crate::fixture::flat(96, 96),
+    );
+    // Player 2's guard house between the two, joined to its headquarters.
+    let guard = (60, 34);
+    world.submit(Command::PlaceBuilding {
+        player: p2,
+        building: GUARD_HOUSE,
+        at: guard,
+    });
+    world.step();
+    assert_eq!(world.last_results()[0].outcome, Ok(()), "the guard house");
+    let hq_flag = crate::view::flag_of(&world, (60, 40)).unwrap();
+    let flag = crate::view::flag_of(&world, guard).unwrap();
+    world.submit(Command::BuildRoad {
+        player: p2,
+        from: hq_flag,
+        to: flag,
+    });
+    world.step();
+    assert_eq!(world.last_results()[0].outcome, Ok(()), "the road");
+    world.submit(Command::DebugSupplySite {
+        player: p2,
+        at: guard,
+        wares: world.site(guard).expect("a site").shortfall(),
+        workers: true,
+    });
+    while world.attack_available(p2, target) == 0 {
+        world.step();
+        assert!(world.tick() < 8000, "the guard house is manned");
+    }
+    let mut ai = start_with(&world, with_weights(), 2);
+    let cell = (3, 3);
+    let aim = |ai: &mut AiSystem| {
+        let p = ai.player_mut(P0);
+        let t = p.territory.get_mut(cell).unwrap();
+        (t.result, t.attempts) = (1.0, 2.0);
+        p.attack.target = Some((target, cell));
+    };
+    let result = |ai: &mut AiSystem| {
+        let p = ai.player_mut(P0);
+        (p.territory.get(cell).result, p.attack.target)
+    };
+    aim(&mut ai);
+    ai.with_ctx(&world, P0, |p, ctx| p.attack_system(ctx));
+    assert_eq!(result(&mut ai), (2.0, None), "nobody attacks it");
+    world.submit(Command::Attack {
+        player: p2,
+        target,
+        count: 1,
+        strong_first: false,
+    });
+    world.step();
+    assert!(!world.attack_records().is_empty(), "player 2 attacks");
+    aim(&mut ai);
+    ai.with_ctx(&world, P0, |p, ctx| p.attack_system(ctx));
+    assert_eq!(
+        result(&mut ai),
+        (1.0, Some((target, cell))),
+        "player 2's attackers keep the target"
+    );
+}
+
 // AI-MIL T30 (a) (AI-MIL-5.5, whole counters): C and A are whole numbers
 // and halving drops the remainder: a cell with C = 3 and A = 5 whose
 // target is gone has C = 1 and A = 2, and 1 halves to 0.
@@ -371,7 +572,7 @@ fn halving_the_counters_drops_the_remainder() {
 // AI-MIL T30 (b) to (d) (AI-MIL-5.5, the last candidate): candidates g1
 // (want 6), g2 (want 2), g3 (want 7), 4 soldiers in stock, 1 available
 // against each, C = 0 (given as x of AI-MIL-5.4: x x 1.5 for Safe, x for
-// Normal, T34). (b) Safe: g1 and g3 are skipped (above the stock), g2
+// Normal, AI-MIL T34). (b) Safe: g1 and g3 are skipped (above the stock), g2
 // reaches the need test (need 2 > 1) and is not attacked: the last
 // candidate, the expansion's position, is g2, not g3. (c) Normal: all three
 // are tested, none attacked: g3. (d) No candidate, or none that reached the
@@ -380,7 +581,7 @@ fn halving_the_counters_drops_the_remainder() {
 #[test]
 fn the_last_candidate_is_the_last_one_tested() {
     let (g1, g2, g3) = ((10, 10), (12, 10), (14, 10));
-    let safe = |list: &[(Point, f64, u32)]| -> Vec<(Point, f64, u32)> {
+    let safe = |list: &[(Point, f32, u32)]| -> Vec<(Point, f32, u32)> {
         list.iter().map(|&(at, w, a)| (at, w / 1.5, a)).collect()
     };
     let list = [(g1, 6.0, 1), (g2, 2.0, 1), (g3, 7.0, 1)];
@@ -413,6 +614,24 @@ fn the_last_candidate_is_the_last_one_tested() {
     );
 }
 
+// The attack counter is unlimited from the player's creation and nothing
+// spends it: the hundredth run that finds the same target attacks it as the
+// first did.
+// spec: AI-MIL-5.1
+#[test]
+fn attacks_are_never_used_up() {
+    let list = [((12, 10), 2.0, 2)];
+    for _ in 0..100 {
+        assert_eq!(
+            decide_attack(Mode::Normal, &list, 4, 0.0),
+            AttackDecision::Attack {
+                at: (12, 10),
+                count: 2
+            }
+        );
+    }
+}
+
 // AI-MIL T8 to T10: how many soldiers an attack sends.
 // spec: AI-MIL-5.4 (AI-MIL T8 to T10)
 #[test]
@@ -429,7 +648,7 @@ fn attack_counts() {
     assert_eq!(attack_count(Mode::Safe, want as f32, 5), Some(5));
     // Safe does not go when it has fewer than needed available.
     assert_eq!(attack_count(Mode::Safe, 6.0, 5), None);
-    // T9: Aggressive attacks with all it has even with fewer than needed.
+    // AI-MIL T9: Aggressive attacks with all it has even with fewer than needed.
     assert_eq!(attack_count(Mode::Aggressive, 4.0, 2), Some(2));
     assert_eq!(attack_count(Mode::Aggressive, 4.0, 0), None);
     // AI-MIL T10: Normal sends twice the need.
@@ -444,7 +663,7 @@ fn attack_counts() {
 // 52 / 49, def 3, the owner's setting 0.5, C = 0, mode Normal, 10 available: x
 // = 3.98, want 4 (no factor 1.5; it gave 5), need 4, count min(8, 10) = 8.
 // Safe: x x 1.5 = 5.97: skipped with 5 in stock; with 6 want trunc(6.47) = 6. A
-// half rounds up in Normal. T33 unchanged (r = 47 / 52, def 2, setting 0.5:
+// half rounds up in Normal. AI-MIL T33 unchanged (r = 47 / 52, def 2, setting 0.5:
 // want 2, need 2, count min(4, 3) = 3).
 // spec: AI-MIL-5.4 (AI-MIL T34, T33)
 #[test]
@@ -474,6 +693,24 @@ fn the_want_per_mode() {
     );
 }
 
+// AI-MIL T45 (AI-MIL-5.4, the want in single precision): strengths 7 : 5 (r =
+// 1.4, 1.39999998 in float32), def 2, the owner's setting 0.5, C = 0, mode
+// Normal, 3 available: every step rounded to float32 gives x = 3.5 and want 4,
+// need 4 > 3: no attack (in double precision x = 3.49999994, want 3, attack).
+// spec: AI-MIL-5.4 (AI-MIL T45), ECO-TIME-5.1
+#[test]
+fn the_want_is_computed_in_single_precision() {
+    let x = soldiers_wanted(7.0 / 5.0, 2, 0.5);
+    assert_eq!(x, 3.5);
+    assert_eq!(want_of(Mode::Normal, x, 0), Some(4));
+    assert_eq!(
+        decide_attack(Mode::Normal, &[((58, 36), x, 3)], 0, 0.0),
+        AttackDecision::NotAttacked {
+            last: Some((58, 36))
+        }
+    );
+}
+
 /// Smithies and their inputs.
 fn weapons_world() -> (World, AiSystem) {
     let mut world = world(&[0]);
@@ -490,7 +727,7 @@ fn weapons_world() -> (World, AiSystem) {
     (world, ai)
 }
 
-// T11: a smithy at productivity 0.05: needs attached to the smithy for the
+// AI-MIL T11: a smithy at productivity 0.05: needs attached to the smithy for the
 // inputs its own input store lacks, no sword need. AI-MIL T24: its store,
 // not the player's stock: coal in stock does not keep the coal need away.
 // spec: AI-MIL-6.2 (AI-MIL T11, AI-MIL T24)
@@ -543,7 +780,7 @@ fn busy_smithy_asks_for_another() {
 // AI-MIL T20 (AI-MIL-6.2), T27: a smithy one of whose tied needs has no
 // production (its iron need, no smelter planned) is not ready and ends the
 // check: no sword need although it is busy and 600 s have passed; with a
-// production for that need only ordered, not placed (T27), still not; with the
+// production for that need only ordered, not placed (AI-MIL T27), still not; with the
 // producer's site placed it is ready, and the pass makes the need.
 // spec: AI-MIL-6.2 (AI-MIL T20, AI-MIL T27)
 #[test]

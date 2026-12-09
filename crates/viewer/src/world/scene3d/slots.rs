@@ -55,17 +55,17 @@ impl HouseSlots {
     }
 
     /// One view update, `seconds` of frame time after the last; `now` the
-    /// game's tick and its buildings, when they may have changed. (3 b) A
-    /// held slot is freed at the first update after its collapse clock
-    /// reached 1, before this update's new buildings take theirs. A building
-    /// gone since the last update frees its slot: (3 a) at once if it was a
-    /// construction site; (4) at once to the finished building made on its
-    /// field in the same update (a conquest; an upgrade keeps the building
-    /// and so its slot); (3 b) else after its collapse. Then (1, 2) each new
-    /// building, in creation order, takes the slot on top of the free stack,
-    /// or a new one. Buildings gone or made between two updates are taken in
-    /// creation order, those gone first.
+    /// game's tick and its buildings, when they may have changed.
     pub fn update(&mut self, now: Option<(u64, &[House])>, seconds: f32) {
+        // (3 b) A held slot is freed at the first update after its collapse clock
+        // reached 1, before this update's new buildings take theirs. A building
+        // gone since the last update frees its slot: (3 a) at once if it was a
+        // construction site; (4) at once to the finished building made on its
+        // field in the same update (a conquest; an upgrade keeps the building
+        // and so its slot); (3 b) else after its collapse. Then (1, 2) each new
+        // building, in creation order, takes the slot on top of the free stack,
+        // or a new one. Buildings gone or made between two updates are taken in
+        // creation order, those gone first.
         let mut held = Vec::with_capacity(self.collapsing.len());
         for (slot, clock, house) in self.collapsing.drain(..) {
             if clock >= 1.0 {
@@ -169,7 +169,7 @@ pub fn houses(world: &s2_sim::World) -> Vec<House> {
 mod tests {
     use super::*;
 
-    /// T35's player at the table: its buildings as they stand.
+    /// GFX-OBJ T35's player at the table: its buildings as they stand.
     struct Play {
         slots: HouseSlots,
         houses: Vec<House>,

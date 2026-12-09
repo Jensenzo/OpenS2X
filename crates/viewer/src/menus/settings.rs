@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+use crate::extend;
+use crate::render::world3d;
 use s2_assets::cfg;
 use s2_assets::replace::write_replacing;
 
@@ -78,7 +80,7 @@ pub fn path() -> Option<PathBuf> {
     if let Some(dir) = OWN_FOLDER.get() {
         return Some(dir.join("settings.txt"));
     }
-    if let Some(dir) = crate::extend::app_settings_dir() {
+    if let Some(dir) = extend::app_settings_dir() {
         return Some(dir.join("settings.txt"));
     }
     if let Some(app) = std::env::var_os("APPDATA") {
@@ -251,7 +253,7 @@ impl Settings {
         if !scene.mirror() {
             return None;
         }
-        crate::render::world3d::mirror_texture_size(scene.mirror_quality(), width)
+        world3d::mirror_texture_size(scene.mirror_quality(), width)
     }
 
     /// SND-5.1, SET-2 field 12: the music volume, 0 to 1. The music
@@ -270,7 +272,7 @@ impl Settings {
     /// in place of the original's when there is one (`docs/extending.md`).
     pub(crate) fn load() -> Self {
         let own = path().and_then(|p| std::fs::read_to_string(p).ok());
-        Self::load_from(own.as_deref(), users_folder(), crate::extend::profile_dir())
+        Self::load_from(own.as_deref(), users_folder(), extend::profile_dir())
     }
 
     /// [`load`](Self::load) with the program's file's text `own`, the
@@ -345,10 +347,10 @@ impl Settings {
         self.write_files(
             path(),
             users_folder(),
-            crate::extend::profile_write(),
-            crate::extend::profile_dir(),
+            extend::profile_write(),
+            extend::profile_dir(),
         );
-        crate::extend::settings_changed(self);
+        extend::settings_changed(self);
     }
 
     /// Write the program's file `own`, with `profile` the profile file in

@@ -104,7 +104,7 @@ The id's first part is its spec. `sim/` and the like stand for `crates/sim/src/`
 | `SHIP` | `SHIP-ships-expeditions.md` | `sim/navy/` |
 | `TER`, `MAP-GRID` | `TER-territory.md`, `MAP-grid-geometry.md` | `sim/territory.rs`, `sim/grid.rs` |
 | `SIM-START`, `SIM-RNG` | `SIM-game-start.md`, `SIM-RNG.md` | `sim/roads.rs`, `sim/transport/`, `sim/rng.rs` |
-| `CAM` | `CAM-campaign-missions.md` | `sim/mission.rs`, `rules/mission.rs`, `viewer/menus/campaign.rs` |
+| `CAM` | `CAM-campaign-missions.md` | `sim/mission.rs`, `rules/mission.rs`, `viewer/menus/campaign/` |
 | `LUA-PROP` | `LUA-properties-api.md` | `rules/script.rs`, `rules/model.rs` |
 | `AI`, `AI-CON`, `AI-MIL`, `AI-MISC` | `AI-overview.md` and `AI-*.md` | `ai/player.rs`, `ai/needs.rs`, `ai/sites.rs`, `ai/roads.rs`, `ai/military.rs`, `ai/ships.rs` |
 | `FMT`, `FMT-RC`, `FMT-S2M`, `FMT-SAV` | `FMT-*.md` | `assets/rc00.rs`, `assets/s2m/`, `assets/sav/`; a save taken into the game: `rules/saved/`, `sim/restore/` |
@@ -118,6 +118,14 @@ The id's first part is its spec. `sim/` and the like stand for `crates/sim/src/`
 
 What else runs in a tick, and in which order: the top of `crates/sim/src/lib.rs`.
 The viewer's directories: [`docs/architecture.md`](docs/architecture.md).
+Our own save format is `sim/snap/` and `ai/save/` ([`docs/snapshot.md`](docs/snapshot.md),
+"How a save is written"). What a project built on the engine can change is
+`viewer/extend/` ([`docs/extending.md`](docs/extending.md)).
+
+Many of the game's numbers are not in this repository: building costs,
+production times and the like come from the install's property scripts, which
+`rules/` runs at the start; `rules/sim_rules.rs` turns them into the
+simulation's units. The numbers written in the code are those the specs give.
 
 The specs use three kinds of number beside the rule ids. `T37` is a test case in
 the spec's own table, so it is only unique together with the spec (`TRN-CARRY

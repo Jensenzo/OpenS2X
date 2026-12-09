@@ -14,7 +14,7 @@ use super::campaign::*;
 use super::menu::Screen;
 use super::settings::Settings;
 use crate::ui::game::{self, Catalog, Ctx};
-use crate::ui::widgets::{Action, MenuAction, Panel, Widget};
+use crate::ui::widgets::{Action, HudButton, MenuAction, Panel, Widget};
 
 const HUMAN: PlayerId = PlayerId(0);
 const SCREEN: [f32; 2] = [1024.0, 768.0];
@@ -571,26 +571,44 @@ fn each_step_takes_its_one_control_by_its_number() {
     assert_eq!(expects(0x3c, &Action::CloseContext), Some(false));
     assert_eq!(expects(0x3c, &road), Some(false));
     for step in [0x1e, 0x33] {
-        assert_eq!(expects(step, &Action::Hud(3)), Some(true));
-        assert_eq!(expects(step, &Action::Hud(6)), Some(false));
+        assert_eq!(
+            expects(step, &Action::Hud(HudButton::ConstructionView)),
+            Some(true)
+        );
+        assert_eq!(
+            expects(step, &Action::Hud(HudButton::Configuration)),
+            Some(false)
+        );
     }
-    assert_eq!(expects(0x19, &Action::Hud(6)), Some(true));
+    assert_eq!(
+        expects(0x19, &Action::Hud(HudButton::Configuration)),
+        Some(true)
+    );
     assert_eq!(
         expects(0x19, &Action::OpenGlobal(Global::Tools)),
         Some(false)
     );
-    assert_eq!(expects(0x19, &Action::Hud(4)), Some(false));
+    assert_eq!(
+        expects(0x19, &Action::Hud(HudButton::Statistics)),
+        Some(false)
+    );
     // The explaining steps take no control.
     for step in [0x00, 0x0e, 0x1d, 0x35] {
         assert_eq!(expects(step, &Action::None), None, "{step:#x}");
     }
     // A key does what its button does but no step sees it.
-    let (action, key) = crate::ui::by_key(Action::HudKey(3));
-    assert_eq!((action, key), (Action::Hud(3), true));
-    assert_eq!(crate::ui::by_key(Action::Hud(3)), (Action::Hud(3), false));
+    let (action, key) = crate::ui::by_key(Action::HudKey(HudButton::ConstructionView));
+    assert_eq!(
+        (action, key),
+        (Action::Hud(HudButton::ConstructionView), true)
+    );
+    assert_eq!(
+        crate::ui::by_key(Action::Hud(HudButton::ConstructionView)),
+        (Action::Hud(HudButton::ConstructionView), false)
+    );
     let mut t = Tutorial::new(1);
     t.step = 0x1e;
-    t.action(&Action::Hud(3));
+    t.action(&Action::Hud(HudButton::ConstructionView));
     assert_eq!(t.step, 0x1f);
 }
 
@@ -721,8 +739,12 @@ fn the_tutorial_arrow_points_at_the_expected_widget() {
         ));
     }
     let mut hud = Panel::new(PanelId::Hud, [300.0, 700.0]);
-    hud.widgets.push(button([10.0, 4.0], Action::Hud(2)));
-    hud.widgets.push(button([60.0, 4.0], Action::Hud(3)));
+    hud.widgets
+        .push(button([10.0, 4.0], Action::Hud(HudButton::Speed)));
+    hud.widgets.push(button(
+        [60.0, 4.0],
+        Action::Hud(HudButton::ConstructionView),
+    ));
     let panels = vec![hud, menu];
     // 0x20 (the woodcutter's hut, cell 1), 0x37 (the flag button, cell 0).
     assert_eq!(expected_widget_corner(&panels, 0x20), Some([203.0, 110.0]));
@@ -1235,4 +1257,57 @@ fn a_disabled_continue_keeps_its_label() {
         .collect();
     assert_eq!(bars.len(), 3);
     assert!(bars.iter().all(|b| *b == END_BAR));
+}
+
+/// UI-GAME-7.2: the end screen says `!VICTORY` with the target's reason
+/// (1 all enemies destroyed, 2 the map conquered, 3 enough coins, 4 the
+/// magic gate) or `!DEFEAT` with `!Castle destroyed!`, has a `Player #n`
+/// row per player from (140, 190) 25 px apart, and the buttons at (300,
+/// 445), (300, 467) and (300, 489).
+// spec: UI-GAME-7.2
+#[test]
+fn the_end_screen_names_the_result_and_its_reason() {
+    let texts = Texts::default();
+    let world = s2_ai::fixture::world(&[0, 1]);
+    let end = |e| end_panel(&texts, SCREEN, e, &world, "MP_2P_Storm_Coast", "default");
+    for (value, reason) in [
+        (1, "!You have destroyed all enemies!"),
+        (2, "!You have conquered the map!"),
+        (3, "!You have enough Coins in your depots!"),
+        (4, "!You have reached the magic gate!"),
+    ] {
+        let p = end(EndScreen::Victory(value));
+        assert!(shows(&p, texts.get("!VICTORY")), "{:?}", shown(&p));
+        assert!(shows(&p, texts.get(reason)), "{value}: {:?}", shown(&p));
+    }
+    let p = end(EndScreen::Defeat);
+    assert!(shows(&p, texts.get("!DEFEAT")));
+    assert!(shows(&p, texts.get("!Castle destroyed!")));
+    let rows: Vec<(String, [f32; 2])> = p
+        .widgets
+        .iter()
+        .filter_map(|w| match w {
+            Widget::Text { text, at, .. } if text.starts_with("Player #") => {
+                Some((text.clone(), *at))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Player #1:".to_owned(), [140.0, 190.0]),
+            ("Player #2:".to_owned(), [140.0, 215.0])
+        ]
+    );
+    let mut bars: Vec<[f32; 2]> = p
+        .widgets
+        .iter()
+        .filter_map(|w| match w {
+            Widget::BarButton { at, .. } => Some(*at),
+            _ => None,
+        })
+        .collect();
+    bars.sort_by(|a, b| a[1].total_cmp(&b[1]));
+    assert_eq!(bars, [[300.0, 445.0], [300.0, 467.0], [300.0, 489.0]]);
 }

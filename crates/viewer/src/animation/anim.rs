@@ -843,7 +843,8 @@ mod tests {
 
     // TOOL-1.2: a pose's clock takes the game time step: 40 frames of
     // 0.025 s give 1.8 s of clip time at speed 1, 3.6 at 2, 5.4 at 3, and
-    // nothing while paused.
+    // nothing while paused (GFX-ANIM-2.5: 0.025, 0.05 and 0.075 a frame).
+    // spec: TOOL-1.2, GFX-ANIM-2.5
     #[test]
     fn poses_run_on_game_time() {
         for (speed, paused, want) in [

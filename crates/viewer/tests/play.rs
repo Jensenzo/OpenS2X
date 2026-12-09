@@ -122,7 +122,7 @@ fn run_script(script: &str, start: &[&str]) {
     );
 }
 
-// spec: UI-GAME-3.1, UI-GAME-3.2, UI-GAME-3.4, GFX-VIEW-3.2 (and every rule its steps in crates/viewer/src/tools/play/scripts.rs name)
+// spec: UI-GAME-3.1, UI-GAME-3.2, UI-GAME-3.4, GFX-VIEW-3.2 (and every rule its steps in crates/viewer/src/tools/play/scripts/first_ten_minutes.rs name)
 #[test]
 fn first_ten_minutes() {
     run_script(
@@ -134,7 +134,7 @@ fn first_ten_minutes() {
 /// UI-MENU T17 (3.3a c): the main menu's EXIT asks first, No keeps the main
 /// menu, EXIT closes the question again.
 // spec: UI-MENU-3.3a (UI-MENU T17) (and every rule its steps in
-// crates/viewer/src/tools/play/scripts.rs name)
+// crates/viewer/src/tools/play/scripts/menus.rs name)
 #[test]
 fn main_exit() {
     run_script("main-exit", &["--menu-screen", "main"]);
@@ -148,7 +148,7 @@ fn select_map() {
 
 /// CAM-5: lesson 1 from the single-player page, each instruction followed
 /// with the clicks it asks for, to its end.
-// spec: CAM-5.2, CAM-5.3, UI-MENU-1.6 (and every rule its steps in crates/viewer/src/tools/play/scripts.rs name)
+// spec: CAM-5.2, CAM-5.3, UI-MENU-1.6 (and every rule its steps in crates/viewer/src/tools/play/scripts/tutorial.rs name)
 #[test]
 fn tutorial_one() {
     run_script(
@@ -190,7 +190,7 @@ fn tutorial_four() {
 
 /// CAM-3.5, 3.6, 4.2: mission 1 from the island map through its end screen
 /// and debriefing to mission 2; the profile stays unwritten (`--play`).
-// spec: CAM-3.5, CAM-3.6, CAM-4.2, CAM-4.4, UI-MENU-1.7 (and every rule its steps in crates/viewer/src/tools/play/scripts.rs name)
+// spec: CAM-3.5, CAM-3.6, CAM-4.2, CAM-4.4, UI-MENU-1.7 (and every rule its steps in crates/viewer/src/tools/play/scripts/campaign.rs name)
 #[test]
 fn mission_end() {
     run_script(

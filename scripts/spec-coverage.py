@@ -8,7 +8,7 @@ file.
 
 A test names a rule in its tag: the comment lines and attributes directly
 above `#[test]`, the `fn` line, and the comment lines that open its body. A
-play-harness step (crates/viewer/src/tools/play/, `step(...)` / `menu_step(...)`)
+play-harness step (crates/viewer/src/tools/play/ and its folders, `step(...)` / `menu_step(...)`)
 names rules in its description. Lists written the short way count in full:
 "TRN-ROAD-6.1, 6.2 and 6.4" names TRN-ROAD-6.1, 6.2 and 6.4, and "GFX-ANIM T18, 4.1a" (a test case of
 the spec, then a rule) names GFX-ANIM-4.1a. A test of our own tooling that
@@ -160,7 +160,8 @@ def rust_tests():
 def harness_steps():
     """[(file, line, description)] of the play harness's steps."""
     steps = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "crates", "viewer", "src", "tools", "play", "*.rs"))):
+    play = os.path.join(ROOT, "crates", "viewer", "src", "tools", "play")
+    for path in sorted(glob.glob(os.path.join(play, "**", "*.rs"), recursive=True)):
         text = open(path, encoding="utf-8").read()
         for m in re.finditer(r"\b(?:menu_)?step\(\s*(?:&?format!\()?\s*\"((?:[^\"\\]|\\.)*)\"", text):
             line = text.count("\n", 0, m.start()) + 1

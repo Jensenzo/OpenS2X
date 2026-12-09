@@ -210,16 +210,18 @@ impl Atlas {
         Some(counts.map(|rows| self.rng.draw() % rows))
     }
 
-    /// GFX-OBJ-3.2, 3.3: the block of a new figure of colour map `map` as
-    /// the shader takes it: (offset u, offset v) of the block in the atlas
-    /// and the scales that turn the luminance (0..1) into its 16 columns
-    /// and the red byte (the material index / 255) into its rows. Its
-    /// rows are drawn (`draw_rows`); a block equal to one in use shares its
-    /// place (3a), and the figure's [`FigureBlock`] gives it back when the
-    /// figure goes. With the atlas full the block gets no place; the figure
-    /// then shows one of its colour map's placed blocks, chosen by its rows
-    /// (3a leaves the full atlas's look to the implementation).
+    /// The atlas block of a new figure of colour map `map` as the shader takes it,
+    /// and the handle that gives it back (GFX-OBJ-3.2, 3.3).
     pub fn figure(&mut self, map: &str) -> Option<([f32; 4], FigureBlock)> {
+        // GFX-OBJ-3.2, 3.3: the block of a new figure of colour map `map` as
+        // the shader takes it: (offset u, offset v) of the block in the atlas
+        // and the scales that turn the luminance (0..1) into its 16 columns
+        // and the red byte (the material index / 255) into its rows. Its
+        // rows are drawn (`draw_rows`); a block equal to one in use shares its
+        // place (3a), and the figure's `FigureBlock` gives it back when the
+        // figure goes. With the atlas full the block gets no place; the figure
+        // then shows one of its colour map's placed blocks, chosen by its rows
+        // (3a leaves the full atlas's look to the implementation).
         let rows = self.draw_rows(map)?;
         let at = self.block_for(map, rows)?;
         let block = FigureBlock {

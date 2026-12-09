@@ -1,7 +1,7 @@
 //! The people of a building or site that is removed are sent home
 //! (TRN-FREE-6.4a, 6.4b).
 
-use super::{LeavingStep, SettlerJob, BACK_LEG_HOLD, BACK_LEG_HOLD_STANDING};
+use super::{LeavingStep, SettlerJob, BACK_LEG_HOLD, BACK_LEG_HOLD_STANDING, OUT_LEG_ENDS_IN_T};
 use crate::construction::{ApproachLeft, BuilderPose};
 use crate::grid::direction::FLAG_DIRECTION;
 use crate::grid::Point;
@@ -92,7 +92,7 @@ impl World {
                 // TRN-FREE T34: in a work walk he walks it on to its position,
                 // then the line to the flag's point, from the removal on.
                 if let SettlerJob::Leaving { at, health, .. } = s.job {
-                    // T68: T53 after a tear-down too, T being the tick after
+                    // TRN-FREE T68: T53 after a tear-down too, T being the tick after
                     // the removal (with land lost, the removal tick): a walk
                     // ending in T has its line in T + 1.
                     let at = if lost { at } else { at + 1 };
@@ -132,9 +132,12 @@ impl World {
                     // settlers' part of its tick (a command) or after it (a
                     // computer player's, AI-2.1a). A back leg ending in the
                     // removal tick itself counts as standing (TRN-FREE T65).
+                    // An out leg ending in T itself is followed by a standing
+                    // tick on the far point (TRN-FREE T82).
                     let at = match (back_leg, timer) {
                         (true, 1) => BACK_LEG_HOLD_STANDING,
                         (true, _) => BACK_LEG_HOLD,
+                        (false, 1) => OUT_LEG_ENDS_IN_T,
                         _ => at,
                     };
                     s.job = SettlerJob::Leaving {
@@ -147,7 +150,7 @@ impl World {
                 s.timer = timer;
             }
             (None, None) => {
-                // T58: T49's exception holds for him too: with land lost, T is
+                // TRN-FREE T58: T49's exception holds for him too: with land lost, T is
                 // the removal tick.
                 if let SettlerJob::Leaving { at, .. } = &mut s.job {
                     if !lost {
@@ -173,7 +176,8 @@ impl World {
         };
         let (SettlerJob::Worker { target, .. }
         | SettlerJob::ToMilitary { target, .. }
-        | SettlerJob::Garrison { target, .. }) = settler.job
+        | SettlerJob::Garrison { target, .. }
+        | SettlerJob::Placed { target, .. }) = settler.job
         else {
             return false;
         };
@@ -185,23 +189,23 @@ impl World {
     /// A worker or soldier of a removed building goes home.
     fn evict_worker(&mut self, id: usize, building: &Building, lost: bool) {
         // TRN-FREE-6.4a: home after the going-home steps, T being the tick
-        // after the removal (T28); for land lost (TER-6.2, 6.3, before the
-        // settlers' part) the removal tick itself (T49).
+        // after the removal (TRN-FREE T28); for land lost (TER-6.2, 6.3, before the
+        // settlers' part) the removal tick itself (TRN-FREE T49).
         let mut settler = self.settlers[id].take().expect("a settler");
-        // T50: a worker on a free walk (no road walk) with a step in progress
+        // TRN-FREE T50: a worker on a free walk (no road walk) with a step in progress
         // walks all of it.
         let free_walk = matches!(settler.job, SettlerJob::Worker { .. })
             && settler.walker.road_to.is_none()
             && settler.walker.next.is_some();
         let path = free_walk.then(|| settler.walker.path.clone());
-        // T55: a walk ordered but not yet begun (its first step set, at
+        // TRN-FREE T55: a walk ordered but not yet begun (its first step set, at
         // progress 0) counts as moving: he finishes that first step, and only
         // that step.
         let ordered = matches!(settler.job, SettlerJob::Worker { .. })
             .then(|| settler.walker.first_step())
             .flatten()
             .map(|(_, first)| first);
-        // T70: standing at his work off his field's point, he walks back to it
+        // TRN-FREE T70: standing at his work off his field's point, he walks back to it
         // first.
         let at_work = self.work_stand(&settler, building);
         let approach = match &settler.job {
@@ -211,13 +215,25 @@ impl World {
             } => *walk,
             _ => None,
         };
+        let back = match &settler.job {
+            SettlerJob::Worker {
+                work: crate::Work::Return { walk, .. },
+                ..
+            } => *walk,
+            _ => None,
+        };
         self.start_leaving(&mut settler);
         if let SettlerJob::Leaving { step, stand, .. } = &mut settler.job {
             *stand = at_work;
-            // T74: on his fine approach he walks it to its end, then back to
-            // his field's point, as a builder his work walk (T34).
+            // TRN-FREE T74: on his fine approach he walks it to its end, then back to
+            // his field's point, as a builder his work walk (TRN-FREE T34).
             if let Some(walk) = approach {
                 *step = LeavingStep::Through { walk, home: false };
+                *stand = Some(walk.from);
+            }
+            // TRN-FREE T77: on his fine walk back he walks it on to its end.
+            if let Some(walk) = back {
+                *step = LeavingStep::Back { walk };
                 *stand = Some(walk.from);
             }
         }

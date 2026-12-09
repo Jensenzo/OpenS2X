@@ -14,11 +14,16 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 // The 0.20 focus system's interaction state (its old name is deprecated).
 use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy::ui::{FocusPolicy, RelativeCursorPosition};
+use bevy::ui_render::prelude::MaterialNode;
 use s2_assets::bmfont;
 
+use super::game::{control_tooltip_at, map_tooltip_at, map_tooltip_height, CONTROL_TOOLTIP_HEIGHT};
 use super::widgets::{
-    Action, Align, Atlas, Font, Hover, Panel, PanelId, Rect as AtlasRect, Widget,
+    Action, Align, Atlas, Bar, Font, Hover, Panel, PanelId, Picture, Rect as AtlasRect, SliderKind,
+    Widget, SLIDER_KNOB,
 };
+use crate::extend::InterfaceClaims;
+use crate::menus::menu::{bar_repeat, BAR_REPEAT};
 
 /// A loaded font: its metrics and its page as RGBA.
 pub struct FontData {
@@ -242,7 +247,7 @@ pub struct UiEvents {
     /// rebuilds until the button is released.
     pressed: Option<Action>,
     /// The slider being dragged and its value.
-    dragging: Option<(super::widgets::SliderKind, f32)>,
+    dragging: Option<(SliderKind, f32)>,
     /// The picture (its rectangle on screen) the mouse went down on, kept
     /// until the button is released.
     picture_down: Option<[f32; 4]>,
@@ -426,7 +431,7 @@ pub struct UiButton {
 /// A slider of a panel.
 #[derive(Component)]
 pub struct UiSlider {
-    kind: super::widgets::SliderKind,
+    kind: SliderKind,
     value: f32,
     /// Its kind's art (UI-GAME-6.5).
     art: super::widgets::SliderArt,
@@ -536,8 +541,113 @@ fn z_of(id: PanelId) -> i32 {
     }
 }
 
-/// Spawn one panel's nodes.
-#[expect(clippy::too_many_lines)]
+/// An atlas's picture, or a film's frame (`Atlas::Film`), if it is loaded.
+fn atlas_handle(assets: &UiAssets, a: Atlas) -> Option<Handle<Image>> {
+    match a {
+        Atlas::Film(n) => assets.films.get(&n).cloned(),
+        _ => assets.atlases.get(&a).cloned().flatten(),
+    }
+}
+
+/// A slider's nodes: the bar, the fill and the knob.
+fn spawn_slider(
+    commands: &mut Commands,
+    assets: &UiAssets,
+    at: [f32; 2],
+    width: f32,
+    value: f32,
+    kind: SliderKind,
+    enabled: bool,
+) -> Entity {
+    // UI-GAME-6.5: the bar, the economy slider's fill cut to 200 v
+    // from its left edge (tinted while disabled), and the 20 x 20
+    // knob at 2 + v (width - 23), all from the game's pictures;
+    // without them a flat bar and knob stand in.
+    let art = super::widgets::SliderArt::of(width);
+    let size = art.size();
+    let pictures = atlas_handle(assets, art.bar.0).zip(atlas_handle(assets, Atlas::Elements0));
+    if let Some((bar, elements0)) = pictures {
+        let fill = art.fill.then(|| {
+            let rect = art.fill_rect(value).unwrap_or([0, 104, 0, 20]);
+            let mut image = atlas_image(
+                rect,
+                atlas_handle(assets, Atlas::Elements2).unwrap_or_default(),
+            );
+            if !enabled {
+                let [r, g, b, a] = super::widgets::DISABLED_FILL;
+                image.color = Color::srgba(r, g, b, a);
+            }
+            commands
+                .spawn((
+                    slider_node(0.0, [rect[2] as f32, 20.0]),
+                    image,
+                    FocusPolicy::Pass,
+                ))
+                .id()
+        });
+        let knob = commands
+            .spawn((
+                slider_node(art.knob_left(value), [20.0, 20.0]),
+                atlas_image(super::widgets::SLIDER_KNOB[0], elements0),
+                FocusPolicy::Pass,
+            ))
+            .id();
+        let e = commands
+            .spawn((
+                abs_node(at, size),
+                atlas_image(art.bar.1, bar),
+                FocusPolicy::Block,
+                Interaction::default(),
+                RelativeCursorPosition::default(),
+                UiSlider {
+                    kind,
+                    value,
+                    art,
+                    enabled,
+                    was_pressed: false,
+                    knob,
+                    fill,
+                },
+            ))
+            .id();
+        if let Some(fill) = fill {
+            commands.entity(e).add_child(fill);
+        }
+        commands.entity(e).add_child(knob);
+        e
+    } else {
+        let knob = commands
+            .spawn((
+                abs_node([art.knob_left(value), 0.0], [20.0, size[1]]),
+                BackgroundColor(Color::srgb(0.95, 0.78, 0.35)),
+                FocusPolicy::Pass,
+            ))
+            .id();
+        let e = commands
+            .spawn((
+                abs_node(at, size),
+                BackgroundColor(Color::srgba(0.02, 0.1, 0.1, 0.9)),
+                FocusPolicy::Block,
+                Interaction::default(),
+                RelativeCursorPosition::default(),
+                UiSlider {
+                    kind,
+                    value,
+                    art,
+                    enabled,
+                    was_pressed: false,
+                    knob,
+                    fill: None,
+                },
+            ))
+            .id();
+        commands.entity(e).add_child(knob);
+        e
+    }
+}
+
+/// Spawn one panel's nodes: a root at the panel's corner and a child for
+/// each widget whose art or font is loaded.
 fn spawn_panel(
     commands: &mut Commands,
     assets: &mut UiAssets,
@@ -545,10 +655,6 @@ fn spawn_panel(
     panel: &Panel,
     carried: &dyn Fn(&Action) -> Interaction,
 ) -> Entity {
-    let atlas = |assets: &UiAssets, a: Atlas| match a {
-        Atlas::Film(n) => assets.films.get(&n).cloned(),
-        _ => assets.atlases.get(&a).cloned().flatten(),
-    };
     let root = commands
         .spawn((
             UiPanel,
@@ -562,25 +668,57 @@ fn spawn_panel(
             FocusPolicy::Pass,
         ))
         .id();
+    let mut spawner = WidgetSpawner {
+        commands,
+        assets,
+        images,
+    };
     for w in &panel.widgets {
-        let child = match w {
+        let Some(child) = spawner.widget(w, panel, root, carried) else {
+            continue;
+        };
+        spawner.commands.entity(root).add_child(child);
+    }
+    root
+}
+
+/// The tooltip a panel gives a bar button's action, if any.
+fn tooltip_of(panel: &Panel, action: &Action) -> Option<String> {
+    panel
+        .tooltips
+        .iter()
+        .find(|(a, _)| a == action)
+        .map(|(_, t)| t.clone())
+}
+
+/// What spawning a panel's widgets works with: the commands, the interface's
+/// atlases and fonts, and the images its texts are drawn into.
+struct WidgetSpawner<'a, 'w, 's> {
+    commands: &'a mut Commands<'w, 's>,
+    assets: &'a mut UiAssets,
+    images: &'a mut Assets<Image>,
+}
+
+impl WidgetSpawner<'_, '_, '_> {
+    /// One widget's node, by its kind; none when its art or font is not
+    /// loaded. A paragraph's lines but the last go to `root` here.
+    fn widget(
+        &mut self,
+        w: &Widget,
+        panel: &Panel,
+        root: Entity,
+        carried: &dyn Fn(&Action) -> Interaction,
+    ) -> Option<Entity> {
+        match w {
             Widget::Sprite {
-                atlas: a,
+                atlas,
                 rect,
                 at,
                 size,
                 greyed,
-            } => {
-                let Some(handle) = atlas(assets, *a) else {
-                    continue;
-                };
-                let size = size.unwrap_or([rect[2] as f32, rect[3] as f32]);
-                let mut image = atlas_image(*rect, handle);
-                image.color = tint(!greyed);
-                commands.spawn((abs_node(*at, size), image)).id()
-            }
+            } => self.sprite(*atlas, *rect, *at, *size, *greyed),
             Widget::Button {
-                atlas: a,
+                atlas,
                 rect,
                 hover,
                 pressed,
@@ -591,30 +729,17 @@ fn spawn_panel(
                 enabled,
                 selected,
             } => {
-                let Some(handle) = atlas(assets, *a) else {
-                    continue;
+                let button = UiButton {
+                    enabled: *enabled,
+                    selected: *selected,
+                    rect: *rect,
+                    hover: hover.clone(),
+                    pressed: pressed.clone(),
+                    images: None,
+                    tooltip: tooltip.clone(),
+                    was_pressed: false,
                 };
-                let size = size.unwrap_or([rect[2] as f32, rect[3] as f32]);
-                let mut image = atlas_image(*rect, handle);
-                image.color = tint(*enabled);
-                commands
-                    .spawn((
-                        abs_node(*at, size),
-                        image,
-                        FocusPolicy::Block,
-                        carried(action),
-                        UiButton {
-                            enabled: *enabled,
-                            selected: *selected,
-                            rect: *rect,
-                            hover: hover.clone(),
-                            pressed: pressed.clone(),
-                            images: None,
-                            tooltip: tooltip.clone(),
-                            was_pressed: false,
-                        },
-                    ))
-                    .id()
+                self.atlas_button(*atlas, *at, *size, button, carried(action))
             }
             Widget::Text {
                 text,
@@ -622,22 +747,7 @@ fn spawn_panel(
                 at,
                 colour,
                 align,
-            } => {
-                let Some((handle, size)) = assets.text_image(*font, text, *colour, images) else {
-                    continue;
-                };
-                let at = text_origin(label_top(*at, *font), assets.run_width(*font, text), *align);
-                commands
-                    .spawn((
-                        abs_node(at, size),
-                        ImageNode {
-                            image: handle,
-                            ..default()
-                        },
-                        FocusPolicy::Pass,
-                    ))
-                    .id()
-            }
+            } => self.text(text, *font, *at, *colour, *align),
             Widget::Paragraph {
                 text,
                 font,
@@ -646,50 +756,12 @@ fn spawn_panel(
                 colour,
                 align,
             } => {
-                let Some(Some(data)) = assets.fonts.get(font) else {
-                    continue;
-                };
-                let step = data.font.line_height.max(1) as f32;
-                let lines = wrap(&data.font, text, *width);
-                let centred = *align == Align::Centre;
-                let top = if centred {
-                    at[1] - step * lines.len() as f32 / 2.0
-                } else {
-                    at[1]
-                };
-                let mut ids = Vec::new();
-                for (i, line) in lines.iter().enumerate() {
-                    if line.is_empty() {
-                        continue;
-                    }
-                    let Some((handle, size)) = assets.text_image(*font, line, *colour, images)
-                    else {
-                        continue;
-                    };
-                    let left = if centred {
-                        at[0] + (width - assets.run_width(*font, line)) / 2.0
-                    } else {
-                        at[0]
-                    };
-                    let at = text_origin([left, top + step * i as f32], 0.0, Align::TopLeft);
-                    ids.push(
-                        commands
-                            .spawn((
-                                abs_node(at, size),
-                                ImageNode {
-                                    image: handle,
-                                    ..default()
-                                },
-                                FocusPolicy::Pass,
-                            ))
-                            .id(),
-                    );
+                let mut lines = self.paragraph_lines(text, *font, *at, *width, *colour, *align);
+                let last = lines.pop()?;
+                for id in lines {
+                    self.commands.entity(root).add_child(id);
                 }
-                let Some(last) = ids.pop() else { continue };
-                for id in ids {
-                    commands.entity(root).add_child(id);
-                }
-                last
+                Some(last)
             }
             Widget::TextButton {
                 text,
@@ -698,41 +770,7 @@ fn spawn_panel(
                 colour,
                 action,
                 enabled,
-            } => {
-                let colour = if *enabled { *colour } else { [120, 120, 120] };
-                let Some((handle, size)) = assets.text_image(*font, text, colour, images) else {
-                    continue;
-                };
-                // UI-MENU-1.4: teal while highlighted.
-                let lit = assets
-                    .text_image(*font, text, super::widgets::HEADING, images)
-                    .map(|(h, _)| h)
-                    .unwrap_or_else(|| handle.clone());
-                commands
-                    .spawn((
-                        abs_node(
-                            text_origin(label_top(*at, *font), 0.0, Align::TopLeft),
-                            size,
-                        ),
-                        ImageNode {
-                            image: handle.clone(),
-                            ..default()
-                        },
-                        FocusPolicy::Block,
-                        carried(action),
-                        UiButton {
-                            enabled: *enabled,
-                            selected: false,
-                            rect: [0, 0, 0, 0],
-                            hover: Hover::None,
-                            pressed: Hover::None,
-                            images: Some((handle, lit)),
-                            tooltip: None,
-                            was_pressed: false,
-                        },
-                    ))
-                    .id()
-            }
+            } => self.text_button(text, *font, *at, *colour, carried(action), *enabled),
             Widget::BarButton {
                 text,
                 font,
@@ -742,62 +780,10 @@ fn spawn_panel(
                 action,
                 enabled,
             } => {
-                let Some(handle) = atlas(assets, Atlas::Elements0) else {
-                    continue;
-                };
-                let (look, colour, dim) = bar_look(bar, *enabled);
-                let rect = [look[0], look[1], bar.size[0] as u32, bar.size[1] as u32];
-                let mut image = atlas_image(rect, handle);
-                if let Some(k) = dim {
-                    image.color = Color::srgb(k, k, k);
-                }
-                let e = commands
-                    .spawn((
-                        abs_node(*at, bar.size),
-                        image,
-                        FocusPolicy::Block,
-                        carried(action),
-                        UiButton {
-                            enabled: *enabled,
-                            selected: false,
-                            // A disabled bar keeps its pressed look.
-                            rect: [look[0], look[1], rect[2], rect[3]],
-                            hover: Hover::Swap(bar.hover),
-                            pressed: Hover::Swap(bar.pressed),
-                            images: None,
-                            tooltip: panel
-                                .tooltips
-                                .iter()
-                                .find(|(a, _)| a == action)
-                                .map(|(_, t)| t.clone()),
-                            was_pressed: false,
-                        },
-                    ))
-                    .id();
-                // UI-MENU-1.4: the label's line box centred on the bar.
-                let run = assets.run_width(*font, text);
-                let line = assets.line_height(*font);
-                if let Some((text, size)) = assets.text_image(*font, text, colour, images) {
-                    let label = commands
-                        .spawn((
-                            abs_node(
-                                text_origin(
-                                    [bar.size[0] / 2.0, (bar.size[1] - line) / 2.0 - raise],
-                                    run,
-                                    Align::TopCentre,
-                                ),
-                                size,
-                            ),
-                            ImageNode {
-                                image: text,
-                                ..default()
-                            },
-                            FocusPolicy::Pass,
-                        ))
-                        .id();
-                    commands.entity(e).add_child(label);
-                }
-                e
+                let tooltip = tooltip_of(panel, action);
+                let (e, colour) = self.bar(bar, *at, *enabled, carried(action), tooltip)?;
+                self.bar_label(e, bar, *raise, text, *font, colour);
+                Some(e)
             }
             Widget::Slider {
                 at,
@@ -805,141 +791,320 @@ fn spawn_panel(
                 value,
                 kind,
                 enabled,
-            } => {
-                // UI-GAME-6.5: the bar, the economy slider's fill cut to 200 v
-                // from its left edge (tinted while disabled), and the 20 x 20
-                // knob at 2 + v (width - 23), all from the game's pictures;
-                // without them a flat bar and knob stand in.
-                let art = super::widgets::SliderArt::of(*width);
-                let size = art.size();
-                let pictures = atlas(assets, art.bar.0).zip(atlas(assets, Atlas::Elements0));
-                if let Some((bar, elements0)) = pictures {
-                    let fill = art.fill.then(|| {
-                        let rect = art.fill_rect(*value).unwrap_or([0, 104, 0, 20]);
-                        let mut image =
-                            atlas_image(rect, atlas(assets, Atlas::Elements2).unwrap_or_default());
-                        if !*enabled {
-                            let [r, g, b, a] = super::widgets::DISABLED_FILL;
-                            image.color = Color::srgba(r, g, b, a);
-                        }
-                        commands
-                            .spawn((
-                                slider_node(0.0, [rect[2] as f32, 20.0]),
-                                image,
-                                FocusPolicy::Pass,
-                            ))
-                            .id()
-                    });
-                    let knob = commands
-                        .spawn((
-                            slider_node(art.knob_left(*value), [20.0, 20.0]),
-                            atlas_image(super::widgets::SLIDER_KNOB[0], elements0),
-                            FocusPolicy::Pass,
-                        ))
-                        .id();
-                    let e = commands
-                        .spawn((
-                            abs_node(*at, size),
-                            atlas_image(art.bar.1, bar),
-                            FocusPolicy::Block,
-                            Interaction::default(),
-                            RelativeCursorPosition::default(),
-                            UiSlider {
-                                kind: *kind,
-                                value: *value,
-                                art,
-                                enabled: *enabled,
-                                was_pressed: false,
-                                knob,
-                                fill,
-                            },
-                        ))
-                        .id();
-                    if let Some(fill) = fill {
-                        commands.entity(e).add_child(fill);
-                    }
-                    commands.entity(e).add_child(knob);
-                    e
-                } else {
-                    let knob = commands
-                        .spawn((
-                            abs_node([art.knob_left(*value), 0.0], [20.0, size[1]]),
-                            BackgroundColor(Color::srgb(0.95, 0.78, 0.35)),
-                            FocusPolicy::Pass,
-                        ))
-                        .id();
-                    let e = commands
-                        .spawn((
-                            abs_node(*at, size),
-                            BackgroundColor(Color::srgba(0.02, 0.1, 0.1, 0.9)),
-                            FocusPolicy::Block,
-                            Interaction::default(),
-                            RelativeCursorPosition::default(),
-                            UiSlider {
-                                kind: *kind,
-                                value: *value,
-                                art,
-                                enabled: *enabled,
-                                was_pressed: false,
-                                knob,
-                                fill: None,
-                            },
-                        ))
-                        .id();
-                    commands.entity(e).add_child(knob);
-                    e
-                }
-            }
-            Widget::Fill { at, size, rgba } => commands
+            } => Some(spawn_slider(
+                self.commands,
+                self.assets,
+                *at,
+                *width,
+                *value,
+                *kind,
+                *enabled,
+            )),
+            Widget::Fill { at, size, rgba } => Some(self.fill(*at, *size, *rgba)),
+            Widget::Picture {
+                picture: Picture::ShipView,
+                at,
+                size,
+            } => self.ship_view(*at, *size),
+            Widget::Picture { picture, at, size } => self.picture(*picture, *at, *size),
+        }
+    }
+
+    /// A picture cut from an atlas, at its own size unless `size` says
+    /// another, greyed when the panel says so.
+    fn sprite(
+        &mut self,
+        atlas: Atlas,
+        rect: AtlasRect,
+        at: [f32; 2],
+        size: Option<[f32; 2]>,
+        greyed: bool,
+    ) -> Option<Entity> {
+        let handle = atlas_handle(self.assets, atlas)?;
+        let size = size.unwrap_or([rect[2] as f32, rect[3] as f32]);
+        let mut image = atlas_image(rect, handle);
+        image.color = tint(!greyed);
+        Some(self.commands.spawn((abs_node(at, size), image)).id())
+    }
+
+    /// A button drawn from an atlas, greyed when disabled (UI-GAME-1.5).
+    fn atlas_button(
+        &mut self,
+        atlas: Atlas,
+        at: [f32; 2],
+        size: Option<[f32; 2]>,
+        button: UiButton,
+        interaction: Interaction,
+    ) -> Option<Entity> {
+        let handle = atlas_handle(self.assets, atlas)?;
+        let rect = button.rect;
+        let size = size.unwrap_or([rect[2] as f32, rect[3] as f32]);
+        let mut image = atlas_image(rect, handle);
+        image.color = tint(button.enabled);
+        Some(
+            self.commands
                 .spawn((
-                    abs_node(*at, *size),
-                    BackgroundColor(Color::srgba(rgba[0], rgba[1], rgba[2], rgba[3])),
+                    abs_node(at, size),
+                    image,
+                    FocusPolicy::Block,
+                    interaction,
+                    button,
+                ))
+                .id(),
+        )
+    }
+
+    /// One line of text in a bitmap font, placed by its alignment
+    /// (UI-GAME-1.7).
+    fn text(
+        &mut self,
+        text: &str,
+        font: Font,
+        at: [f32; 2],
+        colour: [u8; 3],
+        align: Align,
+    ) -> Option<Entity> {
+        let (handle, size) = self.assets.text_image(font, text, colour, self.images)?;
+        let at = text_origin(
+            label_top(at, font),
+            self.assets.run_width(font, text),
+            align,
+        );
+        Some(
+            self.commands
+                .spawn((
+                    abs_node(at, size),
+                    ImageNode {
+                        image: handle,
+                        ..default()
+                    },
                     FocusPolicy::Pass,
                 ))
                 .id(),
-            Widget::Picture {
-                picture: super::widgets::Picture::ShipView,
-                at,
-                size,
-            } => {
-                let Some(material) = assets.ship_view.clone() else {
-                    continue;
-                };
-                commands
-                    .spawn((
-                        abs_node(*at, [*size, *size]),
-                        bevy::ui_render::prelude::MaterialNode(material),
-                        FocusPolicy::Pass,
-                    ))
-                    .id()
+        )
+    }
+
+    /// A text wrapped to `width`, one node per line that is not empty; a
+    /// centred paragraph is centred on `at` both ways.
+    fn paragraph_lines(
+        &mut self,
+        text: &str,
+        font: Font,
+        at: [f32; 2],
+        width: f32,
+        colour: [u8; 3],
+        align: Align,
+    ) -> Vec<Entity> {
+        let Some(Some(data)) = self.assets.fonts.get(&font) else {
+            return Vec::new();
+        };
+        let step = data.font.line_height.max(1) as f32;
+        let lines = wrap(&data.font, text, width);
+        let centred = align == Align::Centre;
+        let top = if centred {
+            at[1] - step * lines.len() as f32 / 2.0
+        } else {
+            at[1]
+        };
+        let mut ids = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if line.is_empty() {
+                continue;
             }
-            Widget::Picture { picture, at, size } => {
-                let handle = match picture {
-                    super::widgets::Picture::Minimap => assets.minimap.clone(),
-                    super::widgets::Picture::MapPreview => assets.preview.clone().map(|p| p.1),
-                    super::widgets::Picture::ShipView => None,
-                    super::widgets::Picture::BuildingView => assets.building_view.clone(),
-                };
-                let Some(handle) = handle else {
-                    continue;
-                };
-                commands
+            let Some((handle, size)) = self.assets.text_image(font, line, colour, self.images)
+            else {
+                continue;
+            };
+            let left = if centred {
+                at[0] + (width - self.assets.run_width(font, line)) / 2.0
+            } else {
+                at[0]
+            };
+            let at = text_origin([left, top + step * i as f32], 0.0, Align::TopLeft);
+            ids.push(
+                self.commands
                     .spawn((
-                        abs_node(*at, [*size, *size]),
+                        abs_node(at, size),
                         ImageNode {
                             image: handle,
                             ..default()
                         },
-                        Interaction::default(),
-                        RelativeCursorPosition::default(),
-                        MinimapNode,
+                        FocusPolicy::Pass,
                     ))
-                    .id()
-            }
-        };
-        commands.entity(root).add_child(child);
+                    .id(),
+            );
+        }
+        ids
     }
-    root
+
+    /// A text that is a button: grey when disabled, teal while highlighted
+    /// (UI-MENU-1.4).
+    fn text_button(
+        &mut self,
+        text: &str,
+        font: Font,
+        at: [f32; 2],
+        colour: [u8; 3],
+        interaction: Interaction,
+        enabled: bool,
+    ) -> Option<Entity> {
+        let colour = if enabled { colour } else { [120, 120, 120] };
+        let (handle, size) = self.assets.text_image(font, text, colour, self.images)?;
+        let lit = self
+            .assets
+            .text_image(font, text, super::widgets::HEADING, self.images)
+            .map(|(h, _)| h)
+            .unwrap_or_else(|| handle.clone());
+        Some(
+            self.commands
+                .spawn((
+                    abs_node(text_origin(label_top(at, font), 0.0, Align::TopLeft), size),
+                    ImageNode {
+                        image: handle.clone(),
+                        ..default()
+                    },
+                    FocusPolicy::Block,
+                    interaction,
+                    UiButton {
+                        enabled,
+                        selected: false,
+                        rect: [0, 0, 0, 0],
+                        hover: Hover::None,
+                        pressed: Hover::None,
+                        images: Some((handle, lit)),
+                        tooltip: None,
+                        was_pressed: false,
+                    },
+                ))
+                .id(),
+        )
+    }
+
+    /// A bar button's bar, with the colour its label takes (UI-MENU-1.4).
+    fn bar(
+        &mut self,
+        bar: &Bar,
+        at: [f32; 2],
+        enabled: bool,
+        interaction: Interaction,
+        tooltip: Option<String>,
+    ) -> Option<(Entity, [u8; 3])> {
+        let handle = atlas_handle(self.assets, Atlas::Elements0)?;
+        let (look, colour, dim) = bar_look(bar, enabled);
+        let rect = [look[0], look[1], bar.size[0] as u32, bar.size[1] as u32];
+        let mut image = atlas_image(rect, handle);
+        if let Some(k) = dim {
+            image.color = Color::srgb(k, k, k);
+        }
+        let e = self
+            .commands
+            .spawn((
+                abs_node(at, bar.size),
+                image,
+                FocusPolicy::Block,
+                interaction,
+                UiButton {
+                    enabled,
+                    selected: false,
+                    // A disabled bar keeps its pressed look.
+                    rect: [look[0], look[1], rect[2], rect[3]],
+                    hover: Hover::Swap(bar.hover),
+                    pressed: Hover::Swap(bar.pressed),
+                    images: None,
+                    tooltip,
+                    was_pressed: false,
+                },
+            ))
+            .id();
+        Some((e, colour))
+    }
+
+    /// A bar button's label: its line box centred on the bar, raised by
+    /// `raise` (UI-MENU-1.4).
+    fn bar_label(
+        &mut self,
+        e: Entity,
+        bar: &Bar,
+        raise: f32,
+        text: &str,
+        font: Font,
+        colour: [u8; 3],
+    ) {
+        let run = self.assets.run_width(font, text);
+        let line = self.assets.line_height(font);
+        let Some((text, size)) = self.assets.text_image(font, text, colour, self.images) else {
+            return;
+        };
+        let label = self
+            .commands
+            .spawn((
+                abs_node(
+                    text_origin(
+                        [bar.size[0] / 2.0, (bar.size[1] - line) / 2.0 - raise],
+                        run,
+                        Align::TopCentre,
+                    ),
+                    size,
+                ),
+                ImageNode {
+                    image: text,
+                    ..default()
+                },
+                FocusPolicy::Pass,
+            ))
+            .id();
+        self.commands.entity(e).add_child(label);
+    }
+
+    /// A filled rectangle (UI-GAME-12.1).
+    fn fill(&mut self, at: [f32; 2], size: [f32; 2], rgba: [f32; 4]) -> Entity {
+        self.commands
+            .spawn((
+                abs_node(at, size),
+                BackgroundColor(Color::srgba(rgba[0], rgba[1], rgba[2], rgba[3])),
+                FocusPolicy::Pass,
+            ))
+            .id()
+    }
+
+    /// The ship window's view of its ship (UI-GAME-4.5).
+    fn ship_view(&mut self, at: [f32; 2], size: f32) -> Option<Entity> {
+        let material = self.assets.ship_view.clone()?;
+        Some(
+            self.commands
+                .spawn((
+                    abs_node(at, [size, size]),
+                    MaterialNode(material),
+                    FocusPolicy::Pass,
+                ))
+                .id(),
+        )
+    }
+
+    /// A square picture the program draws: the minimap, a map's preview, a
+    /// building's portrait. A click on it is read as on the minimap.
+    fn picture(&mut self, picture: Picture, at: [f32; 2], size: f32) -> Option<Entity> {
+        let handle = match picture {
+            Picture::Minimap => self.assets.minimap.clone(),
+            Picture::MapPreview => self.assets.preview.clone().map(|p| p.1),
+            Picture::ShipView => None,
+            Picture::BuildingView => self.assets.building_view.clone(),
+        }?;
+        Some(
+            self.commands
+                .spawn((
+                    abs_node(at, [size, size]),
+                    ImageNode {
+                        image: handle,
+                        ..default()
+                    },
+                    Interaction::default(),
+                    RelativeCursorPosition::default(),
+                    MinimapNode,
+                ))
+                .id(),
+        )
+    }
 }
 
 /// The minimap picture: a click on it moves the camera.
@@ -1001,10 +1166,30 @@ pub fn sync_panels(
     }
 }
 
+/// UI-GAME-1.2, UI-MENU-1.4: the corner of the rectangle a button shows:
+/// its pressed look while the mouse button is down on it (the normal
+/// rectangle when it has none of its own), else its hover look while the pointer is over it or it is chosen, else the
+/// normal rectangle; a disabled button always the normal one.
+fn button_look(b: &UiButton, hovered: bool, pressed: bool) -> [u32; 2] {
+    let swap = |look: &Hover| match look {
+        Hover::Swap([x, y]) => [*x, *y],
+        Hover::None => [b.rect[0], b.rect[1]],
+    };
+    // A button without a pressed look of its own uses its normal rectangle
+    // for the pressed state, not the hover one (UI-GAME-1.2).
+    if b.enabled && pressed {
+        swap(&b.pressed)
+    } else if b.enabled && (hovered || b.selected) {
+        swap(&b.hover)
+    } else {
+        [b.rect[0], b.rect[1]]
+    }
+}
+
 /// UI-GAME-1.2, 1.4, 1.5: hover sprites, clicks on release, tooltips. The
 /// looks and tooltips are the nodes'; what a click does is [`widget_at`]'s, so
 /// a click in the first frames of a panel is not lost.
-#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments)]
 pub fn interact(
     mouse: Res<ButtonInput<MouseButton>>,
     mut events: ResMut<UiEvents>,
@@ -1020,8 +1205,10 @@ pub fn interact(
     window: Single<&Window>,
     frame: Res<UiFrame>,
     time: Res<Time>,
+    claims: Res<InterfaceClaims>,
 ) {
-    let hit = window.cursor_position().and_then(|c| {
+    let cursor = window.cursor_position();
+    let hit = cursor.and_then(|c| {
         widget_at(&frame.panels, [c.x, c.y], &mut |w| {
             node_size(&mut assets, &mut images, w)
         })
@@ -1033,58 +1220,142 @@ pub fn interact(
         }) => Some(action.clone()),
         _ => None,
     };
-    let mut over = hit.is_some();
-    let mut tip: Option<String> = None;
     events.hovered = under.clone();
     if mouse.just_pressed(MouseButton::Left) {
-        events.pressed = under.clone();
-        if let Some(Hit::Slider {
-            kind,
-            fraction,
-            enabled: true,
-        }) = hit
-        {
-            events.dragging = Some((kind, fraction));
-        }
-        events.picture_down = match hit {
-            Some(Hit::Picture { rect }) => Some(rect),
-            _ => None,
-        };
-        // UI-MENU-2.1: a scroll arrow steps at once.
-        if let Some(action) = under.clone().filter(repeats) {
-            events.sounds.push("uiClick1");
-            events.actions.push(action);
-            events.repeat = crate::menus::menu::BAR_REPEAT;
-        }
+        press(&mut events, hit.as_ref(), under.as_ref());
     }
     if mouse.pressed(MouseButton::Left) && !mouse.just_pressed(MouseButton::Left) {
-        // UI-MENU-2.1: held on the arrow, it steps again each time the
-        // countdown runs out.
-        if let Some(action) = events.pressed.clone().filter(repeats) {
-            if under.as_ref() == Some(&action) {
-                let (due, left) = crate::menus::menu::bar_repeat(events.repeat, time.delta_secs());
-                events.repeat = left;
-                if due {
-                    events.actions.push(action);
-                }
-            }
-        }
+        repeat_while_held(&mut events, under.as_ref(), time.delta_secs());
     }
-    // UI-MENU-2.1: the pressed bar follows the pointer every update, wherever
-    // the pointer goes while the button is held.
     if mouse.pressed(MouseButton::Left) {
-        let pressed = events.pressed.clone();
-        if let (Some(action), Some(c)) = (pressed, window.cursor_position()) {
-            if let Some(top) = track_at(&action, 0).and_then(|_| button_top(&frame.panels, &action))
-            {
-                if let Some(a) = track_at(&action, (c.y - top).round() as i32) {
-                    events.actions.push(a);
+        follow_held_bar(&mut events, &frame.panels, cursor);
+    }
+    release(&mut events, &mouse, under, cursor);
+    let (on_button, tip) = button_looks(&mut buttons);
+    let on_slider = slider_looks(
+        &mut sliders,
+        &mut knobs,
+        &mut parts,
+        &mut events.dragging,
+        &mouse,
+    );
+    if mouse.just_released(MouseButton::Left) {
+        if let Some((kind, value)) = events.dragging.take() {
+            events.actions.push(Action::Slider(kind, value));
+            events.sounds.push("uiClick1");
+        }
+        events.pressed = None;
+        events.picture_down = None;
+    }
+    let mut over = hit.is_some() || on_button || on_slider;
+    for i in &minimap {
+        over |= *i != Interaction::None;
+    }
+    // A project's panel holds the pointer as the original's windows do.
+    over |= cursor.is_some_and(|c| claims.contains(c));
+    events.over_ui = over;
+    // The tooltip next to the cursor: a button's, else (UI-GAME-9.3) that
+    // of the map under it when no panel covers the pointer.
+    let on_map = cursor.is_some_and(|c| !over && !frame.covers(c.to_array()));
+    let map_tip = if tip.is_none() && on_map {
+        frame.map_tooltip.clone()
+    } else {
+        None
+    };
+    let screen = [window.width(), window.height()];
+    let is_map = map_tip.is_some();
+    let tip = tip.or(map_tip);
+    match (&tip, cursor) {
+        (Some(text), Some(c)) => {
+            let rebuild = tooltip.as_ref().is_none_or(|(t, _)| t != text);
+            if rebuild {
+                if let Some((_, e)) = tooltip.take() {
+                    commands.entity(e).despawn();
+                }
+                let tip = TooltipAt { c, is_map, screen };
+                if let Some(e) = spawn_tooltip(&mut commands, &mut assets, &mut images, text, tip) {
+                    *tooltip = Some((text.clone(), e));
+                }
+            } else if let Some((_, e)) = tooltip.as_ref() {
+                if let Ok(mut node) = knobs.get_mut(*e) {
+                    let size = match (node.width, node.height) {
+                        (Val::Px(w), Val::Px(h)) => Vec2::new(w, h),
+                        _ => Vec2::ZERO,
+                    };
+                    let at = tooltip_at(c, size, is_map, screen);
+                    node.left = Val::Px(at.x);
+                    node.top = Val::Px(at.y);
                 }
             }
         }
+        _ => {
+            if let Some((_, e)) = tooltip.take() {
+                commands.entity(e).despawn();
+            }
+        }
     }
-    // UI-GAME-1.4: fire on release over the button pressed (an arrow and
-    // the bar fired while held).
+}
+
+/// The left button went down: remember the button or the picture under the
+/// pointer, start dragging a slider, and step a scroll arrow at once
+/// (UI-MENU-2.1).
+fn press(events: &mut UiEvents, hit: Option<&Hit>, under: Option<&Action>) {
+    events.pressed = under.cloned();
+    if let Some(&Hit::Slider {
+        kind,
+        fraction,
+        enabled: true,
+    }) = hit
+    {
+        events.dragging = Some((kind, fraction));
+    }
+    events.picture_down = match hit {
+        Some(&Hit::Picture { rect }) => Some(rect),
+        _ => None,
+    };
+    if let Some(action) = under.cloned().filter(repeats) {
+        events.sounds.push("uiClick1");
+        events.actions.push(action);
+        events.repeat = BAR_REPEAT;
+    }
+}
+
+/// Held on a scroll arrow, it steps again each time the countdown runs out
+/// (UI-MENU-2.1).
+fn repeat_while_held(events: &mut UiEvents, under: Option<&Action>, delta: f32) {
+    if let Some(action) = events.pressed.clone().filter(repeats) {
+        if under == Some(&action) {
+            let (due, left) = bar_repeat(events.repeat, delta);
+            events.repeat = left;
+            if due {
+                events.actions.push(action);
+            }
+        }
+    }
+}
+
+/// The pressed bar follows the pointer every update, wherever the pointer
+/// goes while the button is held (UI-MENU-2.1).
+fn follow_held_bar(events: &mut UiEvents, panels: &[Panel], cursor: Option<Vec2>) {
+    let pressed = events.pressed.clone();
+    if let (Some(action), Some(c)) = (pressed, cursor) {
+        if let Some(top) = track_at(&action, 0).and_then(|_| button_top(panels, &action)) {
+            if let Some(a) = track_at(&action, (c.y - top).round() as i32) {
+                events.actions.push(a);
+            }
+        }
+    }
+}
+
+/// A button fires when the left button is released over the button it went
+/// down on; an arrow and the bar fired while held (UI-GAME-1.4). A right
+/// click on a message row deletes it (UI-GAME-11.4).
+fn release(
+    events: &mut UiEvents,
+    mouse: &ButtonInput<MouseButton>,
+    under: Option<Action>,
+    cursor: Option<Vec2>,
+) {
     let held_kind = events
         .pressed
         .as_ref()
@@ -1104,17 +1375,25 @@ pub fn interact(
                     "uiClick1"
                 });
             events.actions.push(action);
-            events.pointer = window.cursor_position().map(|c| [c.x, c.y]);
+            events.pointer = cursor.map(|c| [c.x, c.y]);
         }
     }
-    // UI-GAME-11.4: a right click on a message row deletes it.
     if mouse.just_released(MouseButton::Right) {
         if let Some(Action::MessageRow(key) | Action::MessageText(key)) = &under {
             events.actions.push(Action::DeleteMessage(*key));
             events.sounds.push("uiRemove");
         }
     }
-    for (interaction, mut b, mut image) in &mut buttons {
+}
+
+/// Each button's look by the pointer: whether one is under the pointer, and
+/// the tooltip of the last such button that has one (UI-MENU-1.4).
+fn button_looks(
+    buttons: &mut Query<(&Interaction, &mut UiButton, &mut ImageNode)>,
+) -> (bool, Option<String>) {
+    let mut over = false;
+    let mut tip = None;
+    for (interaction, mut b, mut image) in buttons {
         let pressed = *interaction == Interaction::Pressed;
         let hovered = *interaction != Interaction::None;
         over |= hovered;
@@ -1124,21 +1403,9 @@ pub fn interact(
             }
         }
         if b.rect[2] > 0 {
-            // UI-MENU-1.4: the pressed look while the button is down on it,
-            // the highlighted look while the pointer is over it.
-            let show = if b.enabled && pressed && matches!(b.pressed, Hover::Swap(_)) {
-                match b.pressed {
-                    Hover::Swap([x, y]) => [x, y],
-                    _ => [b.rect[0], b.rect[1]],
-                }
-            } else if b.enabled && (hovered || b.selected) {
-                match b.hover {
-                    Hover::Swap([x, y]) => [x, y],
-                    _ => [b.rect[0], b.rect[1]],
-                }
-            } else {
-                [b.rect[0], b.rect[1]]
-            };
+            // The pressed look while the button is down on it, the
+            // highlighted look while the pointer is over it.
+            let show = button_look(&b, hovered, pressed);
             let r = Rect::new(
                 show[0] as f32,
                 show[1] as f32,
@@ -1157,12 +1424,25 @@ pub fn interact(
         }
         b.was_pressed = pressed;
     }
-    for (interaction, cursor, mut s) in &mut sliders {
+    (over, tip)
+}
+
+/// Each slider's knob look, and the dragged slider's value, knob and fill
+/// following the pointer; whether one is under the pointer (UI-GAME-6.5).
+fn slider_looks(
+    sliders: &mut Query<(&Interaction, &RelativeCursorPosition, &mut UiSlider)>,
+    knobs: &mut Query<&mut Node>,
+    parts: &mut Query<&mut ImageNode, Without<UiButton>>,
+    dragging: &mut Option<(SliderKind, f32)>,
+    mouse: &ButtonInput<MouseButton>,
+) -> bool {
+    let mut over = false;
+    for (interaction, cursor, mut s) in sliders {
         over |= *interaction != Interaction::None;
         let pressed = *interaction == Interaction::Pressed && s.enabled;
-        // UI-GAME-6.5: the knob normal, highlighted under the pointer, and
-        // pressed while held.
-        let dragged = events.dragging.is_some_and(|(kind, _)| kind == s.kind);
+        // The knob normal, highlighted under the pointer, and pressed while
+        // held.
+        let dragged = dragging.is_some_and(|(kind, _)| kind == s.kind);
         let look = if pressed || dragged {
             2
         } else if *interaction == Interaction::Hovered && s.enabled {
@@ -1171,7 +1451,7 @@ pub fn interact(
             0
         };
         if let Ok(mut image) = parts.get_mut(s.knob) {
-            let r = super::widgets::SLIDER_KNOB[look];
+            let r = SLIDER_KNOB[look];
             let want = Rect::new(
                 r[0] as f32,
                 r[1] as f32,
@@ -1182,146 +1462,116 @@ pub fn interact(
                 image.rect = Some(want);
             }
         }
-        if let Some((kind, value)) = events.dragging.as_mut() {
+        if let Some((kind, value)) = dragging.as_mut() {
             if *kind == s.kind {
                 if let (true, Some(n)) = (mouse.pressed(MouseButton::Left), cursor.normalized) {
                     *value = (n.x + 0.5).clamp(0.0, 1.0);
                 }
                 s.value = *value;
-                if let Ok(mut node) = knobs.get_mut(s.knob) {
-                    node.left = Val::Px(s.art.knob_left(s.value));
-                }
-                // UI-GAME-6.5 (a): the fill follows, cut to 200 v.
-                if let Some(fill) = s.fill {
-                    let rect = s.art.fill_rect(s.value).unwrap_or([0, 104, 0, 20]);
-                    if let Ok(mut node) = knobs.get_mut(fill) {
-                        node.width = Val::Px(rect[2] as f32);
-                    }
-                    if let Ok(mut image) = parts.get_mut(fill) {
-                        image.rect = Some(Rect::new(
-                            rect[0] as f32,
-                            rect[1] as f32,
-                            (rect[0] + rect[2]) as f32,
-                            (rect[1] + rect[3]) as f32,
-                        ));
-                    }
-                }
+                follow_value(&s, knobs, parts);
             }
         }
         s.was_pressed = pressed;
     }
-    if mouse.just_released(MouseButton::Left) {
-        if let Some((kind, value)) = events.dragging.take() {
-            events.actions.push(Action::Slider(kind, value));
-            events.sounds.push("uiClick1");
+    over
+}
+
+/// A slider's knob and fill moved to its value; the fill is cut to 200 v
+/// (UI-GAME-6.5 (a)).
+fn follow_value(
+    s: &UiSlider,
+    knobs: &mut Query<&mut Node>,
+    parts: &mut Query<&mut ImageNode, Without<UiButton>>,
+) {
+    if let Ok(mut node) = knobs.get_mut(s.knob) {
+        node.left = Val::Px(s.art.knob_left(s.value));
+    }
+    if let Some(fill) = s.fill {
+        let rect = s.art.fill_rect(s.value).unwrap_or([0, 104, 0, 20]);
+        if let Ok(mut node) = knobs.get_mut(fill) {
+            node.width = Val::Px(rect[2] as f32);
         }
-        events.pressed = None;
-        events.picture_down = None;
+        if let Ok(mut image) = parts.get_mut(fill) {
+            image.rect = Some(Rect::new(
+                rect[0] as f32,
+                rect[1] as f32,
+                (rect[0] + rect[2]) as f32,
+                (rect[1] + rect[3]) as f32,
+            ));
+        }
     }
-    for i in &minimap {
-        over |= *i != Interaction::None;
-    }
-    events.over_ui = over;
-    // The tooltip next to the cursor: a button's, else (UI-GAME-9.3) that
-    // of the map under it when no panel covers the pointer.
-    let cursor = window.cursor_position();
-    let on_map = cursor.is_some_and(|c| !over && !frame.covers(c.to_array()));
-    let map_tip = if tip.is_none() && on_map {
-        frame.map_tooltip.clone()
+}
+
+/// Where a tooltip is shown: the cursor, whether it is the map's tooltip or
+/// a control's, and the window's size.
+#[derive(Clone, Copy)]
+struct TooltipAt {
+    c: Vec2,
+    is_map: bool,
+    screen: [f32; 2],
+}
+
+/// The corner of a tooltip box of `size` beside the cursor: the map's
+/// placement or a control's.
+fn tooltip_at(c: Vec2, size: Vec2, map: bool, screen: [f32; 2]) -> Vec2 {
+    if map {
+        Vec2::from(map_tooltip_at(c.to_array(), size.to_array(), screen))
     } else {
-        None
-    };
-    let screen = [window.width(), window.height()];
-    let place = |c: Vec2, size: Vec2, map: bool| -> Vec2 {
-        if map {
-            Vec2::from(super::game::map_tooltip_at(
-                c.to_array(),
-                size.to_array(),
-                screen,
-            ))
-        } else {
-            Vec2::from(super::game::control_tooltip_at(
-                c.to_array(),
-                size.to_array(),
-                screen,
-            ))
-        }
-    };
-    let is_map = map_tip.is_some();
-    let tip = tip.or(map_tip);
-    match (&tip, cursor) {
-        (Some(text), Some(c)) => {
-            let rebuild = tooltip.as_ref().is_none_or(|(t, _)| t != text);
-            if rebuild {
-                if let Some((_, e)) = tooltip.take() {
-                    commands.entity(e).despawn();
-                }
-                if let Some((handle, size)) =
-                    assets.text_image(Font::Body, text, [255, 255, 255], &mut images)
-                {
-                    // UI-GAME-9.3: the map's box is 32 px of a 768 layout.
-                    // UI-GAME-2.2 (seen): a control's box 32 px high with a
-                    // thin light frame, its width fitted to the text.
-                    let box_size = if is_map {
-                        [
-                            size[0] + 12.0,
-                            super::game::map_tooltip_height(screen[1]).max(size[1]),
-                        ]
-                    } else {
-                        [
-                            size[0] + 12.0,
-                            super::game::CONTROL_TOOLTIP_HEIGHT.max(size[1]),
-                        ]
-                    };
-                    let frame = if is_map { 0.0 } else { 1.0 };
-                    let at = place(c, Vec2::from(box_size), is_map);
-                    let e = commands
-                        .spawn((
-                            UiTooltip,
-                            Node {
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                border: UiRect::all(Val::Px(frame)),
-                                ..abs_node([at.x, at.y], box_size)
-                            },
-                            BorderColor::all(Color::srgb(0.75, 0.75, 0.75)),
-                            BackgroundColor(Color::srgba(0.0, 0.05, 0.05, 0.85)),
-                            GlobalZIndex(z_of(PanelId::Tooltip)),
-                            FocusPolicy::Pass,
-                        ))
-                        .with_child((
-                            Node {
-                                width: Val::Px(size[0]),
-                                height: Val::Px(size[1]),
-                                ..default()
-                            },
-                            ImageNode {
-                                image: handle,
-                                ..default()
-                            },
-                            FocusPolicy::Pass,
-                        ))
-                        .id();
-                    *tooltip = Some((text.clone(), e));
-                }
-            } else if let Some((_, e)) = tooltip.as_ref() {
-                if let Ok(mut node) = knobs.get_mut(*e) {
-                    let size = match (node.width, node.height) {
-                        (Val::Px(w), Val::Px(h)) => Vec2::new(w, h),
-                        _ => Vec2::ZERO,
-                    };
-                    let at = place(c, size, is_map);
-                    node.left = Val::Px(at.x);
-                    node.top = Val::Px(at.y);
-                }
-            }
-        }
-        _ => {
-            if let Some((_, e)) = tooltip.take() {
-                commands.entity(e).despawn();
-            }
-        }
+        Vec2::from(control_tooltip_at(c.to_array(), size.to_array(), screen))
     }
+}
+
+/// A tooltip's box with its text, or none when the font is not loaded. The
+/// map's box is 32 px of a 768 layout (UI-GAME-9.3); a control's is 32 px
+/// high with a thin light frame, its width fitted to the text (UI-GAME-2.2,
+/// as seen).
+fn spawn_tooltip(
+    commands: &mut Commands,
+    assets: &mut UiAssets,
+    images: &mut Assets<Image>,
+    text: &str,
+    tip: TooltipAt,
+) -> Option<Entity> {
+    let (handle, size) = assets.text_image(Font::Body, text, [255, 255, 255], images)?;
+    let box_size = if tip.is_map {
+        [
+            size[0] + 12.0,
+            map_tooltip_height(tip.screen[1]).max(size[1]),
+        ]
+    } else {
+        [size[0] + 12.0, CONTROL_TOOLTIP_HEIGHT.max(size[1])]
+    };
+    let frame = if tip.is_map { 0.0 } else { 1.0 };
+    let at = tooltip_at(tip.c, Vec2::from(box_size), tip.is_map, tip.screen);
+    Some(
+        commands
+            .spawn((
+                UiTooltip,
+                Node {
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(Val::Px(frame)),
+                    ..abs_node([at.x, at.y], box_size)
+                },
+                BorderColor::all(Color::srgb(0.75, 0.75, 0.75)),
+                BackgroundColor(Color::srgba(0.0, 0.05, 0.05, 0.85)),
+                GlobalZIndex(z_of(PanelId::Tooltip)),
+                FocusPolicy::Pass,
+            ))
+            .with_child((
+                Node {
+                    width: Val::Px(size[0]),
+                    height: Val::Px(size[1]),
+                    ..default()
+                },
+                ImageNode {
+                    image: handle,
+                    ..default()
+                },
+                FocusPolicy::Pass,
+            ))
+            .id(),
+    )
 }
 
 /// The minimap's cursor position (0..1 inside it) while the mouse went down
@@ -1522,6 +1772,7 @@ mod tests {
             .init_resource::<Assets<Image>>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<Time>()
+            .init_resource::<crate::extend::InterfaceClaims>()
             .add_systems(Update, interact);
         app.world_mut().spawn(window);
         app
@@ -1746,7 +1997,7 @@ mod tests {
     // spec: UI-MENU-1.8, UI-SETUP-1.8a
     #[test]
     fn line_box_top_left_on_the_anchor() {
-        // T14: small_no_alias_white's "1", an 8 x 13 cell at xoffset -3,
+        // UI-SETUP T14: small_no_alias_white's "1", an 8 x 13 cell at xoffset -3,
         // yoffset 0, its ink in the cell's columns 3 .. 4 and rows 3 .. 9,
         // anchored at p = (172, 189): ink columns 172 .. 173, rows 192 .. 198.
         let mut page = vec![0u8; 8 * 13 * 4];
@@ -1793,5 +2044,45 @@ mod tests {
             text_origin([100.0, 50.0], 20.0, Align::TopRight),
             [80.0 - pad, 50.0 - pad]
         );
+    }
+
+    fn button(pressed: Hover) -> UiButton {
+        UiButton {
+            enabled: true,
+            selected: false,
+            rect: [10, 20, 32, 32],
+            hover: Hover::Swap([50, 20]),
+            pressed,
+            images: None,
+            tooltip: None,
+            was_pressed: false,
+        }
+    }
+
+    /// UI-GAME-1.2: a button with a normal and a hover rectangle shows the
+    /// hover one under the pointer and the normal one otherwise; one with a
+    /// pressed rectangle shows it while pressed; a disabled one never
+    /// changes.
+    // spec: UI-GAME-1.2, UI-MENU-1.4
+    #[test]
+    fn a_button_shows_its_hover_rectangle_under_the_pointer() {
+        let b = button(Hover::None);
+        assert_eq!(button_look(&b, false, false), [10, 20]);
+        assert_eq!(button_look(&b, true, false), [50, 20]);
+        let with_pressed = button(Hover::Swap([90, 20]));
+        assert_eq!(button_look(&with_pressed, true, true), [90, 20]);
+        let mut off = button(Hover::Swap([90, 20]));
+        off.enabled = false;
+        assert_eq!(button_look(&off, true, true), [10, 20]);
+    }
+
+    /// UI-GAME-1.2: most buttons use the normal rectangle for the pressed
+    /// state: pressed, such a button shows its normal rectangle, not the
+    /// hover one.
+    // spec: UI-GAME-1.2
+    #[test]
+    fn a_pressed_button_shows_its_normal_rectangle() {
+        let b = button(Hover::None);
+        assert_eq!(button_look(&b, true, true), [10, 20]);
     }
 }

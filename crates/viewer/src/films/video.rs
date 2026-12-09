@@ -8,6 +8,11 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use crate::audio::output::Out;
+use crate::extend;
+use crate::game::{self, Viewer};
+use crate::menus::menu::{self, MenuState};
+use crate::ui::render::UiAssets;
 use bevy::prelude::*;
 
 /// A converted film's `info.txt`.
@@ -277,15 +282,15 @@ fn show(p: &mut Playing, frame: u32, images: &mut Assets<Image>) {
 #[expect(clippy::too_many_arguments)]
 pub fn play_films(
     time: Res<Time>,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     mut films: ResMut<Films>,
-    mut menu: ResMut<crate::menus::menu::MenuState>,
-    mut assets: ResMut<crate::ui::render::UiAssets>,
+    mut menu: ResMut<MenuState>,
+    mut assets: ResMut<UiAssets>,
     mut images: ResMut<Assets<Image>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     mut cursor: Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
-    mut out: crate::audio::output::Out,
+    mut out: Out,
 ) {
     use crate::menus::menu::Screen;
     let now = time.elapsed_secs();
@@ -312,8 +317,8 @@ pub fn play_films(
         if let Some(text) = viewer
             .game_root
             .as_ref()
-            .and_then(|root| crate::extend::find(root, "data/video/Intro.xml").ok())
-            .and_then(|path| crate::game::read_game_file(&path).ok())
+            .and_then(|root| extend::find(root, "data/video/Intro.xml").ok())
+            .and_then(|path| game::read_game_file(&path).ok())
         {
             menu.subtitles =
                 s2_assets::subtitles::Subtitles::parse(&String::from_utf8_lossy(&text));
@@ -352,7 +357,7 @@ pub fn play_films(
         }
         cursor.visible = true;
         menu.intro = None;
-        menu.screen = crate::menus::menu::after_intro();
+        menu.screen = menu::after_intro();
     }
 }
 

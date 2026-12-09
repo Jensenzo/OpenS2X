@@ -54,9 +54,8 @@ fn the_autosave_continues_with_its_computer_players() {
     );
     // FMT-SAV-3.6, 3.9: every ware lying at a flag is put down there again.
     assert_eq!(restored.wares, s2_rules::saved_wares(&save).len());
-    // Play test 16, items 17 and 27 (the Fight autosave): its half-built ship
-    // comes back (FMT-SAV-3.5h), and its four settlers on their way home walk
-    // on (FMT-SAV-3.5a).
+    // The Fight autosave's half-built ship comes back (FMT-SAV-3.5h), and its
+    // four settlers on their way home walk on (FMT-SAV-3.5a).
     assert_eq!(restored.ships, save.saved_ships.len());
     // The Fight autosave (100 buildings, 172 flags) by its own counts.
     if save.buildings.len() == 100 && save.flags.len() == 172 {
@@ -207,7 +206,7 @@ fn the_autosave_continues_with_its_computer_players() {
         assert_eq!((fine.at, fine.next), (at, Some(next)));
         assert!((f32::from_bits(fine.progress_bits) - progress).abs() < 0.01);
     }
-    // (b, T14): on the rough part of their walk out, a forester (21064)
+    // (b, FMT-SAV T14): on the rough part of their walk out, a forester (21064)
     // stepping (40, 67) -> (39, 67) at 0.77 to stop on (38, 67), one short of
     // his sapling's (37, 67), and a woodcutter (15985) stepping (53, 63) ->
     // (54, 63) to stop on (56, 64), one short of his tree's (56, 65): both go
@@ -279,7 +278,7 @@ fn the_autosave_continues_with_its_computer_players() {
         4
     );
     assert_eq!((walks.len(), restored.builder_walks), (8, 8));
-    // T26: the four approaches' legs and the walks' targets: on the way back
+    // ECO-HQ T26: the four approaches' legs and the walks' targets: on the way back
     // (2) to the flag field's sample, on the way out (1) to it + (1, 3).
     let approaches: std::collections::BTreeMap<(u32, u32), (u32, (u32, u32))> = walks
         .iter()

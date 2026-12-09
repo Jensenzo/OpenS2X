@@ -183,10 +183,53 @@ fn a_world_that_does_not_hang_together_is_refused() {
             Box::new(|w| w.carriers[0].walker.at = (70_000, 1)),
         ),
         (
+            "a carrier's walk off the map",
+            Box::new(|w| w.carriers[0].walker.path.push_back((70_000, 1))),
+        ),
+        (
+            "a carrier's pause off the map",
+            Box::new(|w| w.carriers[0].walker.pauses.push((1, 70_000))),
+        ),
+        (
+            "a carrier carrying to a field without a flag",
+            Box::new(|w| {
+                let road = w.roads.iter().flatten().next().unwrap();
+                let inner = road.path[1];
+                w.carriers[0].task = crate::transport::CarrierTask::Carry {
+                    to: inner,
+                    entry: crate::transport::Entry::Open { stop: false },
+                };
+            }),
+        ),
+        (
+            "a carrier's road walk to a field off the map",
+            Box::new(|w| w.carriers[0].walker.road_to = Some((70_000, 70_000))),
+        ),
+        (
             "a flag's ware that does not exist",
             Box::new(|w| {
                 let (&flag, _) = w.flag_wares.iter().next().unwrap_or((&(0, 0), &Vec::new()));
                 w.flag_wares.entry(flag).or_default().push(1_000_000);
+            }),
+        ),
+        (
+            "a worker waiting at his flag with no ware in his hands",
+            Box::new(|w| {
+                while w.settlers.iter().flatten().next().is_none() {
+                    w.step();
+                }
+                let b = w.buildings().next().unwrap();
+                let target = crate::requests::Target {
+                    at: b.at,
+                    serial: b.serial,
+                    storage: false,
+                };
+                let s = w.settlers.iter_mut().flatten().next().unwrap();
+                s.job = crate::settlers::SettlerJob::Worker {
+                    target,
+                    work: crate::Work::WaitFlag,
+                };
+                s.carrying = None;
             }),
         ),
         (

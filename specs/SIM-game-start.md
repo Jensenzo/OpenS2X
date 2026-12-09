@@ -139,6 +139,9 @@ castle standing on the castle's door field, the simulation generator at its seed
   then R2 gets the waiting carrier and R1 the other, each as in (b) (one number when the
   road's ends' ware ids differ at that moment). Measured T15: five numbers in one swap
   (added 2026-10-29, E-sim-013).
+  The same two numbers come when a road lets go a carrier whose object is gone and has no donkey
+  (`TRN-free-walk.md` TRN-FREE-6.3a, road; added 2026-12-05, E-sim-016), before its carrier
+  request.
   So a road joining two networks takes its own number and then two more (land, then
   all-roads); a road inside one network only its own; a removed road with a carrier
   takes four. A number written into an entry that a later renumbering of the same

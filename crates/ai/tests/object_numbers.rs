@@ -63,7 +63,7 @@ fn first_numbers(world: &mut World, ai: &mut AiSystem, last: u64) -> BTreeMap<u3
 // its castle takes the number between its flag and the soldiers (90 181 in
 // the original, before the flag; no building or settler differs).
 // spec: SIM-START-4.1, SIM-START-4.2 (SIM-START T3), SIM-START-4.5 (SIM-START
-// T8), SIM-START-1.1
+// SIM-START T8), SIM-START-1.1, SIM-START-1.2
 #[test]
 fn the_start_objects_take_the_original_numbers() {
     let Some((mut world, mut ai)) = recorded_game() else {
@@ -79,7 +79,7 @@ fn the_start_objects_take_the_original_numbers() {
     assert_eq!(soldiers, [90186, 90187]);
 }
 
-// T6, T9, T10: the buildings and settlers of the first 63 numbers, each in
+// SIM-START T6, T9, T10: the buildings and settlers of the first 63 numbers, each in
 // the original's counter tick: the needs per good at 41, the scan's cells,
 // the road stubs, the next-counter carrier requests, the donkey
 // renumberings of new carriers, helper and ware, and the road removal of

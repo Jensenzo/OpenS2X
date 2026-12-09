@@ -7,7 +7,8 @@
 //! unwritten (changed settings are logged and kept in a copy of its own
 //! in `Documents\S2\extended`), the thing under the pointer
 //! logged at a Ctrl-click, F12's screenshots in `screens/extended`, and
-//! its saves in `Documents\S2\extended\saves`, marked as its own.
+//! its saves in `Documents\S2\extended\saves`, marked as its own, and
+//! the game speed's sign drawn by the project (F8 the next speed).
 //!
 //!     cargo run -p s2-viewer --example extended -- --menu
 //!
@@ -16,7 +17,8 @@
 
 use s2_viewer::bevy::prelude::*;
 use s2_viewer::extend::{
-    CameraFollow, CurrentSettings, MapFrame, MapFrameSet, MapThings, MenuEntry, MusicSlot,
+    BarButton, CameraFollow, CurrentSettings, InterfaceClaims, InterfaceCommand, InterfacePart,
+    InterfaceScreen, InterfaceState, MapFrame, MapFrameSet, MapThings, MenuEntry, MusicSlot,
     PageWidget, SceneValues,
 };
 use s2_viewer::{
@@ -107,6 +109,65 @@ fn pointed(
     }
 }
 
+/// The project's game speed sign, in the box it claims from the map at the
+/// top right: the engine leaves its own sign out (`Extensions::interface`),
+/// the project reads the speed and sends the bar's speed button on F8.
+#[derive(Component)]
+struct SpeedSign;
+
+fn speed_sign(
+    mut commands: Commands,
+    state: Res<InterfaceState>,
+    keys: Res<ButtonInput<KeyCode>>,
+    window: Single<&Window>,
+    mut claims: ResMut<InterfaceClaims>,
+    mut sent: MessageWriter<InterfaceCommand>,
+    mut sign: Query<(Entity, &mut Text), With<SpeedSign>>,
+) {
+    let in_game = state.screen == InterfaceScreen::Game;
+    if in_game && keys.just_pressed(KeyCode::F8) {
+        sent.write(InterfaceCommand::Bar(BarButton::Speed));
+    }
+    let text = format!("SPEED {}", state.speed);
+    match (in_game, sign.single_mut()) {
+        (true, Ok((_, mut shown))) => {
+            if shown.0 != text {
+                shown.0 = text;
+            }
+        }
+        (true, Err(_)) => {
+            commands.spawn((
+                SpeedSign,
+                Text::new(text),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Px(20.0),
+                    top: Val::Px(20.0),
+                    ..default()
+                },
+            ));
+        }
+        (false, Ok((entity, _))) => commands.entity(entity).despawn(),
+        (false, Err(_)) => {}
+    }
+    let claimed = if in_game {
+        vec![[window.width() - 140.0, 10.0, 130.0, 40.0]]
+    } else {
+        Vec::new()
+    };
+    if claims.boxes != claimed {
+        claims.boxes = claimed;
+    }
+}
+
+/// A line in the log for each screen the player goes to.
+fn screens(state: Res<InterfaceState>, mut last: Local<Option<InterfaceScreen>>) {
+    if *last != Some(state.screen) {
+        *last = Some(state.screen);
+        info!("extended: on the screen {:?}", state.screen);
+    }
+}
+
 /// The map drawing's points: values for a project's surface shaders, here
 /// the game's seconds and the hour (the game's own shaders do not read
 /// them), and a line in the log for each map.
@@ -184,6 +245,9 @@ fn main() -> std::process::ExitCode {
         surface_pipeline: Some(Box::new(|surface, _pipeline| {
             debug!("extended: a pipeline of {surface:?}");
         })),
+        surface_prepass: Some(Box::new(|surface, _pipeline| {
+            debug!("extended: a shadow or prepass pipeline of {surface:?}");
+        })),
         day_light: Some(Box::new(|_hour, light| light)),
         plugins: vec![Box::new(|app: &mut App| {
             app.init_resource::<Switches>()
@@ -196,12 +260,14 @@ fn main() -> std::process::ExitCode {
                     let game = s2_viewer::paths::game_dir();
                     info!("extended: started, profiles in {profiles:?}, the game in {game:?}");
                 })
-                .add_systems(Update, (music, drift, pointed));
+                .add_systems(Update, (music, drift, pointed, speed_sign, screens));
         })],
         menu: vec![MenuEntry {
             label: "EXTENDED".into(),
             page: Box::new(page),
         }],
+        // The game speed's sign is the project's (`speed_sign`).
+        interface: vec![InterfacePart::Speed],
         captions: Captions {
             start_screen_title: Some("EXTENDED - BUILT ON OPENS2X".into()),
             main_menu_footer: Some(format!(

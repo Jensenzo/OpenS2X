@@ -207,6 +207,22 @@ fn trees_grow_in_1001_ticks() {
     assert!(ripe > 100, "{ripe}");
 }
 
+// A damaged map's deposit far below 0 never reaches 1.0: adding the speed in
+// 32-bit floats no longer changes its size, so it never ripens, and the count
+// ends at once instead of running forever.
+// spec: ECO-OUT-6.2
+#[test]
+fn a_size_the_speed_cannot_move_never_ripens() {
+    let started = std::time::Instant::now();
+    assert_eq!(s2_rules::grow_ticks(-1.0e30, 0.0009), u32::MAX);
+    assert_eq!(s2_rules::grow_ticks(f64::NEG_INFINITY, 0.0009), u32::MAX);
+    assert_eq!(s2_rules::grow_ticks(-3.0e4, 0.0009), u32::MAX);
+    assert!(started.elapsed().as_secs() < 5);
+    // A size the speed still moves counts as before.
+    assert_eq!(s2_rules::grow_ticks(0.0, 0.5), 2);
+    assert_eq!(s2_rules::grow_ticks(0.1, 0.0009), 1001);
+}
+
 /// The first production chain on `tutorial01` from a fresh game: a
 /// woodcutter hut next to trees and a sawmill, both connected to the
 /// headquarters, give planks.
@@ -420,7 +436,7 @@ fn trn_free_routes_on_mp_4p_fight() {
             .collect::<Vec<_>>()
     };
     let terrain = world.terrain();
-    // T1: one route.
+    // TRN-FREE T1: one route.
     for (cost, fields, ticks) in walks(terrain, (33, 60)) {
         assert_eq!(cost, 26);
         assert_eq!(
@@ -437,7 +453,7 @@ fn trn_free_routes_on_mp_4p_fight() {
         );
         assert_eq!(ticks, 195);
     }
-    // T2
+    // TRN-FREE T2
     for (cost, fields, ticks) in walks(terrain, (24, 62)) {
         assert_eq!((cost, fields.len(), ticks), (30, 8, 219));
         assert_eq!(
@@ -476,13 +492,13 @@ fn trn_free_routes_on_mp_4p_fight() {
         assert_eq!(walk_ticks(terrain, speed, from, short), 112);
     }
     assert_eq!(routes.len(), 1, "{routes:?}");
-    // T6: 7 steps, 230 ticks; stopping short 1: 6 steps, 202 ticks.
+    // TRN-FREE T6: 7 steps, 230 ticks; stopping short 1: 6 steps, 202 ticks.
     for (cost, fields, ticks) in walks(terrain, (34, 57)) {
         assert_eq!((cost, fields.len(), ticks), (33, 7, 230));
         let short = &fields[..6];
         assert_eq!(walk_ticks(terrain, speed, from, short), 202);
     }
-    // T6a: on the map's own heights, without the levelling: not the game's
+    // TRN-FREE T6a: on the map's own heights, without the levelling: not the game's
     // values, a check of the levelling's effect.
     let mut raw = terrain.clone();
     raw.heights = map.terrain().heights;
@@ -541,7 +557,7 @@ fn the_construction_positions_of_the_install() {
 
 // SIM-START T1: the default free game on MP_2P_Storm_Coast after the first
 // update: two finished castles, two flags, one private per castle standing
-// on the castle's door field, nothing else; nothing drawn yet (T2).
+// on the castle's door field, nothing else; nothing drawn yet (SIM-START T2).
 // spec: SIM-START-2.1 (T1), SIM-START-2.2 (T2), MIL-SOL-6.5 (T16), SIM-START-3.1
 #[test]
 fn start_t1_storm_coast_after_the_first_update() {

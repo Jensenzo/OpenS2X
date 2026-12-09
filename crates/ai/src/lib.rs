@@ -72,6 +72,10 @@ pub struct AiSystem {
     military: Vec<MilitaryMap>,
     /// Set to record every part run (for tests of the schedule).
     pub trace: Option<Vec<Run>>,
+    /// A lesson switches the whole system off for the game (CAM-5.1). Not
+    /// in a save: whoever starts or loads a lesson's game sets it again from
+    /// the map's kind.
+    off: bool,
 }
 
 impl AiSystem {
@@ -87,7 +91,19 @@ impl AiSystem {
                 .map(|_| MilitaryMap::new(terrain.width, terrain.height))
                 .collect(),
             trace: None,
+            off: false,
         }
+    }
+
+    /// CAM-5.1: switch the whole system off, as a lesson does from its first
+    /// tick: its players stay active, but no part of theirs runs and the
+    /// system's own tick counter stays where it is.
+    pub fn switch_off(&mut self) {
+        self.off = true;
+    }
+
+    pub fn is_switched_off(&self) -> bool {
+        self.off
     }
 
     pub fn config(&self) -> &AiConfig {
@@ -124,7 +140,7 @@ impl AiSystem {
         let numbered = ai.update(world, &self.config, &snapshot);
         // SIM-START-4.4 b: the cell of its headquarters takes its number
         // here, after the castle's flag (in the original between the castle
-        // and its flag, T6 90181: only hidden numbers change places).
+        // and its flag, SIM-START T6 90181: only hidden numbers change places).
         ai.number_records(made, numbered, numbers);
         ai.resources.refresh_all(world, &self.config);
         ai.take_counts(world);
@@ -210,6 +226,13 @@ impl AiSystem {
             if (map.cols, map.rows) != (fresh.cols, fresh.rows) || !map.is_whole() {
                 return Err(broken(format!(
                     "the military map of slot {slot} does not fit the world"
+                )));
+            }
+        }
+        for (slot, p) in players.iter().enumerate() {
+            if p.as_ref().is_some_and(|p| !p.resources.is_whole()) {
+                return Err(broken(format!(
+                    "the resource map of slot {slot} does not hang together"
                 )));
             }
         }
@@ -359,6 +382,9 @@ impl AiSystem {
         numbers: &mut Numbers,
         routes: &mut s2_sim::RouteStore,
     ) -> Vec<Command> {
+        if self.off {
+            return Vec::new();
+        }
         self.counter += 1;
         // AI-2.1a: the players read the world through a view that takes
         // each command as it is issued.
@@ -429,7 +455,7 @@ impl AiSystem {
                         }
                     }
                 }
-                // T16: the harbour site a founding makes, likewise.
+                // SIM-START T16: the harbour site a founding makes, likewise.
                 if let Command::PlanHarbour { ship, records, .. } = command {
                     let harbour = world
                         .building_types()

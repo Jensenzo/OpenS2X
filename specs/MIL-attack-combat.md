@@ -287,7 +287,34 @@ health point off the other.
   E-mil-019: not a second link of the fight). When none of them exists any more, he is **sent home as a
   settler without a building** (`TRN-free-walk.md` TRN-FREE-6.4: the nearest accepting warehouse
   over the roads, and so on), in that tick. So an attacker whose target and home are both gone
-  ends in a warehouse. **The walk home to the flag is the same wherever it starts** (E-mil-053,
+  ends in a warehouse. **Sent home so, he goes by the whole of going home (added 2026-12-05 points3, E-mil-064:
+  code reading, the four-player recording and an experiment build; high for the route, medium for
+  the tick):** the soldier is put in the generic going-home state, which starts the stepped sequence
+  of `TRN-free-walk.md` TRN-FREE-6.4a (T = the tick he is sent home; wait for the step, finish it,
+  the home search in T + 3) with every try of TRN-FREE-6.4: off his own player's roads (for example
+  on the flag of a building another player holds) the road walk of step 1 cannot start, and steps 2
+  and 3 send him by a free walk to the nearest flag of his warehouse's network; only when all fail
+  does he wander. The same holds for an attacker turned away at a building of his own player that
+  has no room for him (`MIL-conquest.md` MIL-CON-3.1) and has no walk to his own building's flag.
+  (An implementation that runs only step 1 at once and wanders makes a draw the original does not.)
+  Test T55. Such a joiner is sent home one update after his refusal (answered 2026-12-06,
+  `MIL-conquest.md` MIL-CON-3.1a, T37). **The same holds for an interceptor without a home (added
+  2026-12-06 points4, E-mil-066: code reading, the four-player recording and an experiment build;
+  high for the tick of the search):** a defender who came out to meet an attacker, whose fight is
+  over and whose home building is gone, goes from his defense wait into the generic going-home
+  state as above (T = that update; he stands through the step's end and its finish, the warehouse
+  search comes in T + 3); he does not search for a warehouse in the update his wait ends. Test T56.
+  **T is one update after his wait ends (corrected 2026-12-07, E-mil-071: E-mil-066's code reading,
+  the recording E-trace-064 with rows every tick and an experiment build; high for the measured
+  case; Q-1130 and Q-1136 answered):** the end of his defense wait first gives him **the return to
+  his building** for one update, as for any defender whose errand is over; that return does
+  nothing when he has no home, and only the next update finds him without any link and sends him
+  home (T). In counters (the recording's own states): his opponent dies in t, his fight job ends in
+  t (he is updated after the dead one) and he turns to defense wait in t + 1 (state 39), his wait
+  ends and the return is taken in t + 2 (state 16), he is sent home in t + 3 (state 3), stands
+  through t + 5 and his walk home starts at progress 0 in t + 6. Going home straight from the end
+  of the wait makes the whole sequence, his walk and every draw after it one tick early (the
+  four-player game's settlers parted at 46 490). Test T57. **The walk home to the flag is the same wherever it starts** (E-mil-053,
   2026-12-02: also for an attacker whose target was just destroyed or taken: not a walk to the
   building's own field; test T52). (How a home building that now wants fewer soldiers takes a returning one
   was not read.)
@@ -674,6 +701,9 @@ health point off the other.
 | T52 | 4.4 (home to the flag after the castle fell; E-mil-053): the war, player 3's attacker 24074 on (52, 23), the castle (52, 24) taken in 38 339, his building on (51, 17), its flag (52, 16) | his walk | free walk at progress 0 in 38 339 over (53, 22), (53, 21), (53, 20), (52, 19), (52, 18), (52, 17) to (52, 16), on it in 38 510, where the step to (51, 17) starts at progress 0; in it at 38 533, idle from 38 534. Walking to (51, 17) itself he goes another way from (52, 18) and draws other numbers (the generator differs from 38 340) |
 | T53 | 6.3b (the pair complete first strikes first; E-mil-054): E-trace-044 (MP_4P_Fight, players 1 and 2 of profile 2, player 3 of profile 3): pair 16446 / 16512 is complete in counter 21 504 (16512 arrives last), pair 18224 / 20208, paired earlier, in 21 521 (18224 arrives last); both run a round in 21 538 | the draws of 21 538 | 16446 / 16512 draws first, then 18224 / 20208: 16446 misses 16512 and 18224 hits 20208 (recorded). By the order of pairing the hits are exchanged. Experiment build (with T120 of `AI-construction.md`): settlers / buildings / generator 21 630 / 22 260 / 21 624 -> 22 960 / 24 020 / 22 984; the war (E-trace-019) stays equal over its 40 000 ticks |
 | T54 | 4.3 (an interception pairs nobody; E-mil-054): E-trace-044, counter 22 955: attacker 20481, standing on (59, 50), is paired with interceptor 20478 (meeting field (59, 51)), who was sent for attacker 20444, still walking to (59, 51); (59, 50) is the meeting field of attacker 20494's interceptor | 20481's waiting field | (60, 50): he walks there from 22 956, and 20478 too (recorded). (59, 51) is taken by 20444's record. Leaving that record out gives (59, 51). Experiment build: 22 960 / 24 020 / 22 984 -> 23 420 / 25 660 / 25 369 |
+| T55 | 4.4 (sent home, the whole of going home; E-mil-064): E-trace-044 (the four-player game, players 1 and 2 of profile 2, player 3 of profile 3), player 3's attacker 22996 reaches the flag (58, 28) of the building his side has just taken, with no room for him, at about counter 42 098 | his rows; the draws | he stands on the flag in the going-home state, his home search draws in counter 42 102 (2 draws: the free walk's route) and he walks (58, 29), (59, 30), (58, 31), (58, 32), (57, 33): 0.315 on the first step at 42 109; no wander step and no draw in 42 098 |
+| T56 | 4.4 (an interceptor without a home after his fight; E-mil-066): E-trace-044 (the four-player game), player 3's interceptor 24896 at the flag (57, 22) of the building on (57, 21), fighting player 1's attacker 24867 at (56, 21) | counters 46 480 .. 46 500 | 24867 dies; 24896's fight ends, he waits one update, then is sent home (T) and stands through the going-home steps; his warehouse search draws come in T + 3 (the generator equal to counter 58 646 in the experiment build). Searching at once in the update after his wait puts the draws 3 ticks early (the generator parts at 46 485) |
+| T57 | 4.4, 6.6 (the return update; E-mil-071): E-trace-064 (the four-player game, E-trace-044's set-up, rows every tick), player 1's attacker 24867 and player 3's interceptor 24896 (no home left) in their duel at (56, 21) / (57, 22) | 24896's states in counters 46 482 .. 46 490 | 24867 dying from 46 482 (t); 24896: fight to 46 482, defense wait 46 483, return 46 484, going home 46 485 .. 46 487 standing, his walk at progress 0 in 46 488, 0.045 in 46 489 (recorded). Without the return update every step is one counter earlier (the build's settlers first differed at trace tick 46 490); with it the four-player pair's settlers are equal to 58 650 (experiment build) |
 
 ## Evidence
 
@@ -723,6 +753,8 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-mil-052, E-trace-019 | recording, experiment build | (2026-12-02): soldier 14311, counters 30 309 .. 30 355 | 4.1a (T51) |
 | E-mil-053, E-trace-019 | recording, experiment build | (2026-12-02): soldier 24074, counters 38 337 .. 38 534 | 4.4 (T52) |
 | E-mil-054, E-trace-044 | code reading, recording, experiment build | (2026-12-02): the two lists of attack records and what moves a record between them; what an interception writes; counters 21 504 .. 21 538 and 22 955 | 6.3b (T53), 4.3 (T54) |
+| E-mil-064, E-trace-044 | code reading, recording, experiment build | (session 2026-12-05 points3): the soldier with no link or no way home put in the generic going-home state; 22996 at (58, 28), counters 42 094 .. 42 110 | 4.4 sent home by the whole of going home (T55) |
+| E-mil-071, E-trace-064 | code reading, recording, experiment build | (session 2026-12-07 points6): the interceptor's states 17, 39, 16, 3 at counters 46 482 .. 46 490; the defense wait's end taking the return job for one update | 4.4 the return update (T57); Q-1130, Q-1136 |
 | data | script | `military.lua`, `ai.lua` | fighting time, AI profile values |
 
 ## Open questions

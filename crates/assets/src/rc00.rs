@@ -730,7 +730,9 @@ mod tests {
         assert_eq!(decode("anything.s2m", &file).unwrap(), b"map bytes");
     }
 
-    // FMT-RC-1.6
+    // FMT-RC-1.6; each failed check is an error for the file, never a
+    // partly decoded content.
+    // spec: FMT-RC-1.6, FMT-RC-1.7
     #[test]
     fn decode_checks_size_and_data_crc() {
         let good = wrap("a.lua", b"hello world");

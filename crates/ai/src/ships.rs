@@ -166,7 +166,8 @@ impl AiPlayer {
             }
             return;
         }
-        // 1.2: preparing an expedition. The harbour costs must be in stock.
+        // 1.2: preparing an expedition at the first harbour with an idle ship
+        // on one of its docks' seas. The harbour costs must be in stock.
         if !self.harbour_costs_in_stock(ctx) {
             return;
         }
@@ -195,15 +196,20 @@ impl AiPlayer {
                 // One is being prepared: nothing happens.
                 return;
             }
-            let idle = ships.iter().any(|s| {
-                s.owner == self.id
-                    && s.finished()
-                    && s.vessel.launched
-                    && s.vessel.harbour == Some(at)
-                    && !s.vessel.expedition
-                    && s.vessel.target.is_none()
-                    && s.vessel.cargo.is_empty()
-                    && !s.vessel.walker.is_walking()
+            // AI-MISC T10: per dock, an idle own ship anywhere on that dock's sea;
+            // where it lies, or which harbour it belongs to, is not asked.
+            let idle = h.docks.iter().any(|dock| {
+                let sea = world.region_of(dock.field);
+                ships.iter().any(|s| {
+                    s.owner == self.id
+                        && s.finished()
+                        && s.vessel.launched
+                        && world.region_of(s.vessel.walker.at) == sea
+                        && !s.vessel.expedition
+                        && s.vessel.target.is_none()
+                        && s.vessel.cargo.is_empty()
+                        && !s.vessel.walker.is_walking()
+                })
             });
             if idle {
                 ctx.out.push(Command::ExpeditionStart {

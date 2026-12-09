@@ -3,6 +3,7 @@
 //! (see [`crate::render::world3d::to_bevy`]). No rendering types here.
 
 use crate::render::terrain::depth_haze;
+use crate::render::world3d;
 use crate::render::world3d::{grid_normal, to_bevy, Frame, Heights, HEIGHT_SCALE, WATER_SURFACE};
 
 /// Fields per terrain cell along each axis (GFX-VIEW-2.1).
@@ -66,7 +67,7 @@ pub fn from_normal_bytes(b: [u8; 3]) -> [f32; 3] {
 pub fn vertex_frame(grid: [f32; 3]) -> ([f32; 3], [f32; 3]) {
     let n = from_normal_bytes(normal_bytes(grid));
     let [nx, ny, nz] = n;
-    let t = crate::render::world3d::normalize([ny * ny + nz * nz, -nx * ny, -nx * nz]);
+    let t = world3d::normalize([ny * ny + nz * nz, -nx * ny, -nx * nz]);
     (n, from_normal_bytes(normal_bytes(t)))
 }
 
@@ -304,7 +305,7 @@ fn cell_box(frame: &Frame, cx: u32, cy: u32, width: u32, height: u32) -> WaterQu
     let [x1, _] = frame.field_xz(last_x, 0);
     let [_, z1] = frame.field_xz(0, last_y);
     let cut = end_x - last_x;
-    let x1 = x1 + crate::render::world3d::SAMPLE_STEP * cut as f32;
+    let x1 = x1 + world3d::SAMPLE_STEP * cut as f32;
     WaterQuad {
         min: [x0.min(x1), z0.min(z1)],
         max: [x0.max(x1), z0.max(z1)],
@@ -339,18 +340,20 @@ pub const SKIRT_WIDTH: f32 = 200.0;
 /// (GFX-WATER-6.1).
 pub const SKIRT_UNIT: f32 = 3.0;
 
-/// GFX-WATER-6.1: the skirt around the map, and the height of its ground, the
-/// lowest of the edge samples. With each cell's box x0 .. x1, z0 .. z1 (the
-/// water cells of 3.1, 3.3: every cell, water or not) and u =
-/// [`SKIRT_UNIT`]: each cell of the first cell row x0 .. x1, z0 - 200 .. z0 + u
-/// (bit 1); of the last row x0 .. x1, z1 - u .. z1 + 200 (bit 4); the first
-/// cell of each row x0 - 200 .. x0 + 3u, z0 .. z1 (bit 8); the last cell of
-/// each row x1 - 4u .. x1 + 200, z0 .. z1 (bit 2); and the corners: first cell
-/// x0 - 200 .. x0 + u, z0 - 200 .. z0 + u (9); last of the first row x1 - u ..
-/// x1 + 200, z0 - 200 .. z0 + u (3); first of the last row x0 - 200 .. x0 + u,
-/// z1 - u .. z1 + 200 (12); last cell x1 - u .. x1 + 200, z1 - u .. z1 + 200 +
-/// u (6). The pieces overlap the edge cells to close the seams.
+/// The skirt around the map, and the height of its ground, the lowest of the
+/// edge samples (GFX-WATER-6.1).
 pub fn skirt(heights: &impl Heights, width: u32, height: u32) -> (Vec<WaterQuad>, f32) {
+    // GFX-WATER-6.1: the skirt around the map, and the height of its ground, the
+    // lowest of the edge samples. With each cell's box x0 .. x1, z0 .. z1 (the
+    // water cells of 3.1, 3.3: every cell, water or not) and u =
+    // `SKIRT_UNIT`: each cell of the first cell row x0 .. x1, z0 - 200 .. z0 + u
+    // (bit 1); of the last row x0 .. x1, z1 - u .. z1 + 200 (bit 4); the first
+    // cell of each row x0 - 200 .. x0 + 3u, z0 .. z1 (bit 8); the last cell of
+    // each row x1 - 4u .. x1 + 200, z0 .. z1 (bit 2); and the corners: first cell
+    // x0 - 200 .. x0 + u, z0 - 200 .. z0 + u (9); last of the first row x1 - u ..
+    // x1 + 200, z0 - 200 .. z0 + u (3); first of the last row x0 - 200 .. x0 + u,
+    // z1 - u .. z1 + 200 (12); last cell x1 - u .. x1 + 200, z1 - u .. z1 + 200 +
+    // u (6). The pieces overlap the edge cells to close the seams.
     let frame = heights.frame();
     let (columns, rows) = (frame.columns, frame.rows);
     let mut lowest = i32::MAX;
@@ -451,7 +454,7 @@ pub struct WorldTexture {
 /// after it half way to the next field (GFX-VIEW-5.1).
 pub fn world_texture_rect(frame: &Frame, width: u32, height: u32) -> [f32; 4] {
     let [fx, fz] = frame.field_xz(0, 0);
-    let row = 4.0 * crate::render::world3d::SAMPLE_ROW_STEP;
+    let row = 4.0 * world3d::SAMPLE_ROW_STEP;
     let x0 = fx - 1.5;
     let z0 = fz - row / 2.0;
     [
@@ -623,6 +626,26 @@ mod tests {
         assert!(r.abs() < 1e-6 && (g - 0.744).abs() < 1e-3 && (b - 0.2825).abs() < 1e-3);
     }
 
+    // GFX-WATER-1.2: one raw sample below -100 in a cell of land gives the
+    // whole cell its water quad, over its low land too; only heights decide
+    // (the function is given no field states).
+    // spec: GFX-WATER-1.2
+    #[test]
+    fn one_low_sample_puts_water_over_the_whole_cell() {
+        let dry = Grid {
+            frame: Frame::new(9, 9),
+            height: Box::new(|c, r| if (c, r) == (5, 6) { -101 } else { 500 }),
+        };
+        let quads = water_quads(&dry, 9, 9);
+        assert_eq!(quads.len(), 1);
+        assert_eq!(quads[0], water_quads(&flat(9, 9, -101), 9, 9)[0]);
+        let land = Grid {
+            frame: Frame::new(9, 9),
+            height: Box::new(|c, r| if (c, r) == (5, 6) { -100 } else { 500 }),
+        };
+        assert!(water_quads(&land, 9, 9).is_empty());
+    }
+
     // GFX-WATER T10: a cell whose lowest sample is exactly -100 gets no
     // quad; one below gets a quad from its first field to its end field (3.3):
     // of a 9 x 9 map the first cell's from field (0, 0) to field (4, 4)'s
@@ -702,8 +725,8 @@ mod tests {
     // texel pair in the world texture's green channel (odd rows one texel on,
     // the closing texel the row's last field's): land at 0, -40 and a site
     // levelled to -23 store 255 (factor 0.2; the ground hides the surface
-    // there, T11, T12); between a field at 0 and one at -1200 the linear filter
-    // gives about 0.39 (T13).
+    // there, GFX-WATER T11, T12); between a field at 0 and one at -1200 the linear filter
+    // gives about 0.39 (GFX-WATER T13).
     // spec: GFX-WATER-3.6 (GFX-WATER T11, T12, T13), GFX-WATER-4.4
     #[test]
     fn the_depth_bytes_in_the_world_texture() {
@@ -854,9 +877,8 @@ mod tests {
     #[test]
     fn normal_and_tangent_bytes() {
         // The tangent before its bytes: +x made perpendicular to n.
-        let tangent = |[nx, ny, nz]: [f32; 3]| {
-            crate::render::world3d::normalize([ny * ny + nz * nz, -nx * ny, -nx * nz])
-        };
+        let tangent =
+            |[nx, ny, nz]: [f32; 3]| world3d::normalize([ny * ny + nz * nz, -nx * ny, -nx * nz]);
         assert_eq!(normal_bytes([0.0, 1.0, 0.0]), [127, 255, 127]);
         let (n, t) = vertex_frame([0.0, 1.0, 0.0]);
         assert!(close(n, [-0.0039, 1.0, -0.0039], 1e-4));
@@ -890,7 +912,7 @@ mod tests {
             [0.2, 0.9, 0.39],
             [-0.3, 0.8, -0.52],
         ] {
-            let (n, t) = vertex_frame(crate::render::world3d::normalize(grid));
+            let (n, t) = vertex_frame(world3d::normalize(grid));
             let game = cross(t, n);
             let shader = cross(to_bevy(n), to_bevy(t));
             assert!(close(shader, to_bevy(game), 1e-6), "{grid:?}");

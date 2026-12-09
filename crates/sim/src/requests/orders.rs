@@ -138,7 +138,7 @@ impl World {
 
     /// ECO-REQ-5.7 (a): before the matching, a ware lying at a flag for an
     /// order that found no next flag loses the order: it lies there free,
-    /// without destination, and the order is open again as it was (T46). (b) has no
+    /// without destination, and the order is open again as it was (ECO-REQ T46). (b) has no
     /// case here: a ware reaching its building's flag is handed in by its
     /// carrier, and a free ware at that flag is never chosen (5.3 a).
     pub(crate) fn drop_stranded_orders(&mut self) {
@@ -154,7 +154,9 @@ impl World {
         // ECO-REQ-5.4a: the lost wares are collected in the order of their
         // orders and dropped last collected first: they join the free-ware
         // lists in that order (player by player, the last made order's ware
-        // first).
+        // first). Each one's order is filed open again in the same step, so
+        // the orders too join their good's open orders last made first
+        // (ECO-REQ-5.7 a, T52): that picks the representative order.
         let mut joining: Vec<(PlayerId, u64, usize)> = ids
             .iter()
             .map(|&id| {
@@ -166,8 +168,6 @@ impl World {
         joining.sort_by_key(|&(player, made, id)| (player, std::cmp::Reverse((made, id))));
         for &(_, _, id) in &joining {
             self.join_free_list(id);
-        }
-        for id in ids {
             let w = self.wares[id].as_mut().expect("live ware");
             let target = w.target.take().expect("an order's ware");
             let order = w.order.take();
@@ -372,7 +372,7 @@ impl World {
                     ..self.orders[d2]
                 };
                 let d2_flag = self.target_flag(order.target).expect("a flag");
-                // T34: the warehouse nearest to D2's flag, other than D2's
+                // ECO-REQ T34: the warehouse nearest to D2's flag, other than D2's
                 // own building, only has to pass the three tests; H sends.
                 let costs = self.route_costs_to(player, d2_flag, Search::Ware);
                 let others: Vec<Point> = warehouses
@@ -480,7 +480,7 @@ impl World {
         let good = order.good;
         // The flags in D's ware network (a search that stores nothing).
         let network = self.route_costs_to(player, flag, Search::Ware);
-        // T28: the nearest free ware by field distance from the building's
+        // ECO-REQ T28: the nearest free ware by field distance from the building's
         // field (not its flag), not at the building's own flag; the first
         // in the list wins a tie.
         let (ware, at) = self
@@ -561,7 +561,7 @@ impl World {
     /// ECO-REQ-5.5: every ware lying at a flag without a destination goes to
     /// the warehouse of its network with the lowest route cost; straight in
     /// if it lies at that warehouse's flag, also when a carrier has claimed
-    /// it (T27). A ware whose building is gone loses its destination first.
+    /// it (ECO-REQ T27). A ware whose building is gone loses its destination first.
     fn store_wares(&mut self) {
         let ids: Vec<usize> = self.wares().map(|(id, _)| id).collect();
         for id in ids {
@@ -571,7 +571,7 @@ impl World {
             };
             if let Some(target) = w.target {
                 // ECO-REQ-5.7 (c): a storage trip without a next flag is
-                // chosen again, in the next run (T41).
+                // chosen again, in the next run (ECO-REQ T41).
                 let lost = target.storage && w.stranded;
                 let gone = self.target_flag(target).is_none();
                 if !lost && !gone {
@@ -590,7 +590,7 @@ impl World {
                 w.stranded = false;
                 w.next = None;
                 w.recheck = 0;
-                // T41: the lost trip is passed over in this run; a ware whose
+                // ECO-REQ T41: the lost trip is passed over in this run; a ware whose
                 // building is gone is placed again at once (as before; the
                 // run's pass-over is measured for a lost trip only).
                 if lost {
@@ -632,7 +632,7 @@ impl World {
             let Some((warehouse, _)) = best else { continue };
             let flag = self.flag_of(warehouse);
             if flag == at {
-                // T27: claimed or not; a carrier on his way to fetch it
+                // ECO-REQ T27: claimed or not; a carrier on his way to fetch it
                 // finds no ware at the flag (ECO-REQ-5.3e).
                 let good = self.wares[id].as_ref().expect("live ware").good;
                 self.remove_ware(id);

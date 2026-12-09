@@ -1,18 +1,29 @@
 //! Loading a map or a save into the viewer: files, rules, the 2D meshes
 //! and textures, the world and its computer players.
 
+use crate::extend;
+use crate::game;
+use crate::game::save::{self, Header, LoadCheck, Loaded, SavedMission};
 use crate::game::{MapEntity, Viewer, ATTACK_LIMIT, PLAYER};
+use crate::menus::campaign::{self, EndScreen, MissionScriptRes, MissionUi};
+use crate::menus::menu::{MenuState, Notice, Screen, SetupPlayer};
+use crate::render::models3d;
 use crate::render::terrain::MeshData;
+use crate::render::terrain::{self, PatternTexture};
+use crate::render::view3d::PlayAhead;
+use crate::standin::{self, Kind};
+use crate::tools::scenes;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use s2_assets::s2m::{self, Map};
+use s2_assets::sav::SaveGame;
 use s2_assets::terrain_patterns::TerrainPatterns;
 use s2_assets::{rc00, GameDir};
 use s2_rules::RuleSet;
 use s2_sim::grid::direction::FLAG_DIRECTION;
-use s2_sim::{PlayerId, World};
+use s2_sim::{PlayerId, Tick, World};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -84,11 +95,7 @@ pub(crate) fn load_rules(
         Ok((rules, _)) => Some(rules),
         Err(e) => {
             eprintln!("property scripts not loaded, using generated colours: {e}");
-            crate::standin::note(
-                crate::standin::Kind::Rules,
-                "property scripts",
-                &e.to_string(),
-            );
+            standin::note(Kind::Rules, "property scripts", &e.to_string());
             None
         }
     }
@@ -99,9 +106,9 @@ pub(crate) fn load_rules(
 pub(crate) fn cycle_maps(
     keys: Res<ButtonInput<KeyCode>>,
     mut viewer: ResMut<Viewer>,
-    menu: Res<crate::menus::menu::MenuState>,
+    menu: Res<MenuState>,
 ) {
-    if viewer.real_game || menu.screen != crate::menus::menu::Screen::None {
+    if viewer.real_game || menu.screen != Screen::None {
         return;
     }
     let count = viewer.maps.len();
@@ -140,12 +147,12 @@ pub(crate) fn load_terrain_textures(
     game_dir: &Path,
     rules: &RuleSet,
     map: &Map,
-) -> HashMap<u32, crate::render::terrain::PatternTexture> {
+) -> HashMap<u32, PatternTexture> {
     let mut textures = HashMap::new();
-    let list_path = match crate::extend::find(game_dir, "data/settings/terrain_static_data.xml") {
+    let list_path = match extend::find(game_dir, "data/settings/terrain_static_data.xml") {
         Ok(path) => path,
         Err(e) => {
-            crate::standin::note(crate::standin::Kind::Table, "terrain pattern list", &e);
+            standin::note(Kind::Table, "terrain pattern list", &e);
             return textures;
         }
     };
@@ -164,10 +171,10 @@ pub(crate) fn load_terrain_textures(
             .entry(file.to_owned())
             .or_insert_with(|| {
                 let relative = file.replace('\\', "/");
-                let path = match crate::extend::find(game_dir, &relative) {
+                let path = match extend::find(game_dir, &relative) {
                     Ok(path) => path,
                     Err(e) => {
-                        crate::standin::note(crate::standin::Kind::Texture, &relative, &e);
+                        standin::note(Kind::Texture, &relative, &e);
                         return None;
                     }
                 };
@@ -200,7 +207,7 @@ pub(crate) fn load_terrain_textures(
                 .map_or((None, Vec::new()), |(t, levels)| (Some(t), levels));
             textures.insert(
                 pattern.id,
-                crate::render::terrain::PatternTexture {
+                PatternTexture {
                     texture,
                     scale: found.tex_scale,
                     normal,
@@ -224,7 +231,7 @@ fn normal_file(
     file: &str,
 ) -> Option<(s2_assets::dds::Texture, Vec<s2_assets::dds::Level>)> {
     let relative = file.replace('\\', "/");
-    let path = crate::extend::find(game_dir, &relative)
+    let path = extend::find(game_dir, &relative)
         .map_err(|e| eprintln!("terrain normal map {relative}: {e}"))
         .ok()?;
     std::fs::read(&path)
@@ -246,7 +253,7 @@ pub(crate) struct MapAssets<'w> {
 }
 
 /// Replace the scene with the current map and fit the camera to it.
-#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn load_map(
     mut commands: Commands,
     mut viewer: ResMut<Viewer>,
@@ -254,9 +261,9 @@ pub(crate) fn load_map(
     old: Query<Entity, With<MapEntity>>,
     mut window: Single<&mut Window>,
     camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
-    mut mission: ResMut<crate::menus::campaign::MissionUi>,
-    mut script: NonSendMut<crate::menus::campaign::MissionScriptRes>,
-    mut menu: ResMut<crate::menus::menu::MenuState>,
+    mut mission: ResMut<MissionUi>,
+    mut script: NonSendMut<MissionScriptRes>,
+    mut menu: ResMut<MenuState>,
 ) {
     viewer.frames_since_load += 1;
     if !viewer.reload {
@@ -266,53 +273,174 @@ pub(crate) fn load_map(
     viewer.frames_since_load = 0;
     // A new load replaces an earlier load's notice.
     menu.notice = None;
-    // A save of ours (`save`) is read whole before the game on screen
-    // goes; one that does not load (another version, a damaged file, its
-    // map missing) leaves a notice, never a crash, over the game menu of
-    // the game that stays, or the main menu without one.
-    let own = match viewer
-        .save_file
-        .clone()
-        .filter(|p| has_extension(p, crate::game::save::EXTENSION))
-    {
-        Some(file) => match read_own_save(&viewer, &file) {
-            Ok(loaded) => Some(loaded),
-            Err(e) => {
-                viewer.save_file = None;
-                warn!("the save {} does not load: {e}", file.display());
-                menu.notice = Some(crate::menus::menu::Notice {
-                    title: "SAVE NOT LOADED".to_owned(),
-                    lines: vec![map_name(&file), e],
-                });
-                let game = viewer.world.is_some() && viewer.real_game;
-                menu.in_game = game;
-                menu.screen = if game {
-                    crate::menus::menu::Screen::GameMenu
-                } else {
-                    crate::menus::menu::Screen::Main
-                };
-                viewer.paused = true;
-                return;
-            }
-        },
-        None => None,
+    let Ok(own) = own_save_first(&mut viewer, &mut menu) else {
+        return;
     };
     for entity in &old {
         commands.entity(entity).despawn();
     }
 
-    // FMT-SAV: a save continues from its map part and game block.
-    let save_file = viewer.save_file.take();
     let (own, own_map) = match own {
         Some((loaded, map)) => (Some(loaded), Some(map)),
         None => (None, None),
     };
+    let Some(MapRead {
+        save_file,
+        path,
+        save,
+        map,
+    }) = read_map(&mut viewer, &mut menu, &mut window, own_map, own.is_some())
+    else {
+        return;
+    };
+
+    let textures = spawn_2d_terrain(&mut commands, &mut assets, &mut viewer, &map);
+
+    // Centre the map and zoom so all of it is visible.
+    let (mut transform, mut projection) = camera.into_inner();
+    fit_2d_camera(&mut transform, &mut projection, &window, &map, viewer.focus);
+
+    // ECO-HQ: a new game with every start position's headquarters. Without
+    // usable rules there is no headquarters type, so the player owns every
+    // field instead.
+    // UI-SETUP-2: a free game started from the menu has the players and
+    // tribes of its slots and computer players by their strength.
+    let setup_players = viewer.setup.take();
+    set_player_colours(setup_players.as_deref(), &map, &path);
+    computer_player_slots(&mut viewer, setup_players.as_deref(), save.as_ref());
+    let own_save = own.is_some();
+    let own_older = own.as_ref().is_some_and(|l| !l.current_format());
+    let (own_world, own_ai, own_header) = match own {
+        Some(l) => (Some(l.world), Some(l.ai), Some(l.header)),
+        None => (None, None, None),
+    };
+    let game = match own_world {
+        Some(world) => Some(Ok(world)),
+        None => new_world(
+            &viewer,
+            &mut menu,
+            &map,
+            &path,
+            setup_players.as_deref(),
+            save.as_ref(),
+        ),
+    };
+    if menu.notice.is_some() {
+        viewer.paused = true;
+    }
+    let from_save = own_save || save.is_some();
+    let (mut world, real_game) = start_world(&viewer, game, from_save, &map);
+    // --ai: the computer players of the game; a save of ours brings its
+    // own.
+    start_computer_players(
+        &mut viewer,
+        &mut world,
+        own_ai,
+        own_header.as_ref(),
+        save.as_ref(),
+        real_game,
+    );
+    switch_off_in_lessons(&mut viewer, &path);
+    // The game loaded from a save of ours is the game saved: the state
+    // hashes it was saved with (the play harness's save-quit-load check).
+    if let (Some(header), Some(file)) = (own_header.as_ref(), save_file.as_ref()) {
+        check_load(&mut viewer, &mut menu, &world, header, file, own_older);
+    }
+    // FMT-SAV-5.2: the autosave clock starts again with every game.
+    viewer.autosave.reset();
+    set_up_mission(
+        &viewer,
+        (&mut mission, &mut script),
+        &mut world,
+        (&map, &path),
+        own_header.as_ref().map(|h| &h.mission),
+        (real_game, save.is_none()),
+    );
+    let aspect = window.width() / window.height().max(1.0);
+    let (ahead, loaded_at) = scene_and_ahead(
+        &mut viewer,
+        &mut world,
+        aspect,
+        (real_game, save_file.is_some()),
+        &script,
+        &mut mission,
+    );
+    keep_ahead(&mut viewer, ahead);
+    viewer.world = Some(world);
+    viewer.real_game = real_game;
+    viewer.saved_game = save_file.is_some();
+    viewer.loaded_at = loaded_at;
+    viewer.own_save = own_save;
+    viewer.world_changed = true;
+    viewer.moved = true;
+    viewer.road_start = None;
+    viewer.status.clear();
+    viewer.error = None;
+    viewer.patterns = textures;
+    viewer.map = Some(map);
+    viewer.map_file = Some(path);
+}
+
+/// The players' colours: the menu's slots for a free game, a campaign map's
+/// records (also for a save of a mission, as nothing else keeps them), else
+/// each player's own number (FMT-S2M-2.6, CAM-4.3a).
+fn set_player_colours(setup_players: Option<&[SetupPlayer]>, map: &Map, path: &Path) {
+    let kind = s2_rules::mission::map_kind(path);
+    models3d::set_player_colours(match (setup_players, kind) {
+        (Some(players), _) => s2_rules::mission::colours(players),
+        (None, 1) => s2_rules::mission::colours(&s2_rules::mission::players(map, kind)),
+        _ => std::array::from_fn(|i| i as u8),
+    });
+}
+
+/// A lesson's computer player never thinks, in a game started or loaded
+/// (CAM-5.1).
+fn switch_off_in_lessons(viewer: &mut Viewer, path: &Path) {
+    if s2_rules::mission::computer_players_switched_off(s2_rules::mission::map_kind(path)) {
+        if let Some(ai) = viewer.ai.as_mut() {
+            ai.switch_off();
+        }
+    }
+}
+
+/// What the view takes over from the ticks a tool played ahead: the
+/// house slots, the felled trees' fall axes and the settlers' seen marks.
+fn keep_ahead(viewer: &mut Viewer, ahead: Option<PlayAhead>) {
+    viewer.ahead_slots = ahead.as_ref().map(|a| a.slots.clone());
+    viewer.ahead_fall_axes = ahead
+        .as_ref()
+        .map(|a| a.fall_axes.clone())
+        .unwrap_or_default();
+    viewer.ahead_marks = ahead;
+}
+
+/// What a load reads: the save to load (if it is one), the file the map
+/// comes from, the original's save, and the map.
+struct MapRead {
+    save_file: Option<PathBuf>,
+    path: PathBuf,
+    save: Option<SaveGame>,
+    map: Map,
+}
+
+/// Read the map to load, and title the window by it: a save continues from
+/// its map part and game block (FMT-SAV); a save of ours names its map's
+/// file (`own_map`). None when the map part cannot be read
+/// (`map_not_read`).
+fn read_map(
+    viewer: &mut Viewer,
+    menu: &mut MenuState,
+    window: &mut Window,
+    own_map: Option<PathBuf>,
+    own: bool,
+) -> Option<MapRead> {
+    let save_file = viewer.save_file.take();
     let path = own_map
         .or_else(|| save_file.clone())
         .unwrap_or_else(|| viewer.maps[viewer.current].clone());
     let position = format!("{} of {}", viewer.current + 1, viewer.maps.len());
     let data = read_game_file(&path);
-    let save = (save_file.is_some() && own.is_none())
+    let save = (save_file.is_some() && !own)
         .then(|| data.as_ref().ok().map(|d| s2_assets::sav::parse(d)))
         .flatten();
     let loaded = data.and_then(|data| s2m::parse(&data).map_err(|e| e.to_string()));
@@ -322,51 +450,117 @@ pub(crate) fn load_map(
             if !viewer.program_game {
                 window.title = format!("s2-viewer: {} ({position}): {e}", map_name(&path));
             }
-            viewer.error = Some(format!("{}: {e}", path.display()));
-            viewer.map = None;
-            if save_file.is_some() {
-                // A save without a readable map part does not load: back
-                // to the main menu with a notice.
-                warn!("the save {} does not load: {e}", path.display());
-                let name = map_name(&path);
-                menu.notice = save
-                    .as_ref()
-                    .and_then(|s| crate::menus::menu::Notice::for_save(&name, &s.problems, false))
-                    .or(Some(crate::menus::menu::Notice {
-                        title: "SAVE NOT LOADED".to_owned(),
-                        lines: vec![name, e],
-                    }));
-                menu.in_game = false;
-                menu.screen = crate::menus::menu::Screen::Main;
-                viewer.paused = true;
-            }
-            return;
+            map_not_read(viewer, menu, &path, save_file.is_some(), save.as_ref(), e);
+            return None;
         }
     };
     window.title = if viewer.program_game {
-        crate::extend::window_title().to_string()
+        extend::window_title().to_string()
     } else {
         format!(
             "s2-viewer: {} ({position}), {} x {}",
             map.info.name, map.info.width, map.info.height
         )
     };
+    Some(MapRead {
+        save_file,
+        path,
+        save,
+        map,
+    })
+}
 
+/// A map or save whose map part cannot be read: the error on the status
+/// line, no map, and for a save the main menu with a notice; it does not
+/// load.
+fn map_not_read(
+    viewer: &mut Viewer,
+    menu: &mut MenuState,
+    path: &Path,
+    is_save: bool,
+    save: Option<&SaveGame>,
+    e: String,
+) {
+    viewer.error = Some(format!("{}: {e}", path.display()));
+    viewer.map = None;
+    if is_save {
+        warn!("the save {} does not load: {e}", path.display());
+        let name = map_name(path);
+        menu.notice = save
+            .and_then(|s| Notice::for_save(&name, &s.problems, false))
+            .or(Some(Notice {
+                title: "SAVE NOT LOADED".to_owned(),
+                lines: vec![name, e],
+            }));
+        menu.in_game = false;
+        menu.screen = Screen::Main;
+        viewer.paused = true;
+    }
+}
+
+/// A save of ours (`save`) is read whole before the game on screen goes:
+/// the game and its map's file, or none when the file to load is not one of
+/// ours. One that does not load (another version, a damaged file, its map
+/// missing) leaves a notice, never a crash (`refuse_own_save`), and `Err`.
+fn own_save_first(
+    viewer: &mut Viewer,
+    menu: &mut MenuState,
+) -> Result<Option<(Loaded, PathBuf)>, ()> {
+    let Some(file) = viewer
+        .save_file
+        .clone()
+        .filter(|p| has_extension(p, save::EXTENSION))
+    else {
+        return Ok(None);
+    };
+    match read_own_save(viewer, &file) {
+        Ok(loaded) => Ok(Some(loaded)),
+        Err(e) => {
+            refuse_own_save(viewer, menu, &file, e);
+            Err(())
+        }
+    }
+}
+
+/// A save of ours that does not load: a notice over the game menu of the
+/// game that stays, or over the main menu without one, and the game paused.
+fn refuse_own_save(viewer: &mut Viewer, menu: &mut MenuState, file: &Path, e: String) {
+    viewer.save_file = None;
+    warn!("the save {} does not load: {e}", file.display());
+    menu.notice = Some(Notice {
+        title: "SAVE NOT LOADED".to_owned(),
+        lines: vec![map_name(file), e],
+    });
+    let game = viewer.world.is_some() && viewer.real_game;
+    menu.in_game = game;
+    menu.screen = if game { Screen::GameMenu } else { Screen::Main };
+    viewer.paused = true;
+}
+
+/// The 2D map's meshes: the terrain, from the textures of its types when
+/// the install has them, the markers and the start positions. Returns the
+/// terrain textures.
+fn spawn_2d_terrain(
+    commands: &mut Commands,
+    assets: &mut MapAssets,
+    viewer: &mut Viewer,
+    map: &Map,
+) -> HashMap<u32, PatternTexture> {
     let material = assets.materials.add(ColorMaterial::default());
     // The terrain from the textures of its types when the install has them;
     // otherwise flat colours by type.
     let textures = match (&viewer.game_root, &viewer.rules) {
-        (Some(root), Some(rules)) => load_terrain_textures(root, rules, &map),
+        (Some(root), Some(rules)) => load_terrain_textures(root, rules, map),
         _ => HashMap::new(),
     };
     viewer.loads += 1;
     let (terrain_data, terrain_material) = if textures.is_empty() {
         (
-            crate::render::terrain::terrain_mesh(&map, &viewer.terrain_colors),
+            terrain::terrain_mesh(map, &viewer.terrain_colors),
             material.clone(),
         )
     } else {
-        let baked = crate::render::terrain::bake_terrain(&map, &textures, &viewer.terrain_colors);
+        let baked = terrain::bake_terrain(map, &textures, &viewer.terrain_colors);
         let image = Image::new(
             Extent3d {
                 width: baked.width,
@@ -379,7 +573,7 @@ pub(crate) fn load_map(
             RenderAssetUsages::RENDER_WORLD,
         );
         (
-            crate::render::terrain::textured_terrain_mesh(&map),
+            terrain::textured_terrain_mesh(map),
             assets.materials.add(ColorMaterial {
                 texture: Some(assets.images.add(image)),
                 ..default()
@@ -387,27 +581,19 @@ pub(crate) fn load_map(
         )
     };
     for (data, layer, material) in [
-        (
-            terrain_data,
-            crate::render::terrain::TERRAIN_LAYER,
-            terrain_material,
-        ),
+        (terrain_data, terrain::TERRAIN_LAYER, terrain_material),
         (
             // A game draws its trees and stones from the simulation.
-            crate::render::terrain::marker_mesh(
-                &map,
+            terrain::marker_mesh(
+                map,
                 &viewer.deposit_kinds,
                 viewer.rules.is_none(),
                 viewer.rules.is_none(),
             ),
-            crate::render::terrain::MARKER_LAYER,
+            terrain::MARKER_LAYER,
             material.clone(),
         ),
-        (
-            crate::render::terrain::start_mesh(&map),
-            crate::render::terrain::START_LAYER,
-            material,
-        ),
+        (terrain::start_mesh(map), terrain::START_LAYER, material),
     ] {
         commands.spawn((
             MapEntity,
@@ -416,40 +602,43 @@ pub(crate) fn load_map(
             Transform::from_xyz(0.0, 0.0, layer),
         ));
     }
+    textures
+}
 
-    // Centre the map and zoom so all of it is visible.
-    let [width, height] = crate::render::terrain::map_extent(map.info.width, map.info.height);
-    let (mut transform, mut projection) = camera.into_inner();
+/// The 2D camera over the middle of the map, zoomed so all of it is
+/// visible, or over `--focus`'s field and scale.
+fn fit_2d_camera(
+    transform: &mut Transform,
+    projection: &mut Projection,
+    window: &Window,
+    map: &Map,
+    focus: Option<(u32, u32, f32)>,
+) {
+    let [width, height] = terrain::map_extent(map.info.width, map.info.height);
     transform.translation.x = width / 2.0;
     transform.translation.y = height / 2.0;
-    if let Projection::Orthographic(orthographic) = &mut *projection {
+    if let Projection::Orthographic(orthographic) = projection {
         let fit = (width / window.width()).max(height / window.height());
         orthographic.scale = (fit * 1.04).max(0.01);
-        if let Some((_, _, scale)) = viewer.focus {
+        if let Some((_, _, scale)) = focus {
             orthographic.scale = scale;
         }
     }
-    if let Some((x, y, _)) = viewer.focus {
-        let [fx, fy] = crate::render::terrain::field_position(x, y);
+    if let Some((x, y, _)) = focus {
+        let [fx, fy] = terrain::field_position(x, y);
         transform.translation.x = fx;
         transform.translation.y = fy;
     }
+}
 
-    // ECO-HQ: a new game with every start position's headquarters. Without
-    // usable rules there is no headquarters type, so the player owns every
-    // field instead.
-    // UI-SETUP-2: a free game started from the menu has the players and
-    // tribes of its slots and computer players by their strength.
-    let setup_players = viewer.setup.take();
-    // FMT-S2M-2.6, CAM-4.3a: the players' colours: a campaign map's records also
-    // for a save of a mission (nothing else keeps them), else their own numbers.
-    let kind = s2_rules::mission::map_kind(&path);
-    crate::render::models3d::set_player_colours(match (&setup_players, kind) {
-        (Some(players), _) => s2_rules::mission::colours(players),
-        (None, 1) => s2_rules::mission::colours(&s2_rules::mission::players(&map, kind)),
-        _ => std::array::from_fn(|i| i as u8),
-    });
-    if let Some(players) = &setup_players {
+/// The computer players' slots: a free game's from the menu's slots (with
+/// the `--ai` slots of human seats kept), an original save's its own.
+fn computer_player_slots(
+    viewer: &mut Viewer,
+    setup_players: Option<&[SetupPlayer]>,
+    save: Option<&s2_assets::sav::SaveGame>,
+) {
+    if let Some(players) = setup_players {
         // `--ai` slots given on the command line stay (they can play the
         // human's slot, for demonstrations).
         let mut slots: Vec<(PlayerId, u8)> = viewer
@@ -467,57 +656,62 @@ pub(crate) fn load_map(
     }
     // FMT-SAV-3.10a: an original save's computer players play on, with their
     // records (`AiSystem::take_over`, below); they replace `--ai`.
-    if let (Some(save), None) = (&save, &setup_players) {
+    if let (Some(save), None) = (save, setup_players) {
         viewer.ai_slots = s2_rules::computer_players(save);
     }
-    let own_save = own.is_some();
-    let own_older = own.as_ref().is_some_and(|l| !l.current_format());
-    let (own_world, own_ai, own_header) = match own {
-        Some(l) => (Some(l.world), Some(l.ai), Some(l.header)),
-        None => (None, None, None),
-    };
-    let game = match own_world {
-        Some(world) => Some(Ok(world)),
-        None => viewer.rules.as_ref().map(|rules| match &setup_players {
-            Some(players) => rules.sim_rules().map(|sim| {
-                // UI-SETUP-2.1: each player on its slot's start position.
-                let mut setup =
-                    s2_rules::setup_of_players(&map, rules, viewer.start_resources, players);
-                // ECO-HQ-3.6, GFX-VIEW-5.3: fog of war Off explores the whole
-                // map for every player at the start; the drawing follows
-                // the explored fields.
-                setup.fog_of_war_off = viewer.start_fog_off;
-                World::new_game(s2_sim::rng::SIM_SEED as u64, map.terrain(), sim, &setup)
-            }),
-            None => match &save {
-                Some(save) => s2_rules::restore_game(save, rules).map(|(world, report)| {
-                    // A save that read in part continues from what was read,
-                    // paused behind a notice that names the first part left out.
-                    for problem in &save.problems {
-                        warn!("the save does not read in full: {problem}");
-                    }
-                    menu.notice = crate::menus::menu::Notice::for_save(
-                        &map_name(&path),
-                        &save.problems,
-                        true,
-                    );
-                    info!("save continued: {report:?}");
-                    world
-                }),
-                None => s2_rules::new_game(
-                    s2_sim::rng::SIM_SEED as u64,
-                    &map,
-                    rules,
-                    viewer.start_resources,
-                ),
-            },
+}
+
+/// A new game, or the original's save restored, with the install's rules;
+/// `None` without usable rules.
+fn new_world(
+    viewer: &Viewer,
+    menu: &mut MenuState,
+    map: &Map,
+    path: &Path,
+    setup_players: Option<&[SetupPlayer]>,
+    save: Option<&s2_assets::sav::SaveGame>,
+) -> Option<Result<World, String>> {
+    viewer.rules.as_ref().map(|rules| match setup_players {
+        Some(players) => rules.sim_rules().map(|sim| {
+            // UI-SETUP-2.1: each player on its slot's start position.
+            let mut setup = s2_rules::setup_of_players(map, rules, viewer.start_resources, players);
+            // ECO-HQ-3.6, GFX-VIEW-5.3: fog of war Off explores the whole
+            // map for every player at the start; the drawing follows
+            // the explored fields.
+            setup.fog_of_war_off = viewer.start_fog_off;
+            World::new_game(s2_sim::rng::SIM_SEED as u64, map.terrain(), sim, &setup)
         }),
-    };
-    if menu.notice.is_some() {
-        viewer.paused = true;
-    }
-    let from_save = own_save || save.is_some();
-    let (mut world, real_game) = match game {
+        None => match save {
+            Some(save) => s2_rules::restore_game(save, rules).map(|(world, report)| {
+                // A save that read in part continues from what was read,
+                // paused behind a notice that names the first part left out.
+                for problem in &save.problems {
+                    warn!("the save does not read in full: {problem}");
+                }
+                menu.notice = Notice::for_save(&map_name(path), &save.problems, true);
+                info!("save continued: {report:?}");
+                world
+            }),
+            None => s2_rules::new_game(
+                s2_sim::rng::SIM_SEED as u64,
+                map,
+                rules,
+                viewer.start_resources,
+            ),
+        },
+    })
+}
+
+/// The world to play, and whether it is a real game: `--expand` and
+/// `--attack` run on a new one; without usable rules a world of the map
+/// alone.
+fn start_world(
+    viewer: &Viewer,
+    game: Option<Result<World, String>>,
+    from_save: bool,
+    map: &Map,
+) -> (World, bool) {
+    match game {
         Some(Ok(mut world)) => {
             // `--expand` sets up a new game: a loaded one (CONTINUE, a save
             // of ours or the original's) goes on as it was saved.
@@ -552,11 +746,22 @@ pub(crate) fn load_map(
             let rules = s2_sim::Rules::empty();
             (World::with_map(1, map.terrain(), rules, PLAYER), false)
         }
-    };
-    // --ai: the computer players of the game; a save of ours brings its
-    // own.
+    }
+}
+
+/// The computer players of the game: a save of ours brings its own, else
+/// those of the slots (`--ai`, the menu's, an original save's with their
+/// records).
+fn start_computer_players(
+    viewer: &mut Viewer,
+    world: &mut World,
+    own_ai: Option<Option<s2_ai::AiSystem>>,
+    own_header: Option<&Header>,
+    save: Option<&s2_assets::sav::SaveGame>,
+    real_game: bool,
+) {
     viewer.ai = None;
-    if let (Some(ai), Some(header)) = (own_ai, own_header.as_ref()) {
+    if let (Some(ai), Some(header)) = (own_ai, own_header) {
         viewer.ai_slots = header.slots.clone();
         viewer.ai = ai;
     } else if real_game && !viewer.ai_slots.is_empty() {
@@ -564,12 +769,12 @@ pub(crate) fn load_map(
             match rules.sim_rules() {
                 Ok(sim_rules) => {
                     let config = s2_ai::AiConfig::new(rules, &sim_rules);
-                    let mut ai = s2_ai::AiSystem::new(config, &world);
-                    ai.activate_all(&mut world, &viewer.ai_slots);
+                    let mut ai = s2_ai::AiSystem::new(config, world);
+                    ai.activate_all(world, &viewer.ai_slots);
                     // FMT-SAV-3.10: an original save's computer players play
                     // on with their own records.
-                    if let Some(save) = &save {
-                        let taken = ai.take_over(&world, save);
+                    if let Some(save) = save {
+                        let taken = ai.take_over(world, save);
                         info!("computer players' records taken over: {taken:?}");
                     }
                     viewer.ai = Some(ai);
@@ -578,48 +783,58 @@ pub(crate) fn load_map(
             }
         }
     }
-    // The game loaded from a save of ours is the game saved: the state
-    // hashes it was saved with (the play harness's save-quit-load check).
-    if let (Some(header), Some(file)) = (own_header.as_ref(), save_file.as_ref()) {
-        let check = crate::game::save::LoadCheck {
-            path: file.clone(),
-            tick: world.tick(),
-            saved: (header.world_hash, header.ai_hash),
-            loaded: (
-                world.state_hash(),
-                viewer.ai.as_ref().map(s2_ai::AiSystem::state_hash),
-            ),
-            older_format: own_older,
-        };
-        if check.older_format {
-            info!(
-                "save of an earlier format loaded: {}, tick {}",
-                file.display(),
-                check.tick
-            );
-        } else if check.same() {
-            info!(
-                "save loaded: {}, tick {}, state hash {:016x}",
-                file.display(),
-                check.tick,
-                check.loaded.0
-            );
-        } else {
-            warn!("the save loaded is not the game saved: {check:?}");
-            // Shown to the player too, the game paused behind it.
-            if let Some(notice) = check.notice() {
-                menu.notice = Some(notice);
-                viewer.paused = true;
-            }
+}
+
+/// A save of ours loaded is the game saved: its state hashes are those it
+/// was saved with (the play harness's save-quit-load check); a difference
+/// is shown to the player, the game paused behind it.
+fn check_load(
+    viewer: &mut Viewer,
+    menu: &mut MenuState,
+    world: &World,
+    header: &Header,
+    file: &Path,
+    older_format: bool,
+) {
+    let check = LoadCheck {
+        path: file.to_path_buf(),
+        tick: world.tick(),
+        saved: (header.world_hash, header.ai_hash),
+        loaded: (
+            world.state_hash(),
+            viewer.ai.as_ref().map(s2_ai::AiSystem::state_hash),
+        ),
+        older_format,
+    };
+    if check.older_format {
+        info!(
+            "save of an earlier format loaded: {}, tick {}",
+            file.display(),
+            check.tick
+        );
+    } else if check.same() {
+        info!(
+            "save loaded: {}, tick {}, state hash {:016x}",
+            file.display(),
+            check.tick,
+            check.loaded.0
+        );
+    } else {
+        warn!("the save loaded is not the game saved: {check:?}");
+        // Shown to the player too, the game paused behind it.
+        if let Some(notice) = check.notice() {
+            menu.notice = Some(notice);
+            viewer.paused = true;
         }
-        menu.last_load = Some(check);
     }
-    // FMT-SAV-5.2: the autosave clock starts again with every game.
-    viewer.autosave.reset();
-    // CAM-1.1, 2, 3: the map's mission, and the script of a campaign or
-    // tutorial map with its first two callbacks (CAM-1.2).
-    let kind = s2_rules::mission::map_kind(&path);
-    *mission = crate::menus::campaign::MissionUi::new(&map_name(&path), kind, 0);
+    menu.last_load = Some(check);
+}
+
+/// The map's mission as the interface shows it, with `--tutorial-step` and
+/// `--end-screen` (CAM-1.1, 2, 3).
+fn new_mission_ui(viewer: &Viewer, mission: &mut MissionUi, map: &Map, path: &Path) {
+    let kind = s2_rules::mission::map_kind(path);
+    *mission = MissionUi::new(&map_name(path), kind, 0);
     // CAM-1.3c: the book's title is the text keyed by the map's name
     // (`book_title`).
     mission.title = map.info.name.clone();
@@ -629,256 +844,323 @@ pub(crate) fn load_map(
     // `--end-screen` (screenshots): the end as the mission's own events
     // would bring it (CAM-3.6).
     if let Some(end) = viewer.end_screen {
-        let player = crate::game::PLAYER;
+        let player = game::PLAYER;
         let event = match end {
-            crate::menus::campaign::EndScreen::Victory(value) => {
-                s2_sim::mission::MissionEvent::Completed { value }
-            }
-            crate::menus::campaign::EndScreen::Defeat => s2_sim::mission::MissionEvent::Lost {
+            EndScreen::Victory(value) => s2_sim::mission::MissionEvent::Completed { value },
+            EndScreen::Defeat => s2_sim::mission::MissionEvent::Lost {
                 player,
                 reason: s2_sim::mission::LossReason::CastleDestroyed,
             },
         };
         mission.results(&[event], player);
     }
-    script.0 = None;
-    // A save of ours: the mission is the world's; the interface's part
-    // comes from the save, and the map's script is loaded again without
-    // its start callbacks, then its saved variables are set (CAM-1.1,
-    // FMT-SAV-3.12; FMT-SAV-3.12a: only its `sd_setValue` values).
-    if let Some(saved) = own_header.as_ref().map(|h| &h.mission) {
-        mission.target = saved.target;
-        mission.debriefing = saved.debriefing.clone();
-        mission.extro = saved.extro.clone();
-        mission.letters = saved.letters.clone();
-        if let (Some(t), Some(step)) = (mission.tutorial.as_mut(), saved.tutorial_step) {
-            t.step = step;
-        }
-        if let Some(rules) = viewer.rules.as_ref() {
-            let loaded = s2_rules::mission::script_for(&path, rules).and_then(|s| {
-                if let Some(s) = &s {
-                    s.set_variables(&saved.script_variables)?;
-                }
-                Ok(s)
-            });
-            match loaded {
-                Ok(s) => script.0 = s,
-                Err(e) => mission.notice = Some(format!("mission script: {e}")),
+}
+
+/// A save of ours: the interface's part of the mission comes from the save,
+/// and the map's script is loaded again without its start callbacks, then
+/// its saved variables are set (CAM-1.1, FMT-SAV-3.12; FMT-SAV-3.12a: only
+/// its `sd_setValue` values).
+fn restore_mission(
+    viewer: &Viewer,
+    mission: &mut MissionUi,
+    script: &mut MissionScriptRes,
+    path: &Path,
+    saved: &SavedMission,
+) {
+    mission.target = saved.target;
+    mission.debriefing = saved.debriefing.clone();
+    mission.extro = saved.extro.clone();
+    mission.letters = saved.letters.clone();
+    if let (Some(t), Some(step)) = (mission.tutorial.as_mut(), saved.tutorial_step) {
+        t.step = step;
+    }
+    if let Some(rules) = viewer.rules.as_ref() {
+        let loaded = s2_rules::mission::script_for(path, rules).and_then(|s| {
+            if let Some(s) = &s {
+                s.set_variables(&saved.script_variables)?;
             }
-            mission.script_variables = saved.script_variables.clone();
+            Ok(s)
+        });
+        match loaded {
+            Ok(s) => script.0 = s,
+            Err(e) => mission.notice = Some(format!("mission script: {e}")),
         }
+        mission.script_variables = saved.script_variables.clone();
+    }
+}
+
+/// A new game's mission: the map's goals with the start settings' target,
+/// a new campaign game's victory regions explored, and the map's script with
+/// its first two callbacks (CAM-1.2, CAM-3.1).
+fn begin_mission(
+    viewer: &Viewer,
+    mission: &mut MissionUi,
+    script: &mut MissionScriptRes,
+    world: &mut World,
+    map: &Map,
+    path: &Path,
+    new_game: bool,
+) {
+    let mut m = s2_rules::mission::mission_of(map);
+    // CAM-3.1a: the start settings' target replaces the header's.
+    let kind = s2_rules::mission::map_kind(path);
+    if let Some(target) = s2_rules::mission::start_target(kind, viewer.start_target) {
+        m.target = target;
+    }
+    mission.target = m.target;
+    world.set_mission(m);
+    // CAM-3.1b: a new campaign game's victory regions start explored
+    // (an original's save has its exploration).
+    if kind == 1 && new_game {
+        world.explore_victory_regions();
+    }
+    if let Some(rules) = viewer.rules.as_ref() {
+        let loaded = s2_rules::mission::script_for(path, rules).and_then(|s| {
+            let Some(s) = s else { return Ok(None) };
+            let mut events = s.on_loaded()?;
+            events.extend(s.on_started()?);
+            Ok(Some((s, events)))
+        });
+        match loaded {
+            Ok(Some((s, events))) => {
+                let rest = s2_rules::mission::submit(world, events);
+                mission.apply(rest);
+                script.0 = Some(s);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                eprintln!("mission script: {e}");
+                mission.notice = Some(format!("mission script: {e}"));
+            }
+        }
+    }
+}
+
+/// `--scene`: the screenshot set-up on the map, and the camera over it.
+/// Returns the building site it made, if any.
+fn set_up_scene(viewer: &mut Viewer, world: &mut World, name: &str) -> Option<s2_sim::grid::Point> {
+    let mut site = None;
+    let mut framed = false;
+    let by_name = |wanted: &str| {
+        viewer
+            .building_names
+            .iter()
+            .find(|(_, n)| n.eq_ignore_ascii_case(wanted))
+            .map(|(&id, _)| id)
+    };
+    let field = match name {
+        // A woodcutter's hut site by the headquarters (GFX-OBJ-2.6).
+        "woodcutter-site" => {
+            site = by_name("WoodcutterHut").and_then(|id| scenes::building(world, PLAYER, id));
+            site
+        }
+        "geologist" => scenes::geologist(world, PLAYER),
+        // military:<type>:<n>: a finished military building with n
+        // soldiers inside; coins-off:<type>:<n> with its coins
+        // stopped (GFX-OBJ-8.1, 8.3).
+        other if other.starts_with("military:") || other.starts_with("coins-off:") => {
+            let parts: Vec<&str> = other.split(':').collect();
+            let soldiers = parts.get(2).and_then(|n| n.parse().ok()).unwrap_or(1);
+            site = parts.get(1).and_then(|t| by_name(t)).and_then(|id| {
+                scenes::military(world, PLAYER, id, soldiers, parts[0] == "coins-off")
+            });
+            if let Some(at) = site {
+                let inside = world.garrison(at).iter().filter(|s| s.present).count();
+                let limit = world
+                    .building_at(at)
+                    .and_then(|b| world.building_type(b.building_type))
+                    .map_or(0, |k| k.soldier_limit);
+                info!(
+                    "{other}: {inside} of {limit} soldiers inside in tick {}",
+                    world.tick()
+                );
+            }
+            site
+        }
+        // pair:<type>:<type>: two finished buildings side by side
+        // (a project's model beside an original house).
+        other if other.starts_with("pair:") => {
+            let parts: Vec<&str> = other.split(':').collect();
+            let first = parts.get(1).and_then(|t| by_name(t));
+            let second = parts.get(2).and_then(|t| by_name(t));
+            framed = true;
+            first
+                .zip(second)
+                .and_then(|(a, b)| scenes::pair(world, PLAYER, a, b))
+        }
+        "waterway" => scenes::waterway(world, PLAYER),
+        // ship-shore: the same ship without its window, framed as a
+        // site is (a picture of the coast).
+        "ship-shore" => {
+            framed = true;
+            scenes::ship(world, PLAYER)
+        }
+        // A ship on open water, its window open (UI-GAME-4.5).
+        "ship" => {
+            let at = scenes::ship(world, PLAYER);
+            viewer.open = at;
+            at
+        }
+        // building:<type>: a site of that type by the headquarters, built
+        // by `--until-built 100` (a farm before and after its farmer comes,
+        // `--until-door Farm`).
+        other if other.starts_with("building:") => {
+            site = by_name(&other["building:".len()..])
+                .and_then(|id| scenes::building(world, PLAYER, id));
+            site
+        }
+        // A barracks by the headquarters (its window, UI-GAME-4.3).
+        "barracks" => viewer
+            .building_names
+            .iter()
+            .find(|(_, n)| n.eq_ignore_ascii_case("Barracks"))
+            .map(|(&id, _)| id)
+            .and_then(|id| scenes::building(world, PLAYER, id)),
+        _ => None,
+    };
+    match field {
+        // A site is framed with the 3D camera's target 3 rows nearer
+        // the camera, so it shows mid-screen above the bar.
+        Some(field) if site.is_some() || framed => {
+            viewer.focus = Some((field.0, field.1.saturating_sub(3), 1.0))
+        }
+        Some(field) => viewer.focus = Some((field.0, field.1, 1.0)),
+        None => eprintln!("--scene {name}: no place for it on this map"),
+    }
+    site
+}
+
+/// The map's mission and the script of a campaign or tutorial map with its
+/// first two callbacks (CAM-1.1, 2, 3; CAM-1.2): a save of ours brings the
+/// mission it was saved with (`saved`); a real game that is not a plain
+/// comparison begins its mission. `game` is whether it is a real game and
+/// whether it is a new one (not the original's save).
+fn set_up_mission(
+    viewer: &Viewer,
+    (mission, script): (&mut MissionUi, &mut MissionScriptRes),
+    world: &mut World,
+    (map, path): (&Map, &Path),
+    saved: Option<&SavedMission>,
+    (real_game, new_game): (bool, bool),
+) {
+    new_mission_ui(viewer, mission, map, path);
+    script.0 = None;
+    if let Some(saved) = saved {
+        restore_mission(viewer, mission, script, path, saved);
     }
     // `--compare` of a new game (the look comparison, the golden images):
     // the game as `s2-app` plays it, the recorded games' (TRACE-8), which
     // sets no mission; `s2-app shot` checks that the states are equal.
-    let plain = viewer.compare && save.is_none();
-    if real_game && !plain && own_header.is_none() {
-        let mut m = s2_rules::mission::mission_of(&map);
-        // CAM-3.1a: the start settings' target replaces the header's.
-        let kind = s2_rules::mission::map_kind(&path);
-        if let Some(target) = s2_rules::mission::start_target(kind, viewer.start_target) {
-            m.target = target;
-        }
-        mission.target = m.target;
-        world.set_mission(m);
-        // CAM-3.1b: a new campaign game's victory regions start explored
-        // (an original's save has its exploration).
-        if kind == 1 && save.is_none() {
-            world.explore_victory_regions();
-        }
-        if let Some(rules) = viewer.rules.as_ref() {
-            let loaded = s2_rules::mission::script_for(&path, rules).and_then(|s| {
-                let Some(s) = s else { return Ok(None) };
-                let mut events = s.on_loaded()?;
-                events.extend(s.on_started()?);
-                Ok(Some((s, events)))
-            });
-            match loaded {
-                Ok(Some((s, events))) => {
-                    let rest = s2_rules::mission::submit(&mut world, events);
-                    mission.apply(rest);
-                    script.0 = Some(s);
-                }
-                Ok(None) => {}
-                Err(e) => {
-                    eprintln!("mission script: {e}");
-                    mission.notice = Some(format!("mission script: {e}"));
-                }
-            }
-        }
+    let plain = viewer.compare && new_game;
+    if real_game && !plain && saved.is_none() {
+        begin_mission(viewer, mission, script, world, map, path, new_game);
     }
+}
+
+/// The tool's set-up before the game's first frame: the screenshot scene
+/// (`--scene`), then the ticks played ahead (`play_ahead`). Gives the seen
+/// marks kept meanwhile and, for a loaded save, the tick it was loaded at.
+/// `game` is whether it is a real game and whether it is a saved one.
+fn scene_and_ahead(
+    viewer: &mut Viewer,
+    world: &mut World,
+    aspect: f32,
+    (real_game, saved): (bool, bool),
+    script: &MissionScriptRes,
+    mission: &mut MissionUi,
+) -> (Option<PlayAhead>, Option<Tick>) {
     // --scene: the screenshot set-up, then the camera over it.
-    let mut site = None;
-    let mut framed = false;
-    if let Some(name) = viewer.scene.take() {
-        let by_name = |wanted: &str| {
-            viewer
-                .building_names
-                .iter()
-                .find(|(_, n)| n.eq_ignore_ascii_case(wanted))
-                .map(|(&id, _)| id)
-        };
-        let field = match name.as_str() {
-            // A woodcutter's hut site by the headquarters (GFX-OBJ-2.6).
-            "woodcutter-site" => {
-                site = by_name("WoodcutterHut")
-                    .and_then(|id| crate::tools::scenes::building(&mut world, PLAYER, id));
-                site
-            }
-            "geologist" => crate::tools::scenes::geologist(&mut world, PLAYER),
-            // military:<type>:<n>: a finished military building with n
-            // soldiers inside; coins-off:<type>:<n> with its coins
-            // stopped (GFX-OBJ-8.1, 8.3).
-            other if other.starts_with("military:") || other.starts_with("coins-off:") => {
-                let parts: Vec<&str> = other.split(':').collect();
-                let soldiers = parts.get(2).and_then(|n| n.parse().ok()).unwrap_or(1);
-                site = parts.get(1).and_then(|t| by_name(t)).and_then(|id| {
-                    crate::tools::scenes::military(
-                        &mut world,
-                        PLAYER,
-                        id,
-                        soldiers,
-                        parts[0] == "coins-off",
-                    )
-                });
-                if let Some(at) = site {
-                    let inside = world.garrison(at).iter().filter(|s| s.present).count();
-                    let limit = world
-                        .building_at(at)
-                        .and_then(|b| world.building_type(b.building_type))
-                        .map_or(0, |k| k.soldier_limit);
-                    info!(
-                        "{other}: {inside} of {limit} soldiers inside in tick {}",
-                        world.tick()
-                    );
-                }
-                site
-            }
-            // pair:<type>:<type>: two finished buildings side by side
-            // (a project's model beside an original house).
-            other if other.starts_with("pair:") => {
-                let parts: Vec<&str> = other.split(':').collect();
-                let first = parts.get(1).and_then(|t| by_name(t));
-                let second = parts.get(2).and_then(|t| by_name(t));
-                framed = true;
-                first
-                    .zip(second)
-                    .and_then(|(a, b)| crate::tools::scenes::pair(&mut world, PLAYER, a, b))
-            }
-            "waterway" => crate::tools::scenes::waterway(&mut world, PLAYER),
-            // ship-shore: the same ship without its window, framed as a
-            // site is (a picture of the coast).
-            "ship-shore" => {
-                framed = true;
-                crate::tools::scenes::ship(&mut world, PLAYER)
-            }
-            // A ship on open water, its window open (UI-GAME-4.5).
-            "ship" => {
-                let at = crate::tools::scenes::ship(&mut world, PLAYER);
-                viewer.open = at;
-                at
-            }
-            // building:<type>: a site of that type by the headquarters, built
-            // by `--until-built 100` (a farm before and after its farmer comes,
-            // `--until-door Farm`).
-            other if other.starts_with("building:") => {
-                site = by_name(&other["building:".len()..])
-                    .and_then(|id| crate::tools::scenes::building(&mut world, PLAYER, id));
-                site
-            }
-            // A barracks by the headquarters (its window, UI-GAME-4.3).
-            "barracks" => viewer
-                .building_names
-                .iter()
-                .find(|(_, n)| n.eq_ignore_ascii_case("Barracks"))
-                .map(|(&id, _)| id)
-                .and_then(|id| crate::tools::scenes::building(&mut world, PLAYER, id)),
-            _ => None,
-        };
-        match field {
-            // A site is framed with the 3D camera's target 3 rows nearer
-            // the camera, so it shows mid-screen above the bar.
-            Some(field) if site.is_some() || framed => {
-                viewer.focus = Some((field.0, field.1.saturating_sub(3), 1.0))
-            }
-            Some(field) => viewer.focus = Some((field.0, field.1, 1.0)),
-            None => eprintln!("--scene {name}: no place for it on this map"),
-        }
-    }
+    let site = match viewer.scene.take() {
+        Some(name) => set_up_scene(viewer, world, &name),
+        None => None,
+    };
     // GFX-VIEW-5.4 (g): a game the tool plays ahead keeps the settlers'
     // seen marks with the camera on the game's start view, one frame before
     // the first tick and one after each; the view's first frame is then the
     // jump to the scene.
-    let plays_ahead = (viewer.until_built.is_some() && site.is_some()) || viewer.run > 0;
+    let plays_ahead = (viewer.until.built.is_some() && site.is_some()) || viewer.run > 0;
     // GFX-ANIM-3.8c1: a load makes the view anew at the save's tick.
-    let loaded_at = save_file.is_some().then(|| world.tick());
+    let loaded_at = saved.then(|| world.tick());
     // GFX-VIEW-2.1b (a): the map view is set up with the game's first
     // frame, before the ticks a tool plays ahead.
     viewer.setup_terrain = Some(world.terrain().clone());
     let mut ahead = plays_ahead.then(|| {
-        let aspect = window.width() / window.height().max(1.0);
         let all_explored = !super::fog_drawn(real_game, viewer.no_fog);
-        let mut ahead = crate::render::view3d::PlayAhead::new(&world, aspect, all_explored);
-        ahead.frame(&world);
+        let mut ahead = PlayAhead::new(world, aspect, all_explored);
+        ahead.frame(world);
         ahead
     });
+    play_ahead(viewer, world, ahead.as_mut(), site, script, mission);
+    (ahead, loaded_at)
+}
+
+/// `--until-built` and `--run`: the game played ahead before its first
+/// frame, the computer players giving their commands before each tick as
+/// in `advance_world`, each tick's seen marks kept in `ahead`.
+fn play_ahead(
+    viewer: &mut Viewer,
+    world: &mut World,
+    mut ahead: Option<&mut PlayAhead>,
+    site: Option<s2_sim::grid::Point>,
+    script: &MissionScriptRes,
+    mission: &mut MissionUi,
+) {
     let mut frame_ahead = |world: &World| {
         if let Some(ahead) = ahead.as_mut() {
             ahead.frame(world);
         }
     };
-    // --run: play the game ahead, the computer players giving their
-    // commands before each tick as in `advance_world`.
     // --until-built: on until the site has done that part of its work.
-    if let (Some(percent), Some(at)) = (viewer.until_built, site) {
+    if let (Some(percent), Some(at)) = (viewer.until.built, site) {
         let done = |w: &World| match w.site(at) {
             Some(s) => s.work_done * 100 >= percent * s.work_total && percent < 100,
             None => true,
         };
-        while !done(&world) && world.tick() < 20_000 {
+        while !done(world) && world.tick() < 20_000 {
             world.step();
-            frame_ahead(&world);
+            frame_ahead(world);
         }
         info!("site at {}% in tick {}", percent, world.tick());
     }
+    // --run: play the game ahead.
     if viewer.run > 0 {
         let until = world.tick() + viewer.run;
         // --until-work: then on until the watched worker is in that step
         // (at most 3000 ticks more).
-        let waits = viewer.until_work.is_some()
-            || viewer.until_felled.is_some()
-            || viewer.until_falling.is_some()
-            || viewer.until_door.is_some();
+        let waits = viewer.until.work.is_some()
+            || viewer.until.felled.is_some()
+            || viewer.until.falling.is_some()
+            || viewer.until.door.is_some();
         let limit = until + if waits { 3000 } else { 0 };
         while world.tick() < limit {
             if world.tick() >= until {
-                let step = viewer.until_work.as_deref().unwrap_or("");
-                if viewer.until_door.is_some() {
-                    if door_held(&viewer, &world) {
+                let step = viewer.until.work.as_deref().unwrap_or("");
+                if viewer.until.door.is_some() {
+                    if door_held(viewer, world) {
                         info!("a door held open in tick {}", world.tick());
                         break;
                     }
-                } else if let Some(after) = viewer.until_felled {
-                    if let Some(tree) = felled_tree(&world, after) {
+                } else if let Some(after) = viewer.until.felled {
+                    if let Some(tree) = felled_tree(world, after) {
                         info!("felled tree on {tree:?} in tick {}", world.tick());
                         break;
                     }
-                } else if let Some(after) = viewer.until_falling {
-                    if let Some(tree) = falling_tree(&world, after) {
+                } else if let Some(after) = viewer.until.falling {
+                    if let Some(tree) = falling_tree(world, after) {
                         info!("falling tree on {tree:?} in tick {}", world.tick());
                         break;
                     }
-                } else if watched_work(&viewer, &world).is_some_and(|w| w.starts_with(step)) {
+                } else if watched_work(viewer, world).is_some_and(|w| w.starts_with(step)) {
                     break;
                 }
             }
             // AI-2.1a: the computer players think last in the tick.
             match viewer.ai.as_mut() {
-                Some(ai) => ai.step(&mut world),
+                Some(ai) => ai.step(world),
                 None => world.step(),
             }
-            crate::menus::campaign::after_step(&mut world, &script, &mut mission);
-            frame_ahead(&world);
+            campaign::after_step(world, script, mission);
+            frame_ahead(world);
         }
         // `s2-app shot` checks that this is the headless game's state: the
         // parts of the dynamic state (the full hash also holds the rules
@@ -895,25 +1177,6 @@ pub(crate) fn load_map(
             parts.join(" ")
         );
     }
-    viewer.ahead_slots = ahead.as_ref().map(|a| a.slots.clone());
-    viewer.ahead_fall_axes = ahead
-        .as_ref()
-        .map(|a| a.fall_axes.clone())
-        .unwrap_or_default();
-    viewer.ahead_marks = ahead;
-    viewer.world = Some(world);
-    viewer.real_game = real_game;
-    viewer.saved_game = save_file.is_some();
-    viewer.loaded_at = loaded_at;
-    viewer.own_save = own_save;
-    viewer.world_changed = true;
-    viewer.moved = true;
-    viewer.road_start = None;
-    viewer.status.clear();
-    viewer.error = None;
-    viewer.patterns = textures;
-    viewer.map = Some(map);
-    viewer.map_file = Some(path);
 }
 
 /// `--expand <ticks>`: the scripted expansion's ticks for a game being
@@ -970,10 +1233,7 @@ pub(crate) fn map_fits_world(map: (u32, u32), world: (u32, u32)) -> Result<(), S
 
 /// A save of ours, and the map file it names, found among the game's own
 /// maps and of the saved world's size.
-fn read_own_save(
-    viewer: &Viewer,
-    file: &Path,
-) -> Result<(crate::game::save::Loaded, PathBuf), String> {
+fn read_own_save(viewer: &Viewer, file: &Path) -> Result<(Loaded, PathBuf), String> {
     let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
     let rules = viewer
         .rules
@@ -983,7 +1243,7 @@ fn read_own_save(
     // A save of another program or other rules overlays is refused;
     // so is a damaged one, also one that stops the game in its first ticks
     // (played on a copy first, docs/snapshot.md "The checks").
-    let loaded = crate::game::save::read_tried(
+    let loaded = save::read_tried(
         &bytes,
         &viewer.save_mark,
         &sim,
@@ -993,7 +1253,7 @@ fn read_own_save(
                 world,
             ))
         },
-        crate::game::save::TRIAL_TICKS,
+        save::TRIAL_TICKS,
     )
     .map_err(|e| e.to_string())?;
     let map = find_saved_map(&loaded.header.map, &viewer.maps).ok_or_else(|| {
@@ -1015,7 +1275,7 @@ fn read_own_save(
 /// building of the type open (GFX-ANIM-6.1a b, as the drawing tests it).
 pub(crate) fn door_held(viewer: &Viewer, world: &World) -> bool {
     use crate::animation::object_anim::{door_triggers, Stepper, ENTER_DISTANCE, LEAVE_DISTANCE};
-    let Some(wanted) = viewer.until_door.as_ref() else {
+    let Some(wanted) = viewer.until.door.as_ref() else {
         return false;
     };
     let Some(building) = world.buildings().find(|b| {

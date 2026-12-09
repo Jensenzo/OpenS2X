@@ -127,6 +127,31 @@ fn an_idle_ship_at_a_harbour_prepares_an_expedition() {
     assert!(commands.is_empty());
 }
 
+// AI-MISC T10 (1.2, where the idle ship lies): the harbour gets the
+// expedition when an idle ship stands anywhere on one of its docks' seas,
+// whichever harbour it lies at or none (the Hard game, the only idle ship by
+// the colony harbour: the expedition is prepared at the home harbour).
+// spec: AI-MISC-1.2 (AI-MISC T10)
+#[test]
+fn ai_misc_t10_an_idle_ship_anywhere_on_the_sea_counts() {
+    let mut world = harbour_world();
+    let index = world.debug_add_ship(P0, SEA);
+    world.debug_launch_ship(index);
+    let ship = &world.ships()[0];
+    assert_eq!(ship.vessel.harbour, None, "lies at no harbour");
+    assert!(!ship.vessel.walker.is_walking());
+    let mut ai = start(&world);
+    ai.player_mut(P0).econ = Economy::from_counts(&[(STONE, 10), (PLANK, 10)], &[]);
+    let (_, commands) = ai.with_ctx(&world, P0, |p, ctx| p.expedition(ctx));
+    assert_eq!(
+        commands,
+        [Command::ExpeditionStart {
+            player: P0,
+            at: HARBOUR
+        }]
+    );
+}
+
 fn waiting_vessel() -> Vessel {
     let mut v = Vessel::new(SEA);
     v.launched = true;

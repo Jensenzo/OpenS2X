@@ -9,8 +9,8 @@
 # run can tell it from a person's.
 #
 # With the display off after the power plan's idle timeout every present
-# waits about 264 ms: the release's long play of 2026-11-20 (08:30, the PC
-# unused since 07:28) had 6,807 frames of 263 ms, the GPU's work 17 ms each.
+# waits about 264 ms: a long play on a PC unused for an hour had 6,807
+# frames of 263 ms, the GPU's work 17 ms each.
 #
 #   display-hold.ps1 -StopFile <path> [-Seconds N] [-OwnInputLog <path>]
 #

@@ -9,6 +9,7 @@
 mod colour_mean;
 mod fidelity;
 mod game;
+mod harden;
 mod hash;
 mod image_diff;
 mod look_measure;
@@ -34,11 +35,12 @@ const USAGE: &str = "usage: s2-app [--ticks N] [--seed S]
        s2-app rules [goods|buildings|patterns|deposits|doodads|remains|animals|streets|sounds|ai|names]
        s2-app ai <map name or file> <ticks> <slot>=<profile>... [--every N] [--seed S] [--resources 0..3] [--watch builders] [--human <slot>] [--tribes <t0,t1,...>]
        s2-app hash <map|fixture:name> <ticks> [--seed S] [--every N] [--ai 0=2,1=2] [--resources R] [--golden FILE [--bless]] [--save FILE] [--snapshot FILE]
+       s2-app harden [--only NAME]... [--to TICK] [--saves N] [--seed S] [--threads N] [--list]
        s2-app replay <replay or snapshot file> [--to TICK] [--every N]
        s2-app image-diff <expected.png> <actual.png> [--tolerance T] [--max-share S] [--diff out.png]
        s2-app colour-mean <a.png> [b.png] NAME=X,Y,W,H... [--mark out.png]
        s2-app look-measure <look-compare run dir> [--masks <depth-bin masks dir>]
-       s2-app trace <map|fixture:name> <ticks> [--seed S] [--ai ...] [--closed 1] [--from T] [--kinds SBG] [--out FILE[.gz]]
+       s2-app trace <map|fixture:name> <ticks> [--seed S] [--ai ...] [--closed 1] [--tribes 0,1] [--resources R] [--fow off] [--from T] [--kinds SBG] [--out FILE[.gz]]
        s2-app rng <map|fixture:name> <ticks> [--seed S] [--ai ...]
        s2-app trace --snapshot <file> <ticks> [--from T] [--kinds SBG] [--out FILE[.gz]]
        s2-app trace --mission N | --lesson N <ticks> [--from T] [--kinds SBG] [--rows-every N] [--out FILE[.gz]]
@@ -82,6 +84,10 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         };
+    }
+    if args.peek().map(String::as_str) == Some("harden") {
+        args.next();
+        return harden::run(&args.collect::<Vec<_>>());
     }
     if args.peek().map(String::as_str) == Some("hash") {
         args.next();

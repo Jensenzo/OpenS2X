@@ -102,10 +102,10 @@ fn chosen(world: &mut World, id: usize) -> Point {
 
 // ECO-FOOD T26: draw N = 8 gives the 8th acceptable field of the search from
 // home. A choosing animal is registered on its own field, so home is not
-// acceptable (5.10a; the measured T31 needs it): the six neighbours, the first
+// acceptable (5.10a; the measured ECO-FOOD T31 needs it): the six neighbours, the first
 // field of ring 2, then the second field of ring 2.
 // spec: ECO-FOOD-5.10 (ECO-FOOD T26), ECO-FOOD-5.10a, ECO-FOOD-5.13 (ECO-FOOD
-// T31)
+// ECO-FOOD T31)
 #[test]
 fn food_t26_the_nth_acceptable_field() {
     let mut world = animal_world();
@@ -484,6 +484,43 @@ fn food_5_13_animals_start_as_saved() {
     assert_eq!(a.walker.next, Some((15, 10)));
     assert_eq!(a.walker.progress(), 0.3);
     assert_eq!(a.walker.destination(), (16, 10));
+}
+
+// ECO-FOOD T72 (ECO-FOOD-5.13, a step in progress at the start): a deer whose
+// record holds a step 0.26 done at 0.18 per tick finishes that step at 0.18,
+// not at its kind's speed; the step after it goes at the kind's speed.
+// spec: ECO-FOOD-5.13 (ECO-FOOD T72), FMT-S2M-5.4
+#[test]
+fn food_t72_a_step_in_progress_goes_on_at_the_records_rate() {
+    let mut world = animal_world();
+    let mut deer = crate::MapAnimal::new(DEER, (14, 10));
+    deer.state = 2;
+    deer.walk = Some(((15, 10), 0.26f32.bits(), vec![(16, 10)]));
+    deer.step_rate = 0.18f32.bits();
+    let animal = world.map_animal(&deer);
+    assert_eq!(animal.walker.rate_bits, 0.18f32.bits());
+    let id = world.animals.len();
+    world.animals.push(Some(animal));
+    world.step();
+    let walker = &world.animals[id].as_ref().unwrap().walker;
+    assert_eq!(walker.progress(), 0.26f32 + 0.18f32);
+    let mut ticks = 1;
+    while world.animals[id].as_ref().unwrap().at != (15, 10) {
+        world.step();
+        ticks += 1;
+    }
+    assert_eq!(ticks, 5, "0.26 + 4 x 0.18 > 1, so the fifth tick");
+    let walker = &world.animals[id].as_ref().unwrap().walker;
+    assert_ne!(
+        walker.rate_bits,
+        0.18f32.bits(),
+        "the next step at its speed"
+    );
+    // A record without a rate (0.0) goes at the kind's speed.
+    deer.step_rate = 0;
+    let plain = world.map_animal(&deer);
+    assert_ne!(plain.walker.rate_bits, 0);
+    assert_ne!(plain.walker.rate_bits, 0.18f32.bits());
 }
 
 // ECO-FOOD T65 (ECO-FOOD-5.14a): an animal placed in mid-walk counts its walk

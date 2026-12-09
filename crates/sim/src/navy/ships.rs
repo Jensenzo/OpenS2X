@@ -128,22 +128,24 @@ impl World {
         best.map(|(_, i)| i)
     }
 
-    /// SHIP-4.4 'which ship, exactly': the ship a transfer of harbour `h` to
-    /// `destination` calls. The harbour's docking places in their order,
-    /// skipping one whose sea is none of the destination's docking places'
-    /// seas; per place the ships of `owner` on its sea that are linked to this
-    /// harbour (whatever they do) or free and linked to no harbour; the nearest
-    /// to that place (the first in the ship list on ties); the first place with
-    /// a candidate decides. SHIP-4.4 'which link, exactly': "linked" is the
-    /// transfer-call link only; where the ship lies docked does not matter, so
-    /// a free ship lying idle at another harbour is a candidate, and a sailing
-    /// ship is never free.
+    /// The ship a transfer of harbour `h` to `destination` calls (SHIP-4.4 'which
+    /// ship, exactly', 'which link, exactly').
     pub(crate) fn transfer_ship(
         &self,
         h: usize,
         owner: PlayerId,
         destination: Point,
     ) -> Option<usize> {
+        // SHIP-4.4 'which ship, exactly': the ship a transfer of harbour `h` to
+        // `destination` calls. The harbour's docking places in their order,
+        // skipping one whose sea is none of the destination's docking places'
+        // seas; per place the ships of `owner` on its sea that are linked to this
+        // harbour (whatever they do) or free and linked to no harbour; the nearest
+        // to that place (the first in the ship list on ties); the first place with
+        // a candidate decides. SHIP-4.4 'which link, exactly': "linked" is the
+        // transfer-call link only; where the ship lies docked does not matter, so
+        // a free ship lying idle at another harbour is a candidate, and a sailing
+        // ship is never free.
         let at = self.harbours[h].at;
         let seas: Vec<u32> = self
             .harbour_at(destination)
@@ -197,8 +199,12 @@ impl World {
 
     pub(super) fn update_ship(&mut self, i: usize) {
         if !self.ships[i].vessel.launched {
-            // SHIP-2.1
-            let field = self.launch_field(self.ships[i].at);
+            // SHIP-2.1 (SHIP T44): on the water field it was started over; a
+            // ship made otherwise looks for one.
+            let field = match self.ships[i].water {
+                Some(water) => water,
+                None => self.launch_field(self.ships[i].at),
+            };
             let v = &mut self.ships[i].vessel;
             v.walker = Walker::new(field);
             v.launched = true;
@@ -315,7 +321,7 @@ impl World {
                 }
             }
         }
-        // 5 (T25): a ship still linked to its harbour (docked there) stays
+        // 5 (SHIP T25): a ship still linked to its harbour (docked there) stays
         // idle; one without a link searches, keeping the counter it holds
         // (SHIP-2.4a: 90 when it was pushed out).
         let v = &mut self.ships[i].vessel;

@@ -10,6 +10,7 @@ pub mod cfg;
 pub mod color_slots;
 pub mod daytimes;
 pub mod dds;
+pub mod fuzzing;
 pub mod glb;
 pub mod gr2;
 pub mod json;
@@ -370,6 +371,34 @@ mod tests {
             std::fs::write(&path, name).unwrap();
         }
         dir
+    }
+
+    /// FMT-1.2: an asset is found by its path under `data/` whatever the
+    /// case of each component and whichever separator is written: `Data\`
+    /// and `data/`, `.GR2` and `.gr2` name the same file; an exact match wins
+    /// and a path that names nothing is an error.
+    // spec: FMT-1.2
+    #[test]
+    fn paths_are_found_whatever_their_case() {
+        let root = folder(
+            "case",
+            &["data/Map/Objects/flag.GR2", "data/scripts/menu.cfg"],
+        );
+        let want = root.join("data/Map/Objects/flag.GR2");
+        for asked in [
+            r"Data\map\objects\FLAG.gr2",
+            "data/MAP/objects/flag.gr2",
+            r"DATA\Map\Objects\flag.GR2",
+            "data/Map/Objects/flag.GR2",
+        ] {
+            assert_eq!(resolve(&root, asked), Ok(want.clone()), "{asked}");
+        }
+        assert_eq!(
+            resolve(&root, r"data\Scripts\MENU.CFG"),
+            Ok(root.join("data/scripts/menu.cfg"))
+        );
+        assert!(resolve(&root, "data/map/objects/nope.gr2").is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     // spec: FMT-1.1 (the lookup ignores case); the overlays are ours

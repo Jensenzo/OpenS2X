@@ -61,6 +61,17 @@ pub enum ModelTarget {
     /// a figure of rigid parts that turn at their joints, moved by clips of
     /// its own, chosen by the motion the game asks for.
     Figure(String),
+    /// An animal kind by its name in the rules (`an_setName`'s: `Deer`,
+    /// `Rabbit`, `Elk`), drawn as a figure as a settler's (`Figure`) but
+    /// holding nothing: no point `attach_hand`, no load. Its motions:
+    /// `Stand`, `Walk` and `Dying` (once, while the hunter's shot runs).
+    Animal(String),
+    /// The ships of every tribe, once finished (being built, the install's
+    /// site model stands), drawn as a figure as a settler's but holding
+    /// nothing, the owner's colour on the palette's team swatch. Its
+    /// motions: `Stand` at rest, `Walk` while it sails; the engine keeps
+    /// its bobbing on the water.
+    Ship,
     /// A model file of the install by its path below it
     /// (`data/map/objects/flag.GR2`; any case, either slash), wherever the
     /// game draws that file.
@@ -83,6 +94,15 @@ pub struct ModelOptions {
     pub smoke: Option<String>,
     /// A tree's: how a young one grows. Default the original's rule.
     pub growth: TreeGrowth,
+    /// A tree's: the model drawn in place of the tree once it lies felled
+    /// (GFX-ANIM-3.8a), tipped, turned and sized as the tree, and sinking
+    /// as the tree would by its own box (3.8c); made standing, as the tree
+    /// is. Default none: the tree itself lies and sinks.
+    pub felled: Option<String>,
+    /// A tree's: a model standing at the tree's foot, turned and sized as
+    /// the tree, from the moment the tree starts to fall until it is gone.
+    /// Default none: no stump.
+    pub stump: Option<String>,
     /// A figure's: the engine's clips (`Stand`, `Walk`, `WalkCarry`, ...)
     /// played by clips of the file's own names: (the engine's, the file's).
     /// Default none: the file's clips by the engine's names.
@@ -168,6 +188,16 @@ impl ModelReplacement {
         Self::new(ModelTarget::Figure(name.into()), model)
     }
 
+    /// An animal kind's figure.
+    pub fn animal(name: &str, model: &str) -> Self {
+        Self::new(ModelTarget::Animal(name.into()), model)
+    }
+
+    /// The ships' figure.
+    pub fn ship(model: &str) -> Self {
+        Self::new(ModelTarget::Ship, model)
+    }
+
     /// A model file of the install drawn as `model`.
     pub fn file(original: &str, model: &str) -> Self {
         Self::new(ModelTarget::File(original.into()), model)
@@ -178,17 +208,22 @@ impl ModelReplacement {
         let o = &self.options;
         let building = matches!(self.target, ModelTarget::Building(_));
         let tree = matches!(self.target, ModelTarget::Tree(_));
-        let figure = matches!(self.target, ModelTarget::Figure(_));
+        // A settler's figure holds wares; an animal's or ship's is a
+        // figure that holds nothing.
+        let holds = matches!(self.target, ModelTarget::Figure(_));
+        let figure = holds || matches!(self.target, ModelTarget::Animal(_) | ModelTarget::Ship);
         [
             (tree || figure, self.far.is_some(), "far"),
             (tree || figure, self.far_below.is_some(), "far_below"),
             (building, o.site_of.is_some(), "site_of"),
             (building, o.smoke.is_some(), "smoke"),
             (tree, o.growth != TreeGrowth::default(), "growth"),
+            (tree, o.felled.is_some(), "felled"),
+            (tree, o.stump.is_some(), "stump"),
             (figure, !o.clips.is_empty(), "clips"),
-            (figure, o.hand.is_some(), "hand"),
-            (figure, !o.loads.is_empty(), "loads"),
-            (figure, o.own_load, "own_load"),
+            (holds, o.hand.is_some(), "hand"),
+            (holds, !o.loads.is_empty(), "loads"),
+            (holds, o.own_load, "own_load"),
             (figure, o.out_of_step, "out_of_step"),
         ]
         .into_iter()
@@ -214,6 +249,8 @@ pub(crate) struct ReplacedTree {
     pub far: Option<String>,
     pub far_below: f32,
     pub growth: TreeGrowth,
+    pub felled: Option<String>,
+    pub stump: Option<String>,
 }
 
 /// A map object kind's replaced model.
@@ -223,10 +260,13 @@ pub(crate) struct ReplacedObject {
     pub model: String,
 }
 
-/// A settler kind's replaced figure.
+/// A settler kind's, an animal kind's or the ships' replaced figure.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ReplacedFigure {
+    /// The kind's name (the ships': `Ship`).
     pub figure: String,
+    /// A settler's: it holds wares at its point `attach_hand`.
+    pub holds: bool,
     pub model: String,
     pub far: Option<String>,
     pub far_below: f32,
@@ -281,6 +321,8 @@ pub(crate) struct Replacements {
     pub trees: Vec<ReplacedTree>,
     pub objects: Vec<ReplacedObject>,
     pub figures: Vec<ReplacedFigure>,
+    pub animals: Vec<ReplacedFigure>,
+    pub ships: Vec<ReplacedFigure>,
     pub files: Vec<ReplacedFile>,
     /// The files whose images keep their size ([`file_key`]).
     pub kept_images: Vec<String>,
@@ -320,19 +362,29 @@ impl Replacements {
                     far,
                     far_below: far_below.unwrap_or(TREE_FAR_BELOW),
                     growth: o.growth,
+                    felled: o.felled,
+                    stump: o.stump,
                 }),
                 ModelTarget::Object(object) => out.objects.push(ReplacedObject { object, model }),
-                ModelTarget::Figure(figure) => out.figures.push(ReplacedFigure {
-                    figure,
-                    model,
-                    far,
-                    far_below: far_below.unwrap_or(FIGURE_FAR_BELOW),
-                    clips: o.clips,
-                    hand: o.hand,
-                    loads: o.loads,
-                    own_load: o.own_load,
-                    out_of_step: o.out_of_step,
-                }),
+                ModelTarget::Figure(_) | ModelTarget::Animal(_) | ModelTarget::Ship => {
+                    let (list, figure, holds) = match target {
+                        ModelTarget::Figure(name) => (&mut out.figures, name, true),
+                        ModelTarget::Animal(name) => (&mut out.animals, name, false),
+                        _ => (&mut out.ships, SHIP.to_owned(), false),
+                    };
+                    list.push(ReplacedFigure {
+                        figure,
+                        holds,
+                        model,
+                        far,
+                        far_below: far_below.unwrap_or(FIGURE_FAR_BELOW),
+                        clips: o.clips,
+                        hand: o.hand,
+                        loads: o.loads,
+                        own_load: o.own_load,
+                        out_of_step: o.out_of_step,
+                    })
+                }
                 ModelTarget::File(original) => out.files.push(ReplacedFile { original, model }),
             }
         }
@@ -343,7 +395,17 @@ impl Replacements {
     /// drawn (so that the start stops with its name, not a hole in the map).
     pub fn unusable(&self, folders: &[PathBuf], root: &std::path::Path) -> Result<(), String> {
         unusable_figure(folders, root, &self.figures)?;
-        let models = self.objects.iter().map(|l| l.model.as_str());
+        unusable_figure(folders, root, &self.animals)?;
+        unusable_figure(folders, root, &self.ships)?;
+        let felled = self
+            .trees
+            .iter()
+            .flat_map(|t| t.felled.iter().chain(&t.stump));
+        let models = self
+            .objects
+            .iter()
+            .map(|l| l.model.as_str())
+            .chain(felled.map(String::as_str));
         unusable_model(
             folders,
             root,
@@ -382,6 +444,19 @@ pub(crate) fn replaced_figures() -> &'static [ReplacedFigure] {
     SHARED.get().map_or(&[][..], |s| &s.models.figures[..])
 }
 
+/// The animals' replaced figures (none until `install`).
+pub(crate) fn replaced_animals() -> &'static [ReplacedFigure] {
+    SHARED.get().map_or(&[][..], |s| &s.models.animals[..])
+}
+
+/// The ships' replaced figures (none until `install`).
+pub(crate) fn replaced_ships() -> &'static [ReplacedFigure] {
+    SHARED.get().map_or(&[][..], |s| &s.models.ships[..])
+}
+
+/// The name a ships' figure goes by.
+const SHIP: &str = "Ship";
+
 /// Whether the images of the model file `file` keep their size (false until
 /// `install`).
 pub(crate) fn keeps_images(file: &str) -> bool {
@@ -414,11 +489,22 @@ pub(crate) fn replaced_figure_of(kind: &str) -> Option<&'static ReplacedFigure> 
     replaced_figures().iter().rev().find(|l| l.figure == kind)
 }
 
+/// The figure drawing an animal kind (`Deer`), if a project gave one (the
+/// last of a kind wins).
+pub(crate) fn replaced_animal_of(kind: &str) -> Option<&'static ReplacedFigure> {
+    replaced_animals().iter().rev().find(|l| l.figure == kind)
+}
+
+/// The figure drawing the ships, if a project gave one (the last wins).
+pub(crate) fn replaced_ship() -> Option<&'static ReplacedFigure> {
+    replaced_ships().last()
+}
+
 /// The figure whose model or far version is `file`.
 pub(crate) fn replaced_figure_of_model(file: &str) -> Option<&'static ReplacedFigure> {
-    replaced_figures()
-        .iter()
-        .rev()
+    let all = [replaced_figures(), replaced_animals(), replaced_ships()];
+    all.into_iter()
+        .flat_map(|list| list.iter().rev())
         .find(|l| l.model == file || l.far.as_deref() == Some(file))
 }
 
@@ -437,7 +523,7 @@ pub(crate) fn unusable_figure(
             let data = crate::files::read(&path).map_err(|e| format!("{model}: {e}"))?;
             let mut glb = s2_assets::glb::load(&data).map_err(|e| format!("{model}: {e}"))?;
             crate::render::models3d::figure::prepare(&mut glb, figure);
-            if let Some(lack) = crate::render::models3d::figure::lacks(&glb) {
+            if let Some(lack) = crate::render::models3d::figure::lacks(&glb, figure.holds) {
                 return Err(format!("{model}: {lack}"));
             }
         }
@@ -506,6 +592,9 @@ mod tests {
         assert_eq!(Replacements::new(Vec::new()), Ok(Replacements::default()));
         assert!(replaced_buildings().is_empty() && replaced_trees().is_empty());
         assert!(replaced_objects().is_empty() && replaced_figures().is_empty());
+        assert!(replaced_animals().is_empty() && replaced_ships().is_empty());
+        assert_eq!(replaced_animal_of("Deer"), None);
+        assert_eq!(replaced_ship(), None);
         assert_eq!(replaced_file_of("data/map/objects/flag.GR2"), None);
         assert_eq!(replaced_figure_of("Carrier"), None);
         assert!(!keeps_images("data/any.glb"));
@@ -513,6 +602,35 @@ mod tests {
         let mut tables = s2_assets::model_tables::ModelTables::default();
         crate::render::models3d::project::add_replaced_buildings(&mut tables, &[]);
         assert!(tables.buildings.is_empty());
+    }
+
+    // spec: none (an animal kind's and the ships' figures: sorted by what they replace, holding nothing; a hand or load on them is an error)
+    #[test]
+    fn animal_and_ship_figures() {
+        let deer = one(ModelReplacement::animal("Deer", "deer.glb"));
+        assert_eq!(deer.animals[0].figure, "Deer");
+        assert!(!deer.animals[0].holds && deer.figures.is_empty());
+        let ship = one(replaced_model("ship:Ship=ship.glb,clip=Walk:sail").unwrap());
+        assert_eq!(ship.ships[0].figure, "Ship");
+        assert_eq!(ship.ships[0].clips, [("Walk".into(), "sail".into())]);
+        assert!(!ship.ships[0].holds);
+        assert!(replaced_model("ship:Boat=ship.glb").is_err());
+        let elk = replaced_model("animal:Elk=elk.glb,far=elk_far.glb,out-of-step").unwrap();
+        assert_eq!(elk.target, ModelTarget::Animal("Elk".into()));
+        for bad in ["animal:Deer=d.glb,hand=paw", "ship:Ship=s.glb,own-load"] {
+            let m = replaced_model(bad).unwrap();
+            assert!(Replacements::new(vec![m]).is_err(), "{bad}");
+        }
+        assert!(one(ModelReplacement::figure("Carrier", "c.glb")).figures[0].holds);
+        // A tree's felled model and stump: a tree's only.
+        let birch = one(replaced_model("tree:BirchA=b.glb,felled=t.glb,stump=s.glb").unwrap());
+        let birch = &birch.trees[0];
+        assert_eq!(
+            (birch.felled.as_deref(), birch.stump.as_deref()),
+            (Some("t.glb"), Some("s.glb"))
+        );
+        let on_a_figure = replaced_model("animal:Deer=d.glb,stump=s.glb").unwrap();
+        assert!(Replacements::new(vec![on_a_figure]).is_err());
     }
 
     // spec: none (a model file of the install replaced by its path in any case and either slash; the last wins; none: as it is)

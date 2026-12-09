@@ -5,7 +5,11 @@ use crate::game::{
     Viewer, PLAYER, STATE_NAMES,
 };
 use crate::input::{building_menu, Hover};
+use crate::render::view3d::View3d;
 use crate::tools::model::ViewMode;
+use crate::ui::economy::{self, TypeName};
+use crate::ui::military;
+use crate::world::ships;
 use bevy::prelude::*;
 use s2_assets::s2m::{FieldPos, Map, NO_GOOD};
 use s2_rules::RuleSet;
@@ -48,11 +52,11 @@ pub(crate) fn speed_hud(
     };
 }
 
-/// Describe the field under the cursor.
-#[expect(clippy::too_many_lines)]
+/// Describe the field under the cursor, with the keys' help below; in the
+/// compact view only the tick, an attack's lines and the messages.
 pub(crate) fn hover_info(
     viewer: Res<Viewer>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     hover: Res<Hover>,
     info: Single<(&mut Text, &mut Visibility), With<InfoText>>,
 ) {
@@ -71,172 +75,207 @@ pub(crate) fn hover_info(
     let mut lines = Vec::new();
     match (&viewer.map, &viewer.error) {
         (Some(map), _) => {
-            lines.push(format!(
-                "{}  {} x {}  (map {} of {})",
-                map.info.name,
-                map.info.width,
-                map.info.height,
-                viewer.current + 1,
-                viewer.maps.len()
-            ));
+            lines.push(map_line(&viewer, map));
             if viewer.compact {
-                if let Some(world) = &viewer.world {
-                    lines.push(format!(
-                        "tick {}{}",
-                        world.tick(),
-                        ai_text(viewer.ai.as_ref())
-                    ));
-                    if let Some(target) = viewer.attack {
-                        lines.extend(crate::ui::military::attack_lines(
-                            world,
-                            PLAYER,
-                            target,
-                            viewer.attack_strong,
-                        ));
-                    }
-                    lines.extend(crate::ui::military::message_lines(world, 8));
-                }
-                if !viewer.status.is_empty() {
-                    lines.push(format!("> {}", viewer.status));
-                }
-                let new_text = lines.join("\n");
-                if text.0 != new_text {
-                    text.0 = new_text;
-                }
+                lines.extend(compact_lines(&viewer));
+                set_text(&mut text, &lines);
                 return;
             }
-            let field = hover.0;
-            match field {
-                Some(field) => {
-                    lines.extend(describe_field(map, viewer.rules.as_ref(), field));
-                    if let Some(world) = &viewer.world {
-                        lines.extend(describe_world(
-                            world,
-                            &viewer.building_list,
-                            &viewer.good_names,
-                            (field.x, field.y),
-                        ));
-                    }
-                }
-                None => lines.push("field: -".into()),
-            }
-            if let Some(ai) = viewer.ai.as_ref() {
-                lines.push(ai_text(Some(ai)).trim_start().to_string());
-            }
-            if let Some(world) = &viewer.world {
-                lines.extend(economy_lines(world, &viewer.good_names));
-            }
-            if viewer.show_stock {
-                if let Some(world) = &viewer.world {
-                    let hovered = field.map(|f| (f.x, f.y));
-                    lines.extend(stock_lines(world, &viewer.good_names, hovered));
-                }
-            }
-            if let Some(world) = &viewer.world {
-                if viewer.show_production {
-                    let types: Vec<crate::ui::economy::TypeName> = viewer
-                        .building_list
-                        .iter()
-                        .map(|c| (c.id, c.name.clone()))
-                        .collect();
-                    lines.push("production:".into());
-                    lines.extend(crate::ui::economy::production_overview(
-                        world,
-                        PLAYER,
-                        &types,
-                        &viewer.good_names,
-                    ));
-                }
-                match viewer.panel {
-                    Panel::Warehouse => {
-                        let at = crate::ui::economy::warehouse_target(
-                            world,
-                            PLAYER,
-                            field.map(|f| (f.x, f.y)),
-                        );
-                        match at {
-                            Some(at) => lines.extend(crate::ui::economy::warehouse_lines(
-                                world,
-                                at,
-                                &viewer.warehouse_goods,
-                                viewer.wh_good,
-                            )),
-                            None => lines.push("warehouse flags: no warehouse".into()),
-                        }
-                    }
-                    Panel::Distribution => lines.extend(crate::ui::economy::distribution_lines(
-                        world,
-                        PLAYER,
-                        viewer.dist_table,
-                        viewer.dist_entry,
-                        &viewer.good_names,
-                        &viewer.building_names,
-                    )),
-                    Panel::Priority => lines.extend(crate::ui::economy::priority_lines(
-                        world,
-                        PLAYER,
-                        &viewer.good_names,
-                        viewer.rank_sel,
-                    )),
-                    Panel::Military => lines.extend(crate::ui::military::settings_lines(
-                        world,
-                        PLAYER,
-                        viewer.mil_sel,
-                        field.map(|f| (f.x, f.y)),
-                    )),
-                    Panel::None => {}
-                }
-                if viewer.show_tools {
-                    lines.extend(crate::ui::economy::tool_lines(
-                        &world.tool_priorities(PLAYER),
-                        &viewer.tool_goods,
-                        &viewer.good_names,
-                        viewer.tool_slot,
-                    ));
-                }
-            }
-            if let (Some(world), Some(target)) = (&viewer.world, viewer.attack) {
-                lines.extend(crate::ui::military::attack_lines(
-                    world,
-                    PLAYER,
-                    target,
-                    viewer.attack_strong,
-                ));
-            }
-            if let (Some(world), true) = (&viewer.world, viewer.show_messages) {
-                let messages = crate::ui::military::message_lines(world, 8);
-                if !messages.is_empty() {
-                    lines.push("messages (F10):".into());
-                    lines.extend(messages);
-                }
-            }
-            if let Some(world) = viewer.world.as_ref() {
-                lines.extend(crate::world::ships::lines(
-                    world,
-                    PLAYER,
-                    viewer.ship_choice,
-                ));
-            }
-            lines.extend(building_menu(&viewer));
-            if let Some((_, name)) = viewer.ware_list.get(viewer.ware_choice) {
-                let world = viewer.world.as_ref();
-                let tick = world.map_or(0, |w| w.tick());
-                let carriers = world.map_or(0, |w| w.carriers().len());
-                let moving = world.map_or(0, |w| w.wares().count());
-                let state = if viewer.paused { "paused" } else { "running" };
-                lines.push(format!(
-                    "ware: {name}   tick {tick} ({state}, x{})   carriers {carriers}   wares {moving}",
-                    viewer.speed
-                ));
-            }
-            if !viewer.status.is_empty() {
-                lines.push(format!("> {}", viewer.status));
-            }
+            lines.extend(field_lines(&viewer, map, hover.0));
         }
         (None, Some(error)) => lines.push(error.clone()),
         (None, None) => {}
     }
-    if view.active {
+    lines.extend(help_lines(&viewer, view.active));
+    set_text(&mut text, &lines);
+}
+
+/// The text shown, changed only when it differs.
+fn set_text(text: &mut Text, lines: &[String]) {
+    let new_text = lines.join("\n");
+    if text.0 != new_text {
+        text.0 = new_text;
+    }
+}
+
+/// The map's name, size and place in the list.
+fn map_line(viewer: &Viewer, map: &Map) -> String {
+    format!(
+        "{}  {} x {}  (map {} of {})",
+        map.info.name,
+        map.info.width,
+        map.info.height,
+        viewer.current + 1,
+        viewer.maps.len()
+    )
+}
+
+/// The compact view's lines: the tick and the computer players, an
+/// attack's lines, the messages and the status line.
+fn compact_lines(viewer: &Viewer) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(world) = &viewer.world {
+        lines.push(format!(
+            "tick {}{}",
+            world.tick(),
+            ai_text(viewer.ai.as_ref())
+        ));
+        if let Some(target) = viewer.attack {
+            lines.extend(military::attack_lines(
+                world,
+                PLAYER,
+                target,
+                viewer.attack_strong,
+            ));
+        }
+        lines.extend(military::message_lines(world, 8));
+    }
+    if !viewer.status.is_empty() {
+        lines.push(format!("> {}", viewer.status));
+    }
+    lines
+}
+
+/// The full view's lines below the map's: the hovered field and what
+/// stands on it, the computer players, the economy, the open panels, an
+/// attack, the messages, the ships, the building list, the ware tool and
+/// the status line.
+fn field_lines(viewer: &Viewer, map: &Map, field: Option<FieldPos>) -> Vec<String> {
+    let mut lines = Vec::new();
+    match field {
+        Some(field) => {
+            lines.extend(describe_field(map, viewer.rules.as_ref(), field));
+            if let Some(world) = &viewer.world {
+                lines.extend(describe_world(
+                    world,
+                    &viewer.building_list,
+                    &viewer.good_names,
+                    (field.x, field.y),
+                ));
+            }
+        }
+        None => lines.push("field: -".into()),
+    }
+    if let Some(ai) = viewer.ai.as_ref() {
+        lines.push(ai_text(Some(ai)).trim_start().to_string());
+    }
+    if let Some(world) = &viewer.world {
+        lines.extend(economy_lines(world, &viewer.good_names));
+    }
+    if viewer.show_stock {
+        if let Some(world) = &viewer.world {
+            let hovered = field.map(|f| (f.x, f.y));
+            lines.extend(stock_lines(world, &viewer.good_names, hovered));
+        }
+    }
+    if let Some(world) = &viewer.world {
+        lines.extend(world_panel_lines(viewer, world, field));
+    }
+    if let (Some(world), Some(target)) = (&viewer.world, viewer.attack) {
+        lines.extend(military::attack_lines(
+            world,
+            PLAYER,
+            target,
+            viewer.attack_strong,
+        ));
+    }
+    if let (Some(world), true) = (&viewer.world, viewer.show_messages) {
+        let messages = military::message_lines(world, 8);
+        if !messages.is_empty() {
+            lines.push("messages (F10):".into());
+            lines.extend(messages);
+        }
+    }
+    if let Some(world) = viewer.world.as_ref() {
+        lines.extend(ships::lines(world, PLAYER, viewer.ship_choice));
+    }
+    lines.extend(building_menu(viewer));
+    if let Some((_, name)) = viewer.ware_list.get(viewer.ware_choice) {
+        let world = viewer.world.as_ref();
+        let tick = world.map_or(0, |w| w.tick());
+        let carriers = world.map_or(0, |w| w.carriers().len());
+        let moving = world.map_or(0, |w| w.wares().count());
+        let state = if viewer.paused { "paused" } else { "running" };
+        lines.push(format!(
+            "ware: {name}   tick {tick} ({state}, x{})   carriers {carriers}   wares {moving}",
+            viewer.speed
+        ));
+    }
+    if !viewer.status.is_empty() {
+        lines.push(format!("> {}", viewer.status));
+    }
+    lines
+}
+
+/// The lines of the panels open over the world: the production list, the
+/// warehouse flags, distribution, transport priority or military settings,
+/// and the tools.
+fn world_panel_lines(viewer: &Viewer, world: &World, field: Option<FieldPos>) -> Vec<String> {
+    let mut lines = Vec::new();
+    if viewer.show_production {
+        let types: Vec<TypeName> = viewer
+            .building_list
+            .iter()
+            .map(|c| (c.id, c.name.clone()))
+            .collect();
+        lines.push("production:".into());
+        lines.extend(economy::production_overview(
+            world,
+            PLAYER,
+            &types,
+            &viewer.good_names,
+        ));
+    }
+    match viewer.panel {
+        Panel::Warehouse => {
+            let at = economy::warehouse_target(world, PLAYER, field.map(|f| (f.x, f.y)));
+            match at {
+                Some(at) => lines.extend(economy::warehouse_lines(
+                    world,
+                    at,
+                    &viewer.warehouse_goods,
+                    viewer.wh_good,
+                )),
+                None => lines.push("warehouse flags: no warehouse".into()),
+            }
+        }
+        Panel::Distribution => lines.extend(economy::distribution_lines(
+            world,
+            PLAYER,
+            viewer.dist_table,
+            viewer.dist_entry,
+            &viewer.good_names,
+            &viewer.building_names,
+        )),
+        Panel::Priority => lines.extend(economy::priority_lines(
+            world,
+            PLAYER,
+            &viewer.good_names,
+            viewer.rank_sel,
+        )),
+        Panel::Military => lines.extend(military::settings_lines(
+            world,
+            PLAYER,
+            viewer.mil_sel,
+            field.map(|f| (f.x, f.y)),
+        )),
+        Panel::None => {}
+    }
+    if viewer.show_tools {
+        lines.extend(economy::tool_lines(
+            &world.tool_priorities(PLAYER),
+            &viewer.tool_goods,
+            &viewer.good_names,
+            viewer.tool_slot,
+        ));
+    }
+    lines
+}
+
+/// The keys' help and the overlay's legend.
+fn help_lines(viewer: &Viewer, view_active: bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    if view_active {
         lines.push(
             "3D: WASD/arrows/middle drag pan  wheel zoom  PgUp/PgDn rotate  F11 2D view  F12 screenshot"
                 .into(),
@@ -282,10 +321,7 @@ pub(crate) fn hover_info(
         );
     }
 
-    let new_text = lines.join("\n");
-    if text.0 != new_text {
-        text.0 = new_text;
-    }
+    lines
 }
 
 pub(crate) fn describe_field(map: &Map, rules: Option<&RuleSet>, field: FieldPos) -> Vec<String> {
@@ -446,11 +482,7 @@ pub(crate) fn describe_world(
     }
     if let Some(building) = world.building_at(field).filter(|b| !b.under_construction) {
         lines.extend(describe_work(world, building, names));
-        lines.extend(crate::ui::military::building_lines(
-            world,
-            field,
-            world.coin_good(),
-        ));
+        lines.extend(military::building_lines(world, field, world.coin_good()));
     }
     if let Some(deposit) = world.deposit(field) {
         let state = match deposit.state {

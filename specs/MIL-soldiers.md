@@ -84,9 +84,27 @@ attacking and defending are plan 4.4.
   (any type with range > 0, the headquarters included) whose territory flag is
   set (TER-2.1); 1000 if there is none. Players X and Y are enemies when
   X != Y and they are not in the same team (a team of -1 is nobody's team,
-  `UI-game-setup.md`). The value is -1 until the first update after the
-  building is created; the first update also sets the coin accumulator to 0
-  (MIL-PROM-3.3). Confidence: high.
+  `UI-game-setup.md`). The pass covers every military building of the
+  player's list, which holds it **from its placement as a site** (below): the
+  value is -1 until the first pass after the site is placed, and that first
+  pass also sets the coin accumulator to 0 (MIL-PROM-3.3). A finished
+  building keeps the value of the last pass (made while it was a site, when
+  it was finished between two passes) until the next pass; nothing else sets
+  it. Confidence: high for the pass, medium for the site (below).
+  **The 11-tick pass is the only place that sets the distance, and it covers a military building from the
+  time it is placed as a site**, so a building finished between two passes already has its distance from the
+  pass before (corrected 2026-12-07, E-mil-069, code reading: the setter has a single caller, the pass over the
+  player's list of military buildings; with E-trace-057's guard house finished at counter 19 582 and the passes
+  at 19 579 and 19 590, its distance must come from the pass of 19 579, when it was still a site; Q-1135
+  answered; medium). The 2026-12-06 reading "the building's own first update once finished" (E-mil-067) gives
+  the same result in every recorded game. From then on the 11-tick pass keeps it. So a building finished just before a computer
+  player's coin and move-out arrangement (`AI-military.md` AI-MIL-4.7) already has its distance there and
+  is not skipped (T24a). **For the implementation (2026-12-07, E-mil-070):** a build that sets a
+  still unset distance in the building's own first update once finished (the 2026-12-06 reading) gives
+  the same games, but differs where an enemy's military building is occupied or lost between the last
+  pass over the site and its completion: the corrected rule keeps the site's value to the next pass,
+  the other computes a new one (T24b). An experiment build of the corrected rule (sites in the pass,
+  the value carried into the finished building) equals the recordings as far as the other reading.
 - **MIL-SOL-3.2 Wanted soldiers.** `wanted = max(1, trunc(f x limit + 0.5))`
   with `limit` the soldier limit and `f` the player's allocation factor for
   the building's enemy distance `n`: **far** if `n > 24`, **medium** if
@@ -369,6 +387,8 @@ attacking and defending are plan 4.4.
 | T21 | 4.7a, the harbour's soldier on the warehouse's flag: E-trace-037 (the Weak game again, every table from counter 62 950), soldier 97690 made in the castle (139, 52) for the harbour (144, 47)'s request 97689 (SHIP T36) | his rows from trace tick 63 124 | walking out (soldiers.23) from the door field (556 000, 208 000) in 63 124; on the castle's flag (140, 50) (560 000, 200 000) in 63 170, going-home state (soldiers.3) from then; standing in 63 170, 63 171, 63 172; the walk on towards the harbour at progress 0 in 63 173 (560 180 in 63 174). One walk from the door to the harbour passes the flag without a stop (the dense window's settlers first differ at 63 171). Experiment build: the dense window equal in settlers and buildings to its end (63 300); every other pair unchanged |
 | T22 | 4.7a, a worker for a harbour's request (E-trn-062): E-trace-043 (the Weak game, every table from counter 63 250), hunter 97739 made in the castle (139, 51) at counter 63423 for the harbour (144, 47) | his rows from trace tick 63 424 | walking out (workers.0) from the door field; on the castle's flag (140, 50) (560 000, 200 000) in trace tick 63 469, going-home state (workers.3) from then; standing in 63 469, 63 470, 63 471; the walk on towards the harbour at progress 0 in 63 472, moving from 63 473; in the harbour (workers.2) at 63 674 (recorded). One walk from the door to the harbour passes the flag without a stop (the Weak game's settlers first differed at 63 470). With the rule (experiment build): settlers 63 470 -> 65 979; the war, the Hard and Weak generators and every other pair unchanged |
 | T23 | 6.2, 6.6 (a released castle soldier and a request of the same tick; E-mil-052): the war (E-trace-019), player 3's castle 14168 on (26, 24); its soldier 14352 is last seen in counter 33 086 | the request for (36, 18), whose turn is 33 087, and the one for (42, 23) | in 33 087 he is gone and the stock holds one soldier; (36, 18) is not served in 33 087; (42, 23) is served in 33 089 (soldier 24 097 on his door walk at progress 0). Experiment build: war 33 090 / 33 620 / 33 118 -> 37 340 / 38 340 / 37 278 |
+| T24a | 3.1 (first update), 3.2, 4.6 (2026-12-06, E-mil-067): MP_4P_Close_Frontier, computer players 3, 3, 2 on players 1 to 3, tribes 0, 1, 2, 0, resources 2 (E-trace-057), player 1's guard house on (100, 84) finished at counter 19 582, the player's coin and move-out arrangement at 19 584 | the guard house's switch and its soldiers | its enemy distance is set at 19 582 or 19 583, so the arrangement at 19 584 turns its move-out switch on; soldier 515832 enters at 20 152 and is sent out at the pass of 20 159 (walk to the flag, then home); no soldier enters it up to 21 500. Setting the distance only at the 11-tick pass (19 590) skips the building at 19 584 and keeps him: the game's settlers first differ at 20 170 |
+| T24b | 3.1 (sites in the pass; E-mil-070): two enemy players; in counter 15 player 1 places a guard house site at distance 14 from player 2's only occupied military building; the 11-tick pass of counter 21 runs while it is a site; in counter 25 a new military building of player 2 at distance 8 from the site gets its first soldier (its territory flag set); the site is finished in counter 27 | the finished guard house's enemy distance in counters 27 .. 31 and from 32 | -1 in counters 15 .. 20; 14 from the pass of 21, kept through the completion and to counter 31; 8 from the pass of 32. Setting it in the building's own first update after completion gives 8 from counter 27 or 28 |
 
 ## Evidence
 
@@ -397,6 +417,9 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trace-002 | live read of the running game | `settlers.csv.gz` (objects 90186, 90187), `specs/traces/original.s2trace.gz` ticks 1 .. 5000 | present soldiers on the door field; player 1's gone at trace tick 609 |
 | E-mil-052, E-trace-019 | recording, code reading, experiment build | (2026-12-02): soldiers 14352 and 24 097, the stocks table | 6.2, 6.6 (T23) |
 | E-sim-001 | code reading | | soldier death outside a fight (ECO-WORK-6) |
+| E-mil-067 | recording and an experiment build | (session 2026-12-06 points5) E-trace-057 counters 19 580 .. 21 500 | 3.1 first update, T24a (Q-1135) |
+| E-mil-069 | code reading | (session 2026-12-07 night2) the enemy distance setter and its one caller, the 11-tick pass over the player's military list | 3.1 (Q-1135) |
+| E-mil-070 | experiment build | (session 2026-12-07 points6): military sites in the 11-tick pass, the value carried into the finished building, in place of the first-update reading: Close Frontier, Keyhole, mission 5 and the catapult game unchanged | 3.1 (T24b) |
 | E-trace-013 | live read of the running game | TRACED plan R3, recorded 2026-10-27 from 01:18, MP_2P_Storm_Coast, player 1 computer Hard, every tick from counter 0, heap dumps every 500 | the Hard game tick by tick (T19) |
 | data | script | `military.lua`, `Jobs.lua`, `buildings.lua` | health, fighting time, soldier ids and cost, limits |
 

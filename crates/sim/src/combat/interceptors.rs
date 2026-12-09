@@ -31,15 +31,6 @@ pub(crate) fn interceptor_count(present: usize, outside: f32, e: u32) -> usize {
 }
 
 impl World {
-    /// Soldiers of the building on `at` out as interceptors (MIL-ATK-3).
-    pub(crate) fn interceptors_out(&self, at: Point) -> usize {
-        self.settlers()
-            .filter(|(_, s)| {
-                matches!(s.job, SettlerJob::Defend { home, intercept: true, .. } if home.at == at)
-            })
-            .count()
-    }
-
     /// MIL-ATK-3.1 "already out": interceptors out defending the building on
     /// `at`, from whichever building they came.
     pub(crate) fn interceptors_defending(&self, at: Point) -> usize {
@@ -111,7 +102,7 @@ impl World {
             }
             let present = self.idle_soldiers(at).len();
             let j = interceptor_count(present, outside, e);
-            // "Already out" (T44): those out defending D, not those sent
+            // "Already out" (MIL-ATK T44): those out defending D, not those sent
             // from D.
             let out = self.interceptors_defending(at);
             for _ in out..j {
@@ -150,7 +141,7 @@ impl World {
         seen[self.terrain.index(from)] = true;
         let mut queue = VecDeque::from([from]);
         let mut best: Option<(u32, Point)> = None;
-        // "Where the first search stops" (T46): a field is judged when the
+        // "Where the first search stops" (MIL-ATK T46): a field is judged when the
         // search reaches it, the start field first.
         let mut judge = |f: Point| {
             let d = grid::distance(f, target);
@@ -160,7 +151,7 @@ impl World {
         };
         judge(from);
         'search: while let Some(f) = queue.pop_front() {
-            // T25: first in, first out, each field's neighbours in the ring
+            // MIL-ATK T25: first in, first out, each field's neighbours in the ring
             // order of MAP-GRID-3.2 (directions 5, 0, 1, 2, 3, 4).
             for q in grid::ring(f, 1, self.terrain.width, self.terrain.height) {
                 let index = self.terrain.index(q);
@@ -169,7 +160,7 @@ impl World {
                 }
                 seen[index] = true;
                 judge(q);
-                // T46: the first field reached 20 or more from D, judged,
+                // MIL-ATK T46: the first field reached 20 or more from D, judged,
                 // ends the whole search.
                 if grid::distance(from, q) >= MEETING_REACH {
                     break 'search;
@@ -194,7 +185,7 @@ impl World {
                 .and_then(|r| r.opponent)
         });
         let pair = |id: usize| Some(id) == own || Some(id) == partner;
-        // T54: an interception names no opponent: the record of an attacker
+        // MIL-ATK T54: an interception names no opponent: the record of an attacker
         // still walking to his meeting field is no part of the pair of another
         // who took his interceptor, nor is an interceptor sent for this one and
         // not paired with him.
@@ -241,7 +232,7 @@ impl World {
             if !taken && self.streets[index].is_none() && self.flags[index].is_none() {
                 return Some(f);
             }
-            // T25: the neighbours in the ring order 5, 0, 1, 2, 3, 4 (3.3).
+            // MIL-ATK T25: the neighbours in the ring order 5, 0, 1, 2, 3, 4 (3.3).
             for q in grid::ring(f, 1, self.terrain.width, self.terrain.height) {
                 let i = self.terrain.index(q);
                 if !seen[i] && !self.terrain.has(q, NOT_WALKABLE) {
@@ -272,7 +263,7 @@ impl World {
     ) {
         let attacker = self.attackers[record].soldier;
         let defends = intercept.then_some(self.attackers[record].target);
-        // T47: the send order of the interceptors.
+        // MIL-ATK T47: the send order of the interceptors.
         let sent = if intercept {
             self.settlers()
                 .filter_map(|(_, s)| match s.job {
@@ -379,7 +370,7 @@ impl World {
             .map(|(_, id)| id)
     }
 
-    /// T47: the interceptor `id` is no longer linked to `attacker`, who took
+    /// MIL-ATK T47: the interceptor `id` is no longer linked to `attacker`, who took
     /// another; his record keeps his meeting field.
     pub(super) fn unlink_interceptor(&mut self, id: usize, attacker: usize) {
         if let Some(SettlerJob::Defend { opponent, .. }) =
@@ -408,7 +399,7 @@ impl World {
         // MIL-ATK-3.4 "the arrival update": one still walking to his own
         // meeting field (rule 48: walking ones are taken too) goes on there;
         // the update his walk ends he only stands, and walks to the attacker in
-        // his next (as after his first walk, T42).
+        // his next (as after his first walk, MIL-ATK T42).
         let to_meeting = settler.walker.is_walking()
             && matches!(settler.job, SettlerJob::Defend { meeting: Some(m), .. } if settler.walker.destination() == m);
         let attackers = &self.attackers;
@@ -429,7 +420,7 @@ impl World {
             {
                 settler.timer = 4;
             }
-            // T47: one still inside leaves as before, to his meeting field
+            // MIL-ATK T47: one still inside leaves as before, to his meeting field
             // first.
             if to_meeting {
                 *step = DefendStep::Meeting;

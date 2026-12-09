@@ -1,7 +1,25 @@
 //! Building animations (doors, work, production animals) and the wares lying at flags.
 
-use super::*;
+use super::{
+    anim_frame, mirrored_object_layers, parts_in, pose_key, spawn_parts, Object3d, PartAssets,
+    Placements, View3d,
+};
+use crate::animation::anim::{self, Clip, PoseKey};
+use crate::animation::animate3d::Animator;
+use crate::animation::object_anim::{self, Door};
+use crate::audio::sound::{self, SoundRequest};
+use crate::audio::SoundQueue;
+use crate::game::{GameClock, Viewer};
+use crate::render::models3d::{
+    self, project, Bones, LoadedModel, Look, ModelLibrary, ObjectMaterial,
+};
+use crate::render::world3d;
+use crate::render::world3d::Frame;
+use crate::world::scene3d::Kind;
+use crate::world::ware_stacks::{self, FlagStacks};
+use bevy::prelude::*;
 use s2_sim::grid::direction::FLAG_DIRECTION;
+use std::collections::{HashMap, HashSet};
 
 /// One building's animations: its door, its working clip and its
 /// production animals (GFX-ANIM-6), drawn with materials of its own once
@@ -13,18 +31,18 @@ pub(crate) struct BuildingAnim {
     /// Drawn without its ground decal (a collapsing house), so the decal part
     /// has no entity among its children (GFX-OBJ-8.7 1).
     pub(crate) no_decal: bool,
-    pub(crate) model: crate::render::models3d::LoadedModel,
-    pub(crate) door_open: Option<std::sync::Arc<crate::animation::anim::Clip>>,
-    pub(crate) door_close: Option<std::sync::Arc<crate::animation::anim::Clip>>,
-    pub(crate) working_clip: Option<std::sync::Arc<crate::animation::anim::Clip>>,
+    pub(crate) model: LoadedModel,
+    pub(crate) door_open: Option<std::sync::Arc<Clip>>,
+    pub(crate) door_close: Option<std::sync::Arc<Clip>>,
+    pub(crate) working_clip: Option<std::sync::Arc<Clip>>,
     pub(crate) production: Option<s2_assets::model_tables::ProductionModel>,
-    pub(crate) door: crate::animation::object_anim::Door,
+    pub(crate) door: Door,
     /// When the Working clip started (real seconds), while it plays.
     pub(crate) working: Option<f32>,
     /// The parts' own materials, once the building animates.
-    pub(crate) materials: Option<Vec<Option<Handle<crate::render::models3d::ObjectMaterial>>>>,
+    pub(crate) materials: Option<Vec<Option<Handle<ObjectMaterial>>>>,
     /// The production animals made, in `boneLink` order, and their poses.
-    pub(crate) animals: Vec<(Entity, crate::animation::anim::PoseKey, usize)>,
+    pub(crate) animals: Vec<(Entity, PoseKey, usize)>,
     /// GFX-OBJ-1.6a: the productivity (hundredths) the shown animals were
     /// counted for; forgotten while production is off or the worker away.
     pub(crate) animals_for: Option<i32>,
@@ -52,9 +70,7 @@ impl BuildingAnim {
     /// A door or Working clip playing or production animals showing
     /// (GFX-OBJ-8.7 (2): what a collapsing house goes on with).
     pub(crate) fn playing(&self) -> bool {
-        !matches!(self.door, crate::animation::object_anim::Door::Closed)
-            || self.working.is_some()
-            || self.animals_shown > 0
+        !matches!(self.door, Door::Closed) || self.working.is_some() || self.animals_shown > 0
     }
 }
 
@@ -98,31 +114,35 @@ pub(crate) fn shown_animals(productivity: i32, animals: usize) -> usize {
 /// show or remove the production animals (6.3); every frame sample each
 /// building's playing clips, laid over each other by bone, into its parts'
 /// palettes.
-#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments)]
 pub fn animate_buildings(
     mut commands: Commands,
-    clock: Res<crate::game::GameClock>,
-    viewer: Res<crate::game::Viewer>,
+    clock: Res<GameClock>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     placements: Res<Placements>,
     mut anims: ResMut<BuildingAnims>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
-    mut animator: ResMut<crate::animation::animate3d::Animator>,
+    mut library: ResMut<ModelLibrary>,
+    mut animator: ResMut<Animator>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<crate::render::models3d::ObjectMaterial>>,
+    mut materials: ResMut<Assets<ObjectMaterial>>,
     children: Query<&Children>,
-    mut part_materials: Query<&mut MeshMaterial3d<crate::render::models3d::ObjectMaterial>>,
+    mut part_materials: Query<&mut MeshMaterial3d<ObjectMaterial>>,
     mut transforms: Query<&mut Transform, With<Object3d>>,
-    mut sounds: ResMut<crate::audio::SoundQueue>,
+    mut sounds: ResMut<SoundQueue>,
 ) {
-    use crate::animation::object_anim::{door_triggers, Door, Stepper};
     if !view.active || view.built != Some(viewer.loads) {
         return;
     }
     let Some(world) = &viewer.world else { return };
-    let library = &mut *library;
-    let animator = &mut *animator;
+    let mut assets = PartAssets {
+        library: &mut library,
+        animator: &mut animator,
+        meshes: &mut meshes,
+        images: &mut images,
+        materials: &mut materials,
+    };
     let anims = &mut *anims;
     // TOOL-1.2: the building clips (door, Working) on the animation clock;
     // the door's close time on game time as of the last tick (TRACE-5.3).
@@ -131,255 +151,37 @@ pub fn animate_buildings(
     if anims.tick != Some(world.tick()) {
         anims.tick = Some(world.tick());
         // The finished buildings with animations, kept by field and serial.
-        let mut keep = std::collections::HashSet::new();
+        let mut keep = HashSet::new();
         for b in world.buildings().filter(|b| !b.under_construction) {
             let key = (b.at, b.serial);
             keep.insert(key);
             if anims.states.contains_key(&key) {
                 continue;
             }
-            let Some(gfx) = placements.lookup.buildings.get(&b.building_type) else {
-                continue;
-            };
-            let name = crate::render::models3d::building_entry(world.tribe(b.owner), gfx);
-            let Some(entry) = library.tables.building(&name).cloned() else {
-                continue;
-            };
-            let Some(mesh) = entry.mesh.as_ref() else {
-                continue;
-            };
-            let Some(&(entity, _)) =
-                placements
-                    .placed
-                    .get(&(crate::world::scene3d::Kind::Building, b.at, b.serial * 2))
-            else {
-                continue;
-            };
-            let Some(model) = library.model(
-                mesh,
-                crate::render::models3d::DEFAULT_SCALE,
-                &mut meshes,
-                &mut images,
-            ) else {
-                continue;
-            };
-            if model.skeleton.is_none() {
-                continue;
-            }
-            let skeleton_file = model.skeleton_file.clone();
-            let mut clip = |c: &Option<s2_assets::model_tables::BuildingClip>| {
-                c.as_ref()
-                    .and_then(|c| library.clip(&c.file, &skeleton_file))
-            };
-            let working_file = entry.working.as_ref().map(|w| w.file.clone());
-            // A project model's Working clip and its effects.
-            let project = working_file
-                .as_deref()
-                .and_then(crate::render::models3d::project::split_clip)
-                .is_some();
-            let working_effects = if project {
-                let skeleton = model.skeleton.clone();
-                entry
-                    .working
-                    .iter()
-                    .flat_map(|w| &w.events)
-                    .filter(|e| !e.sound)
-                    .filter_map(|e| {
-                        let bone = skeleton.as_ref()?.find(e.slot.as_deref()?)?;
-                        Some((e.name.clone(), e.start, bone))
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let door_open = clip(&entry.door_open);
-            let door_close = clip(&entry.door_close);
-            let working_clip = clip(&entry.working);
-            anims.states.insert(
-                key,
-                BuildingAnim {
-                    entity,
-                    field: b.at,
-                    no_decal: false,
-                    model,
-                    door_open,
-                    door_close,
-                    working_clip,
-                    production: entry.production.clone(),
-                    door: Door::Closed,
-                    working: None,
-                    materials: None,
-                    animals: Vec::new(),
-                    animals_for: None,
-                    animals_shown: 0,
-                    at: {
-                        let [x, z] = view.frame.field_xz(b.at.0, b.at.1);
-                        [x, world3d::ground_height(world.terrain(), x, z), z]
-                    },
-                    working_file,
-                    working_events_at: 0.0,
-                    working_loops: project,
-                    working_effects,
-                    posed: false,
-                },
-            );
-        }
-        let gone: Vec<_> = anims
-            .states
-            .keys()
-            .filter(|k| !keep.contains(k))
-            .copied()
-            .collect();
-        // GFX-OBJ-8.7 (2): the finished buildings whose houses collapse.
-        let collapsing: std::collections::HashSet<u32> = placements
-            .house_slots
-            .collapsing()
-            .map(|(house, _, _)| house.serial)
-            .collect();
-        for key in gone {
-            if let Some(state) = anims.states.remove(&key) {
-                for (_, pose, _) in &state.animals {
-                    animator.detach(pose, &animal_look());
-                }
-                // Its parts' palette slots.
-                release_palettes(&state, library, &materials);
-                // T39: a house collapsing keeps the clips that played.
-                if collapsing.contains(&key.1) {
-                    if let Some(state) = collapse_takes_over(state) {
-                        anims.collapsing.insert(key.1, state);
-                    }
-                }
+            if let Some(state) = building_anim(b, world, &view.frame, &placements, &mut assets) {
+                anims.states.insert(key, state);
             }
         }
-        let ended: Vec<u32> = anims
-            .collapsing
-            .keys()
-            .filter(|serial| !collapsing.contains(serial))
-            .copied()
-            .collect();
-        for serial in ended {
-            if let Some(state) = anims.collapsing.remove(&serial) {
-                for (_, pose, _) in &state.animals {
-                    animator.detach(pose, &animal_look());
-                }
-                release_palettes(&state, library, &materials);
-            }
-        }
-        // GFX-ANIM-6.1a: doors, each building with its door flag (sites
-        // and mines have no door clip).
-        let doors: std::collections::HashMap<_, _> = anims
-            .states
-            .iter()
-            .filter(|(_, s)| s.door_open.is_some())
-            .filter_map(|((at, _), _)| Some((*at, world.terrain().neighbour(*at, FLAG_DIRECTION)?)))
-            .collect();
+        drop_gone(anims, &keep, &placements, &mut assets);
         let views = world.settler_views();
-        let steppers: Vec<Stepper> = views
-            .iter()
-            .filter_map(|v| {
-                let id = match v.id {
-                    s2_sim::view::SettlerRef::Settler(n) => n as u64,
-                    s2_sim::view::SettlerRef::Carrier(n) => (1 << 32) | n as u64,
-                    _ => return None,
-                };
-                Some(Stepper {
-                    id,
-                    at: v.walk.at,
-                    next: v.walk.next,
-                    progress: v.walk.fraction(),
-                })
-            })
-            .collect();
-        let held = door_triggers(
-            &doors,
-            &steppers,
-            crate::animation::object_anim::ENTER_DISTANCE,
-            crate::animation::object_anim::LEAVE_DISTANCE,
-        );
-        for at in held {
-            for ((field, _), state) in anims.states.iter_mut() {
-                if *field == at && state.door.open(now, tick) {
-                    // SND-2.2: the door sounds (visible buildings: the
-                    // audibility test decides).
-                    sounds.0.push(crate::audio::sound::SoundRequest::At {
-                        name: crate::audio::sound::DOOR_OPEN.into(),
-                        at: state.at,
-                        source: None,
-                    });
-                }
-            }
-        }
-        // GFX-ANIM-6.2, 6.3: the worker's work step; producing is taken as
-        // the worker being in it (Q-181).
-        let working: std::collections::HashSet<_> = views
-            .iter()
-            .filter_map(|v| match v.activity {
-                s2_sim::view::Activity::Worker {
-                    building,
-                    phase: s2_sim::view::WorkPhase::Working,
-                    ..
-                } => Some(building),
-                _ => None,
-            })
-            .collect();
-        for ((at, _), state) in anims.states.iter_mut() {
-            let busy = working.contains(at);
-            match (busy, state.working) {
-                (true, None) => state.working = Some(now),
-                (false, Some(_)) => state.working = None,
-                _ => {}
-            }
-            // GFX-OBJ-1.6a: the production animals, checked while the
-            // building's production is on and its worker is in, and changed
-            // only when its productivity has changed: the first
-            // round(productivity x N) of the N in `boneLink` order show (none
-            // before the first product). Otherwise the shown ones stay as they
-            // were.
-            let Some(prod) = state.production.clone() else {
-                continue;
-            };
-            let Some(building) = world.building_at(*at) else {
-                continue;
-            };
-            if !(building.production.enabled && building.active) {
-                state.animals_for = None;
-                continue;
-            }
-            if state.animals_for == Some(building.productivity) {
-                continue;
-            }
-            state.animals_for = Some(building.productivity);
-            if state.animals.is_empty() {
-                make_animals(
-                    state,
-                    &prod,
-                    &mut commands,
-                    library,
-                    animator,
-                    &mut meshes,
-                    &mut images,
-                    &mut materials,
-                );
-            }
-            state.animals_shown = shown_animals(building.productivity, prod.bone_links.len());
-            show_animals(state, &mut commands);
-        }
+        open_doors(anims, world, &views, now, tick, &mut sounds);
+        follow_work(anims, world, &views, now, &mut commands, &mut assets);
     }
     // Every frame: the clips playing, laid over the rest pose.
     for state in anims.states.values_mut() {
         if state.door.update(now, tick) {
-            sounds.0.push(crate::audio::sound::SoundRequest::At {
-                name: crate::audio::sound::DOOR_CLOSE.into(),
+            sounds.0.push(SoundRequest::At {
+                name: sound::DOOR_CLOSE.into(),
                 at: state.at,
                 source: None,
             });
         }
-        play_working_sounds(state, library, now, &mut sounds);
+        play_working_sounds(state, assets.library, now, &mut sounds);
         write_pose(
             state,
             now,
-            library,
-            &mut materials,
+            assets.library,
+            assets.materials,
             &children,
             &mut part_materials,
             &mut transforms,
@@ -392,37 +194,19 @@ pub fn animate_buildings(
     // collapse's entity as many as showed, loop on their bones and sink with
     // it.
     for (serial, state) in anims.collapsing.iter_mut() {
-        let key = (crate::world::scene3d::Kind::Collapse, state.field, *serial);
+        let key = (Kind::Collapse, state.field, *serial);
         let Some(&(entity, _)) = placements.placed.get(&key) else {
             continue;
         };
         if state.entity != entity {
-            release_palettes(state, library, &materials);
-            state.entity = entity;
-            state.materials = None;
-            for (_, pose, _) in std::mem::take(&mut state.animals) {
-                animator.detach(&pose, &animal_look());
-            }
-            if let Some(prod) = state.production.clone().filter(|_| state.animals_shown > 0) {
-                make_animals(
-                    state,
-                    &prod,
-                    &mut commands,
-                    library,
-                    animator,
-                    &mut meshes,
-                    &mut images,
-                    &mut materials,
-                );
-                show_animals(state, &mut commands);
-            }
+            move_to_collapse(state, entity, &mut commands, &mut assets);
         }
-        play_working_sounds(state, library, now, &mut sounds);
+        play_working_sounds(state, assets.library, now, &mut sounds);
         write_pose(
             state,
             now,
-            library,
-            &mut materials,
+            assets.library,
+            assets.materials,
             &children,
             &mut part_materials,
             &mut transforms,
@@ -430,16 +214,278 @@ pub fn animate_buildings(
     }
 }
 
-/// GFX-OBJ-8.7 (2), GFX-OBJ T39, T43: what a finished building's clips do when
-/// it leaves the world and its house collapses: the clips playing (a door
-/// opening or closing, the Working clip) go on, on the collapse's own entity,
-/// which is drawn without the ground decal; the state is kept as it was (no
-/// door closes, nothing restarts, no rest pose, the work clip's events go on
-/// from where they were). Its production animals (the entities went with the
-/// building's) are made again on the collapse's entity, as many as showed (the
-/// count is not updated any more). None when nothing plays and no animal shows:
-/// the house then sinks in its rest pose, as it stood.
+/// A finished building's animation state, when its model has a skeleton:
+/// its door and Working clips, a project model's effects, its production
+/// animals' table.
+fn building_anim(
+    b: &s2_sim::Building,
+    world: &s2_sim::World,
+    frame: &Frame,
+    placements: &Placements,
+    assets: &mut PartAssets,
+) -> Option<BuildingAnim> {
+    let library = &mut *assets.library;
+    let gfx = placements.lookup.buildings.get(&b.building_type)?;
+    let name = models3d::building_entry(world.tribe(b.owner), gfx);
+    let entry = library.tables.building(&name).cloned()?;
+    let mesh = entry.mesh.as_ref()?;
+    let &(entity, _) = placements
+        .placed
+        .get(&(Kind::Building, b.at, b.serial * 2))?;
+    let model = library.model(mesh, models3d::DEFAULT_SCALE, assets.meshes, assets.images)?;
+    model.skeleton.as_ref()?;
+    let skeleton_file = model.skeleton_file.clone();
+    let mut clip = |c: &Option<s2_assets::model_tables::BuildingClip>| {
+        c.as_ref()
+            .and_then(|c| library.clip(&c.file, &skeleton_file))
+    };
+    let working_file = entry.working.as_ref().map(|w| w.file.clone());
+    // A project model's Working clip and its effects.
+    let project = working_file
+        .as_deref()
+        .and_then(project::split_clip)
+        .is_some();
+    let working_effects = if project {
+        let skeleton = model.skeleton.clone();
+        entry
+            .working
+            .iter()
+            .flat_map(|w| &w.events)
+            .filter(|e| !e.sound)
+            .filter_map(|e| {
+                let bone = skeleton.as_ref()?.find(e.slot.as_deref()?)?;
+                Some((e.name.clone(), e.start, bone))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let door_open = clip(&entry.door_open);
+    let door_close = clip(&entry.door_close);
+    let working_clip = clip(&entry.working);
+    Some(BuildingAnim {
+        entity,
+        field: b.at,
+        no_decal: false,
+        model,
+        door_open,
+        door_close,
+        working_clip,
+        production: entry.production.clone(),
+        door: Door::Closed,
+        working: None,
+        materials: None,
+        animals: Vec::new(),
+        animals_for: None,
+        animals_shown: 0,
+        at: {
+            let [x, z] = frame.field_xz(b.at.0, b.at.1);
+            [x, world3d::ground_height(world.terrain(), x, z), z]
+        },
+        working_file,
+        working_events_at: 0.0,
+        working_loops: project,
+        working_effects,
+        posed: false,
+    })
+}
+
+/// The buildings that left the world give back their animals' poses and
+/// their palette slots; a house collapsing keeps the clips that played
+/// (GFX-OBJ-8.7 (2)) until its collapse ends.
+fn drop_gone(
+    anims: &mut BuildingAnims,
+    keep: &HashSet<(s2_sim::grid::Point, u32)>,
+    placements: &Placements,
+    assets: &mut PartAssets,
+) {
+    let gone: Vec<_> = anims
+        .states
+        .keys()
+        .filter(|k| !keep.contains(k))
+        .copied()
+        .collect();
+    // GFX-OBJ-8.7 (2): the finished buildings whose houses collapse.
+    let collapsing: HashSet<u32> = placements
+        .house_slots
+        .collapsing()
+        .map(|(house, _, _)| house.serial)
+        .collect();
+    for key in gone {
+        if let Some(state) = anims.states.remove(&key) {
+            for (_, pose, _) in &state.animals {
+                assets.animator.detach(pose, &animal_look());
+            }
+            // Its parts' palette slots.
+            release_palettes(&state, assets.library, assets.materials);
+            // GFX-OBJ T39: a house collapsing keeps the clips that played.
+            if collapsing.contains(&key.1) {
+                if let Some(state) = collapse_takes_over(state) {
+                    anims.collapsing.insert(key.1, state);
+                }
+            }
+        }
+    }
+    let ended: Vec<u32> = anims
+        .collapsing
+        .keys()
+        .filter(|serial| !collapsing.contains(serial))
+        .copied()
+        .collect();
+    for serial in ended {
+        if let Some(state) = anims.collapsing.remove(&serial) {
+            for (_, pose, _) in &state.animals {
+                assets.animator.detach(pose, &animal_look());
+            }
+            release_palettes(&state, assets.library, assets.materials);
+        }
+    }
+}
+
+/// The doors that walkers step through open, each building with its door flag
+/// (sites and mines have no door clip) (GFX-ANIM-6.1a).
+fn open_doors(
+    anims: &mut BuildingAnims,
+    world: &s2_sim::World,
+    views: &[s2_sim::view::SettlerView],
+    now: f32,
+    tick: u64,
+    sounds: &mut SoundQueue,
+) {
+    use object_anim::{door_triggers, Stepper};
+    let doors: HashMap<_, _> = anims
+        .states
+        .iter()
+        .filter(|(_, s)| s.door_open.is_some())
+        .filter_map(|((at, _), _)| Some((*at, world.terrain().neighbour(*at, FLAG_DIRECTION)?)))
+        .collect();
+    let steppers: Vec<Stepper> = views
+        .iter()
+        .filter_map(|v| {
+            let id = match v.id {
+                s2_sim::view::SettlerRef::Settler(n) => n as u64,
+                s2_sim::view::SettlerRef::Carrier(n) => (1 << 32) | n as u64,
+                _ => return None,
+            };
+            Some(Stepper {
+                id,
+                at: v.walk.at,
+                next: v.walk.next,
+                progress: v.walk.fraction(),
+            })
+        })
+        .collect();
+    let held = door_triggers(
+        &doors,
+        &steppers,
+        object_anim::ENTER_DISTANCE,
+        object_anim::LEAVE_DISTANCE,
+    );
+    for at in held {
+        for ((field, _), state) in anims.states.iter_mut() {
+            if *field == at && state.door.open(now, tick) {
+                // SND-2.2: the door sounds (visible buildings: the
+                // audibility test decides).
+                sounds.0.push(SoundRequest::At {
+                    name: sound::DOOR_OPEN.into(),
+                    at: state.at,
+                    source: None,
+                });
+            }
+        }
+    }
+}
+
+/// The Working clip starts and stops with the worker's work step, and the
+/// production animals follow the productivity (GFX-ANIM-6.2, 6.3).
+fn follow_work(
+    anims: &mut BuildingAnims,
+    world: &s2_sim::World,
+    views: &[s2_sim::view::SettlerView],
+    now: f32,
+    commands: &mut Commands,
+    assets: &mut PartAssets,
+) {
+    // Producing is taken as the worker being in his work step (Q-181).
+    let working: HashSet<_> = views
+        .iter()
+        .filter_map(|v| match v.activity {
+            s2_sim::view::Activity::Worker {
+                building,
+                phase: s2_sim::view::WorkPhase::Working,
+                ..
+            } => Some(building),
+            _ => None,
+        })
+        .collect();
+    for ((at, _), state) in anims.states.iter_mut() {
+        let busy = working.contains(at);
+        match (busy, state.working) {
+            (true, None) => state.working = Some(now),
+            (false, Some(_)) => state.working = None,
+            _ => {}
+        }
+        // GFX-OBJ-1.6a: the production animals, checked while the
+        // building's production is on and its worker is in, and changed
+        // only when its productivity has changed: the first
+        // round(productivity x N) of the N in `boneLink` order show (none
+        // before the first product). Otherwise the shown ones stay as they
+        // were.
+        let Some(prod) = state.production.clone() else {
+            continue;
+        };
+        let Some(building) = world.building_at(*at) else {
+            continue;
+        };
+        if !(building.production.enabled && building.active) {
+            state.animals_for = None;
+            continue;
+        }
+        if state.animals_for == Some(building.productivity) {
+            continue;
+        }
+        state.animals_for = Some(building.productivity);
+        if state.animals.is_empty() {
+            make_animals(state, &prod, commands, assets);
+        }
+        state.animals_shown = shown_animals(building.productivity, prod.bone_links.len());
+        show_animals(state, commands);
+    }
+}
+
+/// A collapsing house's clips move onto the collapse's entity: the parts'
+/// own materials are given back, and the animals that showed are made
+/// again on it.
+fn move_to_collapse(
+    state: &mut BuildingAnim,
+    entity: Entity,
+    commands: &mut Commands,
+    assets: &mut PartAssets,
+) {
+    release_palettes(state, assets.library, assets.materials);
+    state.entity = entity;
+    state.materials = None;
+    for (_, pose, _) in std::mem::take(&mut state.animals) {
+        assets.animator.detach(&pose, &animal_look());
+    }
+    if let Some(prod) = state.production.clone().filter(|_| state.animals_shown > 0) {
+        make_animals(state, &prod, commands, assets);
+        show_animals(state, commands);
+    }
+}
+
+/// What a finished building's clips do when it leaves the world and its house
+/// collapses; None when nothing plays and no animal shows (GFX-OBJ-8.7 (2)).
 pub(crate) fn collapse_takes_over(mut state: BuildingAnim) -> Option<BuildingAnim> {
+    // GFX-OBJ-8.7 (2), GFX-OBJ T39, T43: what a finished building's clips do when
+    // it leaves the world and its house collapses: the clips playing (a door
+    // opening or closing, the Working clip) go on, on the collapse's own entity,
+    // which is drawn without the ground decal; the state is kept as it was (no
+    // door closes, nothing restarts, no rest pose, the work clip's events go on
+    // from where they were). Its production animals (the entities went with the
+    // building's) are made again on the collapse's entity, as many as showed (the
+    // count is not updated any more). None when nothing plays and no animal shows:
+    // the house then sinks in its rest pose, as it stood.
     if !state.playing() {
         return None;
     }
@@ -465,10 +511,10 @@ pub(crate) fn working_sounds(
         state.working_events_at = 0.0;
         return Vec::new();
     };
-    let t = (now - since) * crate::animation::anim::GLOBAL_SPEED;
+    let t = (now - since) * anim::GLOBAL_SPEED;
     let last = state.working_events_at.min(t);
     state.working_events_at = t;
-    crate::audio::sound::events_crossed(events, last, t, duration, false)
+    sound::events_crossed(events, last, t, duration, false)
         .into_iter()
         .map(str::to_owned)
         .collect()
@@ -478,16 +524,16 @@ pub(crate) fn working_sounds(
 /// (SND-2.2: the audibility test decides).
 fn play_working_sounds(
     state: &mut BuildingAnim,
-    library: &crate::render::models3d::ModelLibrary,
+    library: &ModelLibrary,
     now: f32,
-    sounds: &mut crate::audio::SoundQueue,
+    sounds: &mut SoundQueue,
 ) {
     let (Some(clip), Some(file)) = (state.working_clip.clone(), state.working_file.clone()) else {
         state.working_events_at = 0.0;
         return;
     };
     for name in working_sounds(state, library.sounds_of(&file), clip.duration, now) {
-        sounds.0.push(crate::audio::sound::SoundRequest::At {
+        sounds.0.push(SoundRequest::At {
             name,
             at: state.at,
             source: None,
@@ -498,21 +544,23 @@ fn play_working_sounds(
 /// GFX-OBJ-1.6a: a building's production animals, one per `boneLink`, each
 /// with the one clip looped, children of its entity (hidden until
 /// [`show_animals`]).
-#[expect(clippy::too_many_arguments)]
 fn make_animals(
     state: &mut BuildingAnim,
     prod: &s2_assets::model_tables::ProductionModel,
     commands: &mut Commands,
-    library: &mut crate::render::models3d::ModelLibrary,
-    animator: &mut crate::animation::animate3d::Animator,
-    meshes: &mut Assets<Mesh>,
-    images: &mut Assets<Image>,
-    materials: &mut Assets<crate::render::models3d::ObjectMaterial>,
+    assets: &mut PartAssets,
 ) {
+    let PartAssets {
+        library,
+        animator,
+        meshes,
+        images,
+        materials,
+    } = assets;
     let Some(model) = library.skinned_model(
         &prod.mesh,
         prod.model.as_deref(),
-        crate::render::models3d::DEFAULT_SCALE,
+        models3d::DEFAULT_SCALE,
         meshes,
         images,
     ) else {
@@ -546,8 +594,8 @@ fn make_animals(
 
 /// The look a production animal is drawn with (plain), the one it leaves its
 /// pose with.
-fn animal_look() -> crate::render::models3d::Look {
-    crate::render::models3d::Look::plain([1.0; 4])
+fn animal_look() -> Look {
+    Look::plain([1.0; 4])
 }
 
 /// The first `animals_shown` animals show, the others not (GFX-OBJ-1.6a).
@@ -565,14 +613,14 @@ fn show_animals(state: &BuildingAnim, commands: &mut Commands) {
 /// A building's parts' own palette slots, given back.
 fn release_palettes(
     state: &BuildingAnim,
-    library: &mut crate::render::models3d::ModelLibrary,
-    materials: &Assets<crate::render::models3d::ObjectMaterial>,
+    library: &mut ModelLibrary,
+    materials: &Assets<ObjectMaterial>,
 ) {
     for m in state.materials.iter().flatten().flatten() {
         if let Some(m) = materials.get(m) {
             library
                 .palettes
-                .release(crate::render::models3d::palette_offset(&m.params));
+                .release(models3d::palette_offset(&m.params));
         }
     }
 }
@@ -582,10 +630,10 @@ fn release_palettes(
 fn write_pose(
     state: &mut BuildingAnim,
     now: f32,
-    library: &mut crate::render::models3d::ModelLibrary,
-    materials: &mut Assets<crate::render::models3d::ObjectMaterial>,
+    library: &mut ModelLibrary,
+    materials: &mut Assets<ObjectMaterial>,
     children: &Query<&Children>,
-    part_materials: &mut Query<&mut MeshMaterial3d<crate::render::models3d::ObjectMaterial>>,
+    part_materials: &mut Query<&mut MeshMaterial3d<ObjectMaterial>>,
     transforms: &mut Query<&mut Transform, With<Object3d>>,
 ) {
     use crate::animation::object_anim::Door;
@@ -611,10 +659,7 @@ fn write_pose(
     };
     let mut locals = skeleton.rest.clone();
     for (clip, since, looping) in working.iter().chain(door.iter()) {
-        let t = clip.time_at(
-            (now - since) * crate::animation::anim::GLOBAL_SPEED,
-            *looping,
-        );
+        let t = clip.time_at((now - since) * anim::GLOBAL_SPEED, *looping);
         clip.apply(&skeleton, &mut locals, t, *looping);
     }
     let world_pose = skeleton.world(&locals);
@@ -646,9 +691,7 @@ fn write_pose(
                 let mut slot = part_materials.get_mut(child).ok()?;
                 let mut copy = materials.get(&slot.0)?.clone();
                 // A palette slot of its own.
-                let offset = library
-                    .palettes
-                    .alloc(&crate::render::models3d::Bones::IDENTITY);
+                let offset = library.palettes.alloc(&Bones::IDENTITY);
                 copy.params.mode.y = offset as f32;
                 let m = materials.add(copy);
                 slot.0 = m.clone();
@@ -661,9 +704,8 @@ fn write_pose(
     if let Some(own) = &state.materials {
         for (part, m) in state.model.parts.iter().zip(own) {
             if let Some(m) = m.as_ref().and_then(|m| materials.get(m)) {
-                let offset = crate::render::models3d::palette_offset(&m.params);
-                let bones =
-                    crate::render::models3d::Bones::from_palette(&part.palette, &composites);
+                let offset = models3d::palette_offset(&m.params);
+                let bones = Bones::from_palette(&part.palette, &composites);
                 library.palettes.write(offset, &bones);
             }
         }
@@ -679,8 +721,7 @@ fn write_pose(
 /// The wares lying at flags: each flag's stacks and each ware's entity.
 #[derive(Resource, Default)]
 pub struct Wares3d {
-    pub(crate) flags:
-        std::collections::HashMap<s2_sim::grid::Point, crate::world::ware_stacks::FlagStacks>,
+    pub(crate) flags: std::collections::HashMap<s2_sim::grid::Point, FlagStacks>,
     pub(crate) shown: std::collections::HashMap<usize, (Entity, String)>,
     pub(crate) tick: Option<u64>,
 }
@@ -690,15 +731,15 @@ pub struct Wares3d {
 #[expect(clippy::too_many_arguments)]
 pub fn sync_wares(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     placements: Res<Placements>,
     mut wares: ResMut<Wares3d>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
-    mut animator: ResMut<crate::animation::animate3d::Animator>,
+    mut library: ResMut<ModelLibrary>,
+    mut animator: ResMut<Animator>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<crate::render::models3d::ObjectMaterial>>,
+    mut materials: ResMut<Assets<ObjectMaterial>>,
     mut transforms: Query<&mut Transform, With<Object3d>>,
 ) {
     if !view.active || view.built != Some(viewer.loads) {
@@ -738,7 +779,7 @@ pub fn sync_wares(
             };
             let Some(model) = library.model(
                 &item.mesh,
-                crate::render::models3d::DEFAULT_SCALE,
+                models3d::DEFAULT_SCALE,
                 &mut meshes,
                 &mut images,
             ) else {
@@ -753,7 +794,7 @@ pub fn sync_wares(
             else {
                 continue;
             };
-            let (offset, heading) = crate::world::ware_stacks::ware_offset(
+            let (offset, heading) = ware_stacks::ware_offset(
                 stack,
                 k,
                 &layout.offsets,
@@ -780,7 +821,7 @@ pub fn sync_wares(
                         library,
                         &model,
                         None,
-                        &crate::render::models3d::Look::plain([1.0; 4]),
+                        &Look::plain([1.0; 4]),
                         (&mut images, &mut materials),
                     );
                     let (entity, _) =
@@ -834,7 +875,7 @@ mod collapse_tests {
             entity: Entity::from_raw_u32(7).expect("an entity"),
             field: (10, 12),
             no_decal: false,
-            model: crate::render::models3d::LoadedModel {
+            model: LoadedModel {
                 parts: Vec::new(),
                 skeleton: None,
                 skeleton_file: String::new(),

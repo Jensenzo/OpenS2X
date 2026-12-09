@@ -281,7 +281,7 @@ fn marker_hash_is_crc_of_section_name() {
     assert_eq!(rc00::crc32(b"MapInfo"), 0xC835_B682);
 }
 
-// spec: FMT-S2M-1.2, FMT-S2M-2.1, FMT-S2M-3.1, FMT-S2M-4.1, FMT-S2M-5.1, FMT-S2M-6.1
+// spec: FMT-S2M-1.2, FMT-S2M-2.1, FMT-S2M-3.1, FMT-S2M-4.1, FMT-S2M-5.1, FMT-S2M-6.1, FMT-S2M-6.2
 #[test]
 #[expect(clippy::too_many_lines)]
 fn parses_every_section() {
@@ -441,7 +441,7 @@ fn field_height_uses_the_fields_own_sample() {
     assert_eq!(map.field_index(FieldPos { x: 2, y: 1 }), Some(5));
 }
 
-// T20 in miniature, FMT-S2M-1.6
+// FMT-S2M T20 in miniature, FMT-S2M-1.6
 #[test]
 fn rejects_the_demo_map_header_version() {
     assert_eq!(

@@ -7,7 +7,7 @@ use crate::World;
 
 /// TRN-CARRY-7.1a: a released carrier stands in the tick its step ends
 /// (A) and in A + 1; its way home is ordered in A + 2.
-const RELEASED_STAND_TICKS: u32 = 2;
+pub(crate) const RELEASED_STAND_TICKS: u32 = 2;
 
 impl World {
     /// One update of a released carrier, its movement already advanced in this
@@ -23,7 +23,7 @@ impl World {
                 // TRN-ROAD-6.3: noticing, a ware in its hands is destroyed
                 // and one it had claimed is let go.
                 self.let_go(carrier);
-                // T34, T49: the walk it is on is completed at its rate, every
+                // TRN-CARRY T34, T49: the walk it is on is completed at its rate, every
                 // step of it, not only the step in progress, but it ends on the
                 // first field it reaches that is a flag or no longer a road
                 // field (the roads as they are now).
@@ -31,7 +31,7 @@ impl World {
                 let walker = &mut settler.walker;
                 walker.pauses.clear();
                 walker.held = false;
-                // T61: a step that ended in this update (its next step begun
+                // TRN-CARRY T61: a step that ended in this update (its next step begun
                 // with the excess) has its field tested first; a flag or no
                 // road field ends the walk there.
                 let just_reached = walking
@@ -50,7 +50,7 @@ impl World {
                 } else {
                     walker.path.clear();
                     // Its step ended in this update (R), or it stood: it
-                    // stands in R, R + 1 and R + 2 (T45, T61: a step ending
+                    // stands in R, R + 1 and R + 2 (TRN-CARRY T45, T61: a step ending
                     // in the notice update counts as standing).
                     settler.timer = RELEASED_STAND_TICKS + 1;
                     ReleasedStep::Standing
@@ -58,7 +58,7 @@ impl World {
             }
             ReleasedStep::Finishing if settler.walker.is_walking() => step,
             ReleasedStep::Finishing => {
-                // T48: a walk finished after the notice tick is the walking
+                // TRN-CARRY T48: a walk finished after the notice tick is the walking
                 // case, whatever the road (A, A + 1).
                 settler.timer = RELEASED_STAND_TICKS;
                 ReleasedStep::Standing
@@ -82,7 +82,10 @@ impl World {
                 let flag = self
                     .home_flag_south_east(settler)
                     .or_else(|| self.home_network_flag(settler));
-                match flag.and_then(|to| self.free_walk(at, to, 0)) {
+                // TRN-FREE-2.8: a carrier sent home because his road walk
+                // could not start crosses every field on this walk.
+                let anywhere = self.carriers.get(carrier).is_some_and(|c| c.anywhere);
+                match flag.and_then(|to| self.free_walk_marked(at, to, 0, anywhere)) {
                     Some(walk) => {
                         settler.walker.walk(walk);
                         ReleasedStep::ToFlag
@@ -97,6 +100,10 @@ impl World {
             }
             ReleasedStep::ToFlag if settler.walker.is_walking() => step,
             ReleasedStep::ToFlag => {
+                // TRN-FREE-2.8: the end of a free walk clears the mark.
+                if let Some(c) = self.carriers.get_mut(carrier) {
+                    c.anywhere = false;
+                }
                 // At the walk's end the warehouse north-west of the flag takes
                 // him in, else he chooses again from the flag, in this tick
                 // (TRN-FREE-6.4). The way in is ordered in the arrival tick,

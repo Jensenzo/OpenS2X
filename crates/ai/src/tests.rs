@@ -60,7 +60,29 @@ fn activation_refuses_unknown_profiles_and_slots() {
     assert!(ai.activate(&mut world, P0, 3));
 }
 
-// AI-overview T1: slot 2's attack system runs where (c + 10) mod 641 = 0 and
+// A lesson switches the whole computer-player system off: its players stay
+// active, but its step does nothing, so its own tick counter stays 0, no part
+// runs and the world steps as without computer players.
+// spec: CAM-5.1
+#[test]
+fn a_switched_off_system_never_thinks() {
+    let mut world = world(&[0, 1]);
+    let mut ai = AiSystem::new(config(), &world);
+    ai.activate(&mut world, P1, 1);
+    let mut plain = world.clone();
+    ai.switch_off();
+    ai.trace = Some(Vec::new());
+    for _ in 0..700 {
+        ai.step(&mut world);
+        plain.step();
+    }
+    assert_eq!(ai.counter(), 0);
+    assert!(ai.is_active(P1));
+    assert_eq!(ai.trace.as_ref().map(Vec::len), Some(0));
+    assert_eq!(world.state_hash(), plain.state_hash());
+}
+
+// AI-overview AI T1: slot 2's attack system runs where (c + 10) mod 641 = 0 and
 // its military settings where (c + 10) mod 53 = 0.
 // spec: AI-2.2, AI-2.3
 #[test]
@@ -98,7 +120,7 @@ fn slot_two_runs_attack_and_settings_in_the_right_ticks() {
     assert_eq!(runs(Part::ConstructionSystem).len(), 700);
 }
 
-// AI-overview T2: slot 1 runs each part 5 counter steps after slot 0.
+// AI-overview AI T2: slot 1 runs each part 5 counter steps after slot 0.
 // spec: AI-2.2
 #[test]
 fn two_players_run_five_counter_steps_apart() {
@@ -371,7 +393,7 @@ fn a_cells_corners_are_the_next_cells_origins() {
     assert!(!crate::cells::corner_owned(&world, P0, (3, 3)));
 }
 
-// AI-2.4a (AI-overview T83 in AI-construction.md): the construction system's
+// AI-2.4a (AI-overview AI-CON T83 in AI-construction.md): the construction system's
 // run does its inner parts first (the ship construction between the forester
 // and the hunter), then one last step: the 50-tick step while no order is
 // executing, else the executing order's step.

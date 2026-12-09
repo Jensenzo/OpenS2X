@@ -50,7 +50,7 @@ fn coastal_storm_2023_continues() {
         (save.ships, save.flags.len(), save.streets.len()),
         (18, 947, 984)
     );
-    assert_eq!(save.routing[0], [0, 114, 27]);
+    assert_eq!(save.routing[0].each_ref().map(Vec::len), [0, 114, 27]);
     assert_eq!(save.padding, Some(77));
     let (mut world, restored) = s2_rules::restore_game(&save, &rules).unwrap();
     eprintln!("  restored {restored:?}");
@@ -206,7 +206,7 @@ fn coastal_storm_2023_continues() {
     // their wait from the saved countdown.
     // The 9 workers in 33 whose harvest state is at step 7 go on: the 5 farmers
     // (110877, 203134, 211736, 216019, 256071), each farm with its reserved
-    // grain, and (T15) the 4 woodcutters (104042, 228464, 253582, 271583;
+    // grain, and (FMT-SAV T15) the 4 woodcutters (104042, 228464, 253582, 271583;
     // countdowns 24, 28, 9, 35), no tree reserved. FMT-SAV-6.2: and the 4 whose
     // plant state is at step 7, the farmers of (36, 61), (42, 63) and (78, 82)
     // in job state 34 (countdowns 28, 50, 3) and the forester of (83, 105)
@@ -760,7 +760,7 @@ fn world_fights(world: &s2_sim::World) -> Vec<WorldFight> {
 // against the interceptor 16370, counter 5) and the two attackers not yet
 // fighting (16600, counter 1; 16592, counter 9), each with its waiting field,
 // none left out. Then 497 ticks are run and the fight lists are set beside the
-// second save's (T17 expects them equal if the continuation is exact; printed,
+// second save's (FMT-SAV T17 expects them equal if the continuation is exact; printed,
 // not asserted: the computer players' decisions are ours, not the original's).
 // spec: FMT-SAV-3.7a (T17), MIL-ATK-6.2, MIL-ATK-6.3
 #[test]
@@ -801,4 +801,247 @@ fn fight_save_continues_its_fights() {
         fight_rows(&second.fight_duels),
         second.fight_defenders
     );
+}
+
+/// The Fight autosave (saved at counter 36 058) and the rules, if
+/// `S2_SAVES_DIR` holds it.
+fn fight_autosave() -> Option<(sav::SaveGame, s2_rules::RuleSet)> {
+    let (save, rules) = load("Autosave.sav")?;
+    if save.map.as_ref().map(|m| m.logic.tick) != Some(36_058) {
+        s2_assets::skip_test!("not the Fight autosave of 2026-11-01");
+        return None;
+    }
+    Some((save, rules))
+}
+
+/// FMT-SAV T32 (FMT-SAV-3.9): the Fight autosave's routing tables are the
+/// players' stored route costs: 75 pairs, player 1's ware network 48 of them
+/// (21 first flags), its land network 13, player 2's 8 and 3, player 3's land
+/// network 3. They are loaded, so player 1's ware-network cost of the flags
+/// (59, 47) and (52, 55), 34, is stored after the load without a search.
+// spec: FMT-SAV-3.9 (FMT-SAV T32), TRN-CARRY-5.3a
+#[test]
+fn the_saved_route_costs_are_loaded() {
+    let Some((save, rules)) = fight_autosave() else {
+        return;
+    };
+    let pairs = |p: usize, kind: usize| -> (usize, usize) {
+        let table = &save.routing[p][kind];
+        (table.len(), table.iter().map(|n| n.costs.len()).sum())
+    };
+    assert_eq!(pairs(1, 1), (21, 48));
+    assert_eq!(pairs(1, 2).1, 13);
+    assert_eq!((pairs(2, 1).1, pairs(2, 2).1), (8, 3));
+    assert_eq!(pairs(3, 2).1, 3);
+    let all: usize = (0..8)
+        .flat_map(|p| (0..3).map(move |k| (p, k)))
+        .map(|(p, k)| pairs(p, k).1)
+        .sum();
+    assert_eq!(all, 75);
+    let (mut world, _) = s2_rules::restore_game(&save, &rules).unwrap();
+    let stored =
+        world.lend(|_, _, _, routes| routes.stored(s2_sim::PlayerId(1), (59, 47), (52, 55)));
+    assert_eq!(stored, Some(Some(34)));
+    // Every ware-network pair of the save is stored, its flags named by their
+    // network ids, first come first.
+    let field: std::collections::HashMap<u64, (u32, u32)> = save
+        .flags
+        .iter()
+        .map(|f| (f.net, (f.field.x, f.field.y)))
+        .collect();
+    let mut want = std::collections::BTreeMap::new();
+    for (p, tables) in save.routing.iter().enumerate() {
+        for node in &tables[1] {
+            for &(other, cost) in &node.costs {
+                let (a, b) = (field[&node.from], field[&other]);
+                if a == b {
+                    // A flag to itself costs 0 without a store.
+                    continue;
+                }
+                let cost = (cost != sav::NO_ROUTE).then_some(cost);
+                want.entry((p as u8, a.min(b), a.max(b))).or_insert(cost);
+            }
+        }
+    }
+    // 48 + 8 entries, one of them a flag to itself.
+    assert_eq!(want.len(), 55);
+    for (&(p, a, b), &cost) in &want {
+        let stored = world.lend(|_, _, _, routes| routes.stored(s2_sim::PlayerId(p), a, b));
+        assert_eq!(stored, Some(cost), "player {p}: {a:?} - {b:?}");
+    }
+}
+
+/// FMT-SAV T33 (FMT-SAV-6.17a c): the idle carriers the Fight autosave holds
+/// walking back along their road (state 28) go on with their step from its
+/// saved progress, then on along the road to the idle field; they are not put
+/// on the idle field at the load. 300 ticks on all three stand again (14605
+/// after carrying the beer that FMT-SAV T31 sends via (23, 24), from counter 36 337).
+// spec: FMT-SAV-6.17a (FMT-SAV T33), FMT-SAV-6.17, TRN-CARRY-2.2
+#[test]
+fn carriers_walking_back_along_their_road_go_on() {
+    let Some((save, rules)) = fight_autosave() else {
+        return;
+    };
+    let (mut world, _) = s2_rules::restore_game(&save, &rules).unwrap();
+    // The carrier's object number, the step he was saved on.
+    let saved = [
+        (14240, (25, 21), (26, 22)),
+        (14302, (53, 53), (54, 54)),
+        (14605, (22, 27), (23, 26)),
+    ];
+    let walk_of = |world: &s2_sim::World, object: u32| {
+        world
+            .settler_views()
+            .into_iter()
+            .find(|v| v.object == object)
+            .map(|v| (v.walk.at, v.walk.next))
+            .expect("the carrier")
+    };
+    for (object, from, to) in saved {
+        assert_eq!(walk_of(&world, object), (from, Some(to)), "{object}");
+    }
+    for _ in 0..300 {
+        world.step();
+    }
+    for (object, from, _) in saved {
+        let (at, next) = walk_of(&world, object);
+        assert_eq!(next, None, "{object} stands");
+        assert_ne!(at, from, "{object} walked on");
+    }
+}
+
+/// FMT-SAV T29 (FMT-SAV-3.5a (b2)): soldier 24816, on the soldier list of player
+/// 3's building (44, 14) but saved in state 4 on (28, 17), stepping to (29, 16),
+/// is on his way in: after the load he goes on with that step, (29, 16) in
+/// counter 36 080 and (29, 15) in 36 102, then over the roads to the building's
+/// flag and in. He stays on its list while he walks but is not present, so at
+/// player 3's attack run of 36 520 the building has 2 soldiers inside. (With the
+/// computer players' roads he is inside from 36 710; this test runs none, so its
+/// route is the saved roads'.)
+// spec: FMT-SAV-3.5a (FMT-SAV T29), FMT-SAV-6.17, MIL-ATK-1.3
+#[test]
+fn a_listed_soldier_on_his_way_walks_in() {
+    let Some((save, rules)) = fight_autosave() else {
+        return;
+    };
+    let (mut world, _) = s2_rules::restore_game(&save, &rules).unwrap();
+    let building = (44, 14);
+    let view = |world: &s2_sim::World| {
+        world
+            .settler_views()
+            .into_iter()
+            .find(|v| v.object == 24816)
+            .expect("the soldier")
+    };
+    let v = view(&world);
+    assert_eq!((v.walk.at, v.walk.next), ((28, 17), Some((29, 16))));
+    assert!(
+        matches!(v.activity, s2_sim::view::Activity::ToMilitary { building: b } if b == building),
+        "{:?}",
+        v.activity
+    );
+    assert_eq!(world.present_soldiers(building), 2);
+    assert_eq!(world.listed_soldiers(building), 3);
+    // The counter after the load's 36 058.
+    let mut counter = 36_058;
+    let mut run_to = |world: &mut s2_sim::World, to: u32| {
+        while counter < to {
+            world.step();
+            counter += 1;
+        }
+    };
+    run_to(&mut world, 36_080);
+    assert_eq!(view(&world).walk.at, (29, 16));
+    run_to(&mut world, 36_102);
+    assert_eq!(view(&world).walk.at, (29, 15));
+    run_to(&mut world, 36_520);
+    assert_eq!(world.present_soldiers(building), 2, "still on his way");
+    run_to(&mut world, 36_900);
+    let v = view(&world);
+    assert_eq!(v.walk.at, building);
+    assert!(matches!(
+        v.activity,
+        s2_sim::view::Activity::Garrison { .. }
+    ));
+    assert_eq!(world.present_soldiers(building), 3);
+}
+
+/// The counter of the Fight autosave after `steps` ticks from the load.
+const LOADED: u32 = 36_058;
+
+/// FMT-SAV T30 (FMT-SAV-6.17a (a)): carrier 15339 of the road from (23, 24) over
+/// (23, 25) to (24, 26), saved on the flag (24, 26) putting ware 24664 down (3.3
+/// ticks of the put-down left), stands on that flag after the load: the ware
+/// lies at (24, 26) from counter 36 062, its next flag (22, 27).
+// spec: FMT-SAV-6.17a (FMT-SAV T30), TRN-CARRY-3.3a
+#[test]
+fn a_carrier_saved_putting_down_goes_on_on_the_flag() {
+    let Some((save, rules)) = fight_autosave() else {
+        return;
+    };
+    let (mut world, _) = s2_rules::restore_game(&save, &rules).unwrap();
+    let flag = (24, 26);
+    let carrier = world
+        .settler_views()
+        .into_iter()
+        .find(|v| v.object == 15339)
+        .expect("the carrier");
+    assert_eq!(carrier.walk.at, flag, "on the flag");
+    let before: Vec<usize> = world.wares_at(flag).to_vec();
+    let new = |world: &s2_sim::World| {
+        world
+            .wares_at(flag)
+            .iter()
+            .copied()
+            .find(|w| !before.contains(w))
+    };
+    let mut counter = LOADED;
+    while counter < 36_061 {
+        world.step();
+        counter += 1;
+        assert_eq!(new(&world), None, "not down at {counter}");
+    }
+    world.step();
+    let ware = new(&world).expect("down at 36 062");
+    assert_eq!(world.ware(ware).unwrap().next, Some((22, 27)));
+}
+
+/// FMT-SAV T31 (FMT-SAV-6.17a (b)): idle carrier 15562 of the road (24, 26) -
+/// (26, 26), saved on the step (23, 27) -> (24, 26) at progress 0.99 while a sword
+/// lies at (24, 26) for his road, goes on with that step: he is on the flag in
+/// counter 36 061, picks the sword up there at once and walks with it from
+/// 36 068.
+// spec: FMT-SAV-6.17a (FMT-SAV T31), FMT-SAV-6.17, TRN-CARRY-2.2
+#[test]
+fn an_idle_carrier_saved_stepping_onto_his_flag_looks_there_first() {
+    let Some((save, rules)) = fight_autosave() else {
+        return;
+    };
+    let (mut world, _) = s2_rules::restore_game(&save, &rules).unwrap();
+    let view = |world: &s2_sim::World| {
+        world
+            .settler_views()
+            .into_iter()
+            .find(|v| v.object == 15562)
+            .expect("the carrier")
+    };
+    let v = view(&world);
+    assert_eq!((v.walk.at, v.walk.next), ((23, 27), Some((24, 26))));
+    let mut counter = LOADED;
+    let mut run_to = |world: &mut s2_sim::World, to: u32| {
+        while counter < to {
+            world.step();
+            counter += 1;
+        }
+    };
+    run_to(&mut world, 36_061);
+    assert_eq!(view(&world).walk.at, (24, 26));
+    run_to(&mut world, 36_067);
+    let v = view(&world);
+    assert!(v.carrying.is_some(), "the sword");
+    assert!(!v.has_walk, "picking it up");
+    run_to(&mut world, 36_068);
+    assert!(view(&world).has_walk, "his walk with it ordered");
+    run_to(&mut world, 36_069);
+    assert_eq!(view(&world).walk.next, Some((25, 26)));
 }

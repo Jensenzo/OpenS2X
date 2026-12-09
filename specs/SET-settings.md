@@ -185,6 +185,13 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
   `SHADOW QUALITY`, `SHADOW DETAIL`, `MIRROR QUALITY`, `MIRROR DETAILS`, `OBJECT DETAILS`,
   `OBJ DRAW DISTANCE`, `SHADERDETAIL` dropdown (Off only if the device lacks shader model 3, Low,
   High), `TEXTURE QUALITY` slider when supported.
+  **Layout (2026-12-08, Q-1138 answered; E-ui-056: a picture of the original's page; high):** the controls
+  stand in that order from (168, 72), 32 px apart (UI-MENU-4.0): the drop-down at 72, the seven sliders at 104 .. 296,
+  `SHADERDETAIL` at 328. The captions follow SET-5.5's two rules on this page too: a slider's caption ink starts
+  18 px below the slider's top (rows 122 .. 130 for the slider at 104, 314 .. 322 for `OBJ DRAW DISTANCE` at 296), a
+  drop-down's on its middle (78 .. 86 at 72, 334 .. 342 at 328). So `OBJ DRAW DISTANCE`'s caption stands just above
+  `SHADERDETAIL`'s, and each slider's caption is under the slider's top, not on its middle. The pictured page had no
+  texture slider (not offered there); when shown it would be a slider at 360 by the same step (medium). Test T11.
 - **SET-5.4** Sound: as UI-MENU-4.2 (four sliders), greyed without a sound device.
 - **SET-5.5** Input (**corrected 2026-11-15, E-ui-035**: code reading of the page's builder and the
   picture of E-trace-026; the earlier list had the order, the captions and two bindings wrong).
@@ -249,6 +256,7 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
 | T8 | SET-5.2a (Q-1097): a device offering 640 x 480, 800 x 600 (60 and 75 Hz), 1024 x 768, then 26 more sizes ascending up to 2560 x 1440 (30 sizes from 800 x 600 on); the game full screen at 2560 x 1440 | open the Graphics page | RESOLUTION lists 800 x 600 (once), 1024 x 768 and the next 22 sizes (24 entries), then a 25th entry `2560 x 1440` selected (the current size is not among the first 24); MODE shows Fullscreen Mode; choosing the 25th entry changes nothing |
 | T9 | SET-5.2a: the game in a window of 1280 x 720 (field 4 on, fields 5, 6 = 1280, 720) | choose `!Fullscreen` in MODE, then `1024 x 768` in RESOLUTION | at the first choice field 4 turns off and the display switches to full screen at 1280 x 720 at once; at the second it switches to 1024 x 768 full screen at once; the profile file is written only when the settings are left |
 | T10 | SET-5.7, 5.1a (2026-12-01, E-ui-035, E-ui-055): open the settings' Network page from the main menu, then from the game menu of a running game | the CALLSIGN input and the INTERNET SPEED drop-down; the window title | main menu: both enabled; in a game: both disabled (drawn disabled, no input); title NETWORK SETTINGS; the Game page's title GAME SETTINGS |
+| T11 | SET-5.3 layout (E-ui-056): open the Engine page at 1024 x 768 | the ink rows of the captions, from the page's top | the capitals' ink starts at `GRAPHIC QUALITY` 78, `TERRAIN QUALITY` 122, `SHADOW DETAIL` 186, `OBJ DRAW DISTANCE` 314, `SHADERDETAIL` 334 and is about 9 rows high (a row more with antialiasing); captions at x 24, controls at x 168, 32 px apart |
 
 ## Evidence
 
@@ -263,6 +271,7 @@ copying step has one caller, the view's set-up), medium that the set-up runs exa
 | E-gfx-056 | code reading | the scene settings' setters, getters and presets; the engine page's widgets, labels and slider handlers | SET-4a, T5 |
 | E-gfx-063 | code reading | (session 2026-11-13) the Engine page's change handler; every reader of the scene settings (the per-frame pass set-up, frame, mirror draw and update; the view's settings copy and its one caller, the view's set-up; the mirror image's size function; the device's shader-level setter) | SET-4b, T6 |
 | E-ui-035 | code reading, a picture | (session 2026-11-15 night; the pictures of E-trace-026) | SET-5.2, 5.5, 5.7: the Graphics, Input and Network pages' controls, choices, fields and places; SET-2 fields 5, 6, 8, 9, 21 |
+| E-ui-056 | a picture | (session 2026-12-08 recplan3; a picture of E-trace-026's look run) | SET-5.3 layout (T11), Q-1138 |
 | E-set-005 | code reading | (session 2026-11-30 standins): the Graphics page's build and update, the device's mode list, field 4's setter and the display switch it calls | SET-5.2a (Q-1097), T8, T9 |
 
 ## Open questions

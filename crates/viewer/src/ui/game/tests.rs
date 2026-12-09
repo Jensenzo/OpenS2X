@@ -1,5 +1,8 @@
 use super::*;
 use crate::ui::widgets::Align;
+use crate::ui::widgets::SliderKind;
+use crate::ui::widgets::WHITE;
+use s2_sim::Command;
 
 fn flat_world(width: u32, height: u32) -> World {
     let n = (width * height) as usize;
@@ -1021,6 +1024,106 @@ fn inventory_page() {
     assert_eq!(goods_slot(7), [77.0, 122.0]);
 }
 
+/// UI-GAME-8.1: a depot's goods page gives each ware a slot by its slot
+/// number, x 23 + 54 (n mod 6), y 60 + 62 (n div 6); a click cycles that
+/// good's flags; the "stop" marker sits at the slot's corner and the "out"
+/// marker 33 px lower; "For all wares." steps the page's mode, on the
+/// settlers page for the settlers.
+// spec: UI-GAME-8.1, ECO-DIST-1.3
+#[test]
+fn depot_goods_page() {
+    let n = 30 * 30;
+    let terrain = s2_sim::map::Terrain {
+        width: 30,
+        height: 30,
+        heights: vec![0; n],
+        height_floor: -100,
+        states: vec![s2_sim::map::state::FOR_BUILDING; n],
+        samples: Vec::new(),
+    };
+    let mut castle = s2_sim::BuildingType::new(9, s2_sim::BuildingSize::Large);
+    castle.territory_range = 5;
+    castle.warehouse = true;
+    castle.worker_limit = 0;
+    let rules = s2_sim::Rules {
+        building_types: vec![castle],
+        headquarters: Some(9),
+        start_stock: vec![(100, 5), (101, 2)],
+        goods: [100, 101]
+            .map(|g| (g, s2_sim::GoodRules::default()))
+            .into_iter()
+            .collect(),
+        ..s2_sim::Rules::empty()
+    };
+    let setup = s2_sim::GameSetup {
+        players: vec![(PlayerId(0), (8, 8))],
+        local_player: PlayerId(0),
+        ..Default::default()
+    };
+    let mut world = World::new_game(1, terrain, rules, &setup);
+    let hq = (8, 8);
+    for (good, stop) in [(100, true), (101, false)] {
+        world.submit(Command::WarehouseSet {
+            player: PlayerId(0),
+            at: hq,
+            good,
+            stop,
+            on: true,
+        });
+    }
+    world.step();
+    assert!(world.last_results().iter().all(|r| r.outcome.is_ok()));
+    let catalog = Catalog {
+        wares: vec![100, 101],
+        settlers: vec![102],
+        good_slots: [(101, 7)].into_iter().collect(),
+        ..Catalog::default()
+    };
+    let texts = Texts::default();
+    let p = depot_window(&ctx(&world, &texts, &catalog), hq, 9);
+    let slots: Vec<([f32; 2], Action)> = p
+        .widgets
+        .iter()
+        .filter_map(|w| match w {
+            Widget::Button {
+                rect, at, action, ..
+            } if *rect == [0, 80, 48, 56] => Some((*at, action.clone())),
+            _ => None,
+        })
+        .collect();
+    let cycle = |good| {
+        Action::Command(Command::WarehouseCycle {
+            player: PlayerId(0),
+            at: hq,
+            good,
+        })
+    };
+    assert_eq!(
+        slots,
+        [([23.0, 60.0], cycle(100)), ([77.0, 122.0], cycle(101))]
+    );
+    let marker = |rect: [u32; 4], at: [f32; 2]| {
+        p.widgets
+            .iter()
+            .any(|w| matches!(w, Widget::Sprite { rect: r, at: a, .. } if *r == rect && *a == at))
+    };
+    assert!(marker([312, 72, 16, 16], [23.0, 60.0]), "100: stop");
+    assert!(!marker([336, 72, 16, 16], [23.0, 93.0]), "100: not out");
+    assert!(marker([336, 72, 16, 16], [77.0, 155.0]), "101: out");
+    assert!(!marker([312, 72, 16, 16], [77.0, 122.0]), "101: not stop");
+    let all = |p: &Panel| {
+        p.buttons()
+            .filter_map(|(a, ..)| match a {
+                Action::DepotAll { settlers, .. } => Some(*settlers),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(all(&p), [false]);
+    let settlers = depot_window(&ctx(&world, &texts, &catalog), hq, 10);
+    assert_eq!(all(&settlers), [true]);
+}
+
 /// UI-GAME-8.5 (`dialog39_0`): the fleet page: the picture `uiGame`
 /// (136, 440, 344 x 184) at (6, 255); one row per finished ship from
 /// (50, 85), a click selects the ship (its window, the camera) and closes
@@ -1697,6 +1800,60 @@ fn hut_game_with(change: impl FnOnce(&mut s2_sim::Rules)) -> (World, Point) {
         }
     }
     panic!("no hut placed");
+}
+
+/// UI-GAME T30 (9.2): over a site the construction view writes only its
+/// name; over a finished hut with a worker type its name and, 20 px lower,
+/// its productivity as a percentage; over the headquarters (no worker type)
+/// the name only.
+// spec: UI-GAME-9.2 (UI-GAME T30), UI-GAME-9.1
+#[test]
+fn construction_labels_name_and_productivity() {
+    use s2_sim::{BuildingSize, BuildingType};
+    let (mut world, hut) = hut_game_with(|rules| {
+        let mut slow = BuildingType::new(5, BuildingSize::Small);
+        slow.worker = Some(77);
+        slow.product = Some(78);
+        rules.building_types.push(slow);
+    });
+    let site = [(18, 12), (18, 16), (6, 16), (16, 18)]
+        .into_iter()
+        .find(|&at| {
+            world.submit(Command::PlaceBuilding {
+                player: PlayerId(0),
+                building: 5,
+                at,
+            });
+            world.step();
+            world.building_at(at).is_some_and(|b| b.under_construction)
+        })
+        .expect("a site placed");
+    let texts = Texts::default();
+    let catalog = Catalog::default();
+    let c = ctx(&world, &texts, &catalog);
+    let p = construction_labels(
+        &c,
+        &[
+            (hut, [500.0, 400.0]),
+            (site, [300.0, 300.0]),
+            ((10, 10), [100.0, 500.0]),
+        ],
+    );
+    let lines_at = |x: f32| -> Vec<(String, f32)> {
+        p.widgets
+            .iter()
+            .filter_map(|w| match w {
+                Widget::Text { text, at, .. } if at[0] == x => Some((text.clone(), at[1])),
+                _ => None,
+            })
+            .collect()
+    };
+    let hut_lines = lines_at(500.0);
+    let shown = format!("{}%", world.building_at(hut).unwrap().productivity);
+    assert_eq!(hut_lines[1], (shown, hut_lines[0].1 + 20.0));
+    assert_eq!(hut_lines[0].1, 340.0);
+    assert_eq!(lines_at(300.0).len(), 1, "a site: its name only");
+    assert_eq!(lines_at(100.0).len(), 1, "the headquarters: its name only");
 }
 
 /// UI-GAME-4.1a (UI-GAME T57): a production building's window is the picture
@@ -2770,8 +2927,14 @@ fn the_minimap_dialog_stands_at_the_right_edge() {
             _ => None,
         })
     };
-    assert_eq!(centre(Action::Hud(20), 48.0), Some([2560.0 - 28.0, 292.0]));
-    assert_eq!(centre(Action::Hud(5), 24.0), Some([2560.0 - 17.0, 31.0]));
+    assert_eq!(
+        centre(Action::Hud(HudButton::Borders), 48.0),
+        Some([2560.0 - 28.0, 292.0])
+    );
+    assert_eq!(
+        centre(Action::Hud(HudButton::Minimap), 24.0),
+        Some([2560.0 - 17.0, 31.0])
+    );
 }
 
 /// UI-GAME-11.4 (confirmed): a row's icon takes the left click (marks the
@@ -3070,8 +3233,8 @@ fn military_cells_too_close_to_a_military_building() {
         assert!(got.iter().all(|c| c.1), "{at:?}: {got:?}");
         assert_eq!(got[0].2, "type 2 (0)");
     }
-    // T19: a construction site counts as soon as it is placed (another
-    // player's site: the simulation's T19).
+    // ECO-PLACE T19: a construction site counts as soon as it is placed (another
+    // player's site: the simulation's ECO-PLACE T19).
     world.submit(Command::PlaceBuilding {
         player: PlayerId(0),
         building: BARRACKS,
@@ -3160,7 +3323,7 @@ fn a_ship_message_names_the_ship() {
 /// UI-GAME-11.1, 11.4 (seen): "No resources found" names its building in
 /// brackets, as "Building completed (Woodcutter's Hut)" does; a geologist's
 /// find carries the name `Scholar`, translated through the name table, "Iron
-/// ore found! (Geologist)" (Q-1068, T66), with or without a building on the
+/// ore found! (Geologist)" (Q-1068, UI-GAME T66), with or without a building on the
 /// field; with no `Scholar` entry the name itself shows.
 // spec: UI-GAME-11.1, UI-GAME-11.4 (UI-GAME T66)
 #[test]
@@ -3382,4 +3545,54 @@ fn a_type_with_a_next_one_shows_the_upgrade_button() {
         rules.building_types.push(next);
     });
     assert_eq!(button(&world, at), Some(([307.0, 157.0], true)));
+}
+
+/// UI-GAME-1.10: opening the flag menu with the smart cursor on puts the
+/// pointer on the centre of its first button, "create a street"; the ship
+/// window has no such button, so the pointer stays.
+// spec: UI-GAME-1.10
+#[test]
+fn the_smart_cursor_goes_to_the_flag_menus_first_button() {
+    let n = 100;
+    let terrain = s2_sim::map::Terrain {
+        width: 10,
+        height: 10,
+        heights: vec![0; n],
+        height_floor: -100,
+        states: vec![0; n],
+        samples: Vec::new(),
+    };
+    let mut world = World::with_map(1, terrain, s2_sim::Rules::empty(), PlayerId(0));
+    world.submit(Command::PlaceFlag {
+        player: PlayerId(0),
+        at: (4, 4),
+    });
+    world.step();
+    let texts = Texts::parse("");
+    let catalog = Catalog::default();
+    let p = flag_menu(&ctx(&world, &texts, &catalog), (4, 4));
+    let panels = vec![p.clone()];
+    let target = crate::ui::smart_cursor_target(&Context::Flag((4, 4)), &panels).expect("a target");
+    let first = p
+        .widgets
+        .iter()
+        .find_map(|w| match w {
+            Widget::Button {
+                at,
+                rect,
+                size,
+                action: Action::StartRoad((4, 4)),
+                ..
+            } => {
+                let [w, h] = size.unwrap_or([rect[2] as f32, rect[3] as f32]);
+                Some([p.at[0] + at[0] + w / 2.0, p.at[1] + at[1] + h / 2.0])
+            }
+            _ => None,
+        })
+        .expect("create a street");
+    assert_eq!(target, first);
+    assert_eq!(
+        crate::ui::smart_cursor_target(&Context::Ship(0), &panels),
+        None
+    );
 }

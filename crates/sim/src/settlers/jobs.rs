@@ -2,7 +2,7 @@
 
 use super::{
     carried_health, LeavingStep, Settler, SettlerJob, BACK_LEG_HOLD, BACK_LEG_HOLD_STANDING,
-    DYING_UPDATES, OFF_ROADS,
+    DYING_UPDATES, OFF_ROADS, OUT_LEG_ENDS_IN_T,
 };
 use crate::grid::direction::FLAG_DIRECTION;
 use crate::grid::Point;
@@ -44,11 +44,16 @@ impl World {
             SettlerJob::Worker { target, work } => {
                 let work = self.work(settler, target, work, number);
                 settler.job = SettlerJob::Worker { target, work };
+                // MIL-CON-5.2b: a catapult's cycle is its operator's, so it runs
+                // in his update, in the settlers' order.
+                if self.target_building(target).is_some() {
+                    self.update_catapult(target.at);
+                }
                 true
             }
             SettlerJob::Home { target } => self.goes_home(settler, target, arrived),
-            SettlerJob::ToMilitary { target, health } => {
-                // T51: one `evict` left on his walk out finds his target gone
+            SettlerJob::ToMilitary { target, health, .. } => {
+                // TRN-FREE T51: one `evict` left on his walk out finds his target gone
                 // on the warehouse's flag, before any arrival there.
                 if self.target_building(target).is_none()
                     && !self.walking_out(&settler.walker, target)
@@ -94,7 +99,75 @@ impl World {
                 self.released_carrier(settler, carrier, step);
                 true
             }
+            SettlerJob::Placed {
+                target,
+                health,
+                step,
+            } => {
+                self.placed_job(settler, number, target, health, step, arrived);
+                true
+            }
         }
+    }
+
+    /// CAM-1.3: a settler a script put into its building walks out to the
+    /// flag, stands there for the tick he arrived in, walks back in, and takes
+    /// up his place as one arriving does. A military building with more of them
+    /// than places turns away each one reaching the flag while it has too many,
+    /// so the first made goes home from there (TRN-FREE-6.4a).
+    fn placed_job(
+        &mut self,
+        settler: &mut Settler,
+        id: usize,
+        target: Target,
+        health: Option<u32>,
+        step: super::PlacedStep,
+        arrived: bool,
+    ) {
+        use super::PlacedStep;
+        let flag = self.flag_of(target.at);
+        let next = match step {
+            PlacedStep::Ready => {
+                settler.walker.walk([flag]);
+                PlacedStep::Out
+            }
+            PlacedStep::Out if arrived => {
+                let surplus = health.is_some()
+                    && self.military.get(&target.at).is_some_and(|m| {
+                        let limit = self
+                            .target_building(target)
+                            .map_or(0, |b| self.building_types[&b.building_type].soldier_limit);
+                        m.soldiers.len() > limit as usize
+                    });
+                if surplus {
+                    if let Some(m) = self.military.get_mut(&target.at) {
+                        m.soldiers.retain(|&s| s != id);
+                    }
+                    self.start_leaving(settler);
+                    return;
+                }
+                PlacedStep::Flag
+            }
+            PlacedStep::Flag => {
+                settler.walker.walk([target.at]);
+                PlacedStep::Back
+            }
+            PlacedStep::Back if arrived => {
+                match health {
+                    Some(health) => self.soldier_arrived(settler, id, target, health),
+                    None => {
+                        self.goes_to_building(settler, target, true);
+                    }
+                }
+                return;
+            }
+            PlacedStep::Out | PlacedStep::Back => step,
+        };
+        settler.job = SettlerJob::Placed {
+            target,
+            health,
+            step: next,
+        };
     }
 
     /// On the way to a construction site as its builder or leveller. False when he
@@ -110,7 +183,7 @@ impl World {
         // TRN-FREE-6.4a: a builder still on his walk out of the warehouse walks
         // on; he finds the site gone in the update that walk ends on the
         // warehouse's flag (A), and goes home from A as a reinforcement does
-        // (T51).
+        // (TRN-FREE T51).
         if !alive && builder {
             if self.walking_out(&settler.walker, target) {
                 return true;
@@ -204,14 +277,14 @@ impl World {
         }
         // TRN-FREE-6.3: every work routine checks, when the walk to its
         // building has ended, that the worker stands on the building's field
-        // (entered, its door field included); otherwise he goes home at once
-        // from where he stands (6.4). 6.3a Worker: the building keeps him as
-        // its worker on the way until his object goes, then its 101-tick timer
-        // asks again.
+        // (entered, its door field included); otherwise he goes home from
+        // where he stands, by the steps of 6.4a with T the tick his walk ended
+        // (TRN-FREE T79). 6.3a Worker: the building keeps him as its worker on the way
+        // until his object goes, then its 101-tick timer asks again.
         let at = settler.walker.at;
         if at != target.at && at != self.door_field(target.at) {
             self.linked_home.insert(settler.number, target);
-            self.plan_home(settler);
+            self.start_leaving(settler);
             return true;
         }
         let index = self.terrain.index(target.at);
@@ -328,10 +401,14 @@ impl World {
             LeavingStep::Through { walk, home } => {
                 settler.job = self.leaves_through(settler.walker.at, walk, home, at, stand, health);
             }
+            LeavingStep::Back { walk } => settler.job = self.leaves_back(walk, stand, health),
             LeavingStep::Out { .. } => {
                 // TRN-FREE T33: the approach walk's out leg goes on to its end,
                 // then the walk back (the approach's back leg) from there.
                 if settler.timer == 0 {
+                    // TRN-FREE T82: an out leg that ended in T itself turns
+                    // from the tick after: one more tick on the far point.
+                    let late = u32::from(at == OUT_LEG_ENDS_IN_T);
                     if let Some(s) = stand {
                         let steps = self.leaving_steps(settler, s);
                         settler.timer = movement::lattice_walk_ticks(
@@ -339,8 +416,9 @@ impl World {
                             self.settings.settler_speed,
                             s,
                             &steps,
-                        );
+                        ) + late;
                     }
+                    let at = if late == 1 { self.tick } else { at };
                     settler.job = SettlerJob::Leaving {
                         step: LeavingStep::Finish,
                         at,
@@ -353,7 +431,7 @@ impl World {
                 // TRN-FREE T47 (TRN-FREE-6.4b, the back leg): held until the
                 // walk's arrival tick A, which then counts as the step's start.
                 if settler.timer == 0 {
-                    // T65: ending in T itself, from the tick after.
+                    // TRN-FREE T65: ending in T itself, from the tick after.
                     let late = u64::from(at == BACK_LEG_HOLD_STANDING);
                     settler.job = SettlerJob::Leaving {
                         step,
@@ -383,7 +461,7 @@ impl World {
             }
             LeavingStep::Wait if settler.walker.next.is_some() => {}
             LeavingStep::Wait => {
-                // (a): the fine walk back to its field's point (T24), nothing
+                // (a): the fine walk back to its field's point (TRN-FREE T24), nothing
                 // to walk on the point.
                 let walk = stand.map(|s| (s, self.leaving_steps(settler, s)));
                 let stand = match walk {
@@ -425,7 +503,7 @@ impl World {
             LeavingStep::ToFlag if settler.walker.is_walking() => {}
             // At the walk's end it chooses again from the flag, in this tick; a
             // way into the warehouse there is ordered in the arrival tick and
-            // moves from the next, with no standing tick (T32: 6.4c (1)'s
+            // moves from the next, with no standing tick (TRN-FREE T32: 6.4c (1)'s
             // belongs to a home search started on the flag).
             LeavingStep::ToFlag => self.chooses_again(settler, health),
         }
@@ -433,13 +511,35 @@ impl World {
 
     /// A removed site's builder in his work walk, or on the line home from its
     /// end: his job after this tick's step (TRN-FREE-6.4b).
-    ///
-    /// His work action runs on until the walk replaces it, its time counted down
-    /// before the job as in any tick. The work walk goes on every tick to its
-    /// position. In the tick he reaches it the line to his field's point is
-    /// ordered at progress 0, and the home search follows in the tick after the
-    /// line's arrival. A work walk that ends in the removal tick T itself orders
-    /// the line in T + 1 only, so he moves from T + 2.
+    fn leaves_back(
+        &self,
+        mut walk: movement::LatticeWalk,
+        stand: Option<Point>,
+        health: Option<u32>,
+    ) -> SettlerJob {
+        // His work action runs on until the walk replaces it, its time counted down
+        // before the job as in any tick. The work walk goes on every tick to its
+        // position. In the tick he reaches it the line to his field's point is
+        // ordered at progress 0, and the home search follows in the tick after the
+        // line's arrival. A work walk that ends in the removal tick T itself orders
+        // the line in T + 1 only, so he moves from T + 2.
+        // TRN-FREE-6.4b (T77): an outdoor worker on his fine walk back walks on
+        // to its end, his field's point (A); then (b) with nothing to walk, from
+        // A.
+        walk.advance(&self.terrain, self.settings.settler_speed);
+        let (step, stand) = if walk.is_done(&self.terrain) {
+            (LeavingStep::Finish, None)
+        } else {
+            (LeavingStep::Back { walk }, stand)
+        };
+        SettlerJob::Leaving {
+            step,
+            at: self.tick,
+            stand,
+            health,
+        }
+    }
+
     fn leaves_through(
         &self,
         field: Point,

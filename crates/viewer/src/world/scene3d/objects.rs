@@ -1,7 +1,18 @@
 //! Buildings, deposits and decorations where the 3D view draws them, with
 //! their models and looks (GFX-VIEW-4.3 to 4.5, GFX-OBJ-1, 2).
 
-use super::*;
+use super::{buoy_points, decoration_field, growth_scale, root_width_growth, HouseSlots};
+use crate::extend::{self, ReplacedFigure, ReplacedObject, ReplacedTree, TreeGrowth};
+use crate::render::models3d;
+use crate::render::world3d;
+use crate::render::world3d::{ground_height, Frame, WATER_LEVEL};
+use crate::world::carry;
+use crate::world::decor::{self, Box3};
+use s2_assets::model_tables::ModelTables;
+use s2_sim::grid::Point;
+use s2_sim::map::state;
+use s2_sim::{DepositState, World};
+use std::collections::{HashMap, HashSet};
 
 /// What the view needs from the rule set to pick models: the graphics
 /// name of each building type (`bp_setGfxName`) and of each deposit type
@@ -17,6 +28,11 @@ pub struct Lookup {
     /// animal kinds (`an_setGfxName`).
     pub goods: HashMap<u32, String>,
     pub animals: HashMap<u32, String>,
+    /// The animal kinds drawn as a project's figure, by kind id (a project
+    /// names a kind by the rules name, `an_setName`).
+    pub replaced_animals: HashMap<u32, &'static ReplacedFigure>,
+    /// The ships' figure, if a project gave one.
+    pub replaced_ship: Option<&'static ReplacedFigure>,
     /// Doodad types: their graphics name and whether roads remove them.
     pub doodads: HashMap<u32, (String, bool)>,
     /// A job's tool by their names: the first good of the job's cost list that
@@ -24,12 +40,12 @@ pub struct Lookup {
     pub tool_names: HashMap<String, String>,
     /// The deposit types drawn with a project's tree model, by
     /// type id (a look names its kind by the rules name, `dp_setName`).
-    pub replaced_trees: HashMap<u32, crate::extend::ReplacedTree>,
+    pub replaced_trees: HashMap<u32, ReplacedTree>,
     /// The deposit types (not trees) and doodad types drawn with
     /// a project's model, by type id (a look names its kind by the rules
     /// name, `dp_setName` or `dd_setName`).
-    pub object_deposits: HashMap<u32, crate::extend::ReplacedObject>,
-    pub object_doodads: HashMap<u32, crate::extend::ReplacedObject>,
+    pub object_deposits: HashMap<u32, ReplacedObject>,
+    pub object_doodads: HashMap<u32, ReplacedObject>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -49,7 +65,7 @@ impl Lookup {
             .iter()
             .filter_map(|job| {
                 let costs = job.costs.iter().filter_map(|a| name(a.good));
-                let tool = crate::world::carry::tool_of(costs, |n| tables.item(n).is_some())?;
+                let tool = carry::tool_of(costs, |n| tables.item(n).is_some())?;
                 Some((job.name.clone()?, tool.to_owned()))
             })
             .collect();
@@ -61,7 +77,7 @@ impl Lookup {
         // A type with a replaced model takes its entry.
         buildings.extend(models3d::project::look_gfx_names(
             rules.buildings.iter().map(|b| (b.id, b.name.as_deref())),
-            crate::extend::replaced_buildings(),
+            extend::replaced_buildings(),
         ));
         Self {
             buildings,
@@ -101,6 +117,12 @@ impl Lookup {
                 .iter()
                 .filter_map(|a| Some((a.id, a.gfx_name.clone()?)))
                 .collect(),
+            replaced_animals: rules
+                .animals
+                .iter()
+                .filter_map(|a| Some((a.id, extend::replaced_animal_of(a.name.as_deref()?)?)))
+                .collect(),
+            replaced_ship: extend::replaced_ship(),
             doodads: rules
                 .doodads
                 .iter()
@@ -116,15 +138,15 @@ impl Lookup {
             tool_names,
             replaced_trees: replaced_trees_by_kind(
                 rules.deposits.iter().map(|d| (d.id, d.name.as_deref())),
-                crate::extend::replaced_trees(),
+                extend::replaced_trees(),
             ),
             object_deposits: replaced_objects_by_kind(
                 rules.deposits.iter().map(|d| (d.id, d.name.as_deref())),
-                crate::extend::replaced_objects(),
+                extend::replaced_objects(),
             ),
             object_doodads: replaced_objects_by_kind(
                 rules.doodads.iter().map(|d| (d.id, d.name.as_deref())),
-                crate::extend::replaced_objects(),
+                extend::replaced_objects(),
             ),
         }
     }
@@ -134,8 +156,8 @@ impl Lookup {
 /// (the last look of a name wins; every type of that name takes it).
 pub fn replaced_objects_by_kind<'a>(
     kinds: impl IntoIterator<Item = (u32, Option<&'a str>)>,
-    looks: &[crate::extend::ReplacedObject],
-) -> HashMap<u32, crate::extend::ReplacedObject> {
+    looks: &[ReplacedObject],
+) -> HashMap<u32, ReplacedObject> {
     if looks.is_empty() {
         return HashMap::new();
     }
@@ -153,8 +175,8 @@ pub fn replaced_objects_by_kind<'a>(
 /// `tree` (the last look of a name wins).
 pub fn replaced_trees_by_kind<'a>(
     kinds: impl IntoIterator<Item = (u32, Option<&'a str>)>,
-    looks: &[crate::extend::ReplacedTree],
-) -> HashMap<u32, crate::extend::ReplacedTree> {
+    looks: &[ReplacedTree],
+) -> HashMap<u32, ReplacedTree> {
     kinds
         .into_iter()
         .filter_map(|(id, name)| {
@@ -185,6 +207,9 @@ pub enum Kind {
     Collapse,
     /// A ruin's model (0) and its ground decal (GFX-OBJ-8.7 5, 1).
     Ruin,
+    /// A project tree's stump while the tree falls, lies and sinks (the
+    /// tree's deposit type).
+    Stump,
 }
 
 /// One model standing on the map.
@@ -262,7 +287,7 @@ pub struct Scenery<'a> {
     pub doodads: &'a [(u32, (u32, u32))],
     /// The house boxes by building model file (the `House` mesh of its
     /// `...LOD0` file, else of the file), game frame (GFX-OBJ-8.1a).
-    pub house_boxes: Option<&'a HashMap<String, crate::world::decor::Box3>>,
+    pub house_boxes: Option<&'a HashMap<String, Box3>>,
     /// The elements by name, where they are many and asked for often.
     pub by_name: Option<&'a HashMap<String, usize>>,
     /// What the loaded file gave the view, in its order (GFX-OBJ-1.4).
@@ -494,7 +519,6 @@ pub fn deposit_size(world: &World, kind: u32, state: DepositState, look: &Deposi
 /// colour) and the deposits at their sample (TRN-FREE-5.1) with their
 /// growth (GFX-ANIM-3.8b: height s, width min(3 s, 1)). The view
 /// re-places growing trees every few ticks, not every frame.
-#[expect(clippy::too_many_lines)]
 pub fn objects(
     world: &World,
     lookup: &Lookup,
@@ -508,7 +532,6 @@ pub fn objects(
     if poses.is_empty() {
         load_poses(world, lookup, scenery, poses);
     }
-    let on_ground = |x: f32, z: f32| [x, ground_height(world.terrain(), x, z), z];
     let afresh;
     let slots = match scenery.house_slots {
         Some(slots) => slots,
@@ -517,7 +540,43 @@ pub fn objects(
             &afresh
         }
     };
-    let plain = |key, file: String, at, heading, scale, family, player| Placed {
+    collapsing_houses(&mut out, world, lookup, tables, slots);
+    ruins(&mut out, world, lookup, tables);
+    for building in world.buildings() {
+        building_objects(&mut out, world, lookup, tables, scenery, slots, building);
+    }
+    road_flags(&mut out, world, scenery, frame, poses);
+    waterway_buoys(&mut out, world, frame);
+    if borders {
+        border_markers(&mut out, world, frame);
+    }
+    deposits(&mut out, world, lookup, scenery, frame, poses);
+    // The map's doodads: those in `scenery.doodads` (the view asks for the few
+    // that changed by `some_doodads`).
+    if !scenery.doodads.is_empty() {
+        out.extend(
+            scenery
+                .doodads
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &d)| doodad(world, lookup, scenery, frame, i as u32, d, poses)),
+        );
+    }
+    signs(&mut out, world, lookup, scenery, frame, poses);
+    out
+}
+
+/// A model placed as it is: white, lit, every part, not tilted or sunk.
+pub(crate) fn plain(
+    key: (Kind, Point, u32),
+    file: String,
+    at: [f32; 3],
+    heading: f32,
+    scale: [f32; 3],
+    family: models3d::Family,
+    player: [f32; 3],
+) -> Placed {
+    Placed {
         key,
         file,
         units_per_metre: models3d::DEFAULT_SCALE,
@@ -535,12 +594,26 @@ pub fn objects(
         plane_of: None,
         parts: Parts::All,
         sink: None,
-    };
-    // GFX-OBJ-8.7 (1), (2): a finished building that left the world
-    // collapses: its house stays, in its slot's column, without its ground
-    // decal, status icon and flags, and sinks by H x c^2 (the base the
-    // ground at its field now, read again each time; H where the model is
-    // loaded) until its clock c reaches 1 and its slot is freed.
+    }
+}
+
+/// A point on the ground at (x, z).
+fn on_ground(world: &World, x: f32, z: f32) -> [f32; 3] {
+    [x, ground_height(world.terrain(), x, z), z]
+}
+
+/// A finished building that left the world collapses: its house stays, in its
+/// slot's column, without its ground decal, status icon and flags, and sinks
+/// by H x c^2 (the base the ground at its field now, read again each time; H
+/// where the model is loaded) until its clock c reaches 1 and its slot is
+/// freed (GFX-OBJ-8.7 (1), (2)).
+fn collapsing_houses(
+    out: &mut Vec<Placed>,
+    world: &World,
+    lookup: &Lookup,
+    tables: &ModelTables,
+    slots: &HouseSlots,
+) {
     for (house, offset, c) in slots.collapsing() {
         let Some(gfx) = lookup.buildings.get(&house.building_type) else {
             continue;
@@ -552,7 +625,7 @@ pub fn objects(
         let Some(mesh) = entry.mesh.as_ref() else {
             continue;
         };
-        let at = crate::render::world3d::building_position(world.terrain(), house.at.0, house.at.1);
+        let at = world3d::building_position(world.terrain(), house.at.0, house.at.1);
         let mut placed = plain(
             (Kind::Collapse, house.at, house.serial),
             mesh.clone(),
@@ -567,15 +640,17 @@ pub fn objects(
         placed.sink = Some(c);
         out.push(placed);
     }
-    // GFX-OBJ-8.7 (5): a ruin while its remains burn: the model of its
-    // remains for the tribe of the building it was (`<tribe>_<remains>`),
-    // at its own entry's heading (the loader's -30 degrees, as every
-    // building), on that building's field, lying on a copy of the type's
-    // ground decal draped as the building's (2.3). It is drawn in the site
-    // frame's pass (2.6a: per-vertex light x texel, no colour map, no light
-    // map, opaque; every piece: `extra[3]` 2 = 1 + a whole frame). No
-    // flames. A ruin of a game saved before it knew its building (snapshot
-    // 72) is not drawn.
+}
+
+/// A ruin while its remains burn: the model of its remains for the tribe of the
+/// building it was (`<tribe>_<remains>`), at its own entry's heading (the
+/// loader's -30 degrees, as every building), on that building's field, lying on
+/// a copy of the type's ground decal draped as the building's (2.3). It is
+/// drawn in the site frame's pass (2.6a: per-vertex light x texel, no colour
+/// map, no light map, opaque; every piece: `extra[3]` 2 = 1 + a whole frame).
+/// No flames. A ruin of a game saved before it knew its building (snapshot 72)
+/// is not drawn (GFX-OBJ-8.7 (5)).
+fn ruins(out: &mut Vec<Placed>, world: &World, lookup: &Lookup, tables: &ModelTables) {
     for ruin in world.ruins() {
         let Some(building_type) = ruin.building_type else {
             continue;
@@ -588,7 +663,7 @@ pub fn objects(
         else {
             continue;
         };
-        let at = crate::render::world3d::building_position(world.terrain(), ruin.at.0, ruin.at.1);
+        let at = world3d::building_position(world.terrain(), ruin.at.0, ruin.at.1);
         let model = lookup
             .ruins
             .get(&building_type)
@@ -621,176 +696,200 @@ pub fn objects(
             out.push(decal);
         }
     }
-    for building in world.buildings() {
-        let Some(gfx) = lookup.buildings.get(&building.building_type) else {
-            continue;
-        };
-        let tribe = world.tribe(building.owner);
-        let Some(entry) = tables.building(&models3d::building_entry(tribe, gfx)) else {
-            continue;
-        };
-        let file = if building.under_construction {
-            entry.frame.as_ref().or(entry.mesh.as_ref())
-        } else {
-            entry.mesh.as_ref()
-        };
-        let Some(file) = file else { continue };
-        // GFX-VIEW-4.3a, c: turned so the door faces the flag, at the
-        // height of the field's own sample.
-        let at = crate::render::world3d::building_position(
-            world.terrain(),
-            building.at.0,
-            building.at.1,
-        );
-        let heading = (entry.heading as f32).to_radians();
-        // GFX-OBJ-2.6b: beside the site model the house itself, its ground
-        // decal (2.3) from the start, its walls cut by a plane that rises
-        // with the main progress m (`extra[1]`; the height is set where the
-        // model is loaded), not drawn while m is 0. m is the logic value of
-        // the tick (not interpolated between ticks).
-        let site = world
-            .site(building.at)
-            .filter(|_| building.under_construction);
-        if building.under_construction && entry.frame.is_some() {
-            if let (Some(mesh), Some(site)) = (entry.mesh.as_ref(), site) {
-                let (_, main) = site.progress();
-                let mut house = plain(
-                    (Kind::Building, building.at, building.serial * 2),
-                    mesh.clone(),
-                    at,
-                    heading,
-                    [1.0; 3],
-                    models3d::Family::House,
-                    models3d::player_colour(building.owner),
-                );
-                // GFX-OBJ-2.2a (6): the rising house takes the building's
-                // column.
-                house.extra = [slots.offset(building.serial), main, 1.0, 0.0];
-                out.push(house);
-            }
+}
+
+/// A building's models: the site's frame model until finished, then its
+/// house (GFX-VIEW-4.3, 4.4), every building turned by its type's heading,
+/// -30 degrees, at its field's own sample height; the rising house beside a
+/// site, the new house and site during an upgrade, and the military flags.
+fn building_objects(
+    out: &mut Vec<Placed>,
+    world: &World,
+    lookup: &Lookup,
+    tables: &ModelTables,
+    scenery: &Scenery,
+    slots: &HouseSlots,
+    building: &s2_sim::Building,
+) {
+    let Some(gfx) = lookup.buildings.get(&building.building_type) else {
+        return;
+    };
+    let tribe = world.tribe(building.owner);
+    let Some(entry) = tables.building(&models3d::building_entry(tribe, gfx)) else {
+        return;
+    };
+    let file = if building.under_construction {
+        entry.frame.as_ref().or(entry.mesh.as_ref())
+    } else {
+        entry.mesh.as_ref()
+    };
+    let Some(file) = file else { return };
+    // GFX-VIEW-4.3a, c: turned so the door faces the flag, at the
+    // height of the field's own sample.
+    let at = world3d::building_position(world.terrain(), building.at.0, building.at.1);
+    let heading = (entry.heading as f32).to_radians();
+    // GFX-OBJ-2.6b: beside the site model the house itself, its ground
+    // decal (2.3) from the start, its walls cut by a plane that rises
+    // with the main progress m (`extra[1]`; the height is set where the
+    // model is loaded), not drawn while m is 0. m is the logic value of
+    // the tick (not interpolated between ticks).
+    let site = world
+        .site(building.at)
+        .filter(|_| building.under_construction);
+    if building.under_construction && entry.frame.is_some() {
+        if let (Some(mesh), Some(site)) = (entry.mesh.as_ref(), site) {
+            let (_, main) = site.progress();
+            let mut house = plain(
+                (Kind::Building, building.at, building.serial * 2),
+                mesh.clone(),
+                at,
+                heading,
+                [1.0; 3],
+                models3d::Family::House,
+                models3d::player_colour(building.owner),
+            );
+            // GFX-OBJ-2.2a (6): the rising house takes the building's
+            // column.
+            house.extra = [slots.offset(building.serial), main, 1.0, 0.0];
+            out.push(house);
         }
-        let mut placed = plain(
-            (
-                Kind::Building,
-                building.at,
-                building.serial * 2 + u32::from(building.under_construction),
-            ),
-            file.clone(),
-            at,
-            heading,
-            [1.0; 3],
-            models3d::Family::House,
-            models3d::player_colour(building.owner),
-        );
-        // GFX-OBJ-2.2, 2.2a: the column of the colour map, the building's
-        // slot mod 8. A site's frame model (drawn with the house's family,
-        // its frame pass) reads no column (2.2a (6), 2.6a: the shader's
-        // frame pass samples no colour map), so it has none here.
-        placed.extra[0] = if building.under_construction && entry.frame.is_some() {
-            0.0
-        } else {
-            slots.offset(building.serial)
-        };
-        // GFX-OBJ-2.6a: the site model's pieces go up with the frame
-        // progress f: `extra[3]` = 1 + f; the stage needs the model's piece
-        // count and is taken where the model is loaded.
-        if let (Some(site), Some(_)) = (site, entry.frame.as_ref()) {
-            placed.extra[3] = 1.0 + site.progress().0;
+    }
+    let mut placed = plain(
+        (
+            Kind::Building,
+            building.at,
+            building.serial * 2 + u32::from(building.under_construction),
+        ),
+        file.clone(),
+        at,
+        heading,
+        [1.0; 3],
+        models3d::Family::House,
+        models3d::player_colour(building.owner),
+    );
+    // GFX-OBJ-2.2, 2.2a: the column of the colour map, the building's
+    // slot mod 8. A site's frame model (drawn with the house's family,
+    // its frame pass) reads no column (2.2a (6), 2.6a: the shader's
+    // frame pass samples no colour map), so it has none here.
+    placed.extra[0] = if building.under_construction && entry.frame.is_some() {
+        0.0
+    } else {
+        slots.offset(building.serial)
+    };
+    // GFX-OBJ-2.6a: the site model's pieces go up with the frame
+    // progress f: `extra[3]` = 1 + f; the stage needs the model's piece
+    // count and is taken where the model is loaded.
+    if let (Some(site), Some(_)) = (site, entry.frame.as_ref()) {
+        placed.extra[3] = 1.0 + site.progress().0;
+    }
+    // GFX-OBJ-8.4: during an upgrade the old house shows only above
+    // the plane, the new house only below it, the new type's site
+    // model around both; u is the upgrade site's main progress.
+    let upgrade = world
+        .upgrading(building.at)
+        .filter(|_| !building.under_construction)
+        .and_then(|next| Some((lookup.buildings.get(&next)?, world.site(building.at)?)))
+        .and_then(|(gfx, site)| {
+            let to = tables.building(&models3d::building_entry(tribe, gfx))?;
+            Some((to, site.progress().1))
+        });
+    if let Some((to, u)) = upgrade {
+        placed.extra[1] = u;
+        placed.extra[2] = 2.0;
+        placed.plane_of = to.mesh.clone();
+        if let Some(mesh) = to.mesh.as_ref() {
+            let mut house = plain(
+                (Kind::Building, building.at, building.serial * 2 + 1),
+                mesh.clone(),
+                at,
+                heading,
+                [1.0; 3],
+                models3d::Family::House,
+                models3d::player_colour(building.owner),
+            );
+            house.extra = [placed.extra[0], u, 1.0, 0.0];
+            out.push(house);
         }
-        // GFX-OBJ-8.4: during an upgrade the old house shows only above
-        // the plane, the new house only below it, the new type's site
-        // model around both; u is the upgrade site's main progress.
-        let upgrade = world
-            .upgrading(building.at)
-            .filter(|_| !building.under_construction)
-            .and_then(|next| Some((lookup.buildings.get(&next)?, world.site(building.at)?)))
-            .and_then(|(gfx, site)| {
-                let to = tables.building(&models3d::building_entry(tribe, gfx))?;
-                Some((to, site.progress().1))
-            });
-        if let Some((to, u)) = upgrade {
-            placed.extra[1] = u;
-            placed.extra[2] = 2.0;
-            placed.plane_of = to.mesh.clone();
-            if let Some(mesh) = to.mesh.as_ref() {
-                let mut house = plain(
-                    (Kind::Building, building.at, building.serial * 2 + 1),
-                    mesh.clone(),
-                    at,
-                    heading,
-                    [1.0; 3],
-                    models3d::Family::House,
-                    models3d::player_colour(building.owner),
-                );
-                house.extra = [placed.extra[0], u, 1.0, 0.0];
-                out.push(house);
-            }
-            if let Some(frame_file) = to.frame.as_ref() {
-                out.push(plain(
-                    (Kind::Building, building.at, u32::MAX - building.serial),
-                    frame_file.clone(),
-                    at,
-                    heading,
-                    [1.0; 3],
-                    models3d::Family::House,
-                    models3d::player_colour(building.owner),
-                ));
-            }
+        if let Some(frame_file) = to.frame.as_ref() {
+            out.push(plain(
+                (Kind::Building, building.at, u32::MAX - building.serial),
+                frame_file.clone(),
+                at,
+                heading,
+                [1.0; 3],
+                models3d::Family::House,
+                models3d::player_colour(building.owner),
+            ));
         }
-        out.push(placed);
-        // GFX-OBJ-8.1, 8.2: the soldier flag of a finished military
-        // building or headquarters at the house's front right corner,
-        // the border flag of an occupied military building at its front
-        // left; both turned by 90 degrees in the building's frame.
-        let military = world
-            .military_at(building.at)
-            .filter(|_| !building.under_construction);
-        let kind = world.building_type(building.building_type);
-        let headquarters = kind.is_some_and(|k| k.warehouse);
-        let holds_soldiers = kind.is_some_and(|k| k.soldier_limit >= 1);
-        let house_box = entry
-            .mesh
-            .as_ref()
-            .and_then(|m| scenery.house_boxes?.get(m));
-        if let (Some(m), Some(house_box)) = (military, house_box) {
-            if headquarters || holds_soldiers {
-                let flag_at =
-                    |local| crate::world::decor::building_to_world(entry.heading as f32, at, local);
-                let flag_heading =
-                    (crate::world::decor::FLAG_TURN + entry.heading as f32).to_radians();
-                let shown = crate::world::decor::soldier_flag_meshes(
-                    world.present_soldiers(building.at),
-                    headquarters,
-                );
-                let mut soldier = plain(
-                    (Kind::MilitaryFlag, building.at, building.serial * 2),
-                    crate::world::decor::SOLDIER_FLAG.to_owned(),
-                    flag_at(crate::world::decor::soldier_flag_local(house_box)),
+    }
+    out.push(placed);
+    military_flags(out, world, scenery, building, entry, at);
+}
+
+/// The soldier flag of a finished military building or headquarters at the
+/// house's front right corner, the border flag of an occupied military building
+/// at its front left; both turned by 90 degrees in the building's frame
+/// (GFX-OBJ-8.1, 8.2).
+fn military_flags(
+    out: &mut Vec<Placed>,
+    world: &World,
+    scenery: &Scenery,
+    building: &s2_sim::Building,
+    entry: &s2_assets::model_tables::BuildingModel,
+    at: [f32; 3],
+) {
+    let military = world
+        .military_at(building.at)
+        .filter(|_| !building.under_construction);
+    let kind = world.building_type(building.building_type);
+    let headquarters = kind.is_some_and(|k| k.warehouse);
+    let holds_soldiers = kind.is_some_and(|k| k.soldier_limit >= 1);
+    let house_box = entry
+        .mesh
+        .as_ref()
+        .and_then(|m| scenery.house_boxes?.get(m));
+    if let (Some(m), Some(house_box)) = (military, house_box) {
+        if headquarters || holds_soldiers {
+            let flag_at = |local| decor::building_to_world(entry.heading as f32, at, local);
+            let flag_heading = (decor::FLAG_TURN + entry.heading as f32).to_radians();
+            let shown =
+                decor::soldier_flag_meshes(world.present_soldiers(building.at), headquarters);
+            let mut soldier = plain(
+                (Kind::MilitaryFlag, building.at, building.serial * 2),
+                decor::SOLDIER_FLAG.to_owned(),
+                flag_at(decor::soldier_flag_local(house_box)),
+                flag_heading,
+                [1.0; 3],
+                models3d::Family::Flag,
+                models3d::player_colour(building.owner),
+            );
+            soldier.pieces = Some(shown as u32);
+            out.push(soldier);
+            if !headquarters && m.applied {
+                let mut border = plain(
+                    (Kind::MilitaryFlag, building.at, building.serial * 2 + 1),
+                    decor::BORDER_FLAG.to_owned(),
+                    flag_at(decor::border_flag_local(house_box)),
                     flag_heading,
                     [1.0; 3],
                     models3d::Family::Flag,
                     models3d::player_colour(building.owner),
                 );
-                soldier.pieces = Some(shown as u32);
-                out.push(soldier);
-                if !headquarters && m.applied {
-                    let mut border = plain(
-                        (Kind::MilitaryFlag, building.at, building.serial * 2 + 1),
-                        crate::world::decor::BORDER_FLAG.to_owned(),
-                        flag_at(crate::world::decor::border_flag_local(house_box)),
-                        flag_heading,
-                        [1.0; 3],
-                        models3d::Family::Flag,
-                        models3d::player_colour(building.owner),
-                    );
-                    border.extra[1] =
-                        crate::world::decor::border_flag_row(m.enemy_distance) as f32 / 3.0;
-                    out.push(border);
-                }
+                border.extra[1] = decor::border_flag_row(m.enemy_distance) as f32 / 3.0;
+                out.push(border);
             }
         }
     }
-    // GFX-OBJ-1.5: the road flag is the element z_flag_00.
+}
+
+/// The flags, each the element z_flag_00 (GFX-OBJ-1.5).
+fn road_flags(
+    out: &mut Vec<Placed>,
+    world: &World,
+    scenery: &Scenery,
+    frame: &Frame,
+    poses: &mut Poses,
+) {
     let flag = scenery.element("z_flag_00");
     for (field, player) in world.flags() {
         let key = (Kind::Flag, field, 0);
@@ -807,7 +906,11 @@ pub fn objects(
                     [x, element_height(world, e, x, z), z],
                 )
             }
-            None => (models3d::FLAG.to_owned(), (0.0, [1.0; 3]), on_ground(x, z)),
+            None => (
+                models3d::FLAG.to_owned(),
+                (0.0, [1.0; 3]),
+                on_ground(world, x, z),
+            ),
         };
         out.push(plain(
             key,
@@ -819,8 +922,11 @@ pub fn objects(
             models3d::player_colour(player),
         ));
     }
-    // GFX-OBJ-6.2b: a waterway is drawn as buoys only (`street_buoy.GR2`,
-    // a lit rigid mesh, not turned).
+}
+
+/// A waterway is drawn as buoys only (`street_buoy.GR2`, a lit rigid mesh, not
+/// turned) (GFX-OBJ-6.2b).
+fn waterway_buoys(out: &mut Vec<Placed>, world: &World, frame: &Frame) {
     for (n, road) in world.roads().filter(|r| r.water).enumerate() {
         let points: Vec<[f32; 2]> = road.path.iter().map(|p| frame.field_xz(p.0, p.1)).collect();
         for (i, p) in buoy_points(&points, WATER_LEVEL).into_iter().enumerate() {
@@ -837,34 +943,47 @@ pub fn objects(
             out.push(buoy);
         }
     }
-    if borders {
-        for field in world.terrain().fields() {
-            if !world.terrain().has(field, state::BORDER) {
-                continue;
-            }
-            let Some(owner) = world.field_owner(field) else {
-                continue;
-            };
-            let water = world.terrain().has(field, state::WATER);
-            let [x, z] = frame.field_xz(field.0, field.1);
-            let (file, at) = if water {
-                (models3d::BORDER_BUOY, [x, WATER_LEVEL, z])
-            } else {
-                (models3d::BORDER_STONE, on_ground(x, z))
-            };
-            out.push(plain(
-                (Kind::Border, field, u32::from(water)),
-                file.into(),
-                at,
-                0.0,
-                [1.0; 3],
-                models3d::Family::Border,
-                models3d::player_colour(owner),
-            ));
+}
+
+/// The border markers, a stone on land at the ground, a buoy on water at the
+/// surface, in the owner's colour (TER-7).
+fn border_markers(out: &mut Vec<Placed>, world: &World, frame: &Frame) {
+    for field in world.terrain().fields() {
+        if !world.terrain().has(field, state::BORDER) {
+            continue;
         }
+        let Some(owner) = world.field_owner(field) else {
+            continue;
+        };
+        let water = world.terrain().has(field, state::WATER);
+        let [x, z] = frame.field_xz(field.0, field.1);
+        let (file, at) = if water {
+            (models3d::BORDER_BUOY, [x, WATER_LEVEL, z])
+        } else {
+            (models3d::BORDER_STONE, on_ground(world, x, z))
+        };
+        out.push(plain(
+            (Kind::Border, field, u32::from(water)),
+            file.into(),
+            at,
+            0.0,
+            [1.0; 3],
+            models3d::Family::Border,
+            models3d::player_colour(owner),
+        ));
     }
-    // GFX-OBJ-1.3: deposits by their element; GFX-ANIM-3.8b growth times
-    // the element's random size.
+}
+
+/// The deposits by their element (GFX-OBJ-1.3), their growth times the
+/// element's random size (GFX-ANIM-3.8b).
+fn deposits(
+    out: &mut Vec<Placed>,
+    world: &World,
+    lookup: &Lookup,
+    scenery: &Scenery,
+    frame: &Frame,
+    poses: &mut Poses,
+) {
     for (field, deposit) in world.deposits() {
         let Some(look) = lookup.deposits.get(&deposit.kind) else {
             continue;
@@ -909,7 +1028,7 @@ pub fn objects(
             continue;
         }
         let growth = match tree_look.map(|t| t.growth) {
-            Some(crate::extend::TreeGrowth::RootWidth) => root_width_growth(size),
+            Some(TreeGrowth::RootWidth) => root_width_growth(size),
             _ => growth_scale(size),
         };
         // GFX-OBJ-1.4, GFX-OBJ T33: its fine position (TRN-FREE-5.4; a map's or
@@ -920,7 +1039,7 @@ pub fn objects(
                 let (x, z) = (x + e.offset[0], z + e.offset[1]);
                 [x, element_height(world, e, x, z), z]
             }
-            None => on_ground(x, z),
+            None => on_ground(world, x, z),
         };
         let mut placed = plain(
             key,
@@ -936,18 +1055,17 @@ pub fn objects(
             .is_none_or(|e| e.shadow_cast);
         out.push(placed);
     }
-    // The map's doodads: those in `scenery.doodads` (the view asks for the few
-    // that changed by `some_doodads`).
-    if !scenery.doodads.is_empty() {
-        out.extend(
-            scenery
-                .doodads
-                .iter()
-                .enumerate()
-                .filter_map(|(i, &d)| doodad(world, lookup, scenery, frame, i as u32, d, poses)),
-        );
-    }
-    // ECO-SPC-3.2: the geologists' signs, as doodads on their field's sample.
+}
+
+/// The geologists' signs, as doodads on their field's sample (ECO-SPC-3.2).
+fn signs(
+    out: &mut Vec<Placed>,
+    world: &World,
+    lookup: &Lookup,
+    scenery: &Scenery,
+    frame: &Frame,
+    poses: &mut Poses,
+) {
     for (field, sign) in world.signs() {
         let Some(e) = lookup
             .doodads
@@ -966,7 +1084,6 @@ pub fn objects(
         let (file, family) = object_look(lookup, sign.doodad, e);
         out.push(plain(key, file, at, yaw, scale, family, [0.0; 3]));
     }
-    out
 }
 
 /// The doodad number `i` of the map, placed: by its element (GFX-OBJ-1.3), on
@@ -1061,22 +1178,24 @@ pub fn some_doodads(
         .collect()
 }
 
-/// GFX-OBJ-1.4: the instances of a map or save as it is loaded, each drawing
-/// its four numbers in the order the view learns of them: a save's road flags
-/// (player 0 to 7, each in its list order); the file's deposits in its list
-/// order; the doodads, list 1, 2, 3, each by id (a doodad whose type names no
-/// element makes none); then what the game made, in the order it made it: the
-/// flags in the order they were placed (a new game's headquarters flags), then
-/// the deposits that were not in the file (field by field, a stand-in for their
-/// making order) and the geologists' signs. Instances that are not drawn now (a
-/// doodad under a road, a map tree already felled when the view starts) draw
-/// too. Returns the instances in that order.
+/// The instances of a map or save as it is loaded, in the order the view learns
+/// of them, each drawing its four numbers (GFX-OBJ-1.4).
 pub(crate) fn load_poses(
     world: &World,
     lookup: &Lookup,
     scenery: &Scenery,
     poses: &mut Poses,
 ) -> Vec<InstanceKey> {
+    // GFX-OBJ-1.4: the instances of a map or save as it is loaded, each drawing
+    // its four numbers in the order the view learns of them: a save's road flags
+    // (player 0 to 7, each in its list order); the file's deposits in its list
+    // order; the doodads, list 1, 2, 3, each by id (a doodad whose type names no
+    // element makes none); then what the game made, in the order it made it: the
+    // flags in the order they were placed (a new game's headquarters flags), then
+    // the deposits that were not in the file (field by field, a stand-in for their
+    // making order) and the geologists' signs. Instances that are not drawn now (a
+    // doodad under a road, a map tree already felled when the view starts) draw
+    // too. Returns the instances in that order.
     let load = scenery.load;
     let mut order: Vec<InstanceKey> = Vec::new();
     let mut pose = |key: InstanceKey, e: &s2_assets::landscape::LandscapeElement| {

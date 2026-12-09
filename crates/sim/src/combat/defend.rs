@@ -142,9 +142,20 @@ impl World {
             return;
         }
         // Released while out, his fight over, he has no link left and goes to a
-        // warehouse (MIL-SOL-4.4).
+        // warehouse (MIL-SOL-4.4). An interceptor goes by the whole of going
+        // home: the steps before the search, then the search (MIL-ATK-4.4 T56,
+        // TRN-FREE-6.4a).
         if !self.linked_to_home(home, number) {
-            self.plan_home_excluding(settler, None);
+            if d.intercept && step == DefendStep::Waiting {
+                // MIL-ATK T57: the end of his defense wait takes the return to
+                // his building for one update, which does nothing without a
+                // home; the next update finds him without a link.
+                settler.job = d.alone_at(DefendStep::Back);
+            } else if d.intercept {
+                self.start_leaving(settler);
+            } else {
+                self.plan_home_excluding(settler, None);
+            }
             return;
         }
         // Held inside, the pair broken, he simply stays idle. Outside he goes back
@@ -264,7 +275,14 @@ impl World {
     fn defender_walks_home(&mut self, settler: &mut Settler, d: Defender) {
         let home = d.me.home;
         if !self.linked_to_home(home, d.me.number) {
-            self.plan_home_excluding(settler, None);
+            // MIL-ATK T57: an interceptor standing in his return with no home
+            // goes by the whole of going home, as one whose home went while
+            // he fought (MIL-ATK T56).
+            if d.intercept && !settler.walker.is_walking() {
+                self.start_leaving(settler);
+            } else {
+                self.plan_home_excluding(settler, None);
+            }
             return;
         }
         if settler.walker.is_walking() {

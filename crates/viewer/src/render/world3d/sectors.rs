@@ -229,23 +229,26 @@ impl SectorTree {
         }
     }
 
-    /// GFX-VIEW-1.5: one drawn frame's list of sectors, from the root, with P =
-    /// eye + 0.7 (target - eye), the view's far distance and where a box lies
-    /// against the view's planes. A node outside a plane is skipped (1), so is
-    /// one too far away: P outside its box and the squared distance from P to
-    /// its centre above (far + its longest side)^2 (2). An inner node then
-    /// takes its nearest child (the smallest squared distance from P to the
-    /// child's box centre, a later child only when strictly smaller) and keeps
-    /// it (3). A leaf is appended; an inner node wholly in view appends its
-    /// whole subtree, each node below in the order of the child it kept (5);
-    /// one across a plane visits its children (4), both in the order [`ORDER`]
-    /// of the nearest child.
+    /// One drawn frame's list of sectors: the quadtree walked from the root,
+    /// nearest child first, leaving out what is outside the view or too far from P
+    /// = eye + 0.7 (target - eye) (GFX-VIEW-1.5).
     pub fn walk(
         &mut self,
         p: [f32; 3],
         far: f32,
         seen: &dyn Fn(&Bounds) -> Seen,
     ) -> Vec<(u32, u32)> {
+        // GFX-VIEW-1.5: one drawn frame's list of sectors, from the root, with P =
+        // eye + 0.7 (target - eye), the view's far distance and where a box lies
+        // against the view's planes. A node outside a plane is skipped (1), so is
+        // one too far away: P outside its box and the squared distance from P to
+        // its centre above (far + its longest side)^2 (2). An inner node then
+        // takes its nearest child (the smallest squared distance from P to the
+        // child's box centre, a later child only when strictly smaller) and keeps
+        // it (3). A leaf is appended; an inner node wholly in view appends its
+        // whole subtree, each node below in the order of the child it kept (5);
+        // one across a plane visits its children (4), both in the order `ORDER`
+        // of the nearest child.
         let mut list = Vec::new();
         if !self.nodes.is_empty() {
             self.visit(0, p, far, seen, &mut list);
@@ -323,23 +326,9 @@ impl SectorTree {
         }
     }
 
-    /// GFX-VIEW-1.5 (Q-202 a): the field under a ray (game frame, unit
-    /// direction, length 1000) over the sectors of `list` in turn: a sector
-    /// only when the ray meets its box; in it the cells row by row (y from
-    /// top to bottom, x from left to right; ours: the cells whose corners
-    /// lie in its field range), the first triangle of a cell before the
-    /// second. An even row's cell (x, y) has the triangles (x, y) (x + 1, y)
-    /// (x, y + 1) and (x + 1, y) (x + 1, y + 1) (x, y + 1); an odd row's (x,
-    /// y) (x + 1, y + 1) (x, y + 1) and (x, y) (x + 1, y) (x + 1, y + 1),
-    /// over the field points. The cells are those whose top-left point lies in
-    /// the sector's inclusive range and on the map, so a cell starting on a
-    /// shared column or row is tested in both sectors, and a cell on the map's
-    /// last column or row has corners past the map ([`field_point`]). The first
-    /// triangle hit ends the search; the field is its corner nearest the hit
-    /// point (the first when strictly nearer than both others, else the second
-    /// when strictly nearer than both others, else the third); a corner past
-    /// the map picks nothing (ours: the spec names no field there). None when
-    /// nothing is hit.
+    /// The field under a ray (game frame, unit direction, length 1000), searched
+    /// sector by sector in the order of `list`; None when nothing is hit (GFX-
+    /// VIEW-1.5).
     pub fn pick(
         &self,
         heights: &impl Heights,
@@ -347,6 +336,23 @@ impl SectorTree {
         origin: [f32; 3],
         direction: [f32; 3],
     ) -> Option<(u32, u32)> {
+        // GFX-VIEW-1.5 (Q-202 a): the field under a ray (game frame, unit
+        // direction, length 1000) over the sectors of `list` in turn: a sector
+        // only when the ray meets its box; in it the cells row by row (y from
+        // top to bottom, x from left to right; ours: the cells whose corners
+        // lie in its field range), the first triangle of a cell before the
+        // second. An even row's cell (x, y) has the triangles (x, y) (x + 1, y)
+        // (x, y + 1) and (x + 1, y) (x + 1, y + 1) (x, y + 1); an odd row's (x,
+        // y) (x + 1, y + 1) (x, y + 1) and (x, y) (x + 1, y) (x + 1, y + 1),
+        // over the field points. The cells are those whose top-left point lies in
+        // the sector's inclusive range and on the map, so a cell starting on a
+        // shared column or row is tested in both sectors, and a cell on the map's
+        // last column or row has corners past the map (`field_point`). The first
+        // triangle hit ends the search; the field is its corner nearest the hit
+        // point (the first when strictly nearer than both others, else the second
+        // when strictly nearer than both others, else the third); a corner past
+        // the map picks nothing (ours: the spec names no field there). None when
+        // nothing is hit.
         for &(sx, sy) in list {
             let Some(bounds) = self.leaf_bounds(sx, sy) else {
                 continue;

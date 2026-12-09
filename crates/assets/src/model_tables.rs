@@ -443,7 +443,7 @@ mod tests {
 	<Building name="Roman_RuinSmall01" mesh="data\buildings\ruin.gr2"/>
 </Buildings>"#;
 
-    // spec: GFX-OBJ-1.1, GFX-VIEW-4.4
+    // spec: GFX-OBJ-1.1, GFX-VIEW-4.4, GFX-ANIM-6.4
     #[test]
     fn building_entries() {
         let mut tables = ModelTables::default();

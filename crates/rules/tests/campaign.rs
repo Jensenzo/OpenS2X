@@ -1,5 +1,5 @@
 //! `specs/CAM-campaign-missions.md` on the shipped campaign and tutorial
-//! maps: T1, T2 and the scripts of tutorials 3 and 4 (CAM-5.1). Skipped
+//! maps: CAM T1, T2 and the scripts of tutorials 3 and 4 (CAM-5.1). Skipped
 //! (passes) when `S2_GAME_DIR` is not set.
 
 use std::path::PathBuf;
@@ -78,7 +78,7 @@ fn campaign01_briefing_soldiers_and_locks() {
     while world.tick() < 260 {
         let e = step(&mut world, &script);
         if world.tick() == 1 {
-            // T1: 40 privates more than the start stock, ten types locked.
+            // CAM T1: 40 privates more than the start stock, ten types locked.
             // ECO-HQ-2.2 (R13): one of them stands outside on (33, 34), the
             // headquarters' soldier, the rest in stock.
             assert_eq!(world.stock_soldiers(hq)[0], soldiers + 39);
@@ -97,7 +97,7 @@ fn campaign01_briefing_soldiers_and_locks() {
         }
         if !e.is_empty() && book.is_empty() {
             book = e;
-            // T1: the 26th second, the ten ticks 250 to 259.
+            // CAM T1: the 26th second, the ten ticks 250 to 259.
             assert_eq!(world.tick(), 251);
         }
     }
@@ -122,13 +122,17 @@ fn tutorial_scripts_build_their_scenes() {
     for result in world.last_results() {
         assert_eq!(result.outcome, Ok(()), "{:?}", result.command);
     }
-    // CAM-5.1: a guard house with a sergeant-rank soldier, a watchtower,
-    // the enemy's barracks.
-    assert_eq!(world.garrison((51, 36)).len(), 1);
+    // CAM-5.1: a guard house with sergeant-rank soldiers, a watchtower,
+    // the enemy's barracks. CAM-1.3 (T23a): three soldiers each, listed from
+    // the start; they walk out to the flag and back in first.
+    assert_eq!(world.garrison((51, 36)).len(), 3);
     assert!(world.building_at((51, 38)).is_some());
     assert_eq!(world.building_at((55, 29)).unwrap().owner, PlayerId(1));
-    // MIL-ATK-1.3: the lesson's attack target is occupied, so a click on it
-    // opens the attack dialog.
+    // MIL-ATK-1.3: the lesson's attack target is occupied once they are in
+    // (tick 49), so a click on it opens the attack dialog.
+    while world.tick() < 49 {
+        step(&mut world, &script);
+    }
     assert!(world.military_at((55, 29)).is_some_and(|m| m.applied));
     assert!(!world.garrison((55, 29)).is_empty());
 
@@ -345,4 +349,36 @@ fn every_shipped_mission_script_runs_in_the_sandbox() {
         }
     }
     assert!(ran >= 10, "{ran} scripts");
+}
+
+/// CAM-4.1: the shipped missions are `campaign01` to `campaign10`; each map
+/// file's stem is `campaign%02d` and its map name the same.
+// spec: CAM-4.1
+#[test]
+fn the_ten_missions_are_campaign01_to_campaign10() {
+    let Some((dir, _)) = install() else {
+        return;
+    };
+    let folder = s2_rules::resolve(dir.root(), r"data\maps\campaignMaps").unwrap();
+    let mut stems: Vec<String> = std::fs::read_dir(&folder)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("s2m")))
+        .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    stems.sort();
+    let expected: Vec<String> = (1..=10).map(|n| format!("campaign{n:02}")).collect();
+    assert_eq!(stems, expected);
+    for stem in &stems {
+        let file = folder.join(format!("{stem}.s2m"));
+        let data = std::fs::read(&file).unwrap();
+        let data = if rc00::is_wrapped(&data) {
+            rc00::decode(file.to_str().unwrap(), &data).unwrap()
+        } else {
+            data
+        };
+        let map = s2m::parse(&data).unwrap();
+        assert_eq!(map.info.name, *stem, "{stem}");
+    }
 }

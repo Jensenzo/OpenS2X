@@ -53,6 +53,21 @@ fn the_profiles_are_those_of_the_script() {
     assert!(strong.coin_arrangement && strong.catapults && strong.intercepting == 0.5);
 }
 
+// MIL-ATK-7.4: the three profiles' attack strength and intercepting factor
+// as the AI script sets them.
+// spec: MIL-ATK-7.4, AI-MIL-2.1
+#[test]
+fn the_profiles_attack_strength_and_intercepting() {
+    let Some((_, config, _)) = game() else {
+        return;
+    };
+    for (profile, attack, intercepting) in [(1, 0.51, 0.5), (2, 0.75, 1.0), (3, 1.0, 0.5)] {
+        let p = config.profile(profile).unwrap();
+        assert_eq!(p.attack_strength, attack, "profile {profile}");
+        assert_eq!(p.intercepting, intercepting, "profile {profile}");
+    }
+}
+
 // AI-1.3: the weights come from the building and good scripts.
 #[test]
 fn the_script_weights_are_read() {
@@ -236,7 +251,7 @@ fn a_missing_recording_table_skips() {
 // game counter k (the trace tick k + 1) in the tick P + 3 + n of its
 // 50-tick step P. All ten sites are checked whole: the fourth, the woodcutter
 // of the wood need (AI-CON-2.5, AI-CON T25), on (142, 56) by the border factor
-// of the ring at distance 2 (AI-CON-6.4, AI-CON T27); the fifth by T34; the
+// of the ring at distance 2 (AI-CON-6.4, T27); the fifth by T34; the
 // tenth, the smithy of the sword need, in the home cell made first (AI-CON-3.3:
 // the cells in list order).
 // spec: AI-CON-5.2, AI-CON-5.3a, AI-CON-5.4 (AI-CON T21), AI-CON-1.1a (AI-CON T23), AI-CON-7.3
@@ -1144,13 +1159,13 @@ fn trn_free_t26_a_carrier_in_a_site_walks_free_to_the_older_flag() {
 // optimizer's task after every run from counter 993 to 6000 equals the
 // original's (the two-player recording's ai_route table: cursor, k, i, t, w and
 // X's count and last entry): the costs of c are stored costs, shared with the
-// ware order matching and kept until a ware renumbering (T37: r = 10 at 2140,
+// ware order matching and kept until a ware renumbering (AI-CON T37: r = 10 at 2140,
 // stored by the site's ware orders), the route variant's walk path counts with
-// its road length L (T36: L 20 >= r 14 at 1622, no road), the direct variant
+// its road length L (AI-CON T36: L 20 >= r 14 at 1622, no road), the direct variant
 // keeps only its last Fn, and the route variant's flag list is searched from
-// S's flag (T40: at 2621 Fn (139, 48), X two entries), and the storage choice
+// S's flag (AI-CON T40: at 2621 Fn (139, 48), X two entries), and the storage choice
 // fills the store too (TRN-CARRY T26: the stored 40 at 3509), and a guard house
-// being upgraded counts as unfinished for its partner (T44: at 5840 k = 1 is
+// being upgraded counts as unfinished for its partner (AI-CON T44: at 5840 k = 1 is
 // done, the cursor goes on to 90301).
 // spec: AI-CON-8.3 (T36, T37, T40, T44), TRN-CARRY-5.3a (TRN-CARRY T26), ECO-REQ-5.3, ECO-REQ-5.5, TRN-CARRY-5.2
 #[test]
@@ -1873,10 +1888,10 @@ fn trn_road_t25_a_carrier_with_a_ware_walks_on_through_the_split() {
 // counter table) through counter 5999, the table's end: every object, record
 // and number the game takes, including a smaller stone pile's new deposit
 // (89900 -> 90524 at counter 3589, its stone 90525 at 3593), the records of the
-// computer player's own sites, numbered by the placement (T13: building 90590,
+// computer player's own sites, numbered by the placement (SIM-START T13: building 90590,
 // its records 90591 and 90592 at counter 4334; before, they came one counter
 // late at 818, 2703, 3198, 3443 and 4334), the remains of the hut torn down at
-// 4791 (plank 90644, ruin 90645) and the next hunter's order (T42), the
+// 4791 (plank 90644, ruin 90645) and the next hunter's order (AI-CON T42), the
 // castle's helper and plank of 5225 (TRN-CARRY-4.2a), the soldier of 5502 and
 // the guard house's upgrade request and leveller of 5582 (AI-MIL-4.5a), the
 // woodcutter's remains of 5816 (AI-CON-9.2) and the guard house site of 5898.

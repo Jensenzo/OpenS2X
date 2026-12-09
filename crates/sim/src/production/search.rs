@@ -48,7 +48,10 @@ impl World {
     fn target_search(&mut self, at: Point) {
         let building = *self.building_at(at).expect("a building");
         let kind = &self.building_types[&building.building_type];
-        if self.targets.contains_key(&at) {
+        // ECO-OUT-2.6: a building with a reservation does not search, the new
+        // deposit of a planting under way included (ECO-FOOD-3.3).
+        let planting = |d: &Deposit| d.reserved_by.is_some_and(|t| t.at == at);
+        if self.targets.contains_key(&at) || self.deposits.values().any(planting) {
             return;
         }
         let Some(product) = kind.product else { return };
@@ -302,6 +305,14 @@ impl World {
             },
         };
         let reserved_by = self.target_of(at);
+        // ECO-OUT-2.6, ECO-FOOD-3.3: a building holds one reservation; the
+        // new deposit takes the place of the one it had, which is free again
+        // (its lifetime runs on) and is searched for anew after the planting.
+        if let Some(old) = self.targets.remove(&at) {
+            if let Some(deposit) = self.deposits.get_mut(&old) {
+                deposit.reserved_by = None;
+            }
+        }
         // TRN-FREE-5.4, ECO-OUT-4.5a: every deposit made in a game draws its
         // lattice direction `draw mod 6`, after the spot and kind draws; a
         // kind with the random offset stands one lattice step that way.

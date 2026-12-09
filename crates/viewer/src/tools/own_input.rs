@@ -2,10 +2,10 @@
 //! (`scripts/own-input.sh`): Windows keeps one clock for the time since the
 //! last keyboard or mouse input, and the viewer resets it itself twice: a
 //! display wake (a pointer move of 0, `play::display`) and its window
-//! opening (on 27 Nov 2026 the last input a guard read lay within 3 s of a
-//! play test's "Creating new window", and the board took it for a person's).
-//! The line is written before the input, so the guards and the task board
-//! take that input for a job's.
+//! opening (the last input a guard reads can lie within 3 s of a play test's
+//! "Creating new window", and it would be taken for a person's). The line is
+//! written before the input, so the guards and the task board take that
+//! input for a job's.
 //!
 //! Only a viewer started by one of our scripts writes: they pass the record
 //! as `S2_OWN_INPUT_LOG` (through WSLENV, `own_input_export`). A viewer

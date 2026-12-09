@@ -70,6 +70,13 @@ AI-construction (AI-CON-1.8).
 
 ### AI-MIL-2 Military settings (every 53 ticks; only once the player has a building)
 
+- **AI-MIL-2.0 Only with a castle or storehouse (2026-12-03, E-ai-108: code reading, recording,
+  experiment build; high).** Each run first asks whether any of the player's cells holds a
+  warehouse that is not a harbour: the castle or a storehouse. The castle counts here: it has no
+  soldier limit, so the computer player files it with the storehouses, not with the military
+  buildings. With none, the whole run is skipped: no attack strength, no intercepting setting, no
+  countdown step, no allocation change, no defense type (2.1 to 2.3 keep their last values). A
+  harbour alone does not count. Test T44.
 - **AI-MIL-2.1** Attack strength = the profile's attack strength and the
   intercepting (defend outside) setting = the profile's intercepting factor
   (`MIL-attack-combat.md` MIL-ATK-7.4), set every run. Confidence: high.
@@ -348,6 +355,14 @@ AI-construction (AI-CON-1.8).
   trunc(5.97) = 5), need 4, count min(8, avail 10) = 8. T33 is unchanged by it (def 2: x = 2.26, want
   2, need 2, count min(4, 3) = 3; with def 3, the soldier list of E-ai-078, x = 3.39, want 3, need 3
   <= 3, count 3 as well).
+  **The want in single precision (2026-12-07, E-ai-113: code reading and an experiment build; high).**
+  x and the want are computed as everywhere in the logic (`ECO-time-units.md` ECO-TIME-5.1): every
+  step rounded to float32, in this order: r = strength(owner) / max(1, strength(us)) (float32,
+  capped at 5), t = setting x 0.5 + 1, x = (r x def) x t, then x + 0.5 (Normal, Aggressive) or
+  x x 1.5, then + 0.5 (Safe), each a float32 result, and only then the truncation. A wider type
+  with one rounding at the end gives a different want where x lies within a rounding step of a
+  half: r = 7 / 5 = 1.4 is 1.39999998 in float32; with def 2 and setting 0.5, r x def x 1.25 is
+  3.49999994 in double precision (want 3) but rounds to **3.5** in float32 (want 4). Test T45.
   **"The soldiers present" (2026-11-21 day, E-ai-077: the war recording, its heap dump and an
   experiment build; high for the measured case):** def counts, besides the soldiers inside, a
   soldier of the building's list who is on his step in from the building's flag (the last walk of
@@ -585,6 +600,8 @@ AI-construction (AI-CON-1.8).
 | T41 | AI-MIL-6.2 (the worker in): E-trace-050 (the game of E-trace-041), player 1, the weapons check of counter 12 614; one smithy (120, 206), productivity 0.9499999, both its needs with a production, smithy limit 4, need stage 4, 1 230.8 s since t0 with k = 2 | the smith: working to 12 549, at the door 12 559, at the flag 12 599, half-way back (progress 0.45) at 12 609 | no sword need: the check ends there (the need count stays 128 through 12 620). Taking the smithy as ready while he walks makes a sword need at 12 614. Experiment build (with `AI-construction.md` T118): Paradise settlers / buildings / generator 12 930 / 14 390 / 14 337 -> 14 210 / 14 740 / 14 414; the_others, the four-player game, the war, Hard 150 000 (to 63 000) and Weak (to 60 000) unchanged |
 | T42 | 6.2 (E-ai-106): E-trace-038 (catapult game), player 5's check of counter 32 785: S = 1107, 21 soldiers in stock, one smithy 19137 (86, 37) of productivity 0.4, two sword needs with a cell (18470, 24490) | the check | trunc(1107 / 48) = 23, 23 / 2 = 11 <= 21: no need (the next object number, 34 259, is taken in 32 789 by something else). Dividing by the one smithy gives 23 > 21 and a need: the game differs from 33 170 instead of 36 120 |
 | T43 | 5.5 (whose attackers; E-ai-107): E-trace-044 (four players), player 1's target since its attack of counter 30 121 is (52, 24); its soldier is gone, player 3's soldiers attack the same building since 31 393 | player 1's attack passes up to counter 32 685 | it waits: no attack in 32 685. Counting only its own soldiers ends the target one pass earlier and attacks (52, 24) in 32 685 with soldier 22132: the game differs from 32 686 instead of 35 310 |
+| T44 | 2.0 (E-ai-108): E-trace-044 (four players), player 2 loses its castle (52, 24) at counter 34 969 and its last storehouse (44, 16) at 37 699; its allocation would shrink in the run of 39 792 (medium 0.262, no soldiers in stock: near 0.875 -> 0.699) | player 2's settings runs after 37 699 | nothing changes: its tower (57, 21) keeps wanting 5 soldiers, no request is cancelled; a new soldier request for that tower is filed at 40 179. With the change, a request goes, the queue is three shorter and player 3's castle sends its carrier 25279 out three ticks early (39 819 against 39 822). Experiment build: four players 39 820 / 40 650 / 39 915 -> 40 240 / 41 760 / 40 225 |
+| T45 | 5.4 the want in float32 (E-ai-113): Keyhole (MP_4P_Fight, players 1 to 3 Hard, start resources Low; the recording E-trace-056), player 2's attack run of counter 17 937 against player 1's building on (58, 36) (taken from player 2 at about 14 100): strengths in the ratio 7 : 5 (r = 1.4, float32 1.39999998), def 2, player 1's defend-outside setting 0.5, C = 0, mode Normal, 3 soldiers available | the want and the decision | float32: x = 3.5, want trunc(3.5 + 0.5) = 4, need 4 > 3: **no attack** (recorded: no attack draws in counter 17 937, and the game equal on). In double precision x = 3.49999994, want 3, need 3: three soldiers sent and three draws taken, the generator first differs at trace tick 17 938 (experiment build: with the rule Keyhole's generator and buildings equal to 30 000) |
 
 ## Evidence
 
@@ -621,6 +638,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-077, E-trace-019 | recording, heap dump, saves, experiment build | (session 2026-11-21 day): R6's settlers, stocks and heap dump 14000 (player 2's territory records), the Keyhole fight saves' player military records | 5.4 def counts a soldier on his step in (T33) |
 | E-ai-078 | code reading | (session 2026-11-21 pm) | 5.4 def: the soldier list's size; the presence test of the other rules (Q-1076) |
 | E-ai-085, E-trace-019 | code reading, recording, experiment build | (session 2026-11-23): the attack execution's want per mode; R6's settlers around counter 17937 | 5.4 the want (T34) |
+| E-ai-113, E-trace-056 | code reading, recording, experiment build | (session 2026-12-07 points6): the want's FPU sequence (division, the setting term, two products, + 0.5, the truncation) under the single-precision mode; Keyhole's generator rows at counter 17 937 | 5.4 the want in float32 (T45) |
 | E-ai-086, E-trace-019 | code reading, recording, experiment build | (session 2026-11-23 b): the Safe stock test's comparison; def as the whole list on the current rules; R6 around counters 17942 and 19224 | 5.4 def restated (T35, T36), T8 restated (Q-1082, Q-1085) |
 | E-ai-088, E-trace-019 | code reading, recording, heap dumps, experiment build | (session 2026-11-25 a): the target selection's two score reads (the enemy's map, then the player's own); player 3's run of counter 24 342 and its cells' counters and map values | AI-MIL-5.2 'the second score is the attacker's own' (T37) |
 | E-ai-093, E-trace-019 | code reading, recording, experiment build | (session 2026-11-26 b, written 2026-11-27): the stock read of the soldier count; the war's stocks table at counters 27 000 .. 27 030 | 'soldiers in stock' (T38) |
@@ -631,6 +649,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-103 | code reading | (2026-12-02): the coins check calls the weapons check's two readiness tests | 6.3 |
 | E-ai-106, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the weapons check and the count it divides by (the sum over the cells of their needs of the good); objects table at 32 779 .. 32 799 | 6.2 (T42) |
 | E-ai-107, E-trace-044 | code reading, recording, experiment build | (session 2026-12-04 points): the attack pass's first test (the target's whole attacker list); soldier 22132 at 32 619 .. 32 779 | 5.5 (T43) |
+| E-ai-108, E-trace-044 | code reading, recording, experiment build | (session 2026-12-04 points, second start): the settings run's first test (a cell's warehouse list not empty) and how the castle, storehouses and harbours are filed; player 2's soldier requests 37 159 .. 40 179 | 2.0 (T44) |
 
 ## Open questions
 

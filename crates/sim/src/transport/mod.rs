@@ -44,9 +44,6 @@ const TRAFFIC_PERIOD: u32 = 6000;
 /// A road asks for a donkey when its average traffic exceeds this
 /// (TRN-CARRY-6.2).
 const DONKEY_THRESHOLD: f32 = 130.0;
-/// TRN-CARRY-5.2: road length is kept in twelfths so that `1 / f` is whole for
-/// every slope factor (1.0, 0.8, 0.6, 0.4 give 12, 15, 20, 30).
-const LENGTH_SCALE: u32 = 12;
 
 /// A ware in the world.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,7 +200,7 @@ pub enum CarrierTask {
     },
     /// TRN-CARRY-1.4: out of its warehouse with `stand` (it stands one
     /// tick on the flag it comes out to, ECO-WORK-3.8d), then on its way
-    /// over the roads to its road's flag, or with the walk on (T24) to its
+    /// over the roads to its road's flag, or with the walk on (TRN-CARRY T24) to its
     /// idle field, `flag`; then idle.
     Arrive {
         /// The flag or idle field it walks to.
@@ -254,7 +251,7 @@ pub enum CarrierTask {
 /// route is searched as the roads are now (TRN-CARRY-5.3) and stored. A
 /// player's store is emptied only by a renumbering of its ware networks
 /// (SIM-START-4.3 b, c), one made by a computer player's command at once,
-/// inside its think (T68). Users: the ware order matching (ECO-REQ-5.3) and
+/// inside its think (TRN-CARRY T68). Users: the ware order matching (ECO-REQ-5.3) and
 /// the computer player's route optimizer (AI-CON-8.3 b, c), to which the
 /// world lends it ([`World::step_then`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -328,6 +325,31 @@ impl RouteStore {
             })
     }
 
+    /// A cost stored before a load, of network `kind` (0 all roads, 1 ware,
+    /// 2 land): it stands over one asked while the game was rebuilt
+    /// (FMT-SAV-3.9).
+    pub(crate) fn preset(
+        &mut self,
+        player: PlayerId,
+        kind: u8,
+        a: Point,
+        b: Point,
+        cost: Option<u32>,
+    ) {
+        let store = match kind {
+            0 => &mut self.all_roads,
+            1 => &mut self.ware,
+            2 => &mut self.land,
+            _ => return,
+        };
+        if a != b {
+            store
+                .entry(player)
+                .or_default()
+                .insert((a.min(b), a.max(b)), cost);
+        }
+    }
+
     /// SIM-START-4.3 a, c: a land renumbering empties the player's store.
     pub(crate) fn empty_land(&mut self, player: PlayerId) {
         self.land.remove(&player);
@@ -344,7 +366,7 @@ impl RouteStore {
         *self.renumberings.entry(player).or_default() += 1;
     }
 
-    /// T68: a computer player's command, in effect in its think's view from
+    /// TRN-CARRY T68: a computer player's command, in effect in its think's view from
     /// the counts `before` to `after`, renumbered ware networks: the stores of their
     /// players, lent to the think, are emptied here and now, so that a
     /// question asked later in the think is searched afresh and stays
@@ -357,7 +379,7 @@ impl RouteStore {
         }
     }
 
-    /// T68: the world is about to take the think's commands: the stores the
+    /// TRN-CARRY T68: the world is about to take the think's commands: the stores the
     /// think emptied itself, with how often, are set aside, and their
     /// counts are again those of `before` the think.
     pub(crate) fn set_aside(&mut self, before: &BTreeMap<PlayerId, u32>) -> Aside {
@@ -369,7 +391,7 @@ impl RouteStore {
             .collect()
     }
 
-    /// T68: the commands are in effect: a player whose ware networks were
+    /// TRN-CARRY T68: the commands are in effect: a player whose ware networks were
     /// renumbered by them as often as in the think keeps the costs asked
     /// since.
     pub(crate) fn put_back(&mut self, aside: Aside) {
@@ -419,6 +441,24 @@ pub struct Carrier {
     /// Released, the exchange ware it stays bound to while it walks home
     /// (TRN-ROAD-6.3).
     pub bound: Option<usize>,
+    /// Cleared at a flag before his road was split with the new flag ahead:
+    /// that old flag, where his place keeps counting until his put-down at
+    /// the new flag (TRN-ROAD-4.2, T39).
+    pub kept_place: Option<Point>,
+    /// Cleared into the building at his far flag before his road was split
+    /// with the new flag ahead: he carries on to the new flag cleared, and no
+    /// place counts for him anywhere until his put-down there (TRN-ROAD-4.2,
+    /// TRN-ROAD T39a).
+    pub placeless: bool,
+    /// A ware at his old far flag claimed for his way back (the exchange)
+    /// when his road was split with the new flag ahead: he keeps the claim
+    /// while he walks on and loses it in the tick he arrives at the new flag
+    /// (TRN-ROAD-4.2, TRN-ROAD T39b).
+    pub split_claim: Option<usize>,
+    /// TRN-FREE-2.8: a road walk of his could not start (he was sent home
+    /// from a road he could not reach, 6.3): his next free walk crosses every
+    /// field. The end of a free walk clears it.
+    pub anywhere: bool,
 }
 
 /// A road's traffic count and donkey request (TRN-CARRY-6).
@@ -444,7 +484,7 @@ impl Traffic {
     pub fn tick(&mut self, length: u32) {
         self.ticks += 1;
         if self.ticks > TRAFFIC_PERIOD {
-            // T52: ((L x count) as a float32 + average) x 0.5, kept as a
+            // TRN-CARRY T52: ((L x count) as a float32 + average) x 0.5, kept as a
             // float32, so halves accumulate.
             let traffic = (length * self.transport_count) as f32;
             let average = (traffic + self.average()) * 0.5;
@@ -464,7 +504,7 @@ pub fn idle_field(path: &[Point]) -> Point {
 }
 
 /// The fields after `from` up to and including `to`, along `path`.
-fn along(path: &[Point], from: Point, to: Point) -> Vec<Point> {
+pub(crate) fn along(path: &[Point], from: Point, to: Point) -> Vec<Point> {
     let i = path
         .iter()
         .position(|&f| f == from)

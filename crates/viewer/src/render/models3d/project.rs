@@ -20,8 +20,25 @@
 //!   terrain as a building's ground decal and blended by its vertex alpha;
 //!   everything else is opaque.
 
-use super::*;
+use super::{
+    building_entry, decal_mesh, game_box, Family, LoadedModel, LoadedPart, Look,
+    ATTRIBUTE_BONE_INDEX, ATTRIBUTE_BONE_WEIGHT, ATTRIBUTE_UV_2, TRIBE_NAMES,
+};
+use super::{model_image, ModelLibrary};
+use crate::animation::anim;
+use crate::extend::{self, ReplacedBuilding};
+use crate::files;
+use crate::render::world3d::{self, DecalTriangle, Drape, Heights};
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use s2_assets::glb::{self, Glb};
+use s2_assets::gr2;
+use s2_assets::model_tables::ModelTables;
+use std::path::Path;
+use std::sync::Arc;
 
 /// The node tinted with the owner's colour.
 pub const TEAM_NODE: &str = "teamcolour";
@@ -405,9 +422,7 @@ pub fn image(bytes: &[u8], keep_size: bool) -> Option<Image> {
 
 /// The decal triangles (mesh frame) of a ground part with each triangle's
 /// colour (its first corner's: a face has one).
-pub fn ground_triangles(
-    part: &PartData,
-) -> (Vec<crate::render::world3d::DecalTriangle>, Vec<[f32; 4]>) {
+pub fn ground_triangles(part: &PartData) -> (Vec<DecalTriangle>, Vec<[f32; 4]>) {
     part.indices
         .as_chunks::<3>()
         .0
@@ -429,19 +444,19 @@ pub fn ground_triangles(
 /// terrain as a decal is (`world3d::drape`), its pieces in the triangle's
 /// colour, every vertex with the up normal turned with the building.
 pub fn ground_mesh(
-    heights: &impl crate::render::world3d::Heights,
-    triangles: &[crate::render::world3d::DecalTriangle],
+    heights: &impl Heights,
+    triangles: &[DecalTriangle],
     colours: &[[f32; 4]],
     to_world: Mat4,
 ) -> Mesh {
-    let mut all = crate::render::world3d::Drape::default();
+    let mut all = Drape::default();
     let mut vertex_colours = Vec::new();
     for (t, colour) in triangles.iter().zip(colours) {
         let world = t.map(|(p, uv)| {
             let w = to_world.transform_point3(Vec3::from(p));
-            (crate::render::world3d::from_bevy(w.to_array()), uv)
+            (world3d::from_bevy(w.to_array()), uv)
         });
-        let piece = crate::render::world3d::drape(heights, &[world]);
+        let piece = world3d::drape(heights, &[world]);
         let base = all.positions.len() as u32;
         vertex_colours.extend(std::iter::repeat_n(*colour, piece.positions.len()));
         all.positions.extend(piece.positions);
@@ -450,11 +465,7 @@ pub fn ground_mesh(
         all.indices.extend(piece.indices.iter().map(|i| i + base));
     }
     let up = to_world.transform_vector3(Vec3::Y).normalize();
-    let mut mesh = decal_mesh(
-        &all,
-        to_world.inverse(),
-        crate::render::world3d::from_bevy(up.to_array()),
-    );
+    let mut mesh = decal_mesh(&all, to_world.inverse(), world3d::from_bevy(up.to_array()));
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, vertex_colours);
     mesh
 }
@@ -470,7 +481,7 @@ pub fn look_gfx(building: &str) -> String {
 /// model, by type id: a type named as a replacement's `building`.
 pub fn look_gfx_names<'a>(
     types: impl IntoIterator<Item = (u32, Option<&'a str>)>,
-    looks: &[crate::extend::ReplacedBuilding],
+    looks: &[ReplacedBuilding],
 ) -> Vec<(u32, String)> {
     types
         .into_iter()
@@ -490,7 +501,7 @@ pub fn look_gfx_names<'a>(
 /// `DoorClose` and `Working` clips, the site model of the type named by
 /// `site_of` (of the same tribe), the smoke as a `Particle` event of its
 /// Working clip at the point `anchor_smoke`, the loader's heading.
-pub fn add_replaced_buildings(tables: &mut ModelTables, looks: &[crate::extend::ReplacedBuilding]) {
+pub fn add_replaced_buildings(tables: &mut ModelTables, looks: &[ReplacedBuilding]) {
     use s2_assets::model_tables::{BuildingClip, BuildingModel, DEFAULT_BUILDING_HEADING};
     for look in looks {
         for tribe in 0..TRIBE_NAMES.len() as u8 {
@@ -534,7 +545,7 @@ pub fn add_replaced_buildings(tables: &mut ModelTables, looks: &[crate::extend::
 
 /// Read a project's model file.
 pub fn read(path: &Path) -> Option<Glb> {
-    let data = crate::files::read(path).ok()?;
+    let data = files::read(path).ok()?;
     glb::load(&data)
         .map_err(|e| eprintln!("model {}: {e}", path.display()))
         .ok()
@@ -697,7 +708,7 @@ impl ModelLibrary {
             );
             return None;
         }
-        let material_images = material_images(&glb, crate::extend::keeps_images(file), images);
+        let material_images = material_images(&glb, extend::keeps_images(file), images);
         let data = textured_parts(parts(&glb, &skeleton, &bone_of), &material_images, false);
         Some(build_model(data, skeleton, file, Mat4::IDENTITY, meshes))
     }
@@ -706,12 +717,12 @@ impl ModelLibrary {
     /// once and kept, clips once per name).
     pub(crate) fn read_project_model(&self, file: &str) -> Option<Glb> {
         let root = self.root.as_ref()?;
-        let path = crate::extend::find(root, file)
+        let path = extend::find(root, file)
             .map_err(|e| eprintln!("model {e}"))
             .ok()?;
         let mut glb = read(&path)?;
         // A figure's file as its look makes it ready.
-        if let Some(look) = crate::extend::replaced_figure_of_model(file) {
+        if let Some(look) = extend::replaced_figure_of_model(file) {
             super::figure::prepare(&mut glb, look);
         }
         Some(glb)
@@ -734,6 +745,7 @@ impl ModelLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::models3d::ground_layer_bias;
 
     fn fixture() -> Glb {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/models/facets.glb");
@@ -857,7 +869,7 @@ mod tests {
         let before = tables.clone();
         add_replaced_buildings(&mut tables, &[]);
         assert_eq!(tables, before, "no look: the tables as read");
-        let mut look = crate::extend::ReplacedBuilding::new("ForesterHouse", "data/x/burner.glb");
+        let mut look = ReplacedBuilding::new("ForesterHouse", "data/x/burner.glb");
         look.site_of = Some("Lumberjack".into());
         look.smoke = Some("Smoke".into());
         add_replaced_buildings(&mut tables, &[look]);
@@ -899,10 +911,7 @@ mod tests {
                 (8, Some("WoodcutterHut")),
                 (9, None),
             ],
-            &[crate::extend::ReplacedBuilding::new(
-                "ForesterHouse",
-                "b.glb",
-            )],
+            &[ReplacedBuilding::new("ForesterHouse", "b.glb")],
         );
         assert_eq!(names, [(7, "look:ForesterHouse".to_owned())]);
         assert!(look_gfx_names([(7, Some("ForesterHouse"))], &[]).is_empty());
@@ -1093,16 +1102,15 @@ mod tests {
     fn a_missing_object_model_is_an_error() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let folders = [root.join("tests/models")];
-        let ok = crate::extend::unusable_model(&folders, &root, ["stones_1.glb", "sign_post.glb"]);
+        let ok = extend::unusable_model(&folders, &root, ["stones_1.glb", "sign_post.glb"]);
         assert_eq!(ok, Ok(()));
-        let missing =
-            crate::extend::unusable_model(&folders, &root, ["stones_1.glb", "data/no/such.glb"])
-                .expect_err("missing");
+        let missing = extend::unusable_model(&folders, &root, ["stones_1.glb", "data/no/such.glb"])
+            .expect_err("missing");
         assert!(missing.starts_with("data/no/such.glb: "), "{missing}");
-        let not_a_model = crate::extend::unusable_model(&folders, &root, ["Cargo.toml"])
-            .expect_err("not a model");
+        let not_a_model =
+            extend::unusable_model(&folders, &root, ["Cargo.toml"]).expect_err("not a model");
         assert!(not_a_model.starts_with("Cargo.toml: "), "{not_a_model}");
-        assert_eq!(crate::extend::unusable_model(&folders, &root, []), Ok(()));
+        assert_eq!(extend::unusable_model(&folders, &root, []), Ok(()));
     }
 
     // spec: none (an image kept at its size, and the image as ever: its

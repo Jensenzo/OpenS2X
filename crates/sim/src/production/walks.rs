@@ -48,6 +48,19 @@ impl World {
         to: Point,
         stop_short: usize,
     ) -> Option<Vec<Point>> {
+        self.free_walk_marked(from, to, stop_short, false)
+    }
+
+    /// [`World::free_walk`]; with `anywhere` (the mark of TRN-FREE-2.8) the
+    /// search makes no first try and every field is passable.
+    #[track_caller]
+    pub(crate) fn free_walk_marked(
+        &mut self,
+        from: Point,
+        to: Point,
+        stop_short: usize,
+        anywhere: bool,
+    ) -> Option<Vec<Point>> {
         if from == to {
             return Some(Vec::new());
         }
@@ -60,6 +73,8 @@ impl World {
             || flag_of(to) == Some(from)
         {
             vec![to]
+        } else if anywhere {
+            movement::free_walk_anywhere(&self.terrain, &mut self.rng, from, to)?.fields
         } else {
             movement::free_walk(&self.terrain, &mut self.rng, from, to)?.fields
         };

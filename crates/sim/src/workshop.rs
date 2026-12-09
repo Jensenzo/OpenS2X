@@ -531,6 +531,7 @@ mod tests {
     const HUNTER: u32 = 306;
     const CATAPULT: u32 = 307;
     const SAWMILL: u32 = 308;
+    const NO_PRODUCT: u32 = 309;
     const JOB: u32 = 20;
 
     const GRIPPER: usize = 0;
@@ -571,6 +572,7 @@ mod tests {
             kind(HUNTER, Some(HAM), 55, WorkCycle::Hunter, None),
             catapult,
             kind(SAWMILL, Some(PLANK), 333, WorkCycle::Workshop, Some(6)),
+            kind(NO_PRODUCT, None, 333, WorkCycle::Workshop, Some(6)),
         ]);
         let costs = |list: &[(u32, u32)]| GoodRules {
             costs: list.to_vec(),
@@ -842,6 +844,37 @@ mod tests {
         assert_eq!(stock(&w, at2, IRON), 0);
         assert_eq!(open(&w, at2, PLANK), plank + 1);
         assert_eq!(open(&w, at2, IRON), iron + 1);
+    }
+
+    // A workshop without a product has an empty cost list, so its worker
+    // can always produce and uses up none of the wares lying in its stock;
+    // the good he takes is "none", so he carries nothing out and rests
+    // again inside.
+    // spec: ECO-PROD-2.6, ECO-PROD-5.5, ECO-PROD-3.1
+    #[test]
+    fn a_workshop_without_a_product_takes_nothing_out() {
+        let mut w = world();
+        let at = (10, 10);
+        let id = working(&mut w, NO_PRODUCT, at);
+        w.inputs.insert(at, vec![(WOOD, 2)]);
+        let mut took = false;
+        let mut rested_after = false;
+        for _ in 0..800 {
+            w.step();
+            match work_of(&w, id) {
+                Work::Take { .. } => {
+                    took = true;
+                    assert_eq!(carrying(&w, id), None);
+                }
+                Work::Rest if took => rested_after = true,
+                Work::WaitRoom { .. } => panic!("nothing to bring out"),
+                _ => {}
+            }
+            assert!(w.settlers[id].as_ref().unwrap().walker.at == at);
+        }
+        assert!(took && rested_after);
+        assert_eq!(w.wares().count(), 0);
+        assert_eq!(stock(&w, at, WOOD), 2);
     }
 
     fn ore(w: &mut World, field: Point, good: u32, amount: u8) {
@@ -1119,7 +1152,7 @@ mod tests {
             w.step();
         }
         assert_eq!(work_of(&w, id), Work::Off);
-        // T15
+        // Switched on again, the building orders up to 6 again (ECO-PROD T15).
         w.submit(Command::ProductionToggle { player: P0, at });
         w.step();
         assert_eq!(open(&w, at, WOOD), 3);
@@ -1171,8 +1204,9 @@ mod tests {
             assert_eq!(work_of(&w, id), Work::WaitInputs, "still waiting");
         }
         // The switch takes effect at the tick boundary (as the end of the
-        // tick before): this tick's check starts the work (T11's worker in
-        // the switched-off state only returns to waiting here, T15 above).
+        // tick before): this tick's check starts the work. A worker in the
+        // switched-off state only returns to waiting here, as above
+        // (ECO-WORK T11, ECO-PROD T15).
         w.submit(Command::ProductionToggle { player: P0, at });
         w.step();
         assert_eq!(work_of(&w, id), Work::Working, "one tick after the switch");

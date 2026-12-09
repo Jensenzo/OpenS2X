@@ -114,3 +114,7 @@
 0.17.0 | `s2_viewer::Extensions::messages` with `ProjectEvent` and `Extensions::button_pictures` with `ButtonPictures` and `ButtonPicture` are gone with the rules they belonged to
 0.17.0 | An overlay that calls a `reborn` function that is gone stops the rules' load with an error naming it. A save of a project that used those rules is refused (its overlays' mark differs, and the state names the rule); every other save loads
 0.17.0 | `World::upgrade_target` and `Command::UpgradeBuilding` take a project's workshop or mine whose type has a next one (`BuildingType::upgrade_to`); without one they refuse it as before
+0.18.0 | `s2_viewer::Extensions` has a new field `interface` (a project's drawing of the original's interface, docs/extending.md "The interface"); a struct literal of it needs the field (`Vec::new()`) or `..Default::default()`
+0.18.0 | `s2_viewer::InterfaceState`, `InterfaceClaims` and `MinimapPicture` are `#[non_exhaustive]`: build one from `Default::default()` and set its fields
+0.18.0 | `s2_viewer::extend::MapThings` has a new field `hands` (where each settler holds a ware); a struct literal of it needs the field (`HashMap::new()`)
+0.18.0 | `s2_viewer::Extensions` has a new field `surface_prepass` (a project's word in the shadow-map and prepass pipelines) and `s2_viewer::RenderOptions` one, `smooth_day_light` (`false`: as before); a struct literal of them needs the field (`None`, `false`) or `..Default::default()`

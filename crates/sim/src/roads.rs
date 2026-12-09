@@ -230,6 +230,11 @@ impl World {
         let (path, _) = self.find_route(player, from, to)?;
         self.even_road(&path);
         if path.len() as u32 - 1 > 2 * grid::distance(from, to) {
+            // GFX-OBJ-1.4a: a plan refused for its length leaves no road, but
+            // its fields count as covered and take their doodads.
+            for &field in &path[1..] {
+                self.remove_doodads(field, crate::DOODADS_BY_STREET);
+            }
             return Err(Rejection::PlannedRoadTooLong);
         }
         // Made, it is evened again with the same values (3.3).
@@ -237,17 +242,19 @@ impl World {
         Ok(())
     }
 
-    /// TRN-ROAD-3.3: a land road made along `path` evens the ground along
-    /// it. Step by step in the road's order, on the heights as they are, each
-    /// step is worked from its field whose direction to the other is 2, 3 or
-    /// 4 (sample A; the other B, 4 sample steps away in direction d): with
-    /// q = (hB - hA) / 4 and v0 = hA, vk = v(k-1) + q (float32), the sample
-    /// k steps from A takes trunc(vk) and its neighbours in directions d + 2
-    /// and d - 2 trunc((v(k-1) + vk) / 2), k = 1 to 3. Next to the road's
-    /// first field (a) and to a flag that ends the step (b), the samples
-    /// next to that field are left: all three at k = 1 when it is A, the
-    /// centre at k = 3 when it is B.
+    /// A land road made along `path` evens the ground along it, step by step in the
+    /// road's order (TRN-ROAD-3.3).
     pub(crate) fn even_road(&mut self, path: &[Point]) {
+        // TRN-ROAD-3.3: a land road made along `path` evens the ground along
+        // it. Step by step in the road's order, on the heights as they are, each
+        // step is worked from its field whose direction to the other is 2, 3 or
+        // 4 (sample A; the other B, 4 sample steps away in direction d): with
+        // q = (hB - hA) / 4 and v0 = hA, vk = v(k-1) + q (float32), the sample
+        // k steps from A takes trunc(vk) and its neighbours in directions d + 2
+        // and d - 2 trunc((v(k-1) + vk) / 2), k = 1 to 3. Next to the road's
+        // first field (a) and to a flag that ends the step (b), the samples
+        // next to that field are left: all three at k = 1 when it is A, the
+        // centre at k = 3 when it is B.
         if let Some(&first) = path.first() {
             self.even_steps(path, first);
         }
@@ -511,6 +518,9 @@ impl World {
             self.streets[index] = None;
         }
         for (place, donkey) in [(road.carrier, false), (road.donkey, true)] {
+            // TRN-FREE-6.3a: a carrier the road kept while he walks home from
+            // it is a settler already; the removal only lets him go.
+            let place = place.filter(|&c| self.carriers[c].task != crate::CarrierTask::Retired);
             if let Some(carrier) = place {
                 self.retire_carrier(carrier, donkey, road.owner, &road.path);
             }
@@ -525,50 +535,18 @@ impl World {
                 .windows(2)
                 .any(|w| (w[0], w[1]) == (a, b) || (w[1], w[0]) == (a, b))
         };
-        // T47b: one on the walk home his own home search chose is cut the same
-        // way (the excess dropped at the step's end) and chooses his way home
-        // again in his arrival tick, with no standing (`SettlerJob::Home`'s
-        // arrival short of its warehouse).
-        // T54: when the step in progress is the road's last step, onto its end
-        // flag that still stands, nothing is cut: he reaches that flag as on
-        // any road walk and goes on by 6.5 (c), the excess carried. Measured
-        // for the walk home (T47b) only.
-        let ends: Vec<Point> = [road.path[0], road.path[road.path.len() - 1]]
-            .into_iter()
-            .filter(|&end| self.flag_at(end).is_some())
-            .collect();
+        // TRN-FREE-6.5 (h) (T78): a walk home is not cut here; the field it
+        // reaches decides (TRN-FREE T47b, T54, T66 are its cases).
         for settler in self.settlers.iter_mut().flatten() {
             let going_home = matches!(settler.job, crate::SettlerJob::Leaving { .. })
                 && Some(settler.profession) == builder;
-            let walking_home = matches!(settler.job, crate::SettlerJob::Home { .. });
-            if !(going_home || walking_home) || settler.player != road.owner {
+            if !going_home || settler.player != road.owner {
                 continue;
             }
             let walker = &mut settler.walker;
-            if walking_home && walker.next.is_some_and(|next| ends.contains(&next)) {
-                continue;
-            }
             if walker.next.is_some_and(|next| along(walker.at, next)) {
                 walker.path.clear();
                 walker.pauses.clear();
-                if walking_home {
-                    walker.road_to = None;
-                    walker.held = false;
-                }
-                continue;
-            }
-            // T66: a walk home ordered earlier in this tick, its first step at
-            // progress 0 and not yet moved, counts that first step as the step
-            // in progress: cut to it, he walks it and chooses home again in its
-            // arrival tick (as T47b).
-            if walking_home {
-                if let Some((at, first)) = walker.first_step() {
-                    if !ends.contains(&first) && along(at, first) {
-                        walker.path.truncate(1);
-                        walker.pauses.clear();
-                        walker.road_to = None;
-                    }
-                }
             }
         }
         self.renumber_removed(road.owner, road.carrier.is_some());
@@ -587,7 +565,9 @@ impl World {
             let member = match kind {
                 Network::Boat => true,
                 Network::Carrier => !road.water,
-                Network::Donkey => road.carrier.is_some(),
+                // SIM-START-4.3 (d): the ware network joins the roads with a
+                // carrier or a donkey.
+                Network::Donkey => road.carrier.is_some() || road.donkey.is_some(),
             };
             if !member {
                 continue;
@@ -632,7 +612,7 @@ impl World {
 
     /// SIM-START-4.3 b: the road `id` gets its carrier: where its two ends'
     /// donkey ids differ (the donkey network joins the roads that have a
-    /// carrier), the joined network takes a fresh number. A waterway's boat
+    /// carrier or a donkey), the joined network takes a fresh number. A waterway's boat
     /// carrier joins it the same way (SIM-START-4.4 e).
     pub(crate) fn renumber_carried(&mut self, id: usize) {
         let Some(road) = self.roads[id].as_ref() else {
@@ -702,7 +682,7 @@ impl World {
     /// road `id` first removes the road (its numbers of SIM-START-4.3 c:
     /// the donkey ids of both ends if it had a carrier and no donkey, then
     /// the boat and carrier ids of one end); its carrier stays with it,
-    /// unreleased. T35: its donkey is released ([`World::split_carriers`]),
+    /// unreleased. TRN-ROAD T35: its donkey is released ([`World::split_carriers`]),
     /// so the removal counts as one of a road with a carrier and no donkey.
     /// Returns the road for [`World::split_road`].
     pub(crate) fn take_split_road(&mut self, id: usize) -> Option<(usize, Road)> {
@@ -716,15 +696,20 @@ impl World {
         Some((id, road))
     }
 
-    /// TRN-ROAD-4.2, SIM-START-4.4 j: the removed road `road` (id `id`) is
-    /// made again as two roads meeting at the new flag `at`: the first half
-    /// from the old road's first flag to `at`, the second from its second
-    /// flag to `at`, each made with its join renumberings (SIM-START-4.3 a);
-    /// then the carrier goes to the half holding it, which joins the donkey
-    /// networks (4.3 b). The first half keeps the old id here. Each half's
-    /// traffic starts afresh, and the one without a carrier asks for one
-    /// (ECO-REQ-1.1).
-    pub(crate) fn split_road(&mut self, id: usize, road: Road, at: Point) {
+    /// The removed road `road` (id `id`) made again as two roads meeting at the new
+    /// flag `at`; gives the halves' paths for the evening of TRN-ROAD-3.3 (TRN-
+    /// ROAD-4.2, SIM-START-4.4 j).
+    #[must_use]
+    pub(crate) fn split_road(&mut self, id: usize, road: Road, at: Point) -> Vec<Vec<Point>> {
+        // TRN-ROAD-4.2, SIM-START-4.4 j: the removed road `road` (id `id`) is
+        // made again as two roads meeting at the new flag `at`: the first half
+        // from the old road's first flag to `at`, the second from its second
+        // flag to `at`, each made with its join renumberings (SIM-START-4.3 a);
+        // then the carrier goes to the half holding it, which joins the donkey
+        // networks (4.3 b). The first half keeps the old id here. Each half's
+        // traffic starts afresh, and the one without a carrier asks for one
+        // (ECO-REQ-1.1). Gives the halves' paths for TRN-ROAD-3.3's evening (none
+        // for a waterway), which the caller does when its rule says.
         let index = self.terrain.index(at);
         let split = road
             .path
@@ -770,11 +755,18 @@ impl World {
         self.route_topology.clear();
         self.split_carriers(id, second_id, at, &road);
         // TRN-ROAD-3.3: the two new land roads even the ground again.
-        if !road.water {
-            for half in [id, second_id] {
-                let path = self.roads[half].as_ref().expect("live road").path.clone();
-                self.even_road(&path);
-            }
+        if road.water {
+            return Vec::new();
+        }
+        [id, second_id]
+            .map(|half| self.roads[half].as_ref().expect("live road").path.clone())
+            .to_vec()
+    }
+
+    /// TRN-ROAD-3.3: the halves of a split road even the ground again.
+    pub(crate) fn even_halves(&mut self, halves: &[Vec<Point>]) {
+        for path in halves {
+            self.even_road(path);
         }
     }
 }
@@ -784,6 +776,61 @@ mod tests {
     use super::*;
     use crate::test_support::*;
     use crate::Command;
+
+    // ECO-HQ T-level-11 (ECO-HQ-4.8b, a site's flag that splits a road): the
+    // site's own height and its spread first, then the two halves even the
+    // ground again, then the flag's ring; so the spread's samples between
+    // the halves' fields keep the evened values.
+    // spec: ECO-HQ-4.8b (ECO-HQ T-level-11), ECO-HQ-4.8a, TRN-ROAD-3.3, TRN-ROAD-4.2
+    #[test]
+    fn a_sites_flag_on_a_road_evens_the_halves_after_the_spread() {
+        let mut terrain = flat(24, 20);
+        let (columns, rows) = terrain.sample_size();
+        // Rough ground, small enough to build on.
+        terrain.samples = vec![0; (columns * rows) as usize];
+        for r in 0..rows {
+            for c in 0..columns {
+                let i = u64::from(r * columns + c);
+                terrain.set_sample_height((c, r), (((i * 2_654_435_761) >> 13) % 13) as i32 * 40);
+            }
+        }
+        let mut world = world(terrain);
+        // As recorded: the road wraps round the site's east side, from two
+        // fields west of the flag F to the site's north-east neighbour.
+        use crate::grid::direction::{EAST, FLAG_DIRECTION, NORTH_EAST, WEST};
+        let nb = |p: Point, d: u8| world.terrain.neighbour(p, d).expect("inside");
+        let site = (10, 10);
+        let f = nb(site, FLAG_DIRECTION);
+        let w1 = nb(f, WEST);
+        let path = vec![nb(w1, WEST), w1, f, nb(site, EAST), nb(site, NORTH_EAST)];
+        for pair in path.windows(2) {
+            assert!(world.terrain.neighbours(pair[0]).contains(&Some(pair[1])));
+        }
+        assert_eq!(flag(&mut world, path[0]), Ok(()));
+        assert_eq!(flag(&mut world, path[4]), Ok(()));
+        world.add_road(P0, path.clone(), false);
+        world.even_road(&path);
+        let first = path[..=2].to_vec();
+        let second: Vec<Point> = path[2..].iter().rev().copied().collect();
+        let order = |spread_first: bool| {
+            let mut c = world.clone();
+            if spread_first {
+                c.level_site_height(site);
+            }
+            c.even_road(&first);
+            c.even_road(&second);
+            if !spread_first {
+                c.level_site_height(site);
+            }
+            c.flag_height_ring(f);
+            c.terrain.samples
+        };
+        let expected = order(true);
+        assert!(expected != order(false), "the order matters on this ground");
+        assert_eq!(building(&mut world, SMALL, site), Ok(()));
+        assert_eq!(world.flag_at(f), Some(P0));
+        assert_eq!(world.terrain.samples, expected);
+    }
 
     // TRN-ROAD-3.3a, SIM-START-4.4 c, AI-CON-8.1 b: the computer player's
     // road builder takes its stub's number and evens the ground along the
@@ -835,6 +882,45 @@ mod tests {
             Err(Rejection::NoFlagAtStart)
         );
         assert_eq!(world.next_object, number);
+    }
+
+    // GFX-OBJ-1.4a: a computer player's plan refused for its length leaves
+    // no road, but its fields count as covered: a map doodad on one of them
+    // is gone, so a settler dying there leaves a skeleton.
+    // spec: GFX-OBJ-1.4a, TRN-CARRY-7.1 (TRN-CARRY T69)
+    #[test]
+    fn a_refused_plan_takes_the_doodads_of_its_fields() {
+        let terrain = flat(20, 20);
+        let mut world = world(terrain);
+        let (a, b) = ((4, 8), (6, 8));
+        for f in [a, b] {
+            assert_eq!(flag(&mut world, f), Ok(()));
+        }
+        // A wall of street fields between the flags makes the way round long.
+        for y in 3..=13 {
+            let index = world.terrain.index((5, y));
+            world.terrain.states[index] |= state::STREET;
+        }
+        let (path, _) = world.find_route(P0, a, b).unwrap();
+        let on_plan = path[path.len() / 2];
+        let off_plan = (10, 16);
+        let samples = [on_plan, off_plan].map(grid::field_sample);
+        world.set_map_doodads(samples.map(|sample| crate::MapDoodad {
+            sample,
+            by_street: true,
+        }));
+        assert!(samples.iter().all(|&s| world.map_doodad_on(s)));
+        let plan = Command::PlanRoad {
+            player: P0,
+            from: a,
+            to: b,
+        };
+        assert_eq!(apply(&mut world, plan), Err(Rejection::PlannedRoadTooLong));
+        assert!(
+            !world.map_doodad_on(samples[0]),
+            "taken by the refused plan"
+        );
+        assert!(world.map_doodad_on(samples[1]), "off the plan it stays");
     }
 
     // TRN-ROAD-3.3a: a route being built evens the ground as each stretch
@@ -940,7 +1026,9 @@ mod tests {
         assert_eq!(detour_cost, 18);
     }
 
-    // spec: TRN-ROAD-3.1 (TRN-ROAD T26), TRN-ROAD-6.1
+    // TRN-CARRY-1.1: a road's fields in order from its first flag to its
+    // second, both included: 5 steps, 6 entries.
+    // spec: TRN-ROAD-3.1 (TRN-ROAD T26), TRN-ROAD-6.1, TRN-CARRY-1.1
     #[test]
     fn a_road_between_two_flags() {
         let mut world = world(flat(12, 12));
@@ -949,6 +1037,10 @@ mod tests {
         assert_eq!(road(&mut world, (2, 5), (7, 5)), Ok(()));
         let road = world.roads().next().unwrap().clone();
         assert_eq!(road.path.len(), 6);
+        assert_eq!((road.path[0], road.path[5]), ((2, 5), (7, 5)));
+        for pair in road.path.windows(2) {
+            assert_eq!(crate::grid::distance(pair[0], pair[1]), 1, "{pair:?}");
+        }
         for &inner in &road.path[1..5] {
             assert!(world.terrain.has(inner, state::STREET));
         }
@@ -992,7 +1084,7 @@ mod tests {
         assert_eq!(apply(&mut world, gone), Ok(()));
         assert!(world.roads().next().is_none());
         assert_eq!(world.doodads_removed(), &removed);
-        // Play test 16, item 46: saved and loaded, they stay gone.
+        // Saved and loaded, they stay gone.
         let loaded = World::from_snapshot(&world.snapshot()).unwrap();
         assert_eq!(loaded.doodads_removed(), &removed);
         // A game saved before the record: the fields as they stand.
@@ -1000,6 +1092,77 @@ mod tests {
         older.doodads_removed_from_state();
         assert_eq!(older.doodads_removed().get(&(2, 5)), Some(&DOODADS_ALL));
         assert_eq!(older.doodads_removed().get(&road.path[2]), None);
+    }
+
+    // TRN-MOVE-3.1: a flag needs a field that is none of Blocked,
+    // DepositBlocked and MovementBlocked, with no flag on it or on any of
+    // its six neighbours; so two flags are at least 2 apart, and the
+    // shortest road between two flags has 2 steps.
+    // spec: TRN-MOVE-3.1, TRN-MOVE-3.2, TRN-ROAD-5.1
+    #[test]
+    fn flags_stand_at_least_two_fields_apart() {
+        let mut terrain = flat(14, 12);
+        for (f, bits) in [
+            ((2, 2), state::BLOCKED),
+            ((5, 2), state::DEPOSIT_BLOCKED),
+            ((8, 2), state::MOVEMENT_BLOCKED),
+        ] {
+            set(&mut terrain, f, state::FOR_BUILDING | bits);
+        }
+        let mut world = world(terrain);
+        for f in [(2, 2), (5, 2), (8, 2)] {
+            assert_eq!(flag(&mut world, f), Err(Rejection::NotGeneralSite), "{f:?}");
+        }
+        let at = (6, 6);
+        assert_eq!(flag(&mut world, at), Ok(()));
+        assert_eq!(flag(&mut world, at), Err(Rejection::FlagTooClose));
+        for n in crate::grid::ring(at, 1, 14, 12) {
+            assert_eq!(flag(&mut world, n), Err(Rejection::FlagTooClose), "{n:?}");
+        }
+        let two = crate::grid::ring(at, 2, 14, 12)[0];
+        assert_eq!(flag(&mut world, two), Ok(()));
+        assert_eq!(road(&mut world, at, two), Ok(()));
+        assert_eq!(world.roads().next().unwrap().path.len(), 3);
+    }
+
+    // TRN-ROAD-3.2: a building's footprint may not hold a Street field; a
+    // flag may stand on one.
+    // spec: TRN-ROAD-3.2, ECO-PLACE-3.6
+    #[test]
+    fn no_building_on_a_road_but_a_flag() {
+        let mut world = world(flat(16, 12));
+        assert_eq!(flag(&mut world, (2, 5)), Ok(()));
+        assert_eq!(flag(&mut world, (10, 5)), Ok(()));
+        assert_eq!(road(&mut world, (2, 5), (10, 5)), Ok(()));
+        let path = world.roads().next().unwrap().path.clone();
+        let inner = path[4];
+        assert!(world.terrain.has(inner, state::STREET));
+        assert!(building(&mut world, SMALL, inner).is_err());
+        assert!(world.building_at(inner).is_none());
+        assert_eq!(flag(&mut world, inner), Ok(()));
+    }
+
+    // TRN-ROAD-6.5: removing a road never removes a building; the building
+    // keeps its flag.
+    // spec: TRN-ROAD-6.5
+    #[test]
+    fn removing_a_road_keeps_the_building() {
+        let mut world = world(flat(14, 12));
+        let at = (4, 4);
+        assert_eq!(building(&mut world, SMALL, at), Ok(()));
+        let own_flag = world.terrain.neighbour(at, 1).unwrap();
+        assert!(world.flag_at(own_flag).is_some());
+        assert_eq!(flag(&mut world, (10, 5)), Ok(()));
+        assert_eq!(road(&mut world, own_flag, (10, 5)), Ok(()));
+        let inner = world.roads().next().unwrap().path[2];
+        let removed = Command::RemoveRoad {
+            player: P0,
+            at: inner,
+        };
+        assert_eq!(apply(&mut world, removed), Ok(()));
+        assert!(world.roads().next().is_none());
+        assert!(world.target_of(at).is_some(), "the building stays");
+        assert!(world.flag_at(own_flag).is_some(), "and its flag");
     }
 
     // spec: TRN-ROAD-1.1, ECO-PLACE-2.2
@@ -1077,9 +1240,9 @@ mod tests {
         assert_eq!(road(&mut world, (2, 4), (8, 4)), Ok(()));
         let path = world.roads().next().unwrap().path.clone();
         assert_eq!(path.len(), 7);
-        // T12: next to an end flag: refused.
+        // TRN-ROAD T12: next to an end flag: refused.
         assert_eq!(flag(&mut world, path[1]), Err(Rejection::FlagTooClose));
-        // T11: two fields from both ends... (5,4) is three from (2,4) and three
+        // TRN-ROAD T11: two fields from both ends... (5,4) is three from (2,4) and three
         // from (8,4); (4,4) is two from (2,4) and four from (8,4).
         assert_eq!(flag(&mut world, (4, 4)), Ok(()));
         let mut paths: Vec<Vec<Point>> = world.roads().map(|r| r.path.clone()).collect();

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The guard of one desktop run (a timed or picture run of the repository's
-# scripts on this PC's screen), the release helpers' run-desk.sh made one:
+# scripts on this PC's screen):
 #
 #   scripts/run-desk.sh OUT LABEL DEADLINE COMMAND...
 #

@@ -1,7 +1,27 @@
 //! The model library: every model, texture and material of the 3D view,
 //! loaded once from the install and shared (GFX-OBJ-1, GFX-GR2).
 
-use super::*;
+use super::{
+    converted_parts, game_box, lod_file, piece_order, project, read_animations, read_landscape,
+    read_tables, sound_events, Bones, Family, LoadedModel, LoadedPart, Look, LookKey,
+    ObjectMaterial, ObjectParams, Paint, ATTRIBUTE_BONE_INDEX, ATTRIBUTE_BONE_WEIGHT,
+    ATTRIBUTE_UV_2, DEFAULT_SCALE,
+};
+use crate::animation::anim;
+use crate::render::models3d::IntoBevy;
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use s2_assets::anim_tables::SettlerAnimations;
+use s2_assets::gr2;
+use s2_assets::gr2::basis::{basis_conversion, Basis};
+use s2_assets::gr2::Gr2;
+use s2_assets::model_tables::ModelTables;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// A material by its texture, tint and bone matrices (none: identity).
 pub(crate) type MaterialKey = (

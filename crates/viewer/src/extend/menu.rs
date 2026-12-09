@@ -3,6 +3,7 @@
 //! captions, toggles, choices and buttons drawn like the settings pages
 //! (UI-MENU-4.1). Without entries the main menu is the original's.
 
+use crate::menus::menu::{MenuState, Screen};
 use bevy::prelude::*;
 
 /// A main menu entry: the button's label and the page it opens.
@@ -166,7 +167,7 @@ pub(crate) fn split(entries: Vec<MenuEntry>) -> (Vec<String>, Pages) {
 /// changed, then the rows of the page on screen for the next frame
 /// (`MenuState::page`). Added only when there are entries.
 pub(crate) fn run_page(world: &mut World) {
-    let mut menu = world.resource_mut::<crate::menus::menu::MenuState>();
+    let mut menu = world.resource_mut::<MenuState>();
     let inputs = std::mem::take(&mut menu.page_input);
     world.resource_scope(|world, mut pages: Mut<Pages>| {
         for (n, input) in inputs {
@@ -174,16 +175,13 @@ pub(crate) fn run_page(world: &mut World) {
                 widget.call(world, input);
             }
         }
-        let screen = world.resource::<crate::menus::menu::MenuState>().screen;
+        let screen = world.resource::<MenuState>().screen;
         let widgets = match screen {
-            crate::menus::menu::Screen::Extension(i) => {
-                pages.pages.get(i).map(|p| p.widgets(world))
-            }
+            Screen::Extension(i) => pages.pages.get(i).map(|p| p.widgets(world)),
             _ => None,
         }
         .unwrap_or_default();
-        world.resource_mut::<crate::menus::menu::MenuState>().page =
-            widgets.iter().map(PageWidget::row).collect();
+        world.resource_mut::<MenuState>().page = widgets.iter().map(PageWidget::row).collect();
         pages.shown = widgets.into_iter().map(Some).collect();
     });
 }

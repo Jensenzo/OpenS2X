@@ -3,8 +3,8 @@
 //! question, writes) the program's settings in that folder, never the
 //! player's own `settings.txt` (the download tried as a stranger gets it,
 //! without touching the player's settings, profile or saves). The game is
-//! `OpenS2X` since 13 Nov 2026; its settings folder keeps the name
-//! `s2-reborn`, so a profile made before finds its game folder as before.
+//! called `OpenS2X`; its settings folder keeps the older name `s2-reborn`,
+//! so a profile made under that name finds its game folder as before.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};

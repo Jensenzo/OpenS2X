@@ -161,7 +161,7 @@ pub fn castle_reserve(d: u32) -> u32 {
 /// AI-MIL-5.2: the attack target value of a cell for an enemy player:
 /// (the enemy's threat under construction + the enemy's score + the
 /// attacking player's own score - the balance) / (C + 1 + A) ('the second
-/// score is the attacker's own', T37).
+/// score is the attacker's own', AI-MIL T37).
 pub fn target_value(
     construction_threat: f32,
     score: f32,
@@ -190,8 +190,9 @@ pub fn next_to_own_threat(own: &MilitaryMap, cell: MPos) -> bool {
 /// column (x from 0, and for each x every y from 0), and for each the alive
 /// enemy players 0 to 7 in order whose score in the cell is not 0; value =
 /// (their threat under construction + their score + the player's own
-/// score, minus the balance) / (C + 1 + A) (T37). The highest value above -100 wins, a later one only when
-/// strictly greater. `counters` gives the cell's C and A.
+/// score, minus the balance) / (C + 1 + A) (AI-MIL T37). The highest value
+/// above -100 wins, a later one only when strictly greater. `counters` gives
+/// the cell's C and A.
 pub fn attack_target(
     maps: &[MilitaryMap],
     alive: &[bool],
@@ -249,13 +250,14 @@ pub enum AttackDecision {
 }
 
 /// AI-MIL-5.4, 5.5: the candidates in 5.3's order, each with the x of the want
-/// ([`soldiers_wanted`]) and the soldiers the player can send against it. In mode Safe one whose x
-/// x 1.5 is above the soldiers in stock is skipped and is no last candidate ([`want_of`], T34);
-/// every other reaches the need test (need = max(1, want) + C) and is attacked when
-/// [`attack_count`] allows; the first attack ends the run.
+/// ([`soldiers_wanted`]) and the soldiers the player can send against it. In
+/// mode Safe one whose x x 1.5 is above the soldiers in stock is skipped and
+/// is no last candidate ([`want_of`], AI-MIL T34); every other reaches the
+/// need test (need = max(1, want) + C) and is attacked when [`attack_count`]
+/// allows; the first attack ends the run.
 pub fn decide_attack(
     mode: Mode,
-    candidates: &[(Point, f64, u32)],
+    candidates: &[(Point, f32, u32)],
     in_stock: u32,
     c: f32,
 ) -> AttackDecision {
@@ -273,6 +275,12 @@ pub fn decide_attack(
     AttackDecision::NotAttacked { last }
 }
 
+/// AI-MIL-5.5: whether attackers are on the way to the building on `at`,
+/// whoever's soldiers they are (AI-MIL T43).
+pub(crate) fn target_attacked(records: &[s2_sim::AttackRecord], at: Point) -> bool {
+    records.iter().any(|r| r.target.at == at)
+}
+
 /// AI-MIL-5.5: C and A are whole numbers; halving drops the remainder (3
 /// becomes 1, 1 becomes 0).
 fn halved(counter: f32) -> f32 {
@@ -283,26 +291,30 @@ fn halved(counter: f32) -> f32 {
 /// is in the player's explored map, or its enemy distance is at most 12,
 /// a signed test that -1 passes: an enemy headquarters always holds -1
 /// (MIL-SOL-3.1 never updates it), as does a military building made since
-/// the last update (T31).
+/// the last update (AI-MIL T31).
 pub fn candidate_seen(explored: bool, enemy_distance: Option<i32>) -> bool {
     explored || enemy_distance.is_some_and(|d| d <= 12)
 }
 
 /// AI-MIL-5.4 "the want": x = r x def x (the owner's defend-outside setting x
 /// 0.5 + 1), unrounded, for a building with `defenders` defenders and the
-/// strength ratio `ratio` (capped at 5).
-pub fn soldiers_wanted(ratio: f32, defenders: u32, defend_outside: f32) -> f64 {
-    f64::from(ratio.min(5.0)) * f64::from(defenders) * (f64::from(defend_outside) * 0.5 + 1.0)
+/// strength ratio `ratio` (capped at 5). Every step is a float32 result, as
+/// in the original's logic (ECO-TIME-5.1, AI-MIL T45): a wider type gives
+/// another want where x lies within a rounding step of a half.
+pub fn soldiers_wanted(ratio: f32, defenders: u32, defend_outside: f32) -> f32 {
+    let t = defend_outside * 0.5 + 1.0;
+    (ratio.min(5.0) * defenders as f32) * t
 }
 
 /// AI-MIL-5.4 "the want": the want from x by mode; `None` when mode Safe skips
 /// the candidate (the unrounded x x 1.5 above the soldiers in stock). Safe:
 /// trunc(x x 1.5 + 0.5); Normal and Aggressive: trunc(x + 0.5), no factor 1.5.
-pub fn want_of(mode: Mode, x: f64, in_stock: u32) -> Option<u32> {
+/// Each step a float32 result, truncated only at the end (AI-MIL T45).
+pub fn want_of(mode: Mode, x: f32, in_stock: u32) -> Option<u32> {
     match mode {
         Mode::Safe => {
             let x = x * 1.5;
-            (x <= f64::from(in_stock)).then_some((x + 0.5) as u32)
+            (x <= in_stock as f32).then_some((x + 0.5) as u32)
         }
         Mode::Normal | Mode::Aggressive => Some((x + 0.5) as u32),
     }
@@ -346,7 +358,7 @@ pub fn enemy_distance(world: &World, player: PlayerId, at: Point) -> u32 {
 }
 
 impl AiPlayer {
-    /// AI-MIL 'soldiers in stock' (T38): the soldiers of the five ranks as the
+    /// AI-MIL 'soldiers in stock' (AI-MIL T38): the soldiers of the five ranks as the
     /// player's lagging stock record counts them (AI-CON-1.7's stock(g),
     /// recounted at cycle tick 0), not the live warehouses.
     pub(crate) fn soldiers_in_stock(&self, ctx: &Ctx) -> u32 {
@@ -377,8 +389,18 @@ impl AiPlayer {
 
     // ---- AI-MIL-2 settings ----
 
-    /// AI-MIL-2, every 53 ticks.
+    /// AI-MIL-2, every 53 ticks, with a castle or storehouse (2.0).
     pub(crate) fn military_settings(&mut self, ctx: &mut Ctx) {
+        // 2.0: only with a castle or storehouse in one of the player's cells
+        // (a harbour alone does not count); without, the whole run is skipped.
+        let depot = self.cells.iter().flat_map(|c| c.buildings.iter()).any(|a| {
+            self.records
+                .get(a)
+                .is_some_and(|r| r.category == Category::Depot)
+        });
+        if !depot {
+            return;
+        }
         let world = ctx.world;
         let current = world.military_settings(self.id);
         // 2.1: attack strength and intercepting from the profile, every run.
@@ -412,7 +434,7 @@ impl AiPlayer {
             }
         }
         // 2.2: near and medium allocation, a countdown of 50 runs gates it.
-        // T29: every run first lowers it by 1 and tests only when it is 0 or
+        // AI-MIL T29: every run first lowers it by 1 and tests only when it is 0 or
         // below, so two changes are 50 runs apart; a run without a change
         // leaves it at 0 or below and the next run tests again. Signed, as a
         // saved value below 0 reads as a u32 (FMT-SAV-3.10h).
@@ -681,7 +703,7 @@ impl AiPlayer {
     /// The command that upgrades the finished military building `b` if it can
     /// be upgraded, its level (barracks 0 to fortress 3) is below the upgrade
     /// level at its position, and twice the target type's full construction
-    /// costs are in stock (T19: the list of frame and building goods merged
+    /// costs are in stock (AI-MIL T19: the list of frame and building goods merged
     /// with itself, as for AI-CON-5.3 (1)) (AI-MIL-4.5).
     fn upgrade_command(&self, ctx: &Ctx, b: &Building) -> Option<Command> {
         let rec = self.records.get(&b.at)?;
@@ -941,34 +963,13 @@ impl AiPlayer {
     // ---- AI-MIL-5 attacks ----
 
     /// AI-MIL-5, every 641 ticks.
-    #[expect(clippy::too_many_lines)]
     pub(crate) fn attack_system(&mut self, ctx: &mut Ctx) {
         let world = ctx.world;
-        // 5.5: the results of the last attack.
         if let Some((at, cell)) = self.attack.target {
-            let building = world.building_at(at);
-            let ours = building.is_some_and(|b| b.owner == self.id);
-            let on_the_way = world.attack_records().iter().any(|r| {
-                r.target.at == at
-                    && world
-                        .settlers()
-                        .any(|(id, s)| id == r.soldier && s.player == self.id)
-            });
-            if building.is_some() && !ours && on_the_way {
-                return;
-            }
-            if let Some(c) = self.territory.get_mut(cell) {
-                if building.is_none() || ours {
-                    c.result = halved(c.result);
-                    c.attempts = halved(c.attempts);
-                } else {
-                    c.result += 1.0;
-                }
-            }
-            self.attack.target = None;
+            self.attack_result(world, at, cell);
             return;
         }
-        // 5.2: a target cell and player, next to the player's own military
+        // AI-MIL-5.2: a target cell and player, next to the player's own military
         // presence, column by column.
         let best = attack_target(
             ctx.military,
@@ -984,53 +985,17 @@ impl AiPlayer {
         let Some((_, cell, owner)) = best else {
             return;
         };
-        // 5.3: candidates.
-        let origin = morigin(cell);
-        let mut candidates: Vec<(f32, Building)> = Vec::new();
-        for b in ctx.snapshot.of(owner) {
-            if b.under_construction || dist(b.at, origin) > ATTACK_RADIUS {
-                continue;
-            }
-            let Some(t) = world.building_type(b.building_type) else {
-                continue;
-            };
-            let attackable = b.building_type == ctx.config.names.castle
-                || (t.soldier_limit > 0 && world.military_at(b.at).is_some_and(|m| m.applied));
-            if !attackable {
-                continue;
-            }
-            // 5.3: the signed enemy distance test.
-            let seen = candidate_seen(
-                world.is_explored(self.id, b.at),
-                world.military_at(b.at).map(|m| m.enemy_distance),
-            );
-            if !seen {
-                continue;
-            }
-            // The score around the building, lowest first.
-            let around: f32 = ctx
-                .snapshot
-                .of(owner)
-                .iter()
-                .filter_map(|o| {
-                    let ring = dist(b.at, o.at);
-                    (ring <= RANK_RINGS).then(|| {
-                        ctx.config.weights_of(o.building_type).score as f32
-                            / (ring.saturating_sub(3).max(1)) as f32
-                    })
-                })
-                .sum();
-            candidates.push((around, *b));
-        }
+        // AI-MIL-5.3: the candidates.
+        let candidates = self.attack_candidates(ctx, owner, cell);
         let candidates = order_candidates(candidates, |b| b.at);
-        // 5.4: the decision per candidate.
+        // AI-MIL-5.4: the decision per candidate.
         let ours = Self::strength(world, ctx.snapshot, self.id).max(1);
         let theirs = Self::strength(world, ctx.snapshot, owner);
         let ratio = (theirs as f32 / ours as f32).min(5.0);
         let defend_outside = world.military_settings(owner).defenders();
         let c_value = self.territory.get(cell).result;
         let in_stock = self.soldiers_in_stock(ctx);
-        let tested: Vec<(Point, f64, u32)> = candidates
+        let tested: Vec<(Point, f32, u32)> = candidates
             .iter()
             .map(|(_, b)| {
                 let warehouse = world.warehouse(b.at).is_some();
@@ -1059,7 +1024,7 @@ impl AiPlayer {
             AttackDecision::NotAttacked { last } => last,
         };
         // No candidate attacked: A + 1, and an expansion target at the last
-        // candidate that reached the need test (T30), if any did.
+        // candidate that reached the need test (AI-MIL T30), if any did.
         if let Some(c) = self.territory.get_mut(cell) {
             c.attempts += 1.0;
         }
@@ -1071,18 +1036,86 @@ impl AiPlayer {
         }
     }
 
+    /// The results of the last attack, once its soldiers are no longer on
+    /// the way: a target taken or gone halves the cell's result and attempts,
+    /// one still standing adds 1 to its result (AI-MIL-5.5).
+    fn attack_result(&mut self, world: &World, at: Point, cell: MPos) {
+        let building = world.building_at(at);
+        let ours = building.is_some_and(|b| b.owner == self.id);
+        let on_the_way = target_attacked(world.attack_records(), at);
+        if building.is_some() && !ours && on_the_way {
+            return;
+        }
+        if let Some(c) = self.territory.get_mut(cell) {
+            if building.is_none() || ours {
+                c.result = halved(c.result);
+                c.attempts = halved(c.attempts);
+            } else {
+                c.result += 1.0;
+            }
+        }
+        self.attack.target = None;
+    }
+
+    /// The enemy's attackable buildings near the target cell that the player
+    /// sees, each with the score of its owner's buildings around it
+    /// (AI-MIL-5.3).
+    fn attack_candidates(&self, ctx: &Ctx, owner: PlayerId, cell: MPos) -> Vec<(f32, Building)> {
+        let world = ctx.world;
+        let origin = morigin(cell);
+        let mut candidates: Vec<(f32, Building)> = Vec::new();
+        for b in ctx.snapshot.of(owner) {
+            if b.under_construction || dist(b.at, origin) > ATTACK_RADIUS {
+                continue;
+            }
+            let Some(t) = world.building_type(b.building_type) else {
+                continue;
+            };
+            let attackable = b.building_type == ctx.config.names.castle
+                || (t.soldier_limit > 0 && world.military_at(b.at).is_some_and(|m| m.applied));
+            if !attackable {
+                continue;
+            }
+            // The signed enemy distance test (AI-MIL-5.3).
+            let seen = candidate_seen(
+                world.is_explored(self.id, b.at),
+                world.military_at(b.at).map(|m| m.enemy_distance),
+            );
+            if !seen {
+                continue;
+            }
+            // The score around the building, lowest first.
+            let around: f32 = ctx
+                .snapshot
+                .of(owner)
+                .iter()
+                .filter_map(|o| {
+                    let ring = dist(b.at, o.at);
+                    (ring <= RANK_RINGS).then(|| {
+                        ctx.config.weights_of(o.building_type).score as f32
+                            / (ring.saturating_sub(3).max(1)) as f32
+                    })
+                })
+                .sum();
+            candidates.push((around, *b));
+        }
+        candidates
+    }
+
     // ---- AI-MIL-6 soldiers, weapons, coins, catapults ----
 
-    /// AI-MIL-6.1, every 409 ticks: among the finished depots on the home
-    /// landmass (storehouses and the headquarters, AI-CON-1.1) the one with
-    /// the highest 2 x enemy distance - (S + B) recruits, ties keeping the
-    /// earlier; S and B the lowest stored ware costs from its flag to a
-    /// recorded smithy and brewery (T22). Then, cell by cell, every
-    /// finished harbour and every other finished depot (any landmass) gets
-    /// "out" set for the soldier's wares (sword, shield, beer), and last the
-    /// chosen one gets it cleared; each record is found or created
-    /// (ECO-DIST-1.7c b).
+    /// Which depot recruits soldiers: every 409 ticks the best placed one gets the
+    /// soldiers' wares, every other depot sends them out (AI-MIL-6.1).
     pub(crate) fn soldier_creation(&mut self, ctx: &mut Ctx) {
+        // AI-MIL-6.1, every 409 ticks: among the finished depots on the home
+        // landmass (storehouses and the headquarters, AI-CON-1.1) the one with
+        // the highest 2 x enemy distance - (S + B) recruits, ties keeping the
+        // earlier; S and B the lowest stored ware costs from its flag to a
+        // recorded smithy and brewery (AI-MIL T22). Then, cell by cell, every
+        // finished harbour and every other finished depot (any landmass) gets
+        // "out" set for the soldier's wares (sword, shield, beer), and last the
+        // chosen one gets it cleared; each record is found or created
+        // (ECO-DIST-1.7c b).
         let world = ctx.world;
         let n = ctx.config.names.clone();
         let finished = |at: Point| {
@@ -1109,7 +1142,7 @@ impl AiPlayer {
                 }
             }
         }
-        // T22: every smithy and brewery the player has recorded, finished
+        // AI-MIL T22: every smithy and brewery the player has recorded, finished
         // or a construction site, cell by cell, each cell's in its order.
         let mut producers: Vec<(u32, Point)> = Vec::new();
         for &cell in self.cells.in_order() {
@@ -1179,15 +1212,15 @@ impl AiPlayer {
     /// AI-MIL-6.2, 6.3: every building of `kind` the player has, in any state,
     /// in its building list's order, as (field, productivity, ready): ready
     /// when every need tied to it has a production and it is finished with its
-    /// worker in, standing there at this moment (T41). A production exists only
-    /// from its site's placement (T27): one only ordered does not count.
+    /// worker in, standing there at this moment (AI-MIL T41). A production exists only
+    /// from its site's placement (AI-MIL T27): one only ordered does not count.
     fn readiness_of(&self, ctx: &Ctx, kind: u32) -> Vec<(Point, f32, bool)> {
         ctx.snapshot
             .of(self.id)
             .iter()
             .filter(|b| b.building_type == kind)
             .map(|b| {
-                // T41: one of its workers stands, not walking, on its field.
+                // AI-MIL T41: one of its workers stands, not walking, on its field.
                 let ready = self.consumer_ready(b) && ctx.snapshot.at_home.contains(&b.at);
                 // AI-MIL T24: the float32 statistics value.
                 let value = f32::from_bits(b.productivity_bits).max(0.0);
@@ -1279,7 +1312,8 @@ impl AiPlayer {
         let s = self.statistic();
         let few_soldiers = by_soldiers
             && self.soldiers_in_stock(ctx)
-                < (s as f32 * 0.020_833_3) as u32 / self.plan.producers(product).max(1) as u32;
+                < (s as f32 * 0.020_833_3) as u32
+                    / self.plan.soldier_divisor(product).max(1) as u32;
         if (!have.is_empty() && mean >= BUSY) || few_soldiers {
             gate.k += 1;
             self.plan.add_need(product, Some(self.home), t);
@@ -1342,7 +1376,7 @@ impl AiPlayer {
         let near = world.military_settings(self.id).allocation(0);
         let stone_producer = self.plan.producers(n.stone) > 0;
         // max(1, columns x rows / 600) cells per run.
-        // T40: the cursor starts on the first cell; each run moves it on, and a
+        // AI-MIL T40: the cursor starts on the first cell; each run moves it on, and a
         // wrap ends the pass, before the cell reached is scored (the first cell
         // as the next pass's first).
         for _ in 0..(total / CATAPULT_GRID_DIVISOR).max(1) {

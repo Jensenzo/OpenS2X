@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::view3d;
 
 /// GFX-VIEW-6.3: the sun quad at the light direction x 100 from the
 /// camera, 30 wide: pushed back 4.5 times at 4.5 times the size, so it
@@ -80,6 +81,24 @@ impl Heights for Grid {
 
 fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-3
+}
+
+// 1000 raw height units are one world unit, a sixth of the 6 units between
+// two neighbouring fields, so a rise of 6000 from one field to the next is a
+// 45 degree slope; the water level is raw height 0.
+// spec: MAP-GRID-5.4, MAP-GRID-5.3
+#[test]
+fn a_rise_of_6000_is_45_degrees() {
+    let frame = Frame::new(10, 10);
+    let [x0, _] = frame.sample_xz(0, 0);
+    let [x1, _] = frame.sample_xz(4, 0);
+    let spacing = x1 - x0;
+    assert!(close(spacing, 6.0), "{spacing}");
+    assert!(close(1000.0 * HEIGHT_SCALE, 1.0));
+    assert!(close(1000.0 * HEIGHT_SCALE * 6.0, spacing));
+    let slope = (6000.0 * HEIGHT_SCALE / spacing).atan().to_degrees();
+    assert!(close(slope, 45.0), "{slope}");
+    assert!(close(WATER_LEVEL, 0.0));
 }
 
 // GFX-VIEW T1: a 100 x 100 map has a 401 x 401 fine grid centred on the
@@ -861,7 +880,7 @@ fn the_sky_mixes_two_skydomes() {
 // spec: GFX-VIEW-2.3b
 #[test]
 fn without_a_table_the_xml_light() {
-    let light = crate::render::view3d::day_light(None, "MP_2P_Storm_Coast");
+    let light = view3d::day_light(None, "MP_2P_Storm_Coast");
     assert_eq!(light, DayLight::XML);
     assert_eq!(light.heading, 55.0);
 }
@@ -877,8 +896,7 @@ fn the_night_light_comes_from_above() {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
-    let table =
-        crate::render::view3d::day_table(Some(std::path::Path::new(&root)), "MP_2P_Storm_Coast");
+    let table = view3d::day_table(Some(std::path::Path::new(&root)), "MP_2P_Storm_Coast");
     let near = |a: f32, b: f32, e: f32| (a - b).abs() < e;
     let light = DayLight::at_clock(&table, 48.28).unwrap();
     assert!(near(light.elevation, -14.56, 0.01), "{light:?}");
@@ -898,7 +916,7 @@ fn the_night_light_comes_from_above() {
     // The shaders get the same direction (Bevy's frame).
     let shader = light.shader();
     assert!(shader.direction[1] < 0.0 && shader.direction[3] == 1.0);
-    // T31: hour 0 exactly.
+    // GFX-VIEW T31: hour 0 exactly.
     let midnight = DayLight::at_clock(&table, 24.0).unwrap();
     let s = shadow_factor(midnight.elevation, midnight.shadow_intensity);
     assert!(near(s, 0.8, 1e-4), "{s}");
@@ -941,7 +959,7 @@ fn a_tree_vertex_colour_scales_the_direct_light_only() {
 // GFX-VIEW T33 (2.4a): z_pavement_00 (intensity 0.6, power 5), a normal-map
 // texel straight up with alpha 1, flat ground lit at hour 12, N = L = (0, 0,
 // 1) in tangent space: R = (0, 0, 1); seen from straight above S = 1 and
-// +0.6 on every channel, from V = (0, 0.6, 0.8) S = 0.8^5 and +0.1966. T34:
+// +0.6 on every channel, from V = (0, 0.6, 0.8) S = 0.8^5 and +0.1966. GFX-VIEW T34:
 // a type-3 pattern of intensity 0 adds nothing.
 // spec: GFX-VIEW-2.4a (GFX-VIEW T33, T34)
 #[test]
@@ -1401,4 +1419,63 @@ fn a_sector_tests_the_cells_of_its_shared_column() {
     let past = [ex + 5.0, 50.0, ez + 0.5];
     assert_eq!(tree.pick(&g, &[(2, 1)], near_edge, down), Some((11, 6)));
     assert_eq!(tree.pick(&g, &[(2, 1)], past, down), None);
+}
+
+// GFX-VIEW-3.4: the target, not the camera, stays over the fine grid. From
+// column 0 a move west is ignored; a move that ends on the last column
+// W-1 is taken, one more is ignored; at the map's south edge the camera
+// itself stands outside the map. At zoom 4 the farthest ground on screen
+// lies about 70 (4:3) or 54 (16:9) units beyond the target, inside the
+// 200-unit skirt.
+// spec: GFX-VIEW-3.4
+#[test]
+fn the_target_stops_at_the_map_edge_and_the_camera_may_stand_outside() {
+    let frame = Frame::new(20, 20);
+    let [x0, z0] = frame.sample_xz(0, 0);
+    let mut rig = CameraRig::new(x0, z0);
+    // West (right negative) leaves column 0: ignored.
+    rig.pan(&frame, -SAMPLE_STEP, 0.0);
+    assert!(close(rig.target[0], x0));
+    // East to the last column exactly: taken.
+    let last = frame.columns as f32 - 1.0;
+    rig.pan(&frame, SAMPLE_STEP * last, 0.0);
+    assert!(close(
+        rig.target[0],
+        frame.sample_xz(i64::from(frame.columns) - 1, 0)[0]
+    ));
+    // One column beyond: ignored.
+    rig.pan(&frame, SAMPLE_STEP, 0.0);
+    assert!(close(
+        rig.target[0],
+        frame.sample_xz(i64::from(frame.columns) - 1, 0)[0]
+    ));
+    // South (backward) of row 0: ignored, and the camera stands south of
+    // the map's first row.
+    rig.pan(&frame, 0.0, -SAMPLE_ROW_STEP);
+    assert!(close(rig.target[2], z0));
+    let flat = Grid {
+        frame,
+        height: |_, _| 0,
+    };
+    let eye = rig.update(&flat);
+    assert!(eye.position[2] < z0 - 10.0, "eye z {}", eye.position[2]);
+
+    // Zoom 4: the top of the screen meets the target's level this far
+    // beyond the target (the spec's distances are taken in that plane).
+    let beyond = |aspect: f32| {
+        let mut rig = CameraRig::new(0.0, 0.0);
+        rig.zoom = MAX_ZOOM;
+        let mut eye = rig.update(&flat);
+        for _ in 0..200 {
+            eye = rig.update(&flat);
+        }
+        let [_, dy, dz] = eye.direction;
+        let down = (-dy).atan2(dz) - vertical_fov(aspect) / 2.0;
+        let reach = (eye.position[1] - rig.target[1]) / down.tan();
+        eye.position[2] + reach - rig.target[2]
+    };
+    let (wide, square) = (beyond(16.0 / 9.0), beyond(4.0 / 3.0));
+    assert!((square - 70.0).abs() < 1.5, "4:3 {square}");
+    assert!((wide - 54.0).abs() < 1.5, "16:9 {wide}");
+    assert!(square < 200.0);
 }

@@ -310,7 +310,7 @@ fn wares_of(world: &World, good: u32) -> usize {
 }
 
 // ECO-REQ T3: leveller first; no material leaves the HQ until levelling
-// is done; the 4 orders come in the leveller's last step (T29), the builder
+// is done; the 4 orders come in the leveller's last step (ECO-REQ T29), the builder
 // request in the site's next update (the leveller's last step is the
 // settlers' part of the tick).
 // spec: ECO-REQ-1.2, ECO-REQ-1.3, ECO-REQ-4.1 (ECO-REQ T3, ECO-REQ T29)
@@ -363,7 +363,7 @@ fn small_site_orders_at_once() {
 // warehouse's flag, so its route is found there. A builder sent while the site
 // is reached only by a detour over D takes the direct road built while he was
 // still on his way out to the flag.
-// spec: TRN-FREE-6.5, ECO-WORK-3.8c, TRN-FREE-6.1, TRN-FREE-6.2
+// spec: TRN-FREE-6.5, ECO-WORK-3.8c, TRN-FREE-6.1, TRN-FREE-6.2, ECO-REQ-3.9, TRN-FREE-1.2
 #[test]
 fn the_road_walk_is_found_on_the_warehouses_flag() {
     let mut world = game(&full_stock());
@@ -492,7 +492,7 @@ fn without_a_route_the_walk_ends_on_the_flag() {
     assert!(world.site((16, 10)).unwrap().builder.is_none());
 }
 
-// TRN-FREE-6.3a (TRN-FREE T46): the builder of T19 goes home from B; the site
+// TRN-FREE-6.3a (T46): the builder of T19 goes home from B; the site
 // keeps him as its builder on the way: no new builder request while he walks.
 // His walk home ends in tick T at the headquarters; he is taken into the
 // stock and unlinked in T + 1 (the settlers' update); the site files a new
@@ -571,11 +571,13 @@ fn a_short_walked_builder_stays_the_sites_until_he_goes() {
 // D; the road B-D is removed while he walks A -> B and no other way leads on,
 // so his walk ends on B.
 // It is not retried, and his work routine does not start there: not standing on
-// his building's field, he goes home at once, over the roads from B to the
-// headquarters (6.4).
-// spec: TRN-FREE-6.3, TRN-FREE-6.5
+// his building's field, he goes home by the steps of 6.4a with T = A, the tick
+// his walk ended (TRN-FREE T79): the going-home state from A, standing in A + 1 and
+// A + 2, his walk home over the roads from B to the headquarters ordered at
+// progress 0 in A + 3. No home search in A.
+// spec: TRN-FREE-6.3, TRN-FREE-6.5, TRN-FREE-6.4a (TRN-FREE T79)
 #[test]
-fn a_worker_whose_walk_ended_short_goes_home_at_once() {
+fn a_worker_whose_walk_ended_short_goes_home_by_the_going_home_steps() {
     let (mut world, _) = finished_hut(&full_stock());
     let (b, hut_flag) = ((13, 9), (16, 11));
     apply_all(&mut world, vec![flag_cmd(b)]);
@@ -613,8 +615,17 @@ fn a_worker_whose_walk_ended_short_goes_home_at_once() {
     });
     let s = woodcutter(&world).unwrap();
     assert_eq!(s.walker.at, b);
+    assert!(matches!(s.job, SettlerJob::Leaving { .. }), "{:?}", s.job);
+    assert!(!s.walker.has_walk(), "no home search in A");
+    for _ in 0..2 {
+        world.step();
+        assert!(!woodcutter(&world).unwrap().walker.has_walk(), "standing");
+    }
+    world.step();
+    let s = woodcutter(&world).unwrap();
     assert!(matches!(s.job, SettlerJob::Home { .. }), "{:?}", s.job);
     assert_eq!(s.walker.road_to, Some(HQ_FLAG));
+    assert_eq!((s.walker.at, s.walker.progress_bits), (b, 0), "A + 3");
     // He reaches the headquarters and is taken into its stock.
     let before = count(&world, WOODCUTTER);
     run_until(&mut world, 400, |w| woodcutter(w).is_none());
@@ -1133,7 +1144,7 @@ fn first_created_warehouse_wins_ties() {
 }
 
 // ECO-REQ T18 (ECO-REQ-3.2, TRN-CARRY-5.3): a settler request compares the
-// warehouses by plain road lengths. T14's layout with a free carrier on the
+// warehouses by plain road lengths. ECO-REQ T14's layout with a free carrier on the
 // depot's road and none on the headquarters' road (3L in a ware network
 // search) still ties, so the headquarters, created first, sends the builder.
 // spec: ECO-REQ-3.2 (ECO-REQ T18), TRN-CARRY-5.3
@@ -1206,7 +1217,7 @@ fn b_must_be_nearer_by_the_warehouses_own_fields() {
 }
 
 // TRN-CARRY T26 (TRN-CARRY-5.3a, ECO-REQ-5.5): the storage choice reads the
-// stored ware route costs. T14's layout, the two warehouses at equal cost from
+// stored ware route costs. ECO-REQ T14's layout, the two warehouses at equal cost from
 // `middle`; the pair (middle, HQ flag) was asked while the HQ's road was
 // longer, so its stored cost is higher and the depot is chosen although a fresh
 // search ties (the HQ, created first, would win).
@@ -1376,7 +1387,7 @@ fn a_builder_on_his_way_goes_home_when_the_site_goes() {
     let hut = (16, 12);
     apply_all(&mut world, vec![place(HUT, hut)]);
     apply_all(&mut world, vec![road_cmd(HQ_FLAG, (16, 11))]);
-    // On his way past the walk out of the warehouse (T57 is that case).
+    // On his way past the walk out of the warehouse (TRN-FREE T57 is that case).
     let walking = |w: &World| {
         w.settlers().any(|(_, s)| {
             matches!(s.job, SettlerJob::ToSite { builder: true, .. })
@@ -1752,6 +1763,37 @@ fn a_removed_buildings_ware_is_free_at_once() {
     assert_eq!(w.claimed_by, claim, "the claim stays");
 }
 
+// ECO-REQ T51 (ECO-REQ-5.5): a ware lying at a flag for a building loses its
+// destination and next flag in the removal itself, so a carrier whose put-down
+// ends later in that tick does not find it ready; the target and order go at
+// the next transport step (Paradise Island, plank 477863 in counter 22 652).
+// spec: ECO-REQ-5.5 (ECO-REQ T51)
+#[test]
+fn eco_req_t51_the_removal_takes_the_destination_at_once() {
+    let mut world = game(&full_stock());
+    let (x, hut) = ((14, 9), (16, 12));
+    apply_all(&mut world, vec![flag_cmd(x), place(HUT, hut)]);
+    let hut_flag = world.flag_of(hut);
+    apply_all(
+        &mut world,
+        vec![road_cmd(HQ_FLAG, x), road_cmd(x, hut_flag)],
+    );
+    let target = world.target_of(hut).unwrap();
+    let lying = |w: &World| {
+        w.wares().find_map(|(id, ware)| {
+            (ware.target == Some(target)
+                && matches!(ware.location, crate::WareLocation::Flag(f) if f == x))
+            .then_some(id)
+        })
+    };
+    run_until(&mut world, 3000, |w| lying(w).is_some());
+    let id = lying(&world).expect("a ware for the hut at the middle flag");
+    assert!(world.wares[id].as_ref().unwrap().next.is_some());
+    world.remove_with_remains(hut);
+    let w = world.wares[id].as_ref().expect("the ware lies there still");
+    assert_eq!((w.destination, w.next), (None, None));
+}
+
 // TRN-FREE T47b (TRN-FREE-6.4b, a walk home cut): a settler on the road walk
 // home his own home search chose, mid-step on a road that is then removed,
 // finishes that step on its point (A) and in A, with no standing tick, chooses
@@ -1844,12 +1886,74 @@ fn a_walk_home_cut_chooses_again_in_its_arrival_tick() {
     assert_eq!(walker(&world).destination(), HQ);
 }
 
+// TRN-FREE T78 (TRN-FREE-6.5 (h), a walk home over a replaced road): the
+// removal of the road under a walk home cuts nothing; only the field reached
+// counts. A road laid again over that field in the same tick gives it the road
+// mark back, and he walks on over it with his excess, still on his walk home
+// (Paradise Island, leveller 483824 over (108, 52) in counter 35 707).
+// spec: TRN-FREE-6.5 (TRN-FREE T78), TRN-FREE-6.4b
+#[test]
+fn trn_free_t78_a_walk_home_over_a_replaced_road_goes_on() {
+    let mut world = game(&full_stock());
+    let (x, y) = ((14, 9), (16, 11));
+    apply_all(&mut world, vec![flag_cmd(x), flag_cmd(y)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, x), road_cmd(x, y)]);
+    let hq = world.target_of(HQ).unwrap();
+    let id = world.add_settler(Settler {
+        number: 77_777,
+        player: P0,
+        profession: HELPER,
+        list: crate::SettlerList::Carriers,
+        walker: crate::movement::Walker::new(y),
+        job: SettlerJob::Home { target: hq },
+        timer: 0,
+        carrying: None,
+    });
+    let mut settler = world.settlers[id].take().unwrap();
+    world.plan_home_excluding(&mut settler, None);
+    world.settlers[id] = Some(settler);
+    let walker = |w: &World| w.settlers[id].as_ref().unwrap().walker.clone();
+    run_until(&mut world, 100, |w| {
+        let k = walker(w);
+        k.next.is_some_and(|n| w.flag_at(n).is_none()) && k.progress() > 0.0
+    });
+    let step_to = walker(&world).next.unwrap();
+    let inner = world.road_at(step_to).expect("on the road").path[1];
+    let before = walker(&world).path.clone();
+    apply_all(
+        &mut world,
+        vec![
+            Command::RemoveRoad {
+                player: P0,
+                at: inner,
+            },
+            road_cmd(x, y),
+        ],
+    );
+    assert!(world.road_at(step_to).is_some(), "laid again");
+    assert_eq!(walker(&world).path, before, "the removal cuts nothing");
+    let mut passed = false;
+    for _ in 0..40 {
+        world.step();
+        let k = walker(&world);
+        if k.at == step_to {
+            passed = k.next.is_some() && k.progress() > 0.0;
+            break;
+        }
+    }
+    assert!(passed, "on over the field with the excess");
+    assert!(matches!(
+        world.settlers[id].as_ref().unwrap().job,
+        SettlerJob::Home { .. }
+    ));
+}
+
 // TRN-FREE T66 (TRN-FREE-6.4b, a walk home ordered in the removal's own tick):
 // the home search orders the road walk home from the flag y at progress 0; in
 // the same tick, before the walk has moved, the road it starts along is
 // removed. Its first step counts as the step in progress: he walks that one
 // step, ends it on its point with the excess dropped and chooses his way home
-// again there in the arrival tick (a free walk to the network flag, as T47b);
+// again there in the arrival tick (a free walk to the network flag, as TRN-FREE T47b);
 // he never walks on over the removed road.
 // spec: TRN-FREE-6.4b (TRN-FREE T66), TRN-FREE-6.4
 #[test]
@@ -2021,6 +2125,37 @@ fn the_skip_is_keyed_by_profession_and_network() {
         !world.same_request_key(&carrier(r1), &other),
         "another profession"
     );
+}
+
+// ECO-REQ T50 (ECO-REQ-1.1, the roads' order): within a player the roads ask
+// in the order they were made, by their object numbers, not by the places
+// they hold in our list: a road kept in a place an older road left is not
+// asked earlier (Paradise Island, roads 480257 and 480268 of counter 27 181).
+// spec: ECO-REQ-1.1 (ECO-REQ T50)
+#[test]
+fn eco_req_t50_the_roads_ask_in_their_numbers_order() {
+    let mut world = game(&full_stock());
+    let (x, y) = ((14, 9), (16, 11));
+    apply_all(&mut world, vec![flag_cmd(x), flag_cmd(y)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, x), road_cmd(x, y)]);
+    let roads: Vec<usize> = (0..world.roads.len())
+        .filter(|&i| world.roads[i].is_some())
+        .collect();
+    let (first, second) = (roads[0], roads[1]);
+    // The road in the first place is the newer one.
+    let (a, b) = (
+        world.roads[first].as_ref().unwrap().number,
+        world.roads[second].as_ref().unwrap().number,
+    );
+    world.roads[first].as_mut().unwrap().number = b;
+    world.roads[second].as_mut().unwrap().number = a;
+    for &r in &roads {
+        world.roads[r].as_mut().unwrap().carrier = None;
+    }
+    world.queue.clear();
+    world.update_roads();
+    let asked: Vec<Requester> = world.queue.iter().map(|r| r.requester).collect();
+    assert_eq!(asked, [Requester::Road(second), Requester::Road(first)]);
 }
 
 // ECO-REQ-2.3a: a request whose link to its requester was cancelled stays
@@ -2270,7 +2405,7 @@ fn the_approach_walk_is_walked_to_its_end() {
 // approach's back leg: that walk already ends on the flag's point, so going
 // home has nothing left to walk there; he arrives in A, stands in A and
 // A + 1, and his walk home starts at progress 0 in A + 2 (one tick later
-// than after the out leg, T33).
+// than after the out leg, TRN-FREE T33).
 // spec: TRN-FREE-6.4b (TRN-FREE T47), TRN-FREE-6.4a
 #[test]
 fn on_the_back_leg_the_walk_home_starts_a_tick_later() {
@@ -2378,7 +2513,7 @@ fn on_the_back_leg_a_computer_players_removal_too() {
 // approach's back leg has one tick left: that walk ends in T = R + 1 itself,
 // the tick he is sent home, before his job's update, so he is a settler
 // standing when sent home: on the flag's point in T, T + 1 and T + 2, his walk
-// home at progress 0 in T + 3 and off the point in T + 4 (not T47's A + 2).
+// home at progress 0 in T + 3 and off the point in T + 4 (not TRN-FREE T47's A + 2).
 // spec: TRN-FREE-6.4b (TRN-FREE T65), TRN-FREE-6.4a, AI-2.1a
 #[test]
 fn a_back_leg_ending_in_t_counts_as_standing() {
@@ -2418,6 +2553,49 @@ fn a_back_leg_ending_in_t_counts_as_standing() {
     }
     world.step();
     assert_ne!(home(&world), point, "T + 4: on his way home");
+}
+
+// TRN-FREE T82 (TRN-FREE-6.4b, the out leg ending in T): removed by a
+// computer player after the settlers' part of R while the approach's out leg
+// has one tick left: T is R + 1, and the out leg ends in T itself. He does
+// not turn at once: he stands on the far point in T and T + 1, the walk back
+// starts there at progress 0 in T + 1, and he moves from T + 2.
+// spec: TRN-FREE-6.4b (TRN-FREE T82), AI-2.1a
+#[test]
+fn trn_free_t82_an_out_leg_ending_in_t_turns_a_tick_later() {
+    let mut world = game(&without(&full_stock(), PLANK));
+    let hut = (16, 12);
+    apply_all(&mut world, vec![place(HUT, hut)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, (16, 11))]);
+    run_until(&mut world, 3000, |w| {
+        w.approach_left(hut)
+            .is_some_and(|a| a.out_ticks > 3 && a.clock + 2 == a.out_ticks)
+    });
+    // In R the out leg walks its second last tick; the removal comes after
+    // R's settlers' part.
+    world.step_then(|_, _, _, _| {
+        vec![Command::RemoveBuilding {
+            player: P0,
+            at: hut,
+        }]
+    });
+    assert!(world.building_at(hut).is_none());
+    let home = |world: &World| {
+        world
+            .trace_settlers()
+            .into_iter()
+            .find(|r| r.job == "Home")
+            .map(|r| r.fine)
+            .unwrap()
+    };
+    let in_r = home(&world);
+    world.step();
+    let far = home(&world);
+    assert_ne!(far, in_r, "T: the out leg's last step");
+    world.step();
+    assert_eq!(home(&world), far, "T + 1: the walk back at progress 0");
+    world.step();
+    assert_ne!(home(&world), far, "T + 2: walking back");
 }
 
 // TRN-FREE T68 (TRN-FREE-6.4b, TRN-FREE T53 after a computer player's
@@ -2635,7 +2813,7 @@ fn helper_by_id(world: &World, id: usize) -> Option<crate::settlers::CarryOutSte
 // tick t and in t + 1, its walk is ordered in t + 2 at progress 0; at the flag
 // it puts the ware down (4 ticks, the ware lies there from the end), picks up
 // nothing (4), stands 4 and walks back 12 ticks after arriving. The test
-// headquarters' door is its own field, as a harbour's (T23): on the field in
+// headquarters' door is its own field, as a harbour's (ECO-REQ T23): on the field in
 // his arrival tick, at the door in the next, gone in the one after, and the
 // helper is back in stock.
 // spec: ECO-REQ-5.3 (b), ECO-REQ-5.3c (ECO-REQ T16, T23), ECO-WORK-3.8b
@@ -3351,6 +3529,116 @@ fn the_building_takes_a_ware_only_while_it_accepts_the_good() {
         world.step();
     }
     assert_eq!(world.ware(plank).unwrap().destination, None);
+}
+
+// TRN-ROAD T39a (TRN-ROAD-4.2): a carrier taking his ware into the building
+// at his far flag counts as cleared; when a flag F splits his road two fields
+// ahead of him he makes no check at F, no place is counted for him at F or at
+// his old flag, and he walks on to F without a stop and puts the ware down
+// there.
+// spec: TRN-ROAD-4.2 (TRN-ROAD T39a), TRN-CARRY-3.3
+#[test]
+fn a_carrier_cleared_into_the_building_stays_cleared_over_a_split() {
+    use crate::transport::{CarrierTask, Entry};
+    let mut world = game(&full_stock());
+    let far = (16, 9);
+    apply_all(&mut world, vec![flag_cmd(far)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, far)]);
+    for road in 0..world.roads.len() {
+        world.spawn_carrier(road);
+    }
+    let storage = Target {
+        at: HQ,
+        serial: world.building_at(HQ).unwrap().serial,
+        storage: true,
+    };
+    let plank = world.new_ware_at(PLANK, far, Some(HQ_FLAG), Some(storage));
+    let carrier = loop {
+        world.step();
+        assert!(world.tick() < 900, "never cleared two fields short of F");
+        let found = world.carriers.iter().position(|c| {
+            c.ware == Some(plank)
+                && matches!(
+                    c.task,
+                    CarrierTask::Carry {
+                        entry: Entry::Building,
+                        ..
+                    }
+                )
+                && c.walker.next.is_some_and(|n| n.0 >= 13 && n.0 <= 15)
+        });
+        if let Some(c) = found {
+            break c;
+        }
+    };
+    let next = world.carriers[carrier].walker.next.expect("in a step");
+    let split = (next.0 - 1, next.1);
+    apply_all(&mut world, vec![flag_cmd(split)]);
+    let counted = |world: &World, at| world.flag_reserved.get(&at).copied().unwrap_or(0);
+    assert_eq!(counted(&world, split), 0, "no place at F");
+    assert_eq!(counted(&world, HQ_FLAG), 0, "none at the old flag");
+    let mut at = world.carriers[carrier].walker.at;
+    for _ in 0..200 {
+        world.step();
+        assert_eq!(counted(&world, split), 0, "no place at F");
+        if world.ware(plank).unwrap().location == WareLocation::Flag(split) {
+            return;
+        }
+        let c = &world.carriers[carrier];
+        let stopped = c.walker.at == at && c.walker.at != split && c.walker.next.is_none();
+        assert!(!stopped, "he stopped on {:?}", c.walker.at);
+        at = c.walker.at;
+    }
+    panic!("not put down at F");
+}
+
+// TRN-ROAD T39b (TRN-ROAD-4.2): a carrier carrying towards his far flag, with
+// a ware there claimed for his way back (the exchange), keeps that claim
+// while he walks on to a new flag F placed ahead of him and loses it in the
+// tick he arrives at F.
+// spec: TRN-ROAD-4.2 (TRN-ROAD T39b), TRN-CARRY-3.7
+#[test]
+fn a_carriers_exchange_ware_stays_claimed_until_he_reaches_the_new_flag() {
+    use crate::transport::{CarrierTask, Entry};
+    let mut world = game(&full_stock());
+    let far = (16, 9);
+    apply_all(&mut world, vec![flag_cmd(far)]);
+    apply_all(&mut world, vec![road_cmd(HQ_FLAG, far)]);
+    run_until(&mut world, 600, |w| {
+        w.carriers()
+            .first()
+            .is_some_and(|c| c.task == CarrierTask::Idle && !c.walker.is_walking())
+    });
+    world.new_ware_at(STONE, HQ_FLAG, Some(far), None);
+    run_until(
+        &mut world,
+        400,
+        |w| matches!(w.carriers()[0].task, CarrierTask::Carry { to, .. } if to == far),
+    );
+    let back = world.new_ware_at(STONE, far, Some(HQ_FLAG), None);
+    run_until(&mut world, 200, |w| {
+        matches!(
+            w.carriers()[0].task,
+            CarrierTask::Carry { entry: Entry::Exchange(x), .. } if x == back
+        )
+    });
+    let next = world.carriers()[0].walker.next.expect("in a step");
+    assert!(next.0 + 2 < far.0, "the exchange came too late: {next:?}");
+    let split = (next.0 + 1, next.1);
+    apply_all(&mut world, vec![flag_cmd(split)]);
+    assert!(world.flag_at(split).is_some(), "the flag is placed");
+    for _ in 0..200 {
+        let c = &world.carriers()[0];
+        let arrived = c.walker.at == split && !c.walker.is_walking();
+        let claim = world.ware(back).unwrap().claimed_by;
+        if arrived {
+            assert_eq!(claim, None, "released in the arrival tick");
+            return;
+        }
+        assert_eq!(claim, Some(0), "kept on the way to F, at {:?}", c.walker.at);
+        world.step();
+    }
+    panic!("never arrived at F");
 }
 
 // ECO-REQ T27 (ECO-REQ-5.5): a ware without a destination lying at the

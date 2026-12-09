@@ -20,7 +20,7 @@ order the code runs. A reader new to the code can follow these functions:
 1. `save_game` (`crates/viewer/src/game/save.rs`) fills the `Header`: the map's
    name, the tick, the state hashes of the world and the computer players, the
    player slots, the mission's interface and the mark of the program.
-2. `s2_ai::save::write` (`crates/ai/src/save.rs`) puts everything into one byte
+2. `s2_ai::save::write` (`crates/ai/src/save/mod.rs`) puts everything into one byte
    buffer, a `Writer`: the magic word and the two format numbers, the header,
    the world, the computer players and a checksum of it all.
 3. `World::snapshot` (`crates/sim/src/snap/mod.rs`) writes the world. It writes
@@ -92,9 +92,9 @@ the autosave and Continue (`PLAYING.md`, `crates/viewer/src/game/save.rs`)
 write and read `<Documents>\S2\saves\<name>.s2save`:
 
 ```
-"s2-save\0" (8 bytes), save format (3), world version (107)
+"s2-save\0" (8 bytes), save format (3), world version (s2_sim::snap::VERSION)
 map (string: its name below the maps folder, `campaign/MISS_01.s2m`;
-  before 30 Nov 2026 the writer's whole path), tick, world hash, AI hash
+  in older saves the writer's whole path), tick, world hash, AI hash
   (Option), slots ([(player, profile)])
 the mission's interface: target, tutorial step, debriefing, extro, letters,
   the script's variables ([(name, u32)], FMT-SAV-3.12)
@@ -106,7 +106,7 @@ from save format 3: a CRC-32 (the zlib one) of every byte before it, 4 bytes,
   little end first
 ```
 
-The file format is `crates/ai/src/save.rs` (`s2_ai::save`), which needs no
+The file format is `crates/ai/src/save/mod.rs` (`s2_ai::save`), which needs no
 Bevy, so its tests run without building the viewer. The two version numbers
 come first. A save of a format this build does not read (before world format
 65, or newer than this build) is refused with a notice naming both before
@@ -129,7 +129,8 @@ harness's save-quit-load step checks it; if not, the program logs both
 and shows the player a notice, "SAVE LOADED WITH A DIFFERENCE", the game
 paused behind it). From save format 3 the file's checksum must match its
 bytes, or the save is refused as damaged; formats 1 and 2 have none and load
-as before. A game of an earlier format cannot: a new field is part of the state hash.
+as before. A game of an earlier format loads but need not give its hashes
+again: a field added since is part of the state hash.
 A save whose mark (`s2_ai::save::SaveMark`) is not the running program's,
 a project's game or one played with other rules overlays, is refused with
 the same notice of another version, naming the program that wrote it
@@ -138,8 +139,8 @@ the same notice of another version, naming the program that wrote it
 ## Changing the format
 
 **A save of ours loads in every later version.** The first supported saves are
-save format 1 with world format 65 (commit cd27ec4, the build installed on
-2026-11-02). `OLDEST` in `s2_sim::snap` is never raised. The way it works: the
+save format 1 with world format 65. `OLDEST` in `s2_sim::snap` is never
+raised. The way it works: the
 reader knows the format of the bytes it reads (`Reader::format`), and a type's
 line says what came later.
 
@@ -147,7 +148,7 @@ What a rule that changes the snapshot must do. All of it is checked by
 `cargo test -p s2-ai --lib save::` (about 10 s after the build, no Bevy):
 
 1. **Raise `VERSION`** in `crates/sim/src/snap/mod.rs` (for a change in the
-   header of a save: `VERSION` in `crates/ai/src/save.rs`). Every commit that
+   header of a save: `VERSION` in `crates/ai/src/save/mod.rs`). Every commit that
    changes the recorded format raises it, also when an earlier commit of the
    same branch raised it and no release came between: CI checks each commit.
 2. **Say what an older game has**, on the type's macro line:
@@ -178,6 +179,15 @@ What an older game shows, by format:
 
 | Saved in | What it shows when loaded |
 |---|---|
+| 115 (before 2026-12-08) | A game saved before the map's own doodads were in the simulation has none after the load: a settler dying on a sample where one stands leaves a skeleton there (TRN-CARRY-7.1 T69). A game started after it keeps them. |
+| 114 (before 2026-12-08) | A military site saved before the 11-tick pass has run over it since the load has no enemy distance yet (MIL-SOL-3.1 T24b); finished before the next pass, its building has none until that pass, where before the building's own first update set one. Every later pass covers it. |
+| 113 (before 2026-12-08) | A carrier whose road was split with the new flag ahead of him while he carried towards a ware claimed for his way back, and who had not reached the new flag at the save, has already let that ware go, as before TRN-ROAD-4.2 T39b; every such split after the load keeps the claim until he reaches the new flag. |
+| 112 (before 2026-12-07) | Nothing differs in what loads (format 113 adds the settler job `Placed`, CAM-1.3 T23a): a mission's script settlers made before the save were seated at once then; those a script makes after the load walk out to the flag and back in first. |
+| 111 (before 2026-12-07) | A carrier taking his ware into the building at his far flag whose road was split with the new flag ahead of him, and who had not put the ware down at the save, makes the entry check at the new flag as before (TRN-ROAD-4.2 before T39a: he may stop one field short of it); every such carrier after the load walks on to it cleared. |
+| 110 (before 2026-12-07) | Nothing differs in what loads (format 111 adds the going-home step `Back`, TRN-FREE-6.4b T77): an outdoor worker sent home on his fine walk back before the save goes home as he was sent then (back from where he stood); one sent home after the load walks the walk back on to its end. |
+| 109 (before 2026-12-07) | Nothing differs in what loads: before format 110 a carrier who could not reach his road stayed by it, so no game of that format has one walking home from a road that keeps him, and none carries the mark of a failed walk (TRN-FREE-6.3 T56, TRN-FREE-2.8 T76). Every such carrier after the load is sent home and crosses every field on his walk home. |
+| 108 (before 2026-12-06) | A carrier whose road was split with the new flag ahead of him after he was cleared at his old flag, and who had not put his ware down at the save, has his place counted at the new flag until his put-down (TRN-ROAD-4.2 before T39); every such carrier after the load keeps it at the old flag. |
+| 107 (before 2026-12-04) | A soldier who had just taken a building or joined it and was still walking in from its flag at the save counts as one on his way in until he is inside (MIL-CON-1.1 before T35): for those few ticks another enemy attacker reaching the flag could take the building from him. Every taker after the load counts while he walks in. |
 | 105 (before 2026-12-01) | The animals' respawn check (ECO-FOOD-5.15 T69) reads the computer players' wood map, which a game of that format does not hold: it is built from the trees standing at the first check after the load, so for a cell's next refresh (at most about 2 000 ticks) the check counts the trees as they stood at the load rather than at the cell's last refresh before the save. |
 | 104 (before 2026-11-30) | Nothing different: no game of that format has a command refused for a player not in the game (the result `NotAPlayer`). |
 | 99 (before 2026-11-24) | The interceptors out at the save have no send order (a defender's `sent` is 0): among them an attacker arriving on his meeting field takes the first in settler order (MIL-ATK-3.2 T47); every one sent after the load comes after them. |
@@ -259,8 +269,8 @@ a snapshot of the tick before it: the last checkpoint loaded and played on.
   bytes, and 30 to 40 ticks later has the hash of the world never saved.
   Broken, longer and other-version snapshots are refused, and a type with
   later fields or variants reads older bytes.
-- `crates/ai/src/save.rs`: the fixtures and the format ("Changing the format").
-- `crates/sim/src/snap/tests.rs` and `crates/ai/src/save.rs`: a world or
+- `crates/ai/src/save/tests.rs`: the fixtures and the format ("Changing the format").
+- `crates/sim/src/snap/tests.rs` and `crates/ai/src/save/tests.rs`: a world or
   computer players' state that does not hang together is refused (a layer
   one short, player 8, a road off the map, a street naming no road, ...),
   as is a save that stops the game within 50 ticks.

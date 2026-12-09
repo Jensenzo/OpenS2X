@@ -1,6 +1,27 @@
 //! Marks drawn over the 3D map: build-help icons, status icons, cursor sprites (GFX-VIEW-6, GFX-OBJ-8.3, UI-GAME-13).
 
-use super::*;
+use super::{
+    sync_movers, BuildingAnims, MapCamera3d, Movers, Object3d, Placements, View3d, MAP_LAYER,
+};
+use crate::animation::anim::{self, PoseKey};
+use crate::animation::animate3d::Animator;
+use crate::extend::EffectRule;
+use crate::game::{self, GameClock, Viewer};
+use crate::input::Hover;
+use crate::render::models3d::{self, ModelLibrary};
+use crate::render::world3d;
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::RenderLayers;
+use bevy::image::ImageSampler;
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+
+use crate::tools::model::ViewMode;
+use crate::ui::game::GameUi;
+use crate::ui::render::{UiEvents, UiFrame};
+use crate::world::decor::{self, Box3, IdleTimer, Particle, StatusIcon};
+use crate::world::scene3d::{self, MoverAnim, MoverId};
 
 /// Marks the entity of the build-help and cursor marks.
 #[derive(Component)]
@@ -19,6 +40,56 @@ pub(crate) type MarksKey = (
     [i32; 3],
 );
 
+/// The marks' two materials, made once and kept while the icon atlas stays
+/// the same: only the meshes are new when the marks are redrawn, so no
+/// redraw waits on a material bound for the first time (GFX-VIEW-6.1).
+#[derive(Default)]
+pub(crate) struct MarkMaterials {
+    lines: Option<Handle<StandardMaterial>>,
+    icons: Option<(AssetId<Image>, Handle<StandardMaterial>)>,
+}
+
+impl MarkMaterials {
+    /// The road start's mark: unlit, coloured by its vertices.
+    pub(crate) fn lines(
+        &mut self,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Handle<StandardMaterial> {
+        self.lines
+            .get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color: Color::WHITE,
+                    unlit: true,
+                    ..default()
+                })
+            })
+            .clone()
+    }
+
+    /// GFX-VIEW-6.1: the build-help icons: the icon atlas, unlit, blended,
+    /// both sides drawn.
+    pub(crate) fn icons(
+        &mut self,
+        atlas: &Handle<Image>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Handle<StandardMaterial> {
+        if let Some((id, handle)) = &self.icons {
+            if *id == atlas.id() {
+                return handle.clone();
+            }
+        }
+        let handle = materials.add(StandardMaterial {
+            base_color_texture: Some(atlas.clone()),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            cull_mode: None,
+            ..default()
+        });
+        self.icons = Some((atlas.id(), handle.clone()));
+        handle
+    }
+}
+
 /// GFX-VIEW-6.1: the build-help icons as view-aligned billboards from the
 /// icon atlas (unlit, blended, depth-tested, no depth write), redrawn when the world,
 /// the cursor or the camera moves; and the first flag of a road being
@@ -26,16 +97,18 @@ pub(crate) type MarksKey = (
 #[expect(clippy::too_many_arguments)]
 pub fn draw_marks(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
-    hover: Res<crate::input::Hover>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    hover: Res<Hover>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     camera: Single<&Transform, With<MapCamera3d>>,
     old: Query<Entity, With<Marks3d>>,
+    parts: Option<Res<crate::extend::interface::ProjectParts>>,
     mut drawn: Local<Option<MarksKey>>,
+    mut kept: Local<MarkMaterials>,
 ) {
     if !view.active || view.built != Some(viewer.loads) {
         return;
@@ -63,7 +136,7 @@ pub fn draw_marks(
     // UI-GAME-13: road building shows the cursor icons only; the yellow
     // ring on the start flag is the debug viewer's aid, not the game's.
     let road_start = viewer.road_start.filter(|_| viewer.debug);
-    let marks = crate::world::scene3d::marks(world, &view.frame, road_start);
+    let marks = scene3d::marks(world, &view.frame, road_start);
     if !marks.positions.is_empty() {
         let normals = vec![[0.0, 1.0, 0.0]; marks.positions.len()];
         let mesh = Mesh::new(
@@ -77,27 +150,23 @@ pub fn draw_marks(
         commands.spawn((
             Marks3d,
             Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::WHITE,
-                unlit: true,
-                ..default()
-            })),
+            MeshMaterial3d(kept.lines(&mut materials)),
             Transform::IDENTITY,
             RenderLayers::layer(MAP_LAYER),
             bevy::light::NotShadowCaster,
         ));
     }
-    if !viewer.overlay {
+    if !crate::extend::interface::engine_build_help(parts.as_deref(), viewer.overlay) {
         return;
     }
-    let icons = crate::world::scene3d::build_icons(world, &view.frame, cursor);
+    let icons = scene3d::build_icons(world, &view.frame, cursor);
     let Some(atlas) = library.stored_image("infomap.dds", &mut images) else {
         return;
     };
     let right = (rotation * Vec3::X).to_array();
     let up = (rotation * Vec3::Y).to_array();
     let forward = (rotation * Vec3::NEG_Z).to_array();
-    let (positions, uvs, indices) = crate::world::scene3d::billboards(&icons, right, up, forward);
+    let (positions, uvs, indices) = scene3d::billboards(&icons, right, up, forward);
     if positions.is_empty() {
         return;
     }
@@ -113,13 +182,7 @@ pub fn draw_marks(
     commands.spawn((
         Marks3d,
         Mesh3d(meshes.add(mesh)),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(atlas),
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            cull_mode: None,
-            ..default()
-        })),
+        MeshMaterial3d(kept.icons(&atlas, &mut materials)),
         Transform::IDENTITY,
         RenderLayers::layer(MAP_LAYER),
         bevy::light::NotShadowCaster,
@@ -127,26 +190,24 @@ pub fn draw_marks(
 }
 
 /// Marks a status icon over a building (GFX-OBJ-8.3).
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct StatusIcon3d;
 
 /// The idle timers, the icons shown and what draws them (GFX-OBJ-8.3).
 #[derive(Resource, Default)]
 pub struct StatusIcons {
     pub(crate) loads: u64,
-    pub(crate) timers:
-        std::collections::HashMap<(s2_sim::grid::Point, u32), crate::world::decor::IdleTimer>,
+    pub(crate) timers: std::collections::HashMap<(s2_sim::grid::Point, u32), IdleTimer>,
     pub(crate) shown: std::collections::HashMap<(s2_sim::grid::Point, u32), ShownIcon>,
-    pub(crate) boxes: std::collections::HashMap<String, Option<crate::world::decor::Box3>>,
-    effects:
-        std::collections::HashMap<crate::world::decor::StatusIcon, Option<s2_assets::pfx::Effect>>,
+    pub(crate) boxes: std::collections::HashMap<String, Option<Box3>>,
+    effects: std::collections::HashMap<StatusIcon, Option<s2_assets::pfx::Effect>>,
     pub(crate) texture: Option<Option<Handle<Image>>>,
 }
 
 /// A status effect on screen: its icon, when it started (game seconds,
 /// TOOL-1.2) and its pool of quads with their materials (GFX-OBJ-8.3a).
 pub(crate) struct ShownIcon {
-    pub(crate) icon: crate::world::decor::StatusIcon,
+    pub(crate) icon: StatusIcon,
     pub(crate) started: f32,
     pub(crate) quads: Vec<(Entity, Handle<StandardMaterial>)>,
 }
@@ -162,17 +223,17 @@ pub(crate) struct ShownIcon {
 #[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn status_icons(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     placements: Res<Placements>,
     mut icons: ResMut<StatusIcons>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     camera: Single<&Transform, (With<MapCamera3d>, Without<StatusIcon3d>)>,
     mut quads: Query<&mut Transform, With<StatusIcon3d>>,
-    clock: Res<crate::game::GameClock>,
+    clock: Res<GameClock>,
 ) {
     use crate::world::decor::{status_icon, StatusOf};
     let Some(world) = viewer.world.as_ref().filter(|_| view.active) else {
@@ -180,10 +241,7 @@ pub fn status_icons(
     };
     if icons.loads != viewer.loads {
         for (_, shown) in icons.shown.drain() {
-            for (entity, material) in shown.quads {
-                commands.entity(entity).despawn();
-                materials.remove(&material);
-            }
+            despawn_particles(&mut commands, shown.quads, &mut materials);
         }
         icons.timers.clear();
         icons.loads = viewer.loads;
@@ -239,10 +297,7 @@ pub fn status_icons(
         .collect();
     for key in gone {
         if let Some(shown) = icons.shown.remove(&key) {
-            for (entity, material) in shown.quads {
-                commands.entity(entity).despawn();
-                materials.remove(&material);
-            }
+            despawn_particles(&mut commands, shown.quads, &mut materials);
         }
     }
     // TOOL-1.2: the effects run on the animation clock, game time; the idle
@@ -252,7 +307,7 @@ pub fn status_icons(
         let Some(gfx) = placements.lookup.buildings.get(&building_type) else {
             continue;
         };
-        let entry = crate::render::models3d::building_entry(world.tribe(owner), gfx);
+        let entry = models3d::building_entry(world.tribe(owner), gfx);
         let Some(entry) = library.tables.building(&entry).cloned() else {
             continue;
         };
@@ -271,7 +326,7 @@ pub fn status_icons(
         let centre = [0, 1, 2].map(|k| (house[0][k] + house[1][k]) / 2.0);
         let base = world3d::building_position(world.terrain(), key.0 .0, key.0 .1);
         // The effect starts at the box's centre, moved with the building.
-        let start = crate::world::decor::building_to_world(entry.heading as f32, base, centre);
+        let start = decor::building_to_world(entry.heading as f32, base, centre);
         let effect = icons
             .effects
             .entry(icon)
@@ -288,28 +343,14 @@ pub fn status_icons(
                 continue;
             };
             let quad = meshes.add(particle_quad(effect.rect));
-            let quads = (0..effect.count.max(0))
-                .map(|_| {
-                    let material = materials.add(StandardMaterial {
-                        base_color_texture: Some(texture.clone()),
-                        unlit: true,
-                        alpha_mode: AlphaMode::Blend,
-                        cull_mode: None,
-                        ..default()
-                    });
-                    let entity = commands
-                        .spawn((
-                            StatusIcon3d,
-                            Mesh3d(quad.clone()),
-                            MeshMaterial3d(material.clone()),
-                            Transform::from_scale(Vec3::ZERO),
-                            RenderLayers::layer(MAP_LAYER),
-                            bevy::light::NotShadowCaster,
-                        ))
-                        .id();
-                    (entity, material)
-                })
-                .collect();
+            let quads = spawn_particles(
+                &mut commands,
+                StatusIcon3d,
+                &quad,
+                &texture,
+                effect.count,
+                &mut materials,
+            );
             icons.shown.insert(
                 key,
                 ShownIcon {
@@ -323,7 +364,7 @@ pub fn status_icons(
             continue;
         };
         let seed = u64::from(key.0 .0) << 32 | u64::from(key.0 .1) << 8 | u64::from(key.1);
-        let pool = crate::world::decor::particles(&effect, seed, now - shown.started);
+        let pool = decor::particles(&effect, seed, now - shown.started);
         for ((entity, material), particle) in shown.quads.iter().zip(pool) {
             let transform = match particle {
                 Some(p) => {
@@ -348,7 +389,7 @@ pub fn status_icons(
 /// effects playing now, by settler and rule.
 #[derive(Resource, Default)]
 pub struct ProjectEffects {
-    rules: Vec<crate::extend::EffectRule>,
+    rules: Vec<EffectRule>,
     loads: u64,
     effects: std::collections::HashMap<String, Option<s2_assets::pfx::Effect>>,
     shown: std::collections::HashMap<(s2_sim::view::SettlerRef, usize), ShownEffect>,
@@ -361,12 +402,12 @@ struct ShownEffect {
 }
 
 /// Marks a project effect's particle.
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct ProjectEffect3d;
 
 /// The app gets the effects' system only when a project gives
 /// rules; without any nothing of it runs.
-pub(crate) fn add_effects(app: &mut App, rules: Vec<crate::extend::EffectRule>) {
+pub(crate) fn add_effects(app: &mut App, rules: Vec<EffectRule>) {
     if rules.is_empty() {
         return;
     }
@@ -377,8 +418,8 @@ pub(crate) fn add_effects(app: &mut App, rules: Vec<crate::extend::EffectRule>) 
     .add_systems(
         Update,
         project_effects
-            .after(crate::render::view3d::sync_movers)
-            .run_if(in_state(crate::tools::model::ViewMode::Map)),
+            .after(sync_movers)
+            .run_if(in_state(ViewMode::Map)),
     );
 }
 
@@ -392,19 +433,19 @@ pub(crate) fn add_effects(app: &mut App, rules: Vec<crate::extend::EffectRule>) 
 #[expect(clippy::too_many_arguments, clippy::map_entry, clippy::too_many_lines)]
 pub fn project_effects(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
-    movers: Res<crate::render::view3d::Movers>,
+    movers: Res<Movers>,
     mut state: ResMut<ProjectEffects>,
     mut icons: ResMut<StatusIcons>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     camera: Single<&Transform, (With<MapCamera3d>, Without<ProjectEffect3d>)>,
     mut transforms: Query<&mut Transform, (With<ProjectEffect3d>, Without<MapCamera3d>)>,
     feet: Query<&Transform, (Without<ProjectEffect3d>, Without<MapCamera3d>)>,
-    clock: Res<crate::game::GameClock>,
+    clock: Res<GameClock>,
 ) {
     use crate::world::scene3d::MoverId;
     use s2_sim::view::SettlerRef;
@@ -414,10 +455,7 @@ pub fn project_effects(
     let state = &mut *state;
     if state.loads != viewer.loads {
         for (_, shown) in state.shown.drain() {
-            for (entity, material) in shown.quads {
-                commands.entity(entity).despawn();
-                materials.remove(&material);
-            }
+            despawn_particles(&mut commands, shown.quads, &mut materials);
         }
         state.loads = viewer.loads;
     }
@@ -459,10 +497,7 @@ pub fn project_effects(
         .collect();
     for key in gone {
         if let Some(shown) = state.shown.remove(&key) {
-            for (entity, material) in shown.quads {
-                commands.entity(entity).despawn();
-                materials.remove(&material);
-            }
+            despawn_particles(&mut commands, shown.quads, &mut materials);
         }
     }
     for (key, at) in wanted {
@@ -481,28 +516,14 @@ pub fn project_effects(
                 continue;
             };
             let quad = meshes.add(particle_quad(effect.rect));
-            let quads = (0..effect.count.max(0))
-                .map(|_| {
-                    let material = materials.add(StandardMaterial {
-                        base_color_texture: Some(texture.clone()),
-                        unlit: true,
-                        alpha_mode: AlphaMode::Blend,
-                        cull_mode: None,
-                        ..default()
-                    });
-                    let entity = commands
-                        .spawn((
-                            ProjectEffect3d,
-                            Mesh3d(quad.clone()),
-                            MeshMaterial3d(material.clone()),
-                            Transform::from_scale(Vec3::ZERO),
-                            RenderLayers::layer(MAP_LAYER),
-                            bevy::light::NotShadowCaster,
-                        ))
-                        .id();
-                    (entity, material)
-                })
-                .collect();
+            let quads = spawn_particles(
+                &mut commands,
+                ProjectEffect3d,
+                &quad,
+                &texture,
+                effect.count,
+                &mut materials,
+            );
             state.shown.insert(
                 key,
                 ShownEffect {
@@ -522,7 +543,7 @@ pub fn project_effects(
             }
         } << 8
             | key.1 as u64;
-        let pool = crate::world::decor::particles(&effect, seed, now - shown.started);
+        let pool = decor::particles(&effect, seed, now - shown.started);
         // Each particle in its own colour, as the collapse dust.
         for (entity, transform) in
             draw_particles(&shown.quads, pool, start, camera.rotation, &mut materials)
@@ -543,7 +564,7 @@ pub fn project_effects(
 /// scaled to nothing. Gives each quad's transform.
 pub(crate) fn draw_particles(
     pool: &[(Entity, Handle<StandardMaterial>)],
-    particles: Vec<Option<crate::world::decor::Particle>>,
+    particles: Vec<Option<Particle>>,
     start: [f32; 3],
     facing: Quat,
     materials: &mut Assets<StandardMaterial>,
@@ -569,10 +590,59 @@ pub(crate) fn draw_particles(
         .collect()
 }
 
+/// A pool of an effect's particles: `count` quads of the particles'
+/// texture, each with a material of its own (its colour and alpha change
+/// per particle), hidden until drawn and tagged with `marker` for the
+/// system that moves them (GFX-OBJ-8.3a).
+fn spawn_particles<M: Component + Copy>(
+    commands: &mut Commands,
+    marker: M,
+    quad: &Handle<Mesh>,
+    texture: &Handle<Image>,
+    count: i32,
+    materials: &mut Assets<StandardMaterial>,
+) -> Vec<(Entity, Handle<StandardMaterial>)> {
+    (0..count.max(0))
+        .map(|_| {
+            let material = materials.add(StandardMaterial {
+                base_color_texture: Some(texture.clone()),
+                unlit: true,
+                alpha_mode: AlphaMode::Blend,
+                cull_mode: None,
+                ..default()
+            });
+            let entity = commands
+                .spawn((
+                    marker,
+                    Mesh3d(quad.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Transform::from_scale(Vec3::ZERO),
+                    RenderLayers::layer(MAP_LAYER),
+                    bevy::light::NotShadowCaster,
+                ))
+                .id();
+            (entity, material)
+        })
+        .collect()
+}
+
+/// A pool of particles goes: its quads despawned and their materials
+/// dropped.
+fn despawn_particles(
+    commands: &mut Commands,
+    quads: Vec<(Entity, Handle<StandardMaterial>)>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    for (entity, material) in quads {
+        commands.entity(entity).despawn();
+        materials.remove(&material);
+    }
+}
+
 /// GFX-OBJ-8.3a: `particles_texture.tga`, sampled as stored (the map
 /// camera's values).
 fn particles_texture(
-    library: &mut crate::render::models3d::ModelLibrary,
+    library: &mut ModelLibrary,
     images: &mut Assets<Image>,
 ) -> Option<Handle<Image>> {
     library.read_tga("data/gfx/particles_texture.tga").map(|t| {
@@ -614,7 +684,7 @@ fn particle_quad([u0, v0, u1, v1]: [f32; 4]) -> Mesh {
 }
 
 /// Marks a collapse's dust particle.
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct Dust3d;
 
 /// One dust cloud on screen: the collapsing building's serial (its particles'
@@ -643,17 +713,17 @@ pub struct CollapseDust {
 #[expect(clippy::too_many_arguments)]
 pub fn collapse_dust(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     placements: Res<Placements>,
     mut dust: ResMut<CollapseDust>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     camera: Single<&Transform, (With<MapCamera3d>, Without<Dust3d>)>,
     mut quads: Query<&mut Transform, With<Dust3d>>,
-    clock: Res<crate::game::GameClock>,
+    clock: Res<GameClock>,
 ) {
     let Some(world) = viewer.world.as_ref().filter(|_| view.active) else {
         return;
@@ -661,10 +731,7 @@ pub fn collapse_dust(
     let dust = &mut *dust;
     if dust.loads != viewer.loads {
         for (_, _, _, pool) in dust.shown.drain(..) {
-            for (entity, material) in pool {
-                commands.entity(entity).despawn();
-                materials.remove(&material);
-            }
+            despawn_particles(&mut commands, pool, &mut materials);
         }
         dust.started.clear();
         dust.loads = viewer.loads;
@@ -696,28 +763,14 @@ pub fn collapse_dust(
             .quad
             .get_or_insert_with(|| meshes.add(particle_quad(effect.rect)))
             .clone();
-        let pool = (0..effect.count.max(0))
-            .map(|_| {
-                let material = materials.add(StandardMaterial {
-                    base_color_texture: Some(texture.clone()),
-                    unlit: true,
-                    alpha_mode: AlphaMode::Blend,
-                    cull_mode: None,
-                    ..default()
-                });
-                let entity = commands
-                    .spawn((
-                        Dust3d,
-                        Mesh3d(quad.clone()),
-                        MeshMaterial3d(material.clone()),
-                        Transform::from_scale(Vec3::ZERO),
-                        RenderLayers::layer(MAP_LAYER),
-                        bevy::light::NotShadowCaster,
-                    ))
-                    .id();
-                (entity, material)
-            })
-            .collect();
+        let pool = spawn_particles(
+            &mut commands,
+            Dust3d,
+            &quad,
+            &texture,
+            effect.count,
+            &mut materials,
+        );
         let start = world3d::building_position(world.terrain(), at.0, at.1);
         dust.shown.push((serial, start, now, pool));
     }
@@ -727,7 +780,7 @@ pub fn collapse_dust(
     let mut done = Vec::new();
     for (i, (serial, start, started, pool)) in dust.shown.iter().enumerate() {
         let elapsed = now - started;
-        let particles = crate::world::decor::particles(&effect, u64::from(*serial), elapsed);
+        let particles = decor::particles(&effect, u64::from(*serial), elapsed);
         if elapsed > 1.0 && particles.iter().all(Option::is_none) {
             done.push(i);
             continue;
@@ -742,22 +795,19 @@ pub fn collapse_dust(
     }
     for i in done.into_iter().rev() {
         let (_, _, _, pool) = dust.shown.remove(i);
-        for (entity, material) in pool {
-            commands.entity(entity).despawn();
-            materials.remove(&material);
-        }
+        despawn_particles(&mut commands, pool, &mut materials);
     }
 }
 
 /// Marks a settler clip's particle (GFX-OBJ-8.3c).
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct ClipParticle3d;
 
 /// One clip's effect on screen (GFX-OBJ-8.3c).
 struct ClipEffect {
-    mover: crate::world::scene3d::MoverId,
+    mover: MoverId,
     /// The play that started it: the effect emits while the mover shows it.
-    play: crate::animation::anim::PoseKey,
+    play: PoseKey,
     effect: String,
     seed: u64,
     /// When it started and when its emission ended (game seconds,
@@ -776,20 +826,14 @@ struct ClipEffect {
 #[derive(Resource, Default)]
 pub struct ClipParticles {
     loads: u64,
-    plays: std::collections::HashMap<
-        crate::world::scene3d::MoverId,
-        (crate::animation::anim::PoseKey, f32),
-    >,
+    plays: std::collections::HashMap<MoverId, (PoseKey, f32)>,
     effects: std::collections::HashMap<String, Option<s2_assets::pfx::Effect>>,
     shown: Vec<ClipEffect>,
 }
 
 /// GFX-OBJ-8.3c: a seed of a clip's effect from its mover and play, the
 /// same in every run (the original's random source is not game state).
-fn clip_seed(
-    mover: &crate::world::scene3d::MoverId,
-    play: &crate::animation::anim::PoseKey,
-) -> u64 {
+fn clip_seed(mover: &MoverId, play: &PoseKey) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     mover.hash(&mut h);
@@ -807,43 +851,42 @@ pub(crate) fn clip_particle_starts(start: f32, last: f32, now: f32) -> bool {
     last < start && start <= now
 }
 
-/// GFX-OBJ-8.3b, 8.3c: a settler's work clip that names a `Particle`
-/// (the leveller's shovel, the forester's planting: `StoneDust`) starts
-/// its effect once per play of the clip, when the clip's time reaches the
-/// entry's start, at the settler's feet (the model's origin, followed every
-/// frame). It emits until the play ends (the model shows another clip or
-/// the settler is not drawn); the particles made live out their life where
-/// it stood, and the effect goes when the last has died. Drawn as the
-/// collapse dust (8.7 (3)): camera-facing quads of the effect's rectangle
-/// of `particles_texture.tga`, on the animation clock.
+/// The particle effects of the settlers' work clips that name one, started once
+/// per play of the clip at the settler's feet (GFX-OBJ-8.3b, 8.3c).
 #[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn clip_particles(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
-    movers: Res<crate::render::view3d::Movers>,
-    animator: Res<crate::animation::animate3d::Animator>,
+    movers: Res<Movers>,
+    animator: Res<Animator>,
     mut state: ResMut<ClipParticles>,
     mut dust: ResMut<CollapseDust>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     camera: Single<&Transform, (With<MapCamera3d>, Without<ClipParticle3d>)>,
     mut quads: Query<&mut Transform, (With<ClipParticle3d>, Without<MapCamera3d>)>,
     feet: Query<&Transform, (Without<ClipParticle3d>, Without<MapCamera3d>)>,
-    clock: Res<crate::game::GameClock>,
+    clock: Res<GameClock>,
 ) {
+    // GFX-OBJ-8.3b, 8.3c: a settler's work clip that names a `Particle`
+    // (the leveller's shovel, the forester's planting: `StoneDust`) starts
+    // its effect once per play of the clip, when the clip's time reaches the
+    // entry's start, at the settler's feet (the model's origin, followed every
+    // frame). It emits until the play ends (the model shows another clip or
+    // the settler is not drawn); the particles made live out their life where
+    // it stood, and the effect goes when the last has died. Drawn as the
+    // collapse dust (8.7 (3)): camera-facing quads of the effect's rectangle
+    // of `particles_texture.tga`, on the animation clock.
     if viewer.world.is_none() || !view.active {
         return;
     }
     let state = &mut *state;
     if state.loads != viewer.loads {
         for shown in state.shown.drain(..) {
-            for (entity, material) in shown.quads {
-                commands.entity(entity).despawn();
-                materials.remove(&material);
-            }
+            despawn_particles(&mut commands, shown.quads, &mut materials);
         }
         state.plays.clear();
         state.loads = viewer.loads;
@@ -859,7 +902,7 @@ pub fn clip_particles(
         let (Some(pose), Some(entry), None) = (&m.pose, m.visual.entry.as_deref(), &m.idle) else {
             continue;
         };
-        if !matches!(m.anim, crate::world::scene3d::MoverAnim::Settler { .. }) {
+        if !matches!(m.anim, MoverAnim::Settler { .. }) {
             continue;
         }
         let events = library.particles_of_entry(entry);
@@ -896,28 +939,14 @@ pub fn clip_particles(
             continue;
         };
         let quad = meshes.add(particle_quad(effect.rect));
-        let pool = (0..effect.count.max(0))
-            .map(|_| {
-                let material = materials.add(StandardMaterial {
-                    base_color_texture: Some(texture.clone()),
-                    unlit: true,
-                    alpha_mode: AlphaMode::Blend,
-                    cull_mode: None,
-                    ..default()
-                });
-                let entity = commands
-                    .spawn((
-                        ClipParticle3d,
-                        Mesh3d(quad.clone()),
-                        MeshMaterial3d(material.clone()),
-                        Transform::from_scale(Vec3::ZERO),
-                        RenderLayers::layer(MAP_LAYER),
-                        bevy::light::NotShadowCaster,
-                    ))
-                    .id();
-                (entity, material)
-            })
-            .collect();
+        let pool = spawn_particles(
+            &mut commands,
+            ClipParticle3d,
+            &quad,
+            &texture,
+            effect.count,
+            &mut materials,
+        );
         state.shown.push(ClipEffect {
             mover,
             seed: clip_seed(&mover, &play),
@@ -948,7 +977,7 @@ pub fn clip_particles(
             continue;
         };
         let elapsed = now - shown.started;
-        let pool = crate::world::decor::particles_until(
+        let pool = decor::particles_until(
             effect,
             shown.seed,
             elapsed,
@@ -973,10 +1002,7 @@ pub fn clip_particles(
     }
     for i in done.into_iter().rev() {
         let shown = state.shown.remove(i);
-        for (entity, material) in shown.quads {
-            commands.entity(entity).despawn();
-            materials.remove(&material);
-        }
+        despawn_particles(&mut commands, shown.quads, &mut materials);
     }
 }
 
@@ -993,14 +1019,14 @@ pub struct CursorSprite;
 #[expect(clippy::too_many_arguments)]
 pub fn cursor_sprites(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
-    hover: Res<crate::input::Hover>,
-    ui: Res<crate::ui::game::GameUi>,
-    frame: Res<crate::ui::render::UiFrame>,
-    events: Res<crate::ui::render::UiEvents>,
+    hover: Res<Hover>,
+    ui: Res<GameUi>,
+    frame: Res<UiFrame>,
+    events: Res<UiEvents>,
     window: Single<&Window>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut images: ResMut<Assets<Image>>,
     camera: Single<(&Camera, &Transform), With<MapCamera3d>>,
     old: Query<Entity, With<CursorSprite>>,
@@ -1018,7 +1044,7 @@ pub fn cursor_sprites(
         return;
     };
     let cursor = (cursor.x, cursor.y);
-    let player = crate::game::PLAYER;
+    let player = game::PLAYER;
     // This frame's camera (place_camera), as the hover takes it; the global
     // transform would still be the last frame's.
     let (camera, transform) = *camera;
@@ -1026,14 +1052,12 @@ pub fn cursor_sprites(
     let mut sprites: Vec<(s2_sim::grid::Point, [u32; 4])> = Vec::new();
     match viewer.road_start {
         Some(from) => {
-            for (field, [sx, sy]) in
-                crate::world::scene3d::cursor_sprites(world, player, cursor, ui.waterway)
-            {
+            for (field, [sx, sy]) in scene3d::cursor_sprites(world, player, cursor, ui.waterway) {
                 sprites.push((field, [sx, sy, 32, 32]));
             }
             sprites.push((
                 cursor,
-                crate::world::scene3d::road_icon(world, player, from, cursor, ui.waterway),
+                scene3d::road_icon(world, player, from, cursor, ui.waterway),
             ));
         }
         None => {
@@ -1044,10 +1068,7 @@ pub fn cursor_sprites(
             if ui.context.is_some() || over_interface {
                 return;
             }
-            sprites.push((
-                cursor,
-                crate::world::scene3d::field_icon(world, player, cursor),
-            ));
+            sprites.push((cursor, scene3d::field_icon(world, player, cursor)));
         }
     }
     for (field, [sx, sy, w, h]) in sprites {
@@ -1082,7 +1103,7 @@ pub fn cursor_sprites(
 }
 
 /// Marks a particle of a project building's effect.
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct BuildingEffect3d;
 
 /// One effect of a project building on screen: its building
@@ -1112,7 +1133,7 @@ pub struct BuildingEffects {
 /// building working since `since`: from its start for as long as the
 /// building works (the clip on the animation clock, GFX-ANIM-2.1).
 pub(crate) fn building_effect_on(since: Option<f32>, start: f32, now: f32) -> bool {
-    since.is_some_and(|s| (now - s) * crate::animation::anim::GLOBAL_SPEED >= start)
+    since.is_some_and(|s| (now - s) * anim::GLOBAL_SPEED >= start)
 }
 
 /// The particles of the project buildings' effects.
@@ -1149,19 +1170,19 @@ type Houses<'w, 's> = Query<
 #[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn building_effects(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     view: Res<View3d>,
     anims: Res<BuildingAnims>,
     mut state: ResMut<BuildingEffects>,
     mut dust: ResMut<CollapseDust>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     camera: Single<&Transform, (With<MapCamera3d>, Without<BuildingEffect3d>)>,
     mut quads: EffectQuads,
     houses: Houses,
-    clock: Res<crate::game::GameClock>,
+    clock: Res<GameClock>,
 ) {
     if viewer.world.is_none() || !view.active {
         return;
@@ -1169,10 +1190,7 @@ pub fn building_effects(
     let state = &mut *state;
     if state.loads != viewer.loads {
         for shown in state.shown.drain(..) {
-            for (entity, material) in shown.quads {
-                commands.entity(entity).despawn();
-                materials.remove(&material);
-            }
+            despawn_particles(&mut commands, shown.quads, &mut materials);
         }
         state.loads = viewer.loads;
     }
@@ -1224,28 +1242,14 @@ pub fn building_effects(
                 continue;
             };
             let quad = meshes.add(particle_quad(effect.rect));
-            let pool = (0..effect.count.max(0))
-                .map(|_| {
-                    let material = materials.add(StandardMaterial {
-                        base_color_texture: Some(texture.clone()),
-                        unlit: true,
-                        alpha_mode: AlphaMode::Blend,
-                        cull_mode: None,
-                        ..default()
-                    });
-                    let entity = commands
-                        .spawn((
-                            BuildingEffect3d,
-                            Mesh3d(quad.clone()),
-                            MeshMaterial3d(material.clone()),
-                            Transform::from_scale(Vec3::ZERO),
-                            RenderLayers::layer(MAP_LAYER),
-                            bevy::light::NotShadowCaster,
-                        ))
-                        .id();
-                    (entity, material)
-                })
-                .collect();
+            let pool = spawn_particles(
+                &mut commands,
+                BuildingEffect3d,
+                &quad,
+                &texture,
+                effect.count,
+                &mut materials,
+            );
             // The same in every run: the building, the effect and its start.
             let seed = u64::from(key.0 .0) << 40
                 ^ u64::from(key.0 .1) << 24
@@ -1272,7 +1276,7 @@ pub fn building_effects(
             done.push(i);
             continue;
         };
-        let pool = crate::world::decor::particles_until(
+        let pool = decor::particles_until(
             effect,
             shown.seed,
             now - shown.started,
@@ -1296,9 +1300,6 @@ pub fn building_effects(
     }
     for i in done.into_iter().rev() {
         let shown = state.shown.remove(i);
-        for (entity, material) in shown.quads {
-            commands.entity(entity).despawn();
-            materials.remove(&material);
-        }
+        despawn_particles(&mut commands, shown.quads, &mut materials);
     }
 }

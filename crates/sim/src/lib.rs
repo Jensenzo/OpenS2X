@@ -156,13 +156,13 @@ pub use requests::{Message, Order, Request, Requester, Target, Warehouse};
 pub use restore::{
     Restore, RestoreReport, RestoredBuilding, RestoredFight, RestoredFineWalk,
     RestoredFinishedShip, RestoredMilitarySettings, RestoredOpponent, RestoredOutdoor,
-    RestoredRequest, RestoredRequester, RestoredRoad, RestoredRoughWalk, RestoredSettler,
-    RestoredShip, RestoredSoldier, RestoredStep, RestoredWaiting, RestoredWare,
+    RestoredRequest, RestoredRequester, RestoredRoad, RestoredRoughWalk, RestoredRouteCost,
+    RestoredSettler, RestoredShip, RestoredSoldier, RestoredStep, RestoredWaiting, RestoredWare,
 };
 pub use rng::Rng;
 pub use route::Route;
 pub use rules::{GoodKind, GoodRules, Roles, Rules, Settings, ShipRules};
-pub use settlers::{LeavingStep, ReleasedStep, Settler, SettlerJob, SettlerList};
+pub use settlers::{LeavingStep, PlacedStep, ReleasedStep, Settler, SettlerJob, SettlerList};
 pub use specialists::{Sign, SignRule, SpecialistRules, SpecialistStep};
 pub use territory::{start_multiplier, GameSetup, MapAnimal, MapDeposit};
 pub use transport::{Carrier, CarrierTask, Entry, RouteStore, Traffic, Ware, WareLocation};
@@ -200,7 +200,7 @@ pub struct Building {
     /// Its worker has arrived (or it needs none): it works.
     pub active: bool,
     /// Productivity in hundredths: 50 from the site's placement for a type with
-    /// a product (T26), else -100 until it first produces (ECO-OUT-3.11).
+    /// a product (ECO-OUT T26), else -100 until it first produces (ECO-OUT-3.11).
     pub productivity: i32,
     /// ECO-OUT-3.11 (AI-MIL T24): the same statistics value as a float32
     /// (its bits), each step a float32 operation: what the computer player
@@ -406,7 +406,7 @@ pub struct World {
     /// carrier that came to stand on it; any settler leaving the field clears
     /// it.
     field_marks: BTreeMap<Point, u32>,
-    /// T95: each settler's and carrier's field and walking state as the
+    /// AI-CON T95: each settler's and carrier's field and walking state as the
     /// last tick left them, by number.
     mark_movers: BTreeMap<u32, (Point, bool)>,
     /// Each workshop's input stock (ECO-REQ-4.2).
@@ -481,6 +481,9 @@ pub struct World {
     /// The skeleton doodads dying settlers left, by the height sample they lie
     /// on (TRN-CARRY-7.1).
     pub(crate) skeletons: BTreeMap<Point, Skeleton>,
+    /// The map's own doodads by the height sample each stands on, with
+    /// whether its type deletes by street (TRN-CARRY-7.1, GFX-OBJ-1.4a).
+    map_doodads: BTreeMap<Point, Vec<bool>>,
     /// Each player's statistics series (UI-GAME-8.5).
     statistics: BTreeMap<PlayerId, statistics::PlayerStatistics>,
     /// CAM: the game's mission, if it has one.
@@ -629,6 +632,7 @@ impl std::fmt::Debug for World {
             next_order,
             signs,
             skeletons,
+            map_doodads,
             statistics,
             mission,
             mission_events,
@@ -746,6 +750,7 @@ impl std::fmt::Debug for World {
             .field("next_order", next_order)
             .field("signs", signs)
             .field("skeletons", skeletons)
+            .field("map_doodads", map_doodads)
             .field("statistics", statistics)
             .field("mission", mission)
             .field("mission_events", mission_events);
@@ -899,6 +904,7 @@ impl World {
             next_order: 0,
             signs: BTreeMap::new(),
             skeletons: BTreeMap::new(),
+            map_doodads: BTreeMap::new(),
             statistics: BTreeMap::new(),
             mission: None,
             mission_events: Vec::new(),
@@ -1198,6 +1204,9 @@ impl World {
     /// (ECO-REQ-0.2). The tick counter is raised by the caller.
     fn update(&mut self) {
         self.results.clear();
+        // MIL-CON-4.1a: the ruins made from here to the buildings' part are
+        // counted in this tick already.
+        let ruins_before = self.ruins.len();
         // Before the commands: CAM-3.7's cheat completes the map by a command.
         self.mission_events.clear();
         // ECO-PLACE-5.3: the start castles' first update, before any command
@@ -1225,7 +1234,7 @@ impl World {
         // ECO-REQ-0.2: buildings with the request queue, the roads, the
         // settlers' six lists (carriers, builders and levellers included),
         // the transport jobs, the resources.
-        self.update_players();
+        self.update_players(ruins_before);
         self.update_roads();
         self.update_settler_lists();
         self.drop_builder_links();
@@ -1690,6 +1699,38 @@ impl World {
         self.skeletons.retain(|_, s| s.field != field);
     }
 
+    /// The map's own doodads (its three lists), given once when a game starts
+    /// from a map file: each stands on a height sample and belongs to the
+    /// nearest field of it (MAP-GRID-4.4). The world removes them as it
+    /// removes every doodad (GFX-OBJ-1.4a) and lays no skeleton where one
+    /// still stands (TRN-CARRY-7.1, TRN-CARRY T69).
+    pub fn set_map_doodads(&mut self, doodads: impl IntoIterator<Item = MapDoodad>) {
+        self.map_doodads.clear();
+        for d in doodads {
+            self.map_doodads
+                .entry(d.sample)
+                .or_default()
+                .push(d.by_street);
+        }
+    }
+
+    /// GFX-OBJ-1.4a: whether one of the map's own doodads still stands on
+    /// `sample`: not on a field a site cleared (ECO-PLACE-5.3), nor removed
+    /// from its field for good.
+    pub(crate) fn map_doodad_on(&self, sample: Point) -> bool {
+        let Some(kinds) = self.map_doodads.get(&sample) else {
+            return false;
+        };
+        let field = grid::sample_field_nearest(sample, self.terrain.width, self.terrain.height);
+        if self.decorations_cleared.contains(&field) {
+            return false;
+        }
+        let which = self.doodads_removed.get(&field).copied().unwrap_or(0);
+        kinds.iter().any(|&by_street| {
+            which & DOODADS_ALL == 0 && !(by_street && which & DOODADS_BY_STREET != 0)
+        })
+    }
+
     /// The skeleton doodads on the map, by the height sample each lies on
     /// (TRN-CARRY-7.1).
     pub fn skeletons(&self) -> impl Iterator<Item = (Point, &Skeleton)> {
@@ -1733,6 +1774,16 @@ impl World {
         }
         self.doodads_removed = removed;
     }
+}
+
+/// One of the map's own doodads as [`World::set_map_doodads`] takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MapDoodad {
+    /// The height sample it stands on.
+    pub sample: Point,
+    /// Its type's `dd_setDeleteByStreet` switch (on unless a script turns it
+    /// off).
+    pub by_street: bool,
 }
 
 /// TRN-CARRY-7.1: the skeleton doodad a dying settler leaves
@@ -1918,7 +1969,9 @@ mod tests {
         assert_eq!(run(1, 10).tick(), 10);
     }
 
-    // spec: none (determinism: same seed and commands, same world)
+    // SIM-RNG-3.3: the same seed and the same commands at the same ticks give
+    // the same world.
+    // spec: SIM-RNG-3.3
     #[test]
     fn deterministic_for_same_seed_and_commands() {
         assert_eq!(run(42, 1000), run(42, 1000));

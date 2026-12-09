@@ -641,3 +641,51 @@ impl RuleSet {
         found
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The scripts pass the enumerations as the numbers of the spec's
+    /// table; a number it does not list is none of them.
+    // spec: LUA-PROP-3
+    #[test]
+    fn the_script_constants_are_the_specs_numbers() {
+        use GoodType as G;
+        assert_eq!(
+            [-1, 0, 1, 2].map(G::from_number),
+            [G::Invalid, G::Ware, G::Settler, G::Group].map(Some)
+        );
+        use BuildingSize as B;
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(B::from_number),
+            [B::Small, B::Medium, B::Large, B::Mine, B::Harbor].map(Some)
+        );
+        use DoorDirection as D;
+        assert_eq!(
+            [3, 4, 5].map(D::from_number),
+            [D::West, D::NorthWest, D::NorthEast].map(Some)
+        );
+        assert_eq!(
+            [0, 1, 2].map(Tribe::from_number),
+            [Tribe::Romans, Tribe::Africans, Tribe::Chinese].map(Some)
+        );
+        use TreeSet as T;
+        assert_eq!(
+            [0, 1, 2, 3].map(T::from_number),
+            [T::Caribbean, T::Coniferous, T::BlackForest, T::Lava].map(Some)
+        );
+        assert_eq!(
+            [0, 1].map(DoodadType::from_number),
+            [DoodadType::Landscape, DoodadType::Sign].map(Some)
+        );
+        use SoundType as S;
+        assert_eq!(
+            [0, 1, 2, 3].map(S::from_number),
+            [S::Ambient, S::Music, S::Gui, S::Effect].map(Some)
+        );
+        assert_eq!(B::from_number(5), None);
+        assert_eq!(D::from_number(2), None);
+        assert_eq!(G::from_number(3), None);
+    }
+}

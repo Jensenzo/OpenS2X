@@ -37,7 +37,7 @@ pub const FALL_AFTER_WORK: Tick = 5;
 /// ECO-OUT-3.11, in hundredths: a building with no value yet (a type
 /// without a product, the forester's hut) gets 0.5 from its first product;
 /// each product adds 0.25, up to 1.0. A type with a product has 0.5 from its
-/// site's placement (T26).
+/// site's placement (ECO-OUT T26).
 pub(crate) const PRODUCTIVITY_FIRST: i32 = 50;
 /// ECO-OUT-3.11 (AI-MIL T24): the float32 statistics value: 0.5 to start,
 /// +0.25 a product up to 1.0, -0.05 a fall down to 0.

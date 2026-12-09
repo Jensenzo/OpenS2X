@@ -29,8 +29,9 @@ simulation only through its public API (`docs/api.md`).
 | The films at start-up | start at the start screen, without the intro | `Extensions::skip_launch_films` |
 | Music | what the viewer's player switches to, as Bevy messages; its own player silent while a project plays | `MusicSlot`, `Extensions::music_external`, `CurrentSettings` (`Settings::music_volume`) |
 | The camera | a point the 3D camera follows until the player moves it | `CameraFollow` (a resource) |
-| The map drawn otherwise | a project's own fragment shaders for the objects, the ground and the water with values of its own, a word in the day's light, no mirror on the water, and what the map view draws, read only, for passes and camera components of its own | `Extensions::surface_pipeline`, `Extensions::day_light`, `SceneValues`, `MapFrame`, `MapFrameSet`, `MapCamera`, `MapSun`, `RenderOptions::water_mirror` |
+| The map drawn otherwise | a project's own shaders for the objects, the ground and the water with values of its own (in the shadow map and the prepasses too), a word in the day's light, no mirror on the water, and what the map view draws, read only, for passes and camera components of its own | `Extensions::surface_pipeline`, `Extensions::surface_prepass`, `Extensions::day_light`, `SceneValues`, `MapFrame`, `MapFrameSet`, `MapCamera`, `MapSun`, `RenderOptions::water_mirror` |
 | Particle effects at settlers at work | a `.pfx` effect played at every settler of a profession while his work loop runs (dust where a builder hammers, chips where a woodcutter chops) | `Extensions::effects` (`EffectRule`) |
+| The interface | the screen the player is on and the parts open, read only; parts of the original's interface the project draws itself; boxes on the screen whose clicks and wheel stay off the map; the interface's actions sent from the project's own buttons; the small map's picture | `Extensions::interface` (`InterfacePart`), `InterfaceState`, `InterfaceClaims`, `InterfaceCommand`, `MinimapPicture` |
 | What is on the map | the settlers, wares and animals under the pointer, nearest first, and where each is drawn, read only | `Extensions::map_things`, `MapThings` (a resource) |
 | The window's title | the game window, its message boxes and the folder picker | `Extensions::window_title` |
 | Screenshots | the folder the viewer's F12 screenshots go to | `Extensions::screenshot_dir` |
@@ -261,7 +262,7 @@ let extensions = Extensions {
 
 | Field | Meaning |
 |---|---|
-| `target` | `ModelTarget::Building`, `Tree`, `Object` or `Figure` with the rules name of a building type, a tree kind, a map object kind or a settler kind (below), or `File` with the path of one of the install's model files; of two replacements of the same target the later wins |
+| `target` | `ModelTarget::Building`, `Tree`, `Object`, `Figure` or `Animal` with the rules name of a building type, a tree kind, a map object kind, a settler kind or an animal kind (below), `Ship` for the ships, or `File` with the path of one of the install's model files; of two replacements of the same target the later wins |
 | `model` | the `.glb` file's path below the install (`data/...`, any case), an asset folder's first, as every file of the install |
 | `far` | a tree's or a figure's lighter file, drawn while the thing is small on the screen; `None`: the model at every size |
 | `far_below` | the share of the view's height below which the far file is drawn; `None`: `TREE_FAR_BELOW` (0.25), `FIGURE_FAR_BELOW` (0.04) |
@@ -356,6 +357,8 @@ rules and its graphics name (`dp_setGfxName`).
 | the name | the kind's `dp_setName` (`BirchA`, `BirchB`, `BirchC`, `BroadLeafA`, `BroadLeafB`, `BroadLeafC`, `FirA`, `FirB`, `PalmA`, `PalmB`, `CypressA`, `OliveA`, `AfricanA`, `AsianA`, `LavaTreeA` .. `C`, a project kind's own) |
 | `far_below` | the far version is drawn while the tree's size on the screen, the longest side of its box as it stands, grows or lies, is below this share of the view's height. The size is the box's longest side over the view's height at the tree's depth, not its foreshortened picture (the camera looks down at 53 degrees). `TREE_FAR_BELOW` (0.25): in a 16:9 view a grown 10 m tree is 0.16 to 0.25 of the view's height at the farthest zoom (top to bottom of the screen) and 0.22 to 0.33 at the default zoom; so the farthest zoom draws the far versions, the default zoom the full models but along the screen's far edge, closer zooms the full models; a young tree turns far sooner. A narrower window (4:3) shows the trees larger. 0: never the far version |
 | `growth` | how a young tree grows: `Original` (GFX-ANIM-3.8b: height s, width min(3 s, 1), so a third-grown tree has the full crown on a third of the height) or `RootWidth` (height s, width the square root of s: 0.58 of the width at a third, 0.71 at a half; both full at s = 1). The original's trees always grow by `Original` |
+| `felled` | a model drawn in place of the tree once it lies felled, until it has sunk: the lying trunk. It is drawn with the tree's place, turn, sizes and tilt, so it is **made standing**, as the tree is (+Y up the trunk, the origin at the foot), and the engine lays it down; it sinks by its own lying box's height. No far version. Default none: the tree itself lies and sinks. `--replace-model tree:BirchA=birch.glb,felled=trunk.glb` |
+| `stump` | a model standing at the tree's foot, with the tree's place, turn and sizes, untilted, from the tick the tree starts to fall until the tree (or its felled model) has sunk and is gone. Default none: no stump. `...,stump=stump.glb` |
 
 `s2-viewer --compare MP_2P_Storm_Coast --zoom 4 --assets tests/models
 --replace-model tree:BirchA=tree_round.glb,far=tree_round_far.glb
@@ -394,12 +397,20 @@ not read.
   opens. The shadow sways with the tree.
 - **Felled**: tipped about its foot toward the woodcutter's left, about 81.6
   degrees over 2.4 s (GFX-ANIM-3.8a), then sunk straight down by its lying
-  box's height over 1.8 s (3.8c). The model must stand being tipped.
+  box's height over 1.8 s (3.8c). The model must stand being tipped. With
+  `felled`, that model takes the tree's place the moment it lies (the tilt
+  kept) and is the one that sinks; with `stump`, the stump stands from the
+  start of the fall and goes with the tree. A tree felled before a game was
+  loaded, whose woodcutter has left it, does not fall (3.8c1): it gets no
+  felled model and no stump.
 - **Many of them**: each tree is one entity whose meshes and material are the
   kind's shared ones (and the far version's), so the renderer batches a wood
   as it batches the original's trees; per frame the engine compares each
   tree's size on the screen with `far_below` and switches only the trees whose
   version changes.
+
+A file given as `felled` or `stump` that cannot be read stops the start
+with its name, as a map object's.
 
 What it does not cover: alpha-tested leaves or a texture of a tree's own besides the palette; a
 switch between whole graphics sets; a sound or effect at a project tree.
@@ -575,7 +586,42 @@ skeleton and moved by its clips); the
 original's per-figure colour variety (every figure of a kind and owner is
 the same); the donkeys, ships and animals; clips' sound and particle events;
 the original's idle variants; any motion beyond the clip table above (the
-work, fight and dying motions of other kinds fall back as described).
+work, fight and dying motions of other kinds fall back as described). The
+donkeys stay the original's; animals and ships take figures of their own
+(next).
+
+#### Animals and ships
+
+An animal kind, and the ships of every tribe, drawn as a figure of a
+project's own: the same file and the same drawing as a settler's figure
+(above), but **holding nothing**. Not part of the original game; with no
+such replacement every animal and ship is the install's, and nothing of
+this is computed.
+
+```rust
+let mut deer = ModelReplacement::animal("Deer", "data/animals/my-mod/deer.glb");
+deer.options.out_of_step = true;
+let mut ship = ModelReplacement::ship("data/ships/my-mod/ship.glb");
+ship.options.clips = vec![("Walk".into(), "sail".into())];
+Extensions { models: vec![deer, ship], ..Default::default() }
+```
+
+From the command line: `--replace-model animal:Deer=deer.glb` and
+`--replace-model ship:Ship=ship.glb` (`Ship` is the only name).
+
+| Item | Rule |
+|---|---|
+| the name | an animal kind's `an_setName`: `Deer`, `Rabbit`, `Elk` (`s2-app rules animals` lists them, a project kind's own too); the ships have one figure for every tribe |
+| options | `far`, `far_below`, `clips` and `out_of_step` as a settler's figure's. `hand`, `loads` and `own_load` are a settler's only: set on an animal or a ship they stop the start, naming the option |
+| the file | as a settler's figure's, without the point `attach_hand` (it is not asked for and not read): at most 50 nodes, the clips `Stand` and `Walk`, facing +Z, the origin on the ground (a ship's: at the waterline, where it floats), made in game units, the palette's `team` swatch taking the owner's colour |
+| its motions | an animal: `Walk` while it walks (by the ground covered, one cycle per 1.5 units, as a settler's), `Stand` at rest, `Dying` once from the tick the hunter's shot starts until the game removes it (GFX-ANIM-5.2; a file without `Dying` stands, logged once). A ship: `Walk` while it sails (by the ground covered, as above), `Stand` at rest |
+| the owner's colour | a ship's team swatch takes its owner's player colour; an animal has no owner, its swatch stays as the palette has it |
+| what stays the engine's | the place between ticks and the heading (GFX-VIEW-4.2), the shot's timing, a launched ship's bobbing (GFX-ANIM-7.2), the pick box of an animal (its figure's size) |
+| a ship being built | the install's site model, until the ship is finished; finished on land, the figure stands there unbobbed; launched, it floats and bobs. The site model can be replaced on its own as a model file of the install (below) |
+| the rowing carrier's boat | not this target: the boat is the install's item model, drawn as an item at the carrier, and is replaced as a model file of the install (below); it takes no owner's colour, as the install's |
+
+What it does not cover: the original's animal and ship clips' sounds; the
+donkeys; a ship's sails or crew as separate things.
 
 #### A model file of the install
 
@@ -591,7 +637,8 @@ A file that cannot be read stops the start with its name, as a map object's.
 origin where the original's file has its own, made in game units, one
 palette image). It is drawn with no clips: a
 model the game animates by the original's skeleton (the settlers, the
-animals) cannot be replaced this way (a figure's target draws settlers); the original's
+animals, the ships) cannot be replaced this way (the figure targets draw
+settlers, animals and ships); the original's
 levels of detail of the file are still read for a building's house box.
 
 ### Asset folders
@@ -727,6 +774,7 @@ adds a hook does not break the build.
 | `clear_color` | `[0.02, 0.03, 0.06]` | the colour behind everything |
 | `shadow_filter` | `ShadowFilter::Hardware2x2` (GFX-VIEW-2.5c) | the map camera's shadow filter; `ShadowFilter::Gaussian` is Bevy's wider filter, soft edges over several texels |
 | `water_mirror` | `true` | `false`: the water never mirrors the map |
+| `smooth_day_light` | `false` | `true`: the day's light (sun, shadows, the materials' light) is drawn anew every frame it changes at all, not only after a tenth of a degree, so a low sun's shadows move smoothly |
 | `shadow_map_scale` | `None` (the profile's size) | the profile's shadow map size (`SHADOW QUALITY`) times this factor, at most `MAX_SHADOW_MAP` (8192); the Shadows switch, quality 0 and shader detail 1 still turn shadows off. `shadow_map_size` wins when both are set |
 
 A project that draws sharper or softer shadows than the original
@@ -986,13 +1034,15 @@ state and no command passes through them.
 
 | Item | What |
 |---|---|
-| `Extensions::surface_pipeline` (`SurfacePipeline`) | called once for each render pipeline of the map's surfaces (`Surface::Object`, `Terrain`, `Water`), after the game has set it up: the project's own fragment shader (a `Handle<Shader>` it has added), shader definitions, blend state. Never called for the shadow map and the prepasses |
+| `Extensions::surface_pipeline` (`SurfacePipeline`) | called once for each render pipeline of the map's surfaces (`Surface::Object`, `Terrain`, `Water`), after the game has set it up: the project's own vertex or fragment shader (a `Handle<Shader>` it has added), shader definitions, blend state. Never called for the shadow map and the prepasses |
+| `Extensions::surface_prepass` (`SurfacePipeline`) | the same word for the shadow map's and the prepasses' pipelines only (the objects', and the ground's prepass where a camera has one; such a pipeline may have no fragment stage): a project's own vertex shader there, so what its vertex shader moves in the drawn pass (a waving flag's cloth) casts its shadow where it is drawn. Default none: the game's |
 | `SceneValues` (a resource the project inserts) | `vec4` values its surface shaders read: the three surfaces bind one read-only storage buffer (group 3: objects binding 10, terrain 15, water 9) with the light's three `vec4` and then these |
 | `Extensions::day_light` (`DayLightHook`) | called with the hour (0 to 24) and the day table's `DayLight`; what it returns lights the map: the sun, the ambient light, the shadow map's direction, the background and the sky. Called each frame of a map with a day table and once when a map's scene is built, so it should be quick; weather or an hour held still is the project's own state in the closure |
-| `MapFrame` (a system parameter) | what the map view draws this frame, read only: whether the map is shown, which map load it is, the hour, the light, the game's seconds and tick, the map's rectangle, the ground's height at a point, the water's, the terrain layers' rules names in the shader's order, and the buildings with their places, turn, flags and whether they are occupied, working and explored. Each is worked out when asked; ask for the buildings once a tick |
+| `MapFrame` (a system parameter) | what the map view draws this frame, read only: whether the map is shown, which map load it is, the hour, the light, the game's seconds and tick, the map's rectangle, the ground's height at a point, the water's, the terrain layers' rules names in the shader's order, and the buildings with their places, turn, flags and whether they are occupied, working and explored; the build places (`build_places()`: every field the build help marks, the pointer's included, with its `BuildClass` (`Flag`, `Small`, `Medium`, `Large`, `Mine`, `Harbor`; non-exhaustive) and its point on the ground), or one field's `build_class(field)` and `field_place(field)`. Each is worked out when asked; ask for the buildings and the build places once a tick |
 | `MapFrameSet` (a system set in `Update`) | after the frame's light and cameras are set, before `SceneValues` go to the shaders: where the project's drawing systems belong |
 | `MapCamera`, `MapSun` (marker components) | the map's 3D camera and the light whose shadow map the surfaces read: for components of Bevy's or the project's own (a camera's filter, its prepasses: the ground and the objects draw the depth and normal prepass of a map camera that has one, the normal the surface's own; a camera of the game's has none) |
 | `RenderOptions::water_mirror` | `false`: the water never mirrors the map, whatever the settings say |
+| `RenderOptions::smooth_day_light` | `true`: the light drawn anew at every change of it |
 
 A pass of its own over the finished 3D picture is a system in Bevy's
 `Core3d` schedule, in `Core3dSystems::EarlyPostProcess` and before
@@ -1028,11 +1078,11 @@ Extensions {
 }
 ```
 
-**What is not stable.** A fragment shader put in with `surface_pipeline`
-reads the bindings and the vertex output of the one it replaces, so it
-begins as a copy of the game's shader
-(`crates/viewer/src/render/shaders/object.wesl`, `terrain.wesl`,
-`water.wesl`). Those may change in every release, also without an entry in
+**What is not stable.** A shader put in with `surface_pipeline` or
+`surface_prepass` reads the bindings, the vertex layout and the stage
+outputs of the one it replaces, so it begins as a copy of the game's shader
+(`crates/viewer/src/render/shaders/object.wesl`, `object_shadow.wesl`,
+`terrain.wesl`, `terrain_prepass.wesl`, `water.wesl`). Those may change in every release, also without an entry in
 `docs/breaking.txt`: compare the copy with the new version's at each update,
 and check it with a picture (a shader that does not compile draws nothing of
 its surface; the log names the error).
@@ -1080,6 +1130,57 @@ What it does not cover:
 - **Effects at other moments** than a settler's work loop (a felled tree's
   fall, a finished building).
 
+### The interface
+
+A project draws parts of the interface itself, in its own Bevy systems,
+while the engine keeps what they do: their keys, their state, what opens
+and closes them, the commands they send.
+
+```rust
+use s2_viewer::extend::{
+    BarButton, InterfaceClaims, InterfaceCommand, InterfacePart, InterfaceScreen, InterfaceState,
+};
+
+fn speed_sign(
+    state: Res<InterfaceState>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut claims: ResMut<InterfaceClaims>,
+    mut sent: MessageWriter<InterfaceCommand>,
+) {
+    let in_game = state.screen == InterfaceScreen::Game;
+    // ... draw "SPEED {state.speed}" in the box [1780, 10, 130, 40] ...
+    claims.boxes = if in_game { vec![[1780.0, 10.0, 130.0, 40.0]] } else { vec![] };
+    if in_game && keys.just_pressed(KeyCode::F8) {
+        sent.write(InterfaceCommand::Bar(BarButton::Speed));
+    }
+}
+
+Extensions { interface: vec![InterfacePart::Speed], ..Default::default() }
+```
+
+| Item | What |
+|---|---|
+| `Extensions::interface: Vec<InterfacePart>` | the parts the project draws. Default none: the engine draws every part, as the original. A part named here is left out of the engine's drawing and takes no clicks; it is still open or closed as in the game, and `InterfaceState::open` says which |
+| `enum InterfacePart` | `MainMenu` (the main menu's page), `Options` (the settings pages), `SaveLoad` (the save and the load screens), `Bar`, `Speed` (the speed's sign beside the bar), `Messages`, `Minimap` (the small map's window), `BuildMenu`, `BuildingWindow`, `Stock`, `Distribution`, `Transport`, `Statistics` (the player and the production statistics), `MilitarySettings`, `BuildHelp` (the construction view's icons over the fields; its switch, the labels, the cursor's sprites and the click that opens the build menu stay the engine's; `MapFrame::build_places` says where marks go), `FlagWindow` (an own flag's window), `GameMenu` (the game menu over the game), `Leave` (the dialog that asks whether to leave). Non-exhaustive |
+| `InterfaceState` (a resource, read only) | `screen: InterfaceScreen`, the screen the player is on (`Film`, `Start`, `MainMenu`, `SinglePlayer`, `Options { page, in_game }`, `Credits`, `GameMenu`, `Save`, `Load { in_game }`, `Leave`, `ProjectPage(n)`, `Game`, and `Loading` while a game started from the menus is read behind the loading picture); `open: Vec<InterfacePart>`, the parts open now; `building_window: Option<((x, y), page)>`, the building whose window is open; `speed` (1 to 3) and `paused`; `construction_view`, whether the build help is on; `hovered: Option<(x, y)>`, the field under the pointer (none off the map and over the interface, the project's claimed boxes included); `build_menu: Option<(x, y)>`, the field whose build menu is open (what fits there: `MapFrame::build_class`); `flag_window: Option<(x, y)>`, the flag whose window is open; `saves: Vec<String>` and `save_choice: Option<usize>`, the save or the load screen's rows by name and the chosen one, while one is open. Changed only when something in it changes. Non-exhaustive: a test builds one from `InterfaceState::default()` |
+| `InterfaceClaims` (a resource the project writes) | `boxes: Vec<[x, y, width, height]>` in the interface's pixels from the window's top-left. Over a box the left button's press, the right button and the wheel do not reach the map, as over the original's own windows; the map's tooltip and the pointer's field sign are not shown there. Default none. Non-exhaustive: the project sets `boxes` on the resource |
+| `InterfaceCommand` (a Bevy message the project writes) | done in the frame it is read, as a click on the original's button is, with its sound, checks and refusal box: `Game(Command)` (build, a road, tear down, stop work, a store's wares in and out, an expedition, coins and soldiers, the distribution, the transport order, the military settings; the player's own commands only), `Bar(BarButton)` (`MissionTarget`, `Speed`, `ConstructionView`, `Statistics`, `Minimap`, `Configuration`, `Messages`, `GameMenu`), `Open(part)` for `Stock`, `Distribution`, `Transport`, `Statistics`, `MilitarySettings`, `CloseWindow`, `CloseDialog`, `Focus { x, y }` (the camera over a field), `StartRoad { waterway }` (the flag window's first two buttons: a road, or a waterway at a flag on the coast, from the flag whose window is open; nothing without one; the window's other buttons are `Game` commands: `RemoveFlag`, `OrderGeologist`, `OrderScout`), `Menu(MenuCommand)` (below). Non-exhaustive |
+| `MenuCommand` | an entry of the menus, done as the original's button and only on the screen that has it (elsewhere nothing): on the main menu `SinglePlayer`, `Credits`, `Exit` (the leave dialog) and `Settings`; on the game menu `Settings`, `SaveGame`, `LoadGame` (their screens), `AskLeave { desktop }` and `CloseGameMenu`; in the leave dialog `Leave` (its Yes: to the title or the desktop, as it asked) and `Stay`; on the settings, save and load screens `Back`; on the save and load screens `Choose(row)` (a row of `InterfaceState::saves`), `Delete` (the chosen save, without the question); on the save screen `Save { name }` (the game under that name, written over a save of the same name; characters a save's name cannot hold are left out); on the load screen `Load` (the chosen save). Non-exhaustive |
+| `MinimapPicture` (a resource, read only) | the small map's image (`Handle<Image>`, one pixel a field) and the map's size in fields, kept up to date while the small map is open, whoever draws its window; a click on the project's copy becomes `InterfaceCommand::Focus`. Non-exhaustive |
+
+**When.** The project's commands are read after the frame's keys and
+before the interface's actions are done; the parts are left out and
+`InterfaceState` set right after the engine has made the frame's panels.
+A system of the project's that draws from `InterfaceState` in `Update`
+sees this frame's state or the last one's, by its order; neither changes
+the game.
+
+**What is not here.** The numbers the windows show (a building's workers
+and wares, the stock per ware, the statistics' series)
+are the game's state, which a plugin does not read (see "What a project
+must never patch"); the settings' values are not commands yet; the small map's
+picture does not mark the view's footprint.
+
 ### Things on the map
 
 ```rust
@@ -1110,7 +1211,8 @@ Extensions { map_things: true, ..Default::default() }
 | `MapHit { thing: MapThing, distance: f32, carrying: Option<usize> }` | a thing under the pointer, how far along the pointer's ray from the camera it enters the thing's box, and the ware a road carrier carries (a worker's good on his way home is no ware of `World::wares` until he puts it down at the flag) |
 | `MapThings::over_map: bool` | the pointer is over the map: in the window, over no part of the interface (a window, the minimap, the bar), no menu, book or end screen open, the 3D view on |
 | `MapThings::under_pointer: Vec<MapHit>` | the things whose box the pointer's ray crosses, nearest first, of any owner, on fields the player has explored (GFX-VIEW-5.1); empty while `over_map` is false |
-| `MapThings::positions: HashMap<MapThing, Vec3>`, `MapThings::position(thing) -> Option<Vec3>` | where each thing is drawn in the frame, in the coordinates of `CameraFollow`: a settler's or an animal's feet, a lying ware at its place in the flag's stacks (GFX-OBJ-5), a carried ware where it is held (GFX-OBJ-7.2; at the carrier when the ware itself is not drawn). A thing inside a building, used up, dead or not drawn is not there; in the 2D view nothing is |
+| `MapThings::positions: HashMap<MapThing, Vec3>`, `MapThings::position(thing) -> Option<Vec3>` | where each thing is drawn in the frame, in the coordinates of `CameraFollow`: a settler's or an animal's feet, a lying ware at its place in the flag's stacks (GFX-OBJ-5), a carried ware where it is held (GFX-OBJ-7.2; at the carrier when the ware itself is not drawn). A thing inside a building, used up, dead or not drawn is not there, nor a settler the view hides by his seen mark (GFX-VIEW-5.4) with the ware he carries; such a settler is not under the pointer either. In the 2D view nothing is |
+| `MapThings::hands: HashMap<MapThing, Transform>`, `MapThings::hand(thing) -> Option<Transform>` | for each settler in `positions`, where he holds a ware, whether or not he holds one: the translation is the point a carried ware hangs at as the frame poses it (GFX-OBJ-7.2: the hand's bone of the original's settlers, a figure's `attach_hand`, a donkey's load), the rotation the settler's turn (his heading). Read only, in the coordinates of `positions`. Neutral use: a light, a mark or a tool drawn at the hand. A settler whose model has no such point is not in it |
 
 The boxes: a settler's is the game's own (UI-GAME-9.3's pick: 0.8 wide and
 2 high where he is drawn), a ware's 0.7 on each side standing on its point,
@@ -1286,8 +1388,10 @@ profiles' folder and the game folder at start.
 
 ## Later extension points (not yet)
 
-- Commands from a plugin into the running game (a project's AI inside the
-  viewer): needs a public resource for the world's command queue.
+- Commands from a plugin for players other than the player's own (a
+  project's AI inside the viewer): `InterfaceCommand::Game` sends the
+  player's own only; another player's needs a public resource for the
+  world's command queue.
 - Replacing the computer player (`s2-ai`) in the viewer.
 - Vertex shaders of the map's surfaces (a fragment shader of a project's own:
   "Drawing the map otherwise").

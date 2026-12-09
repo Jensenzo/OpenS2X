@@ -362,3 +362,40 @@ fn trn_road_commands_on_a_real_map() {
     let second_inner = &roads[1].path[1..roads[1].path.len() - 1];
     assert!(second_inner.iter().all(|f| !first_inner.contains(f)));
 }
+
+// ECO-PLACE-1.2: on every field of every release map Water is set exactly
+// when the field lies below the map's height floor (-100), and Coast exactly
+// when it is not Water and has a Water neighbour.
+// spec: ECO-PLACE-1.2, MAP-GRID-7.1, MAP-GRID-7.2
+#[test]
+fn water_and_coast_follow_the_heights_on_every_map() {
+    use s2_sim::map::state;
+    let Some(dir) = game_dir() else { return };
+    let (rules, _) = s2_rules::load(&dir).unwrap();
+    let mut maps = Vec::new();
+    let mut pending = vec![dir.root().join("data/maps")];
+    while let Some(path) = pending.pop() {
+        for entry in std::fs::read_dir(path).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|e| e == "s2m") {
+                maps.push(path);
+            }
+        }
+    }
+    assert_eq!(maps.len(), 34);
+    for path in maps {
+        let map = s2m::load(path.to_str().unwrap(), &std::fs::read(&path).unwrap()).unwrap();
+        let world = s2_rules::new_world(1, &map, &rules, P0).unwrap();
+        let t = world.terrain();
+        assert_eq!(t.height_floor, -100, "{}", map.info.name);
+        let water = |f: Point| t.height_at(f) < t.height_floor;
+        for f in t.fields() {
+            let name = &map.info.name;
+            assert_eq!(t.has(f, state::WATER), water(f), "{name}: {f:?}");
+            let coast = !water(f) && t.neighbours(f).into_iter().flatten().any(water);
+            assert_eq!(t.has(f, state::COAST), coast, "{name}: {f:?}");
+        }
+    }
+}

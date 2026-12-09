@@ -1,4 +1,4 @@
-save format 3, world format 107
+save format 3, world format 116
 s2_ai::AiSystem
     counter: u64
     players: seq<Option<s2_ai::player::AiPlayer>>
@@ -410,6 +410,7 @@ s2_sim::World
     route_topology: ()
     height_changes @75: ()
     skeletons @87: map<(u32, u32), s2_sim::Skeleton>
+    map_doodads @116: map<(u32, u32), seq<bool>>
 s2_sim::combat::AttackRecord
     soldier: usize
     target: s2_sim::requests::Target
@@ -598,6 +599,7 @@ s2_sim::construction::ConstructionSite
     leveller_on_way: bool
     builder_on_way: bool
     orders_filed: bool
+    enemy_distance @115: i32
 s2_sim::construction::Leveller
     number: u32
     timer: u32
@@ -1013,6 +1015,12 @@ s2_sim::settlers::LeavingStep
     6 Through { walk: s2_sim::movement::LatticeWalk, home: bool }
     7 Wander { tries: u8 }
     8 Retry { tries: u8 }
+    9 Back { walk: s2_sim::movement::LatticeWalk }
+s2_sim::settlers::PlacedStep
+    0 Ready
+    1 Out
+    2 Flag
+    3 Back
 s2_sim::settlers::ReleasedStep
     0 Unnoticed { walking: bool, to_road: bool }
     1 Finishing
@@ -1032,7 +1040,7 @@ s2_sim::settlers::SettlerJob
     1 ToBuilding { target: s2_sim::requests::Target }
     2 Worker { target: s2_sim::requests::Target, work: s2_sim::production::Work }
     3 Home { target: s2_sim::requests::Target }
-    4 ToMilitary { target: s2_sim::requests::Target, health: u32 }
+    4 ToMilitary { target: s2_sim::requests::Target, health: u32, returning @108: bool }
     5 Garrison { target: s2_sim::requests::Target, health: u32, heal: u32 }
     6 Attack { home: s2_sim::requests::Target, health: u32, step: s2_sim::combat::AttackStep }
     7 Defend { home: s2_sim::requests::Target, health: u32, step: s2_sim::combat::DefendStep, opponent: Option<usize>, intercept: bool, defends @75: Option<s2_sim::requests::Target>, meeting @98: Option<(u32, u32)>, sent @100: u64 }
@@ -1041,6 +1049,7 @@ s2_sim::settlers::SettlerJob
     10 Dying { stand @86: Option<(u32, u32)> }
     11 Released { carrier: usize, step: s2_sim::settlers::ReleasedStep }
     12 Leaving { step: s2_sim::settlers::LeavingStep, at: u64, stand: Option<(u32, u32)>, health @70: Option<u32> }
+    13 Placed { target: s2_sim::requests::Target, health: Option<u32>, step: s2_sim::settlers::PlacedStep }
 s2_sim::settlers::SettlerList
     0 Workers
     1 Constructors
@@ -1083,6 +1092,10 @@ s2_sim::transport::Carrier
     task: s2_sim::transport::CarrierTask
     fresh: bool
     bound: Option<usize>
+    kept_place @109: Option<(u32, u32)>
+    anywhere @110: bool
+    placeless @112: bool
+    split_claim @114: Option<usize>
 s2_sim::transport::CarrierTask
     0 Idle
     1 Fetch { ware: usize, flag: (u32, u32) }

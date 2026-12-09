@@ -123,7 +123,8 @@ snap_struct!(crate::World {
     ledger,
     route_topology,
     height_changes @ 75 = crate::HeightChanges::default(),
-    skeletons @ 87 = std::collections::BTreeMap::new()
+    skeletons @ 87 = std::collections::BTreeMap::new(),
+    map_doodads @ 116 = std::collections::BTreeMap::new()
 });
 /// Derived from the roads: written as nothing, read back empty.
 /// Not game state: written as nothing, read back as 0.
@@ -276,7 +277,8 @@ snap_struct!(crate::construction::ConstructionSite {
     unit_ticks,
     leveller_on_way,
     builder_on_way,
-    orders_filed
+    orders_filed,
+    enemy_distance @ 115 = -1
 });
 snap_struct!(crate::distribution::GoodFlags { stop, out });
 snap_struct!(crate::distribution::DistributionRules { goods, entries });
@@ -663,7 +665,13 @@ snap_struct!(crate::rules::Roles {
     coin,
     boat_carrier
 });
-snap_enum!(crate::settlers::SettlerJob { ToSite { target, builder }, ToBuilding { target }, Worker { target, work }, Home { target }, ToMilitary { target, health }, Garrison { target, health, heal }, Attack { home, health, step }, Defend { home, health, step, opponent, intercept, defends @ 75 = None, meeting @ 98 = None, sent @ 100 = 0 }, Specialist { flag, spots_left, step }, CarryOut { warehouse, destination, target, order, step }, Dying { stand @ 86 = None }, Released { carrier, step }, Leaving { step, at, stand, health @ 70 = None } });
+snap_enum!(crate::settlers::SettlerJob { ToSite { target, builder }, ToBuilding { target }, Worker { target, work }, Home { target }, ToMilitary { target, health, returning @ 108 = false }, Garrison { target, health, heal }, Attack { home, health, step }, Defend { home, health, step, opponent, intercept, defends @ 75 = None, meeting @ 98 = None, sent @ 100 = 0 }, Specialist { flag, spots_left, step }, CarryOut { warehouse, destination, target, order, step }, Dying { stand @ 86 = None }, Released { carrier, step }, Leaving { step, at, stand, health @ 70 = None }, Placed { target, health, step } });
+snap_enum!(crate::settlers::PlacedStep {
+    Ready,
+    Out,
+    Flag,
+    Back
+});
 snap_enum!(crate::settlers::LeavingStep {
     Wait,
     Finish,
@@ -673,7 +681,8 @@ snap_enum!(crate::settlers::LeavingStep {
     StepOut,
     Through { walk, home },
     Wander { tries },
-    Retry { tries }
+    Retry { tries },
+    Back { walk }
 });
 snap_enum!(crate::settlers::CarryOutStep {
     Door { score },
@@ -761,7 +770,11 @@ snap_struct!(crate::transport::Carrier {
     ware,
     task,
     fresh,
-    bound
+    bound,
+    kept_place @ 109 = None,
+    anywhere @ 110 = false,
+    placeless @ 112 = false,
+    split_claim @ 114 = None
 });
 snap_struct!(crate::transport::Traffic {
     ticks,

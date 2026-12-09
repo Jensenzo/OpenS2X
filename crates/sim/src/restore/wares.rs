@@ -6,7 +6,7 @@ use crate::grid::direction::FLAG_DIRECTION;
 use crate::grid::Point;
 use crate::movement::Walker;
 use crate::transport::{CarrierTask, Entry, WareLocation};
-use crate::{Order, World};
+use crate::{Order, Tick, World};
 
 impl World {
     /// Puts the saved packages back (FMT-SAV-3.6).
@@ -17,16 +17,14 @@ impl World {
     /// his road's end at the destination. Each keeps its destination, a
     /// warehouse pair's as a ware to be stored, and the order it serves with
     /// the tick that order was filed.
-    ///
-    /// The levelled sites then order their material (ECO-REQ-4.1), less what is
-    /// on its way to them.
     pub(super) fn restore_wares(
         &mut self,
         saved: &Restore,
-        road_carriers: &[[Option<usize>; 2]],
-        standing: &std::collections::BTreeMap<usize, Point>,
+        roads: &super::roads::Roads,
         report: &mut RestoreReport,
     ) {
+        // The levelled sites then order their material (ECO-REQ-4.1), less what is
+        // on its way to them.
         let mut served: Vec<(Point, u32)> = Vec::new();
         let mut claims: Vec<(usize, Point, usize)> = Vec::new();
         for w in &saved.wares {
@@ -56,7 +54,7 @@ impl World {
                 });
             let carrier = w
                 .carried_by
-                .and_then(|(r, donkey)| road_carriers.get(r)?[usize::from(donkey)])
+                .and_then(|(r, donkey)| roads.carriers.get(r)?[usize::from(donkey)])
                 .filter(|&c| self.carriers[c].ware.is_none());
             let id = match (w.lying_at, carrier) {
                 (Some(flag), _) => {
@@ -68,12 +66,13 @@ impl World {
                     report.wares += 1;
                     let claim = w
                         .claimed_by
-                        .and_then(|(r, donkey)| road_carriers.get(r)?[usize::from(donkey)]);
+                        .and_then(|(r, donkey)| roads.carriers.get(r)?[usize::from(donkey)]);
                     claims.extend(claim.map(|c| (id, flag, c)));
                     id
                 }
                 (None, Some(c)) => {
-                    match self.hand_ware(c, w, standing.get(&c), destination, target) {
+                    let at = (roads.standing.get(&c), roads.putting.get(&c).copied());
+                    match self.hand_ware(c, w, at, destination, target) {
                         Some(id) => {
                             report.wares_carried += 1;
                             id
@@ -107,7 +106,7 @@ impl World {
             }
         }
         for (ware, flag, c) in claims {
-            if self.claim_again(c, ware, flag, standing.get(&c)) {
+            if self.claim_again(c, ware, flag, roads.standing.get(&c)) {
                 report.wares_claimed += 1;
             }
         }
@@ -145,7 +144,7 @@ impl World {
         &mut self,
         c: usize,
         w: &RestoredWare,
-        at: Option<&Point>,
+        (at, putting): (Option<&Point>, Option<u32>),
         destination: Option<Point>,
         target: Option<crate::Target>,
     ) -> Option<usize> {
@@ -157,12 +156,18 @@ impl World {
         if self.flag_at(goal) != Some(w.player) {
             return None;
         }
+        // FMT-SAV-6.17a (a): saved on the goal flag putting the ware down, he
+        // stands there and the put-down goes on.
+        let putting = putting.filter(|_| at == Some(&goal));
         // Q-257 a: from its saved field, unless it stands at the goal
         // already (it is handed in there by the flag's own rules instead).
-        if let Some(&at) = at.filter(|&&at| at != goal) {
+        if let Some(&at) = at.filter(|&&at| at != goal || putting.is_some()) {
             self.carriers[c].walker = Walker::new(at);
         }
-        let walk = self.carry_walk_again(c, w.player, goal)?;
+        let walk = match putting {
+            Some(_) => Vec::new(),
+            None => self.carry_walk_again(c, w.player, goal)?,
+        };
         let id = self.new_ware_at(w.good, goal, destination, target);
         if let Some(list) = self.flag_wares.get_mut(&goal) {
             list.retain(|&x| x != id);
@@ -178,10 +183,20 @@ impl World {
         } else {
             Entry::Open { stop: false }
         };
+        let ends = self.tick + Tick::from(putting.unwrap_or(1)) - 1;
         let carrier = &mut self.carriers[c];
         carrier.ware = Some(id);
         carrier.walker.walk(walk);
-        carrier.task = CarrierTask::Carry { to: goal, entry };
+        carrier.task = match (putting, entry) {
+            (Some(_), Entry::Reserved | Entry::Open { .. }) => CarrierTask::PutDown {
+                at: goal,
+                ends,
+                second: false,
+                exchange: None,
+                bid: entry == Entry::Reserved,
+            },
+            _ => CarrierTask::Carry { to: goal, entry },
+        };
         Some(id)
     }
 

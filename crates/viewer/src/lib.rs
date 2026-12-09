@@ -19,10 +19,14 @@
 //! | `audio` | sound effects and music |
 //! | `films` | the films and their subtitles |
 //! | `tools` | the play harness, colour probe, model view, screenshots and scenes |
+//! | `extend` | the extension points a project builds on (`docs/extending.md`) |
+//! | `content` | the test set of our own, a content set made by code |
+//! | `standin` | stand-ins for the files a content set does not have |
+//! | `files` | models, sounds and textures read ahead off the main thread |
 //!
-//! A directory module that was one large file keeps its parts' items
-//! together through `use super::*` and re-exports them; the modules made
-//! from the old `lib.rs` import what they use by name.
+//! A directory module keeps its types and entry points in `mod.rs` and
+//! re-exports its parts' items, so a path such as `crate::game::load_map`
+//! does not name the file the item is in.
 
 mod animation;
 mod app;
@@ -51,8 +55,10 @@ pub mod paths {
 /// The engine the viewer draws with, for [`Extensions::plugins`].
 pub use bevy;
 pub use extend::{
-    CameraFollow, Captions, DayLight, DayLightHook, EffectRule, Extensions, MapBuilding, MapCamera,
-    MapFrame, MapFrameSet, MapHit, MapSun, MapThing, MapThings, ModelOptions, ModelReplacement,
-    ModelTarget, MusicSlot, RenderOptions, SceneValues, SettingsOptions, ShadowFilter, Surface,
-    SurfacePipeline, TreeGrowth, FIGURE_FAR_BELOW, MAX_SHADOW_MAP, TREE_FAR_BELOW,
+    BarButton, BuildClass, BuildPlace, CameraFollow, Captions, DayLight, DayLightHook, EffectRule,
+    Extensions, InterfaceClaims, InterfaceCommand, InterfacePart, InterfaceScreen, InterfaceState,
+    MapBuilding, MapCamera, MapFrame, MapFrameSet, MapHit, MapSun, MapThing, MapThings,
+    MenuCommand, MinimapPicture, ModelOptions, ModelReplacement, ModelTarget, MusicSlot,
+    RenderOptions, SceneValues, SettingsOptions, ShadowFilter, Surface, SurfacePipeline,
+    TreeGrowth, FIGURE_FAR_BELOW, MAX_SHADOW_MAP, TREE_FAR_BELOW,
 };

@@ -1,6 +1,18 @@
 //! The terrain and water materials and their shaders' parameters (GFX-VIEW-2.4, GFX-WATER-4).
 
-use super::*;
+use crate::extend::{self, drawing, Surface};
+use crate::files;
+use crate::render::textures;
+use bevy::asset::{uuid_handle, RenderAssetUsages};
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::mesh::{MeshVertexAttribute, MeshVertexBufferLayoutRef};
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
+use bevy::prelude::*;
+use bevy::render::render_resource::{
+    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+    TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension, VertexFormat,
+};
+use bevy::shader::{Shader, ShaderRef};
 
 pub(crate) const TERRAIN_SHADER: Handle<Shader> =
     uuid_handle!("6c0f5a52-35c4-4b4e-9a3c-6f8a1d0e2b71");
@@ -113,9 +125,9 @@ pub(crate) fn mask_image(root: Option<&std::path::Path>) -> Image {
     let mut data = Vec::new();
     for file in TRANSITIONS {
         let texture = root
-            .and_then(|root| crate::extend::find(root, file).ok())
+            .and_then(|root| extend::find(root, file).ok())
             .and_then(|path| {
-                let bytes = crate::files::read(&path).ok()?;
+                let bytes = files::read(&path).ok()?;
                 s2_assets::dds::load(&path.to_string_lossy(), &bytes)
                     .map_err(|e| eprintln!("{file}: {e}"))
                     .ok()
@@ -188,11 +200,7 @@ impl Material for TerrainMaterial {
         // GFX-WATER-2.6a 3: the shader culls back faces itself, reversed in
         // the mirror view.
         descriptor.primitive.cull_mode = None;
-        crate::extend::drawing::specialized(
-            crate::extend::Surface::Terrain,
-            &TERRAIN_SHADER,
-            descriptor,
-        );
+        drawing::specialized(Surface::Terrain, &TERRAIN_SHADER, descriptor);
         Ok(())
     }
 }
@@ -262,11 +270,7 @@ impl Material for WaterMaterial {
             .0
             .get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0)])?;
         descriptor.vertex.buffers = vec![vertex_layout];
-        crate::extend::drawing::specialized(
-            crate::extend::Surface::Water,
-            &WATER_SHADER,
-            descriptor,
-        );
+        drawing::specialized(Surface::Water, &WATER_SHADER, descriptor);
         Ok(())
     }
 }
@@ -523,6 +527,7 @@ mod tests {
     #[test]
     fn the_map_border_takes_no_shadows() {
         use super::*;
+        use crate::render::view3d::skirt_material;
         let surface = WaterMaterial {
             params: WaterParams {
                 water_color: Vec4::ONE,
@@ -542,7 +547,7 @@ mod tests {
             mirror: Handle::default(),
             scene: Handle::default(),
         };
-        let border = crate::render::view3d::skirt_material(surface.clone());
+        let border = skirt_material(surface.clone());
         assert_eq!(border.params.opacity, Vec4::new(0.85, 0.94, 0.0, 0.0));
         assert_eq!(border.world, surface.world);
         assert_eq!(border.params.light_dir, surface.params.light_dir);
@@ -569,5 +574,163 @@ mod tests {
         let terrain = &rust[rust.find("impl Material for TerrainMaterial").unwrap()..];
         let layout = &terrain[..terrain.find("Ok(())").unwrap()];
         assert!(layout.contains("Mesh::ATTRIBUTE_TANGENT.at_shader_location(3)"));
+    }
+
+    /// The install's `data/settings/graphics.xml`, decoded; `None` without
+    /// `S2_GAME_DIR`.
+    fn graphics_xml() -> Option<String> {
+        let Ok(root) = std::env::var("S2_GAME_DIR") else {
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
+            return None;
+        };
+        let path = crate::extend::find(std::path::Path::new(&root), "data/settings/graphics.xml")
+            .expect("graphics.xml");
+        let data = crate::game::read_game_file(&path).expect("graphics.xml");
+        Some(String::from_utf8_lossy(&data).into_owned())
+    }
+
+    /// The attributes after the first `open` (an element's name, or an
+    /// attribute that tells the element), up to the element's closing `>`.
+    fn attributes(text: &str, open: &str) -> std::collections::HashMap<String, String> {
+        let start = text.find(open).unwrap_or_else(|| panic!("{open}"));
+        let body = &text[start + open.len()..];
+        let body = &body[..body.find('>').expect("the element's end")];
+        let mut out = std::collections::HashMap::new();
+        let mut rest = body;
+        while let Some(eq) = rest.find('=') {
+            let key = rest[..eq]
+                .split_whitespace()
+                .last()
+                .unwrap_or("")
+                .to_owned();
+            let after = &rest[eq + 1..];
+            let q = after.find('"').expect("a quoted value");
+            let value_start = &after[q + 1..];
+            let end = value_start.find('"').expect("the value's end");
+            out.insert(key, value_start[..end].to_owned());
+            rest = &value_start[end + 1..];
+        }
+        out
+    }
+
+    fn numbers(value: &str) -> Vec<f32> {
+        value
+            .split_whitespace()
+            .map(|n| n.parse().expect("a number"))
+            .collect()
+    }
+
+    /// The install's `<Map>` scaling is the world frame the view is built
+    /// in: 1.5 world units per sample step along a row, 0.001 per raw height
+    /// unit, 1.2990375 per sample row.
+    // spec: MAP-GRID-5.1
+    #[test]
+    fn the_map_scaling_is_the_installs() {
+        use crate::render::world3d::{HEIGHT_SCALE, SAMPLE_ROW_STEP, SAMPLE_STEP};
+        let Some(text) = graphics_xml() else { return };
+        let map = attributes(&text, "<Map");
+        assert_eq!(
+            numbers(&map["scaling"]),
+            [SAMPLE_STEP, HEIGHT_SCALE, SAMPLE_ROW_STEP]
+        );
+    }
+
+    /// GFX-OBJ-6.1: the install's `<Street>` settings are the ones the road
+    /// meshes are built with: numSegments 8, width 1.0, texStretch 0.25,
+    /// crossingRadius 2.25, buoyDistance 1.7, the street, crossing and buoy
+    /// textures and `street_shader.fx`.
+    // spec: GFX-OBJ-6.1
+    #[test]
+    fn the_street_settings_are_the_installs() {
+        use crate::world::{roads, scene3d};
+        let Some(text) = graphics_xml() else { return };
+        let street = attributes(&text, "<Street");
+        let number = |k: &str| street[k].trim().parse::<f32>().expect(k);
+        assert_eq!(number("numSegments") as usize, roads::SEGMENTS);
+        assert_eq!(number("width"), scene3d::STREET_WIDTH);
+        assert_eq!(number("texStretch"), scene3d::STREET_TEX_STRETCH);
+        assert_eq!(number("crossingRadius"), scene3d::CROSSING_RADIUS);
+        assert_eq!(number("buoyDistance"), scene3d::BUOY_DISTANCE);
+        let file = |k: &str| street[k].rsplit('\\').next().expect(k).to_ascii_lowercase();
+        let parts = scene3d::STREET_PARTS;
+        assert_eq!(
+            (file("texture0").as_str(), file("normal0").as_str()),
+            parts[1]
+        );
+        assert_eq!(
+            (file("texture1").as_str(), file("normal1").as_str()),
+            parts[0]
+        );
+        assert_eq!(
+            (
+                file("crossingTexture0").as_str(),
+                file("crossingNormal0").as_str()
+            ),
+            parts[2]
+        );
+        assert_eq!(
+            (
+                file("crossingTexture1").as_str(),
+                file("crossingNormal1").as_str()
+            ),
+            parts[3]
+        );
+        assert_eq!(file("buoyTexture"), "street_buoy.dds");
+        assert_eq!(street["shader"].to_ascii_lowercase(), "street_shader.fx");
+    }
+
+    /// GFX-WATER-5.2: the install's `Default` water style is the one the
+    /// water is drawn with: water (0.3, 0.55, 0.7), waves (0.92, 0.97, 1.0),
+    /// opacity (0.85, 0.94), reflection 0.8, noise (1.2, 1.2), shallow
+    /// (0, 0.8, 0.3), deep (0, 0, 0.05).
+    // spec: GFX-WATER-5.2
+    #[test]
+    fn the_default_water_style_is_the_installs() {
+        use crate::render::terrain::{DEEP_COLOR, SHALLOW_COLOR};
+        let Some(text) = graphics_xml() else { return };
+        let style = attributes(&text, "name=\"Default\"");
+        let n = |k: &str| numbers(&style[k]);
+        assert_eq!(n("waterColor"), super::WATER_COLOR);
+        assert_eq!(n("waveColor"), super::WAVE_COLOR);
+        assert_eq!(n("opacity"), super::OPACITY);
+        assert_eq!(n("reflectionFactor"), [super::REFLECTION_FACTOR]);
+        assert_eq!(n("reflectionNoise"), super::REFLECTION_NOISE);
+        assert_eq!(n("shallowColor"), SHALLOW_COLOR);
+        assert_eq!(n("deepColor"), DEEP_COLOR);
+    }
+
+    /// GFX-PAT-5.4: a pattern's `transition` value picks its mask set by
+    /// position in `<Transitions>` (transition00, 01, 02, C, B, A, 03): 0 ->
+    /// transition00, 1 -> transition01, 2 -> transition02, 6 ->
+    /// transition03; the list is the install's, in its order.
+    // spec: GFX-PAT-5.4
+    #[test]
+    fn a_transition_value_picks_its_mask_set_by_position() {
+        let name = |n: usize| super::TRANSITIONS[n].rsplit('/').next().unwrap();
+        assert_eq!(name(0), "transition00.dds");
+        assert_eq!(name(1), "transition01.dds");
+        assert_eq!(name(2), "transition02.dds");
+        assert_eq!(name(6), "transition03.dds");
+        assert_eq!(
+            [3, 4, 5].map(name),
+            ["transitionC.dds", "transitionB.dds", "transitionA.dds"]
+        );
+        let Some(text) = graphics_xml() else { return };
+        let list = &text[text.find("<Transitions>").expect("the list")..];
+        let list = &list[..list.find("</Transitions>").expect("its end")];
+        let installed: Vec<String> = list
+            .split("texture=\"")
+            .skip(1)
+            .map(|t| {
+                t[..t.find('"').unwrap()]
+                    .replace('\\', "/")
+                    .to_ascii_lowercase()
+            })
+            .collect();
+        let ours: Vec<String> = super::TRANSITIONS
+            .iter()
+            .map(|t| t.to_ascii_lowercase())
+            .collect();
+        assert_eq!(installed, ours);
     }
 }

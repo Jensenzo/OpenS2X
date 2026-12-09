@@ -73,16 +73,36 @@ pub fn start_target(kind: u8, chosen: u8) -> Option<u8> {
 
 /// CAM-4.3a, FMT-S2M-2.5, 2.6, UI-SETUP-2.4: who plays a map of kind `kind`.
 /// A campaign map sets its players by its own records: kind, tribe, colour, team
-/// and strength. A tutorial makes entry 0 the human and the others computer
-/// players; it writes only the kinds, so the rest are the set-up's reset
-/// values (UI-SETUP-2.3, 2.4): tribe 0, no team, colour its number and
-/// strength 0, the Weak profile.
+/// and strength. A tutorial makes entry 0 the human and entry 1 a computer
+/// player (the other entries keep their reset kind, no player); it writes
+/// only the kinds, so the rest are the set-up's reset values (UI-SETUP-2.3,
+/// 2.4): tribe 0, no team, colour its number and strength 0, the Weak
+/// profile.
 pub fn players(map: &Map, kind: u8) -> Vec<SetupPlayer> {
     let starts = map.info.start_positions.len();
-    if kind == 1 {
-        return campaign_players(&map.info.player_types, &map.info.player_records, starts);
+    match kind {
+        1 => campaign_players(&map.info.player_types, &map.info.player_records, starts),
+        2 => lesson_players(starts),
+        _ => numbered_players(starts.min(6)),
     }
-    (0..starts.min(6))
+}
+
+/// CAM-5.1: a lesson switches the computer-player system off from its first
+/// tick, and nothing switches it on again: player 1's computer player is
+/// made and active but never thinks.
+pub fn computer_players_switched_off(kind: u8) -> bool {
+    kind == 2
+}
+
+/// UI-SETUP-2.4: a lesson's players, entries 0 and 1 where the map has the
+/// start positions.
+fn lesson_players(starts: usize) -> Vec<SetupPlayer> {
+    numbered_players(starts.min(2))
+}
+
+/// Entry 0 the human and the others computer players of the reset values.
+fn numbered_players(count: usize) -> Vec<SetupPlayer> {
+    (0..count)
         .map(|i| SetupPlayer {
             player: PlayerId(i as u8),
             start: i,
@@ -582,6 +602,38 @@ mod start_tests {
         assert_eq!(campaign_players(&kinds, &records, 2).len(), 2);
     }
 
+    /// A lesson writes the kinds of entries 0 and 1 only: the human and one
+    /// computer player of the Weak profile, however many start positions
+    /// the map has; a map with one start position has the human alone.
+    // spec: UI-SETUP-2.4, CAM-5.1
+    #[test]
+    fn a_lesson_has_two_players() {
+        let row = |p: &SetupPlayer| (p.player.0, p.start, p.tribe, p.team, p.profile);
+        assert_eq!(
+            lesson_players(4).iter().map(row).collect::<Vec<_>>(),
+            [(0, 0, 0, -1, None), (1, 1, 0, -1, Some(1))]
+        );
+        assert_eq!(lesson_players(1).len(), 1);
+    }
+
+    /// The set-up entries a map's own records do not fill keep their reset
+    /// values: tribe 0, no team, the entry's number as its colour and
+    /// strength 0 (the Weak profile for a computer player).
+    // spec: UI-SETUP-2.3, UI-SETUP-2.5
+    #[test]
+    fn unfilled_entries_keep_their_reset_values() {
+        let row = |p: &SetupPlayer| (p.player.0, p.tribe, p.colour, p.team, p.profile);
+        assert_eq!(
+            numbered_players(4).iter().map(row).collect::<Vec<_>>(),
+            [
+                (0, 0, 0, -1, None),
+                (1, 0, 1, -1, Some(1)),
+                (2, 0, 2, -1, Some(1)),
+                (3, 0, 3, -1, Some(1)),
+            ]
+        );
+    }
+
     /// ECO-HQ-2.2, CAM-4.3, UI-SETUP-2.4: setting 1 for a mission, 2 for a lesson.
     // spec: ECO-HQ-2.2, CAM-4.3, UI-SETUP-2.4
     #[test]
@@ -634,7 +686,10 @@ end
         rules
     }
 
-    // spec: CAM-1.2, CAM-1.3
+    // The script's player0 and the building and good names are plain globals
+    // (CAM-1.5); `triggers.removeTrigger` names its trigger (CAM-1.4); a map
+    // script adds resources in onStarted (ECO-HQ-2.3).
+    // spec: CAM-1.2, CAM-1.3, CAM-1.4, CAM-1.5, ECO-HQ-2.3
     #[test]
     fn callbacks_turn_into_events() {
         // CAM T1 (script side)

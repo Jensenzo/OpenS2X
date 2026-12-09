@@ -204,7 +204,13 @@ fn decoder(name: &str) -> &'static Decoder {
 
 /// Feed `rounds` damaged copies of each seed to the decoder, and the seed
 /// itself; return the failures (the inputs are written out).
-fn fuzz(decoder: &Decoder, seeds: &[Vec<u8>], rounds: u32, rng: &mut Rng) -> Vec<String> {
+fn fuzz(
+    decoder: &Decoder,
+    seeds: &[Vec<u8>],
+    rounds: u64,
+    rng: &mut Rng,
+    dog: Option<&fuzzing::Watchdog>,
+) -> Vec<String> {
     let mut failures = Vec::new();
     eprintln!("fuzzing {}: {} seeds", decoder.name, seeds.len());
     // The panic's message and place, kept for the report instead of
@@ -220,6 +226,9 @@ fn fuzz(decoder: &Decoder, seeds: &[Vec<u8>], rounds: u32, rng: &mut Rng) -> Vec
             } else {
                 mutate(seed, rng)
             };
+            if let Some(dog) = dog {
+                dog.feed(&format!("{}-seed{s}-round{round}", decoder.name), &input);
+            }
             if catch_unwind(AssertUnwindSafe(|| (decoder.run)(&input))).is_err() {
                 let dir =
                     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/fuzz-failures");
@@ -286,10 +295,15 @@ fn synthetic_seeds(name: &str) -> Vec<Vec<u8>> {
 // spec: none (every decoder survives damaged input)
 #[test]
 fn decoders_survive_damaged_synthetic_input() {
+    // FUZZ_ROUNDS: more damaged copies a seed (the nightly run).
+    let rounds = std::env::var("FUZZ_ROUNDS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(400);
     let mut rng = Rng(1);
     let mut failures = Vec::new();
     for d in DECODERS {
-        failures.extend(fuzz(d, &synthetic_seeds(d.name), 400, &mut rng));
+        failures.extend(fuzz(d, &synthetic_seeds(d.name), rounds, &mut rng, None));
     }
     assert!(
         failures.is_empty(),
@@ -459,22 +473,35 @@ fn decoders_survive_damaged_install_files() {
     let Some(sets) = install_seeds(8) else {
         return;
     };
-    let rounds: u32 = std::env::var("FUZZ_ROUNDS")
+    // With FUZZ_SECONDS the time is shared out among the formats, each going
+    // round its seeds in passes of FUZZ_ROUNDS (default 300) copies a seed.
+    let per_format = std::env::var("FUZZ_SECONDS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(|s| std::time::Duration::from_secs(s / sets.len() as u64));
+    let rounds: u64 = std::env::var("FUZZ_ROUNDS")
         .ok()
         .and_then(|r| r.parse().ok())
         .unwrap_or(300);
+    let dog = fuzzing::Watchdog::start(std::time::Duration::from_secs(30));
     let mut rng = Rng(2);
     let mut failures = Vec::new();
     for (name, seeds) in sets {
         let started = std::time::Instant::now();
-        let found = fuzz(decoder(name), &seeds, rounds, &mut rng);
+        let mut passes = 0;
+        loop {
+            failures.extend(fuzz(decoder(name), &seeds, rounds, &mut rng, Some(&dog)));
+            passes += 1;
+            if per_format.is_none_or(|t| started.elapsed() >= t) || !failures.is_empty() {
+                break;
+            }
+        }
         eprintln!(
-            "{name}: {} seeds x {rounds} damaged copies, {} failures, {:.1} s",
+            "{name}: {} seeds x {rounds} damaged copies x {passes} passes, {} failures, {:.1} s",
             seeds.len(),
-            found.len(),
+            failures.len(),
             started.elapsed().as_secs_f64()
         );
-        failures.extend(found);
     }
     assert!(
         failures.is_empty(),

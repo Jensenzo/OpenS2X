@@ -7,6 +7,9 @@
 //! under their own extension, so the original never lists them
 //! (`docs/stand-ins.md`).
 
+use crate::game::{self, load, Viewer};
+use crate::menus::campaign::MissionUi;
+use crate::menus::menu::{self, MenuState, Notice};
 use std::path::{Path, PathBuf};
 
 pub(crate) use s2_ai::save::{
@@ -57,7 +60,7 @@ impl AutosaveClock {
     pub(crate) fn post(&mut self, tick: u64) {
         self.messages.push(s2_sim::Message {
             tick,
-            player: crate::game::PLAYER,
+            player: game::PLAYER,
             at: crate::ui::game::NO_FIELD,
             text: AUTOSAVE_MESSAGE,
             until: tick + crate::ui::game::MESSAGE_TICKS,
@@ -98,14 +101,14 @@ impl LoadCheck {
     /// What the player is shown when a save of this build's format loads
     /// into another game than the one saved (a fault of ours or a file
     /// changed so that it still reads): the game goes on, paused behind it.
-    pub(crate) fn notice(&self) -> Option<crate::menus::menu::Notice> {
+    pub(crate) fn notice(&self) -> Option<Notice> {
         if self.older_format || self.same() {
             return None;
         }
-        Some(crate::menus::menu::Notice {
+        Some(Notice {
             title: "SAVE LOADED WITH A DIFFERENCE".to_owned(),
             lines: vec![
-                crate::game::map_name(&self.path),
+                game::map_name(&self.path),
                 "The game loaded is not exactly the game saved.".to_owned(),
                 "It may play on differently; the log names both.".to_owned(),
             ],
@@ -120,24 +123,24 @@ pub(crate) const AUTOSAVE_MESSAGE: &str = "Autosave...";
 /// not a picture of one (`--shot`, `--compare`), in the game program, or
 /// in the map viewer with a save folder of its own (`--save-dir`), so a
 /// developer's run never writes the player's autosave.
-pub(crate) fn autosaves(viewer: &crate::game::Viewer) -> bool {
+pub(crate) fn autosaves(viewer: &Viewer) -> bool {
     viewer.real_game
         && viewer.world.is_some()
         && viewer.shot.is_none()
         && !viewer.compare
-        && (viewer.program_game || crate::menus::menu::save_folder_set())
+        && (viewer.program_game || menu::save_folder_set())
 }
 
 /// The autosave interval, seconds of game time (0: off): the profile's, or
 /// `--autosave`'s for this run (SET-2.1).
-pub(crate) fn interval(viewer: &crate::game::Viewer, menu: &crate::menus::menu::MenuState) -> u32 {
+pub(crate) fn interval(viewer: &Viewer, menu: &MenuState) -> u32 {
     viewer.autosave_interval.unwrap_or(menu.settings.autosave)
 }
 
 /// Save the viewer's game as `name` in `folder` (UI-MENU-5.1, FMT-SAV-5).
 pub(crate) fn save_game(
-    viewer: &crate::game::Viewer,
-    mission: &crate::menus::campaign::MissionUi,
+    viewer: &Viewer,
+    mission: &MissionUi,
     folder: &Path,
     name: &str,
 ) -> Result<SaveCheck, String> {
@@ -152,7 +155,7 @@ pub(crate) fn save_game(
         .ok_or("the game's map file is not known")?;
     let header = Header {
         // The map's name, never the folders of this machine (a shared save).
-        map: crate::game::load::saved_map_name(&map.to_string_lossy()),
+        map: load::saved_map_name(&map.to_string_lossy()),
         tick: world.tick(),
         world_hash: world.state_hash(),
         ai_hash: viewer.ai.as_ref().map(s2_ai::AiSystem::state_hash),
@@ -189,9 +192,9 @@ pub(crate) fn save_game(
 /// FMT-SAV-5.1's file beside the original's). The `!Autosave...` message
 /// (kind 7) is not posted: the message list is the simulation's.
 pub(crate) fn autosave(
-    mut viewer: bevy::prelude::ResMut<crate::game::Viewer>,
-    menu: bevy::prelude::Res<crate::menus::menu::MenuState>,
-    mission: bevy::prelude::Res<crate::menus::campaign::MissionUi>,
+    mut viewer: bevy::prelude::ResMut<Viewer>,
+    menu: bevy::prelude::Res<MenuState>,
+    mission: bevy::prelude::Res<MissionUi>,
 ) {
     if !menu.in_game || !autosaves(&viewer) {
         return;
@@ -203,12 +206,12 @@ pub(crate) fn autosave(
     if !viewer.autosave.due(tick, interval) {
         return;
     }
-    let Some(folder) = crate::menus::menu::save_folder() else {
+    let Some(folder) = menu::save_folder() else {
         return;
     };
     // FMT-SAV-5.2: the message first, then the save.
     viewer.autosave.post(tick);
-    let name = crate::menus::menu::autosave_name(&menu);
+    let name = menu::autosave_name(&menu);
     if let Err(e) = save_game(&viewer, &mission, &folder, &name) {
         bevy::log::warn!("autosave not written: {e}");
     }
@@ -280,13 +283,13 @@ mod tests {
         let m = &clock.messages[0];
         assert_eq!(
             (m.text, m.player, m.at),
-            (AUTOSAVE_MESSAGE, crate::game::PLAYER, NO_FIELD)
+            (AUTOSAVE_MESSAGE, game::PLAYER, NO_FIELD)
         );
         assert_eq!(message_kind(m.text), 7);
         let world = [
             s2_sim::Message {
                 tick: 3000,
-                player: crate::game::PLAYER,
+                player: game::PLAYER,
                 at: (5, 5),
                 text: "Building constructed",
                 until: 39_000,
@@ -295,7 +298,7 @@ mod tests {
             },
             s2_sim::Message {
                 tick: 3020,
-                player: crate::game::PLAYER,
+                player: game::PLAYER,
                 at: (6, 6),
                 text: "Building constructed",
                 until: 39_020,
@@ -306,23 +309,17 @@ mod tests {
         let none = std::collections::HashSet::new();
         let all = all_messages(&world, &clock.messages);
         // The misc filter off: the autosave's row stays (kinds 5 to 7).
-        let listed = listed_messages(
-            &all,
-            crate::game::PLAYER,
-            4000,
-            [false, false, false, true],
-            &none,
-        );
+        let listed = listed_messages(&all, game::PLAYER, 4000, [false, false, false, true], &none);
         assert_eq!(
             listed.iter().map(|m| m.text).collect::<Vec<_>>(),
             [AUTOSAVE_MESSAGE]
         );
-        let listed = listed_messages(&all, crate::game::PLAYER, 4000, [false; 4], &none);
+        let listed = listed_messages(&all, game::PLAYER, 4000, [false; 4], &none);
         assert_eq!(
             listed.iter().map(|m| m.tick).collect::<Vec<_>>(),
             [3000, 3010, 3020]
         );
-        let listed = listed_messages(&all, crate::game::PLAYER, 39_010, [false; 4], &none);
+        let listed = listed_messages(&all, game::PLAYER, 39_010, [false; 4], &none);
         assert_eq!(listed.iter().map(|m| m.tick).collect::<Vec<_>>(), [3020]);
         clock.reset();
         assert!(clock.messages.is_empty());

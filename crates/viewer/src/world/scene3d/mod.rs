@@ -13,18 +13,14 @@ pub(crate) use objects::*;
 pub(crate) use slots::*;
 pub(crate) use streets::*;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use s2_assets::model_tables::ModelTables;
 use s2_sim::grid::Point;
-use s2_sim::map::state;
-use s2_sim::{DepositState, World};
+use s2_sim::World;
 
-use crate::animation::settler_anim::{Request, SettlerState};
-use crate::render::models3d;
-use crate::render::world3d::{
-    ground_height, Frame, Heights, SAMPLE_ROW_STEP, SAMPLE_STEP, WATER_LEVEL,
-};
+use crate::animation::anim;
+use crate::render::world3d;
+use crate::render::world3d::{ground_height, Frame, SAMPLE_ROW_STEP, SAMPLE_STEP};
 
 /// Vertex positions (Bevy frame), linear RGBA colours and indices.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -55,8 +51,7 @@ impl Marks {
         for [dx, dz] in [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]] {
             let (px, pz) = (x + dx, z + dz);
             let y = ground_height(world.terrain(), px, pz) + MARK_LIFT;
-            self.positions
-                .push(crate::render::world3d::to_bevy([px, y, pz]));
+            self.positions.push(world3d::to_bevy([px, y, pz]));
             self.colors.push([r, g, b, 1.0]);
         }
         self.indices
@@ -139,24 +134,26 @@ pub struct Evader {
     pub offset: f32,
 }
 
-/// GFX-ANIM-4.3 Evading: the offsets after `dt` seconds. Each offset
-/// decays by 0.75 units a second toward 0; then for each pair within R =
-/// evadeStart x scale, with f = (1 - d^2 / R^2) x scale x evadeRadiusScale
-/// and each settler's lean its offset so far (Q-207 g): a walker passing a
-/// stander adds the full f, positive unless his own lean is negative, the
-/// stander nothing, whatever the directions; two walkers toward each other
-/// (dot product of their directions <= 0) add f / 2 each with one sign,
-/// negative when the sum of their leans is, else positive (facing opposite
-/// ways, they pass on opposite sides); two going the same way, or two
-/// standing, nothing. The pairs add up.
-///
-/// The pairs within R are found by neighbourhood (a grid of cells wider than
-/// R: a pair within R lies in one cell or two next to each other), and each
-/// settler's contributions are added in the order of its partners' places
-/// in `evaders`, the order the test of every pair adds them in
-/// ([`evade_every_pair`]): the same sums to the last bit, without the
-/// n x n pairs of a late game's thousands of settlers every tick.
+/// The settlers' evading offsets after `dt` seconds: each decays toward 0,
+/// then every pair closer than evadeStart x scale pushes its walkers aside
+/// (GFX-ANIM-4.3 Evading).
 pub fn evade(evaders: &[Evader], start: f32, radius_scale: f32, scale: f32, dt: f32) -> Vec<f32> {
+    // Each offset decays by 0.75 units a second toward 0; then for each pair
+    // within R = evadeStart x scale, with f = (1 - d^2 / R^2) x scale x
+    // evadeRadiusScale and each settler's lean its offset so far (Q-207 g): a
+    // walker passing a stander adds the full f, positive unless his own lean
+    // is negative, the stander nothing, whatever the directions; two walkers
+    // toward each other (dot product of their directions <= 0) add f / 2 each
+    // with one sign, negative when the sum of their leans is, else positive
+    // (facing opposite ways, they pass on opposite sides); two going the same
+    // way, or two standing, nothing. The pairs add up.
+    //
+    // The pairs within R are found by neighbourhood (a grid of cells wider
+    // than R: a pair within R lies in one cell or two next to each other), and
+    // each settler's contributions are added in the order of its partners'
+    // places in `evaders`, the order the test of every pair adds them in
+    // (`evade_every_pair`): the same sums to the last bit, without the n x n
+    // pairs of a late game's thousands of settlers every tick.
     let r = start * scale;
     let finite = evaders
         .iter()
@@ -285,7 +282,7 @@ pub fn right_of(heading: f32) -> [f32; 2] {
 
 /// ECO-PLACE-5.3: the field a decoration on the sample `sample` stands on:
 /// the field whose sample point is nearest to it; exactly halfway between
-/// two fields of a row, the one with the higher x (T17); else the first of
+/// two fields of a row, the one with the higher x (ECO-PLACE T17); else the first of
 /// equals, row by row. The distances are taken from whole half-sample
 /// differences, so equal ones compare equal.
 pub fn decoration_field(sample: (u32, u32), width: u32, height: u32) -> Point {
@@ -316,8 +313,7 @@ pub fn decoration_field(sample: (u32, u32), width: u32, height: u32) -> Point {
 /// 1.2 times per tick; each tick turns it by a tenth of the rate (ticks of 0.1
 /// s).
 pub const FALL_START_TICKS: u64 = 30;
-pub const FALL_FIRST_TURN: f32 =
-    std::f32::consts::FRAC_PI_2 / (20.0 * crate::animation::anim::GLOBAL_SPEED);
+pub const FALL_FIRST_TURN: f32 = std::f32::consts::FRAC_PI_2 / (20.0 * anim::GLOBAL_SPEED);
 pub const FALL_GROWTH: f32 = 1.2;
 const TICKS_PER_SECOND: f32 = 10.0;
 
@@ -512,7 +508,7 @@ pub fn billboards(
     let (mut positions, mut uvs, mut indices) = (Vec::new(), Vec::new(), Vec::new());
     let h = ICON_SIZE / 2.0;
     for (at, u) in icons {
-        let anchor = crate::render::world3d::to_bevy(*at);
+        let anchor = world3d::to_bevy(*at);
         let c = [0, 1, 2].map(|k| anchor[k] - forward[k] * ICON_OFFSET);
         let first = positions.len() as u32;
         for (sx, sy, uu, vv) in [

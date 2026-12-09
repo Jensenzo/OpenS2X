@@ -37,6 +37,12 @@ which claims land at once.
   LandingPosition on that field. So docking places of all harbours never
   touch each other. Confidence: high for the ring and the tests; medium for
   "sets the bit" (a field-state setter is called with the field).
+  **The start is tested first (2026-12-07, E-ship-037: code reading, the Paradise recording and an
+  experiment build; high):** unlike the general ring order (MAP-GRID-3.2, where the start point
+  is visited last), this walk tests the start field (3 steps in direction 4) **first**, then the
+  field after each of the 3 x 6 steps, and stops before testing the start again. The 18 fields
+  are the same; the order decides which of two touching Water fields becomes the docking place.
+  Test T43.
 - **SHIP-1.3** Each docking place holds at most one ship reserved for it and
   one ship docked at it. A harbour is **reachable by sea** from a field F when
   it has a docking place that is neither reserved nor occupied and lies on the
@@ -51,7 +57,11 @@ which claims land at once.
 - **SHIP-2.1 Launch.** A ship under construction does nothing. In the first
   tick in which both its frame and main work are 0 (ECO-FOOD-7.4b) it starts
   its state machine at its water field in state **Idle**. There is no
-  separate launch step. Confidence: high.
+  separate launch step. Confidence: high. **Its water field is the one it was started over
+  (2026-12-07, E-ship-037: the Paradise recording and an experiment build; high):** the field
+  chosen when the ship was started (`ECO-food-mining.md` ECO-FOOD-7.3b, the last passing neighbour
+  of its Coast field), where it already lies while it is built; the launch does not look for a
+  Water field again. Test T44.
 - **SHIP-2.2 States** (updated every tick, in the navy update): Idle,
   "search", "to harbour", "docked", "waiting", "sailing", "unloading",
   "making room", "returning". Confidence: high (the state list of the game's
@@ -441,6 +451,20 @@ tick early. Test T26.
     over land at the destination) is not shipped. "Ready in stock" means at least one of the good
     in the harbour's stock.
   Test T26.
+  **The release at the end of the pass, exactly (2026-12-05, E-ship-036: code reading, the Hard
+  recording, an experiment build; high for the code, one measured case, test T42):** while the
+  harbour holds a call, an order **reaches** the ship when it is not yet shipped, the called
+  ship is on the sea of one of this harbour's docking places, the good is ready in stock and the
+  ship holds fewer cargo entries than the limit. At the end of a pass that made no call, the
+  harbour **releases** its called ship (both transfer-call links cleared) when something was
+  loaded, **or when no order reached it**. This does not depend on where the ship is: a called
+  ship still **sailing** to the harbour is released by a pass in which no good is ready. The
+  release changes nothing else on a sailing ship: it keeps its reserved docking place and route,
+  docks there and lies idle with no transfer-call link, so it is a free ship (b) again, and any
+  harbour's next pass with a ready good may call it. Meanwhile the harbour, which no longer has a
+  ship called, calls the nearest free ship at its next pass with a ready good. That may be a
+  different ship. A build that releases only a ship lying docked keeps the call on the sailing
+  ship, and the harbour calls no other ship.
   **After the loading (2026-12-01, Q-1111 answered; E-eco-074; high for the code, one measured
   case, test T41):** loading never removes the transfer order from the supplying harbour's list; it
   assigns the ship to the destination's need entry (so the order is not looked at for loading
@@ -825,6 +849,9 @@ tick early. Test T26.
 | T39 | 5.3 (5) a searching ship called by an expedition (E-ship-035): player 0, harbours H (preparing an expedition, in Getting ship) and N, both on one sea; a ship S just finished at a shipyard, searching, its counter at 10; N is nearer to S than H; at a tick t, H's step calls S (its expedition-call link only) | S's state and route from t | S stays searching and counts on (11, 12, ...); at its try (counter 101, tick t + 91) it reserves a place at N and sails there; docked at N and idle, in that idle update it reserves a place at H and sails to H; docked at H, H's Waiting for ship step transfers the set-aside goods and the builder. A build that makes S idle at the call sails it to H at t (one update), with its route's draws then |
 | T40 | 7.2 the founded site's ground (E-ship-034): E-trace-013 (the Hard game), player 1's expedition founds the harbour site 97262 on (147, 136) in counter 50 658; heights before as in the memory picture of counter 50 500 (the six neighbours' samples (584, 544) 3074, (586, 540) 2576, (590, 540) 2640, (592, 544) 2503, (586, 548) 2562, (590, 548) 2406; the site's own 2562) | the height samples at the end of the founding tick | the site's sample 2542 (4.8a's mean), each neighbour's 19 samples 2542, their rings averaged in the order 2, 3, 4, 5, 0, 1: all 725 samples of the recorded heights table equal. Then the deer 90143's route of counter 59 036 from (150, 133) to (144, 140) goes north of the harbour, 16 steps, as recorded (without the neighbours: 11 steps south). With the rule alone (experiment build): Hard 150 000 (settlers / buildings / generator) 59 500 / 60 300 / 59 037 -> 59 900 / 61 800 / 59 889; every other pair unchanged |
 | T41 | 4.3, 4.4 after the loading (E-eco-074): the Weak game (E-trace-043), player 1's home harbour (144, 47) and colony harbour (147, 136), one ship; the colony needs 3 stones; the home harbour gathers them, the ship loads them in counter 65 240 and unloads at the colony in 65 780 .. 65 783 | counters 65 240 .. 66 300 | the stone transfer order stays in the home harbour's list after the loading; its pass of 65 846 finds the colony's need with 1 requester left and the cargo unloaded: one stone order into the home harbour (stock 0, nothing on the way); the need entry ends in 65 857: the transfer order is removed, the stone order stays and is served from the castle in the matching of 65 978; the next pass with a plank need files a plank order served in 66 264 |
+| T42 | 4.4 the release at the end of the pass (E-ship-036): E-trace-013 (the Hard game), player 1's harbours (144, 47) and (147, 136), two ships. (147, 136) needs 2 of one good and 3 of another from (144, 47). Ship 96712, idle at (147, 136) after an unloading, is called by (144, 47)'s pass of counter 61 779 (1 of the first good ready) and sails from 61 779. At (144, 47)'s pass of counter 61 880 neither good is in stock. At its pass of 61 981 the first good is ready (2 of 2). Ship 94738 lies idle at (147, 136) with no link | the call and the ships from 61 880 | the pass of 61 880 releases 96712 while it sails; 96712 keeps sailing, docks at (144, 47) in 62 302 and lies idle there from 62 303. The pass of 61 981 calls 94738, the only free ship on the sea (96712 is still sailing). 94738 sails in 61 981, with its route's draws, reaches (147, 48) at 62 520, is loaded in 62 890 and lies at (149, 138) again by 63 414 (all recorded). A build that keeps the call on the sailing ship calls no ship in 61 981, and the Hard pair's generator first differs at trace tick 61 982. With the rule it first differs at 62 497 (settlers 62 100 -> 62 500, buildings 63 500 -> 64 100). Every other pair and the war are unchanged |
+| T43 | 1.2 (the start first): E-trace-041 (the Paradise game), player 2's harbour on (181, 174) | its docking places | (179, 177) and then (181, 177) (the start field is a docking place; its neighbour (180, 177) is not). Visiting the start last makes (180, 177) and (182, 177). Seen: ship 484279 sails from (180, 176) to (179, 177) and lies there with the harbour as its target (counter 47 806) |
+| T44 | 2.1 (the water field), `ECO-food-mining.md` ECO-FOOD-7.3b: E-trace-041 / E-trace-062 (the Paradise game), player 2's ship 484279, built over the Coast field (179, 176) | its field from its start (counter 35 769 in E-trace-062) to its first try | the ship lies on (180, 176) while it is built and, finished in counter 47 692, searches from (180, 176) (the recorded ships table). Searching the ring around (179, 176) again at the launch put it on (179, 177) |
 
 ## Evidence
 
@@ -869,6 +896,8 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ship-033, E-trace-013 | recording, experiment build | (session 2026-12-03 next): E-trace-013 ships table (ship 96712, counters 58 300 .. 59 400) and generator; the Hard pair with the call leaving the state alone | SHIP-4.4 a searching ship that is called (T38) |
 | E-ship-034, E-trace-013 | recording, memory pictures, experiment build | (session 2026-12-01 leads): E-trace-013 heights table of building 97262 at 50 658, memory pictures of 50 500, 51 000, 52 000 and 59 000; the founding with the six neighbours levelled in each direction order | 7.2 the founded site's ground (T40) |
 | E-ship-035 | code reading | (session 2026-12-01 leads): the expedition's getting-ship step and its two-link setter, the ship's search and idle updates | 5.3 (5) a searching ship called by an expedition (T39) |
+| E-ship-036, E-trace-013 | code reading, recording, experiment build | (session inv-2026-12-05-points3): the harbour's transfer pass and its end-of-pass release; E-trace-013 ships table (ships 96712 and 94738, counters 61 000 .. 63 000) and generator | 4.4 the release at the end of the pass (T42) |
+| E-ship-037, E-trace-041, E-trace-062 | code reading, recording, experiment build | (session 2026-12-07 points6): the docking places' walk; ship 484279's field from its start and its first trip | 1.2 the start first (T43), 2.1 the water field (T44); Q-1126 narrowed |
 | E-eco-074, E-trace-043 | code reading, memory pictures, experiment build | (session inv-2026-12-02-points): the harbour's gathering pass, the need record's end, the loading; the Weak recording's pictures of 65 960 and 65 966 (an open stone order of the home harbour) | 4.3, 4.4 after the loading (Q-1111), T41 |
 | E-trace-037 | live read of the running game and pictures of its memory | the Weak game again to counter 63 300, every table from 62 950, memory pictures at 63 100, 63 110, 63 120, 63 130 | T36 |
 | E-ship-008 | code reading | (2026-11-16 day) | SHIP-7.2: the order of the harbour founding: site, builder made on its field, the load into its store, its orders cancelled (Q-157) |

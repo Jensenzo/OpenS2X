@@ -623,6 +623,15 @@ pause is the game speed, not the world's time scale).
   third byte is the fog of war (0 On, 1 Off); the first is the
   victory condition (0 Endless), the second the start resources (1 Medium). Every
   camera file has `setup_options` and `fog_of_war`.
+- **TRACE-8.4c Start resources and victory condition** (2026-12-04, first used on the night of
+  2026-12-06). The driver's menu step can also set the free game page's drop-downs n 0 (start resources:
+  Low or High) and n 1 (victory condition: Destroy all enemies, Conquer 3/4 of the map, produce 100 coins),
+  placed by 8.4b's geometry: bar n at panel (433, 124 + 45 n), entry k of its open list centred at panel
+  y 124 + 45 n + 28.5 + 19 k (for n 2 that is 8.4b's 242.5 and 261.5). The step stops before START unless
+  exactly one option byte turned into the wanted value (the first byte for the victory condition, the
+  second for the start resources, as 8.4b reads them). Victory entries 2 and 3 lie over the fog of war's
+  bar; the open list is expected to take the click, and the byte check stops the run if it does not.
+  Confidence: medium until the first run (geometry carried over from one measured drop-down).
 - **TRACE-8.5 The picture.** Copied from the screen (the desktop's device context) at the
   client rectangle, also for a fullscreen game; needs the game in front (TRACE-7.1's guard).
   A picture with no non-black pixel in a sparse sample is marked in its camera file.

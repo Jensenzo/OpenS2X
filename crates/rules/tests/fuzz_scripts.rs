@@ -6,7 +6,9 @@
 //!
 //! Needs the install (`S2_GAME_DIR`); in release mode:
 //! `cargo test --release -p s2-rules --test fuzz_scripts -- --ignored --nocapture`
-//! (`FUZZ_ROUNDS`, default 40 damaged copies per script). A damaged copy
+//! (`FUZZ_ROUNDS`, default 40 damaged copies per script; `FUZZ_SECONDS` goes
+//! round the scripts until that time is up; an input that runs longer than a
+//! minute is a hang, written out, and ends the run: `s2_assets::fuzzing`). A damaged copy
 //! that contains a loop keyword is skipped: the shipped scripts have no
 //! loops, and a damaged one could run forever.
 
@@ -113,10 +115,10 @@ fn damaged_property_scripts_fail_without_panic() {
         }
         Err(e) => panic!("{e}"),
     };
-    let rounds: u32 = std::env::var("FUZZ_ROUNDS")
-        .ok()
-        .and_then(|r| r.parse().ok())
-        .unwrap_or(40);
+    // FUZZ_SECONDS goes round the scripts until the time is up.
+    let budget = s2_assets::fuzzing::Budget::from_env(40);
+    let rounds = if budget.timed() { 40 } else { budget.rounds };
+    let dog = s2_assets::fuzzing::Watchdog::start(std::time::Duration::from_secs(60));
     let install = || InstallSource::of(&dir);
     // Every script the entry script runs, as the load report names them.
     let (_, report) = s2_rules::load(&dir).expect("the shipped scripts run");
@@ -132,46 +134,58 @@ fn damaged_property_scripts_fail_without_panic() {
     let mut rng = Rng(3);
     let (mut runs, mut errors, mut skipped) = (0u32, 0u32, 0u32);
     let mut failures = Vec::new();
-    for path in &scripts {
-        let seed = install().read(path).expect("a script");
-        for round in 0..rounds {
-            let code = mutate(&seed, &mut rng);
-            if loops(&code) {
-                skipped += 1;
-                continue;
-            }
-            let source = Rc::new(Damaged {
-                install: install(),
-                path: path.clone(),
-                code: code.clone(),
-            });
-            runs += 1;
-            let outcome = catch_unwind(AssertUnwindSafe(|| {
-                match script::run(source, s2_rules::ENTRY_SCRIPT) {
-                    Ok((rules, _)) => rules.sim_rules().is_ok(),
-                    Err(_) => false,
+    let mut pass = 0u64;
+    'passes: loop {
+        for path in &scripts {
+            let seed = install().read(path).expect("a script");
+            for round in 0..rounds {
+                if budget.over() {
+                    break 'passes;
                 }
-            }));
-            match outcome {
-                Ok(true) => {}
-                Ok(false) => errors += 1,
-                Err(_) => {
-                    let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                        .join("../../target/fuzz-failures");
-                    std::fs::create_dir_all(&out).ok();
-                    let file = out.join(format!(
-                        "{}-round{round}.lua",
-                        path.replace(['\\', '/'], "_")
-                    ));
-                    std::fs::write(&file, &code).ok();
-                    failures.push(format!("{path} round {round}: {}", file.display()));
+                let code = mutate(&seed, &mut rng);
+                if loops(&code) {
+                    skipped += 1;
+                    continue;
+                }
+                let shown = path.replace(['\\', '/'], "_");
+                dog.feed(&format!("{shown}-pass{pass}-round{round}"), &code);
+                let source = Rc::new(Damaged {
+                    install: install(),
+                    path: path.clone(),
+                    code: code.clone(),
+                });
+                runs += 1;
+                let outcome = catch_unwind(AssertUnwindSafe(|| {
+                    match script::run(source, s2_rules::ENTRY_SCRIPT) {
+                        Ok((rules, _)) => rules.sim_rules().is_ok(),
+                        Err(_) => false,
+                    }
+                }));
+                match outcome {
+                    Ok(true) => {}
+                    Ok(false) => errors += 1,
+                    Err(_) => {
+                        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                            .join("../../target/fuzz-failures");
+                        std::fs::create_dir_all(&out).ok();
+                        let file = out.join(format!("{shown}-pass{pass}-round{round}.lua"));
+                        std::fs::write(&file, &code).ok();
+                        failures.push(format!(
+                            "{path} pass {pass} round {round}: {}",
+                            file.display()
+                        ));
+                    }
                 }
             }
+        }
+        pass += 1;
+        if !budget.timed() || !failures.is_empty() {
+            break;
         }
     }
     std::panic::set_hook(hook);
     eprintln!(
-        "{} scripts: {runs} damaged runs ({errors} refused with an error), {skipped} skipped for a loop keyword",
+        "{} scripts, {pass} passes: {runs} damaged runs ({errors} refused with an error), {skipped} skipped for a loop keyword",
         scripts.len()
     );
     assert!(failures.is_empty(), "panics:\n{}", failures.join("\n"));

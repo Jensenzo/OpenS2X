@@ -38,7 +38,7 @@ const NEEDS_WEIGHT: u32 = 10;
 /// AI-CON-4.2: score(g) = (D - A) x aiPriority x max(0.001, (100 - max(1,
 /// stock + stock2)) / 100) / max(0.2, A) x max(0.1, avgProd), each step
 /// rounded to single precision in the written order, the hundredth a
-/// multiplication (T120).
+/// multiplication (AI-CON T120).
 pub fn needs_score(demand: f32, supply: f32, priority: f32, stock: u32, productivity: f32) -> f32 {
     let wanted = ((demand - supply) * priority).trunc();
     let mut stock_factor = (100.0 - stock.max(1) as f32) * 0.01f32;
@@ -102,7 +102,7 @@ impl AiPlayer {
         if t > 600.0 * self.stock_check as f32 {
             self.stock_check *= 2;
             let s = self.statistic();
-            // T86: divided by the needs of the good standing in cells (the
+            // AI-CON T86: divided by the needs of the good standing in cells (the
             // count of AI-CON-3.3), not by its producers.
             let in_cells = |good: u32| {
                 self.plan
@@ -195,7 +195,7 @@ impl AiPlayer {
     pub(crate) fn cell_accepts(&self, ctx: &Ctx, cell: CellPos, good: u32) -> bool {
         let n = &ctx.config.names;
         let unlimited = [n.coal, n.stone, n.iron_ore, n.gold].contains(&good);
-        // T71: fewer than 20 needs in the cell, not productions.
+        // AI-CON T71: fewer than 20 needs in the cell, not productions.
         (unlimited || self.plan.needs_in(cell) < CELL_CAPACITY)
             && !self.cells.get(cell).is_some_and(|c| c.is_full(good))
     }
@@ -239,7 +239,7 @@ impl AiPlayer {
         let food = ctx.config.names.food;
         let group = ctx.config.group_of(good);
         let key = if group == Some(food) { food } else { good };
-        // T85: the consumer cell's needs whose good is the key or whose
+        // AI-CON T85: the consumer cell's needs whose good is the key or whose
         // good's group is (for a fish need: food, fish, bread and meat).
         let counted = |cell: CellPos| {
             self.plan
@@ -276,9 +276,7 @@ impl AiPlayer {
         let food = ctx.config.names.food;
         for i in 0..self.plan.needs.len() {
             let need = self.plan.needs[i].clone();
-            // A waiting need stays on the waiting list until the cell system
-            // takes it (AI-CON-3.4).
-            if need.good == food || need.cell.is_some() || need.waiting {
+            if need.good == food || need.cell.is_some() {
                 continue;
             }
             // AI-CON-3.2: an input is missing when no cell has a production
@@ -319,6 +317,12 @@ impl AiPlayer {
                     self.plan.add_need(g, None, t);
                     return true;
                 }
+                continue;
+            }
+            // A waiting need has its inputs checked like any other, and then
+            // stays on the waiting list until the cell system takes it
+            // (AI-CON-3.2 T122, AI-CON-3.4).
+            if need.waiting {
                 continue;
             }
             let changed = if let Some(building) = alternative {
@@ -448,7 +452,7 @@ impl AiPlayer {
             if !self.cell_accepts(ctx, cell, good) {
                 continue;
             }
-            // T71: the needs of the good already in the cell.
+            // AI-CON T71: the needs of the good already in the cell.
             let own = self.plan.needs_of_in(cell, &[good]) as u32;
             let mut supplier = PRODUCER_COST * own;
             for &input in inputs {
@@ -510,15 +514,8 @@ impl AiPlayer {
         }
     }
 
-    /// AI-CON-3.4: the square a cell offers for `good` with the resource kinds
-    /// `kinds`, in one scan of its 4 x 4 squares, sx outer, sy inner, each only
-    /// with the good in it and its slot free ([`AiPlayer::square_taken`]). A
-    /// square's corners are (4 sx, 4 sy) and the fields 4 further right and
-    /// down, clamped into the map; one counts when the player owns it and it is
-    /// not Border. A surface entry with one counting corner ends the scan with
-    /// its square; an underground entry with at least two only updates the best
-    /// underground square (the largest amount), which the cell offers when the
-    /// scan finds no surface square.
+    /// The square a cell offers for `good` with the resource kinds `kinds`, found
+    /// in one scan of its 4 x 4 squares (AI-CON-3.4).
     pub(crate) fn best_square(
         &self,
         ctx: &Ctx,
@@ -526,6 +523,15 @@ impl AiPlayer {
         good: u32,
         kinds: &[u8],
     ) -> Option<(Square, u8)> {
+        // AI-CON-3.4: the square a cell offers for `good` with the resource kinds
+        // `kinds`, in one scan of its 4 x 4 squares, sx outer, sy inner, each only
+        // with the good in it and its slot free (`AiPlayer::square_taken`). A
+        // square's corners are (4 sx, 4 sy) and the fields 4 further right and
+        // down, clamped into the map; one counts when the player owns it and it is
+        // not Border. A surface entry with one counting corner ends the scan with
+        // its square; an underground entry with at least two only updates the best
+        // underground square (the largest amount), which the cell offers when the
+        // scan finds no surface square.
         let world = ctx.world;
         let terrain = world.terrain();
         let (x0, y0) = origin(cell);
@@ -551,7 +557,7 @@ impl AiPlayer {
                         world.field_owner(f) == Some(self.id) && !terrain.has(f, state::BORDER)
                     })
                     .count();
-                // T118: the square's entries of the good one by one (one per
+                // AI-CON T118: the square's entries of the good one by one (one per
                 // kind and landmass), their amounts never added up.
                 for &kind in kinds {
                     for e in self.resources.entries(sq) {
@@ -657,7 +663,7 @@ impl AiPlayer {
                         continue;
                     }
                     let score = (amount as f32 + v) / (prods + 1.0);
-                    // T119: the best score starts at 0, so one of 0 or less
+                    // AI-CON T119: the best score starts at 0, so one of 0 or less
                     // is never taken.
                     if score > best.map_or(0.0, |(s, _)| s) {
                         best = Some((score, cell));
@@ -713,7 +719,7 @@ impl AiPlayer {
         };
         let from = square_origin(square_of(c_at));
         // S: the coordinate's own square, x outer, y inner, holding the good
-        // and with its slot free (T65), nearest to the square of C's position.
+        // and with its slot free (AI-CON T65), nearest to the square of C's position.
         let (x0, y0) = (top_left.0 / SQUARE, top_left.1 / SQUARE);
         let per_side = CELL / SQUARE;
         let s = (x0..x0 + per_side)
@@ -731,7 +737,7 @@ impl AiPlayer {
         };
         let at = square_origin(s);
         let balance = threat_balance(ctx.world, ctx.military, ctx.alive, self.id, mcell_of(at));
-        // T119: from C's position itself, not from its square's corner.
+        // AI-CON T119: from C's position itself, not from its square's corner.
         let mut p = (6.0 * balance + 30.0 * grid::distance(at, c_at) as f32).max(1.0);
         if self.cells.get(cell).is_some() {
             p = 2.0 * p + 720.0;
@@ -932,23 +938,22 @@ impl AiPlayer {
                 // record. AI-CON-2.5b: it is tied to the first need in its
                 // cell's need list that its good supplies and that has no
                 // production yet, which may be an earlier-celled need than the
-                // one the order remembered (that one then stays waiting); else
-                // to the order's need.
+                // one the order remembered (that one then stays waiting). The
+                // order has no tie of its own (AI-CON T123): with no such need the
+                // production waits without one, also when the order's need
+                // got a producer meanwhile.
                 let (Some(good), Area::Cell(cell)) =
                     (self.plan.need(need).map(|n| n.good), order.area)
                 else {
                     return;
                 };
                 let cfg = ctx.config;
-                let tied = self
-                    .plan
-                    .first_need_in(cell, |g| cfg.supplies(good, g))
-                    .unwrap_or(need);
-                let production = self.plan.add_production(good, cell, Some(tied));
+                let tied = self.plan.first_need_in(cell, |g| cfg.supplies(good, g));
+                let production = self.plan.add_production(good, cell, tied);
                 if let Some(p) = self.plan.prods.iter_mut().find(|p| p.id == production) {
                     p.building = Some(at);
                 }
-                if let Some(n) = self.plan.need_mut(tied) {
+                if let Some(n) = tied.and_then(|t| self.plan.need_mut(t)) {
                     n.production = Some(production);
                 }
             }

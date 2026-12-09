@@ -216,6 +216,11 @@ pub fn grow_ticks(size: f64, speed: f64) -> u32 {
     }
     let mut ticks = 0;
     while size < 1.0 {
+        // A size so far below 1.0 that adding the speed no longer changes it
+        // (a damaged map's) never ripens; every size of a real map moves.
+        if size + speed == size || ticks == u32::MAX {
+            return u32::MAX;
+        }
         size += speed;
         ticks += 1;
     }

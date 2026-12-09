@@ -24,7 +24,7 @@ fn castles(world: &World) -> Vec<(PlayerId, (u32, u32))> {
         .collect()
 }
 
-// T4: start positions in order, no draw.
+// SIM-START T4: start positions in order, no draw.
 // spec: SIM-START-3.1 (SIM-START T4), SIM-START-1.1
 #[test]
 fn start_t4_positions_in_slot_order() {
@@ -59,7 +59,7 @@ fn start_castles_clear_their_decorations_in_the_first_update() {
     );
 }
 
-// T5: shuffled, each player in slot order draws among the positions left;
+// SIM-START T5: shuffled, each player in slot order draws among the positions left;
 // the draws are the game's first (the reset comes before them).
 // spec: SIM-START-3.2 (T5), SIM-START-1.1, SIM-RNG-2.2
 #[test]
@@ -82,7 +82,7 @@ fn start_t5_shuffled_positions_draw_in_slot_order() {
     assert_eq!(world.rng().draws(), 4);
 }
 
-// T2 (generator) and 1.3: nothing drawn through the first ticks of a game
+// SIM-START T2 (generator) and 1.3: nothing drawn through the first ticks of a game
 // without animals; the garrison soldier is made by the first update.
 // spec: SIM-START-1.3, SIM-START-2.2 (SIM-START T2)
 #[test]
@@ -380,7 +380,7 @@ fn start_4_3_a_removed_road_renumbers_one_end() {
 // both ends, boat and carrier of one end), the flag and its three ids, the
 // first half from the old first flag (its number and both joins), the second
 // from the old second flag (likewise), then the carrier's half joins the donkey
-// networks: 15 numbers, as 90324 .. 90338 in T11.
+// networks: 15 numbers, as 90324 .. 90338 in SIM-START T11.
 // spec: SIM-START-4.4 (T11), SIM-START-4.3, TRN-ROAD-4.2
 #[test]
 fn start_4_4_j_a_flag_on_a_road_numbers_its_split() {

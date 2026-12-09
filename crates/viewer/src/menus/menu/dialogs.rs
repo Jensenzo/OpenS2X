@@ -1,19 +1,36 @@
 //! The menu dialogs: game menu, settings, save and load, credits
 //! (UI-MENU-3 to 6).
 
-use super::*;
+use super::{
+    desktop, desktop_origin, dialog_button, drop_down, drop_entries, list_scroll_bar, menu_close,
+    menu_dialog, menu_dialog_on, settings_dialog, stem, text_button, MenuState, MAP_ROW_STEP,
+    SAVE_ROWS,
+};
+use crate::extend::menu::Row;
+use crate::game::{save, Viewer};
+use crate::menus::settings;
+use crate::ui::widgets::{self, Focus, Input};
+use crate::ui::widgets::{
+    Action, Atlas, Drop, Font, Hover, MenuAction, Panel, PanelId, SliderKind, Widget, HEADING,
+    WHITE,
+};
+use bevy::prelude::*;
+use s2_assets::lang::Texts;
+use std::path::{Path, PathBuf};
 
-/// UI-MENU-3.1, 3.1a: the game menu, centred: the logo, then the entries
-/// stepping 32 with separators after Load Game and Settings; no CONTINUE
-/// row (Escape closes it). The spec's list origin x 70 centres a 222 px
-/// button in the panel; the bars here are 208 wide, so the column is
-/// centred on the visible art.
-/// UI-MENU-3.1b, 1.9: its own frame, `uiBigDialog` (8, 8, 376 x 464) drawn
-/// 1:1 and centred; the art covers 364 x 448 of it from the top-left. The
-/// standard dialog's title and close button (UI-GAME-1.8) by the frame's
-/// width: the title centred at (188, 14) in `font_big_white`, the close
-/// button at (336, 5), as Select Map, Save and Load.
+/// The game menu, centred in its own frame: the logo, then the entries with
+/// separators after Load Game and Settings (UI-MENU-3.1, 3.1a, 3.1b).
 pub fn game_menu(texts: &Texts, screen: [f32; 2]) -> Panel {
+    // UI-MENU-3.1, 3.1a: the game menu, centred: the logo, then the entries
+    // stepping 32 with separators after Load Game and Settings; no CONTINUE
+    // row (Escape closes it). The spec's list origin x 70 centres a 222 px
+    // button in the panel; the bars here are 208 wide, so the column is
+    // centred on the visible art.
+    // UI-MENU-3.1b, 1.9: its own frame, `uiBigDialog` (8, 8, 376 x 464) drawn
+    // 1:1 and centred; the art covers 364 x 448 of it from the top-left. The
+    // standard dialog's title and close button (UI-GAME-1.8) by the frame's
+    // width: the title centred at (188, 14) in `font_big_white`, the close
+    // button at (336, 5), as Select Map, Save and Load.
     let frame = [376.0, 464.0];
     let size = [364.0, 448.0];
     let mut p = Panel::new(
@@ -39,7 +56,7 @@ pub fn game_menu(texts: &Texts, screen: [f32; 2]) -> Panel {
         texts.get("!Game Menu").to_uppercase(),
         Font::Big,
         [frame[0] / 2.0, 14.0],
-        crate::ui::widgets::TITLE,
+        widgets::TITLE,
     );
     let logo = 176.0;
     p.sized(
@@ -48,7 +65,7 @@ pub fn game_menu(texts: &Texts, screen: [f32; 2]) -> Panel {
         [(size[0] - logo) / 2.0, 30.0],
         [logo, logo],
     );
-    let x = ((size[0] - crate::ui::widgets::MENU_BAR.size[0]) / 2.0).floor();
+    let x = ((size[0] - widgets::MENU_BAR.size[0]) / 2.0).floor();
     let entries: [(&str, MenuAction); 5] = [
         ("!Save Game", MenuAction::SaveGame),
         ("!Load Game", MenuAction::LoadGame),
@@ -75,11 +92,12 @@ const ENGINE_TITLE: &str = "!Engine Settings";
 /// control (x 24), centred on the control's middle (y + 10); the original's
 /// pictures show it in the drop-downs' font, `light_system`.
 fn settings_label(p: &mut Panel, texts: &Texts, o: [f32; 2], key: &str, y: f32) {
-    // A `light_system` line is 16 px: its middle 8 px under its top.
+    // A text's y is its line's middle (UI-MENU-1.8 b), so the caption's y is
+    // the control's middle itself.
     p.text(
         texts.get(key),
         Font::Body,
-        [o[0] + 24.0, o[1] + y + 10.0 - 8.0],
+        [o[0] + 24.0, o[1] + y + 10.0],
         WHITE,
     );
 }
@@ -100,7 +118,7 @@ fn settings_drop(p: &mut Panel, menu: &MenuState, texts: &Texts, o: [f32; 2], dr
         texts,
         drop,
         [o[0] + 168.0, o[1] + y],
-        crate::ui::widgets::SLOT_BAR,
+        widgets::SLOT_BAR,
     );
 }
 
@@ -124,7 +142,7 @@ fn settings_drop_list(
             text,
             font: Font::Body,
             at: [at[0], if downward { at[1] + step } else { at[1] - step }],
-            bar: crate::ui::widgets::SLOT_BAR,
+            bar: widgets::SLOT_BAR,
             raise: 0.0,
             action: Action::Menu(MenuAction::Choose(drop, n)),
             enabled: true,
@@ -139,7 +157,7 @@ fn settings_slider(p: &mut Panel, o: [f32; 2], y: f32, value: f32, kind: SliderK
     // top-left at the row's (168, y).
     p.widgets.push(Widget::Slider {
         at: [o[0] + 168.0, o[1] + y],
-        width: crate::ui::widgets::SETTINGS_SLIDER,
+        width: widgets::SETTINGS_SLIDER,
         value,
         kind,
         enabled: true,
@@ -241,10 +259,11 @@ fn input_page(p: &mut Panel, menu: &MenuState, texts: &Texts, o: [f32; 2]) -> Ve
 /// `INTERNET SPEED` at (168, 104), NONE to LAN, showing NONE.
 fn network_page(p: &mut Panel, menu: &MenuState, texts: &Texts, o: [f32; 2]) -> Vec<(Drop, f32)> {
     settings_label(p, texts, o, "!CALLSIGN", 72.0);
+    // The name is centred on the input's middle, on its caption's line.
     p.text(
         menu.settings.cfg.user.player_name.clone(),
         Font::Body,
-        [o[0] + 168.0, o[1] + 72.0],
+        [o[0] + 168.0, o[1] + 72.0 + 10.0],
         WHITE,
     );
     settings_label(p, texts, o, "!INTERNET SPEED", 104.0);
@@ -400,9 +419,9 @@ pub const PAGE_SWITCH_Y: f32 = 436.0;
 
 /// The rows a row of a project's page takes (a choice one per line of
 /// three options).
-fn row_lines(row: &crate::extend::menu::Row) -> usize {
+fn row_lines(row: &Row) -> usize {
     match row {
-        crate::extend::menu::Row::Choice { options, .. } => options.len().div_ceil(3).max(1),
+        Row::Choice { options, .. } => options.len().div_ceil(3).max(1),
         _ => 1,
     }
 }
@@ -410,11 +429,11 @@ fn row_lines(row: &crate::extend::menu::Row) -> usize {
 /// A project's page in parts, each the indices of its rows: a
 /// `PageBreak` starts the next part, and so does a row that would reach
 /// past [`PAGE_BOTTOM`]. A page that fits is one part.
-pub fn page_parts(rows: &[crate::extend::menu::Row]) -> Vec<Vec<usize>> {
+pub fn page_parts(rows: &[Row]) -> Vec<Vec<usize>> {
     let mut parts: Vec<Vec<usize>> = vec![Vec::new()];
     let mut y = 72.0;
     for (i, row) in rows.iter().enumerate() {
-        if matches!(row, crate::extend::menu::Row::PageBreak) {
+        if matches!(row, Row::PageBreak) {
             if !parts.last().is_some_and(Vec::is_empty) {
                 parts.push(Vec::new());
             }
@@ -435,19 +454,21 @@ pub fn page_parts(rows: &[crate::extend::menu::Row]) -> Vec<Vec<usize>> {
     parts
 }
 
-/// A project's page (`docs/extending.md`): the menu dialog titled with its
-/// entry's label, its rows laid out as the game settings (UI-MENU-4.1):
-/// from (168, 72) stepping 32, a label 144 px left of its row in the
-/// headings' font and colour, a toggle's Off and On and a choice's options
-/// as text buttons (three to a line 100 px apart, lines 24 px apart, a row
-/// of 32 px per line), the chosen one yellow; a button is the 152 x 22 bar
-/// at the row. BACK at (50, 480) (ours: the settings pages have none,
-/// UI-MENU-4.0). A page
-/// longer than [`PAGE_BOTTOM`], or with a `PageBreak`, is shown a part at a
-/// time ([`page_parts`]), with the switch `<`, `n/m`, `>` at
-/// [`PAGE_SWITCH_Y`] (the body font's text buttons at x 168, 218 and 268;
-/// the original's settings pages have no such switch).
+/// A project's settings page (`docs/extending.md`), laid out as the game
+/// settings (UI-MENU-4.1).
 pub fn extension_page(menu: &MenuState, texts: &Texts, screen: [f32; 2], n: usize) -> Panel {
+    // A project's page (`docs/extending.md`): the menu dialog titled with its
+    // entry's label, its rows laid out as the game settings (UI-MENU-4.1):
+    // from (168, 72) stepping 32, a label 144 px left of its row in the
+    // headings' font and colour, a toggle's Off and On and a choice's options
+    // as text buttons (three to a line 100 px apart, lines 24 px apart, a row
+    // of 32 px per line), the chosen one yellow; a button is the 152 x 22 bar
+    // at the row. BACK at (50, 480) (ours: the settings pages have none,
+    // UI-MENU-4.0). A page
+    // longer than `PAGE_BOTTOM`, or with a `PageBreak`, is shown a part at a
+    // time (`page_parts`), with the switch `<`, `n/m`, `>` at
+    // `PAGE_SWITCH_Y` (the body font's text buttons at x 168, 218 and 268;
+    // the original's settings pages have no such switch).
     use crate::extend::menu::{PageInput, Row};
     let title = menu.entries.get(n).map_or("", String::as_str);
     let (mut p, o) = settings_dialog(screen, title);
@@ -655,7 +676,7 @@ pub fn save_load(
     texts: &Texts,
     screen: [f32; 2],
     save: bool,
-    focus: Option<crate::ui::widgets::Focus>,
+    focus: Option<Focus>,
 ) -> Panel {
     let title = if save { "!Save Game" } else { "!Load Game" };
     let (mut p, o) = menu_dialog(screen, texts.get(title));
@@ -733,8 +754,8 @@ pub fn save_load(
     } else {
         if save {
             p.text_input(
-                crate::ui::widgets::Input::SaveName,
-                crate::ui::widgets::INPUT_STYLE_0,
+                Input::SaveName,
+                widgets::INPUT_STYLE_0,
                 &menu.save_name,
                 at(50.0, 316.0),
                 focus,
@@ -800,7 +821,7 @@ pub struct SaveEntry {
 impl SaveEntry {
     pub fn path(&self, folder: &Path) -> PathBuf {
         if self.ours {
-            crate::game::save::path_of(folder, &self.name)
+            save::path_of(folder, &self.name)
         } else {
             folder.join(format!("{}.sav", self.name))
         }
@@ -845,7 +866,7 @@ pub(crate) fn default_save_name(map: &str) -> String {
 }
 
 /// The name of the map being played, for [`default_save_name`].
-pub(crate) fn played_map_name(viewer: &crate::game::Viewer) -> &str {
+pub(crate) fn played_map_name(viewer: &Viewer) -> &str {
     viewer.map.as_ref().map_or("", |map| map.info.name.as_str())
 }
 
@@ -978,11 +999,7 @@ pub fn original_save_folder() -> Option<PathBuf> {
     if let Some(dir) = SAVE_DIR.get() {
         return Some(dir.clone());
     }
-    Some(
-        crate::menus::settings::documents()?
-            .join("S2")
-            .join("saves"),
-    )
+    Some(settings::documents()?.join("S2").join("saves"))
 }
 
 /// Our saves' folder: the option's, else the project's, else the original's.
@@ -1039,7 +1056,7 @@ pub fn saves_in(dir: &Path) -> Vec<SaveEntry> {
             let path = e.path();
             let ours = path
                 .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case(crate::game::save::EXTENSION));
+                .is_some_and(|x| x.eq_ignore_ascii_case(save::EXTENSION));
             let sav = path
                 .extension()
                 .is_some_and(|x| x.eq_ignore_ascii_case("sav"));

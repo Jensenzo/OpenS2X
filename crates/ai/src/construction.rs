@@ -14,21 +14,22 @@ use crate::sites::{class_fits, military_near, Area, Scan, SiteEnv};
 /// A restart of the site search after a placement fell through.
 const MAX_RESTARTS: u32 = 3;
 
-/// The order in which ties of the pick are kept, the earlier source winning
+/// The order in which ties of the pick are kept, the earlier source winning:
+/// the depot source second and the stone pit / woodcutter source sixth
 /// (AI-CON-5.2).
 const PICK_ORDER: [Slot; 9] = [
     Slot::Needs,
-    Slot::Cell,
+    Slot::Depot,
     Slot::Military,
     Slot::Forester,
     Slot::Catapult,
-    Slot::Depot,
+    Slot::Cell,
     Slot::Harbour,
     Slot::Ship,
     Slot::Hunter,
 ];
 
-/// The nine order sources in tie-break order (AI-CON-5.1).
+/// The nine order sources (AI-CON-5.1); [`PICK_ORDER`] is their tie-break order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot {
     Cell = 0,

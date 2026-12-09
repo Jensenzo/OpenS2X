@@ -1,8 +1,13 @@
 //! The context dialogs on the map: flag menu, build menu, road menu,
 //! deploy-flag menu (UI-GAME-3).
 
-use super::*;
+use super::{
+    context_origin, frame, frame_on, BuildingEntry, Catalog, Ctx, BUILD_MENU_FRAME, SMALL_DIALOG,
+};
+use crate::ui::widgets::{Action, Atlas, Hover, Panel, PanelId, Rect, Widget};
 use s2_sim::grid::direction::FLAG_DIRECTION;
+use s2_sim::grid::Point;
+use s2_sim::{BuildingSize, Command, Placement, World};
 
 /// An icon tab (40 x 27) of `uiElements0` (UI-GAME-3.5).
 pub(crate) fn tab(
@@ -45,7 +50,7 @@ pub(crate) fn tab_enabled(
 
 /// UI-GAME-3.1: the flag menu: five round portrait buttons of
 /// `uiElements3`, the picture at (x, 144), highlighted at (x, 192), in a
-/// row 52 px apart from (15, 29), on the small panel (1.8, T29). The
+/// row 52 px apart from (15, 29), on the small panel (1.8, UI-GAME T29). The
 /// scholar and explorer buttons call a geologist or scout to the flag
 /// (ECO-SPC-1.1).
 pub fn flag_menu(ctx: &Ctx, flag: Point) -> Panel {
@@ -353,7 +358,7 @@ pub(crate) fn tab_button(
 /// UI-GAME-3.3: the road menu (`!Street Menu`), the flag menu's layout
 /// with up to two portraits: a flag where one fits, and the road destroyed
 /// (on a road). A free field that takes only a flag opens it too, with the
-/// flag button alone (T23).
+/// flag button alone (UI-GAME T23).
 pub fn road_menu(ctx: &Ctx, field: Point) -> Panel {
     let rows = road_menu_rows(ctx, field);
     // UI-GAME-1.8: the small panel, whatever the button count.

@@ -22,24 +22,18 @@ pub(crate) use movers::*;
 pub(crate) use objects::*;
 pub(crate) use overlays::*;
 
-use std::collections::BTreeSet;
-
-use bevy::asset::{uuid_handle, RenderAssetUsages};
-use bevy::camera::visibility::RenderLayers;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology};
-use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
-    TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension, VertexFormat,
-};
-use bevy::render::view::Tonemapping;
-use bevy::shader::{Shader, ShaderRef};
+use bevy::shader::Shader;
 
+use crate::animation::animate3d::Animator;
+use crate::extend::{self, drawing};
+use crate::game::GameClock;
+use crate::menus::menu::MenuState;
+use crate::menus::settings::Settings;
+use crate::render::models3d::{self, ModelLibrary, ObjectMaterial};
 use crate::render::terrain3d;
-use crate::render::textures;
-use crate::render::world3d::{self, CameraRig, Frame, Heights};
+use crate::render::world3d::{self, CameraRig, Frame};
+use crate::standin;
 
 /// The render layer of the map's 3D entities, so that the model view's
 /// camera does not draw them.
@@ -52,7 +46,7 @@ impl Plugin for View3dPlugin {
         app.add_plugins((
             MaterialPlugin::<TerrainMaterial>::default(),
             MaterialPlugin::<WaterMaterial>::default(),
-            MaterialPlugin::<crate::render::models3d::ObjectMaterial>::default(),
+            MaterialPlugin::<ObjectMaterial>::default(),
         ));
         let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
         let _ = shaders.insert(
@@ -70,7 +64,7 @@ impl Plugin for View3dPlugin {
             ),
         );
         let _ = shaders.insert(
-            &crate::render::models3d::OBJECT_SHADER,
+            &models3d::OBJECT_SHADER,
             Shader::from_wesl(
                 include_str!("../shaders/object.wesl"),
                 "s2_viewer/object.wesl",
@@ -84,7 +78,7 @@ impl Plugin for View3dPlugin {
             ),
         );
         let _ = shaders.insert(
-            &crate::render::models3d::OBJECT_SHADOW_SHADER,
+            &models3d::OBJECT_SHADOW_SHADER,
             Shader::from_wesl(
                 include_str!("../shaders/object_shadow.wesl"),
                 "s2_viewer/object_shadow.wesl",
@@ -93,7 +87,7 @@ impl Plugin for View3dPlugin {
         app.init_resource::<Placements>()
             .init_resource::<Movers>()
             .init_resource::<SeenMarks>()
-            .init_resource::<crate::animation::animate3d::Animator>()
+            .init_resource::<Animator>()
             .init_resource::<BuildingAnims>()
             .init_resource::<StatusIcons>()
             .init_resource::<CollapseDust>()
@@ -136,7 +130,7 @@ type LitMaterials<'w> = (
     ResMut<'w, Assets<TerrainMaterial>>,
     ResMut<'w, Assets<WaterMaterial>>,
     // GFX-VIEW-6.3: the sky cap's.
-    ResMut<'w, Assets<crate::render::models3d::ObjectMaterial>>,
+    ResMut<'w, Assets<ObjectMaterial>>,
 );
 
 /// GFX-VIEW-2.3b: the day table of the map `map_name` of the install at
@@ -147,15 +141,15 @@ pub fn day_table(
     map_name: &str,
 ) -> Vec<s2_assets::daytimes::DayEntry> {
     root.and_then(|root| {
-        let dir = crate::extend::asset_folders()
+        let dir = extend::asset_folders()
             .iter()
             .try_fold(s2_assets::GameDir::new(root).ok()?, |dir, folder| {
                 Some(dir.with_overlay(folder))
             })?;
         let table = s2_assets::daytimes::load(&dir, map_name);
         if table.is_none() {
-            crate::standin::note(
-                crate::standin::Kind::Table,
+            standin::note(
+                standin::Kind::Table,
                 "data/settings/daytimes.bin",
                 "no day table",
             );
@@ -175,10 +169,10 @@ pub fn day_light(root: Option<&std::path::Path>, map_name: &str) -> world3d::Day
 
 /// GFX-VIEW-6.3, 6.3a: the sky cap, whose material (the object material's
 /// sky family) mixes the skydome textures of the light's two entries
-/// (T44). (A material type of its own, a Bevy material plugin more, left
+/// (GFX-VIEW T44). (A material type of its own, a Bevy material plugin more, left
 /// the water's mirror camera drawing nothing: a black mirror image.)
 #[derive(Component)]
-pub struct SkyCap(pub Handle<crate::render::models3d::ObjectMaterial>);
+pub struct SkyCap(pub Handle<ObjectMaterial>);
 
 /// GFX-VIEW-6.3, 6.3a: the skydome entries' textures: the clouds (entry 0,
 /// turned by 90 degrees) and the stars (entry 1, -45 degrees).
@@ -210,18 +204,29 @@ impl SkyTextures {
     }
 }
 
+/// Whether the frame's light is drawn anew: when it differs from the drawn
+/// one by a tenth of a degree or a 500th of a colour, or, where a project
+/// asks for a smooth light, at all.
+fn drawn_anew(light: &world3d::DayLight, drawn: &world3d::DayLight, smooth: bool) -> bool {
+    if smooth {
+        light != drawn
+    } else {
+        light.differs(drawn)
+    }
+}
+
 /// GFX-VIEW-2.3c: each frame the environment clock advances with the
 /// frame's game time while the `DayNightCycle` option is on; when the light
 /// of its hour differs from the one drawn, it goes to the clear colour, the
 /// sun, the terrain, water and object materials, the sky cap and the moon.
 #[expect(clippy::too_many_arguments)]
 pub fn advance_day(
-    clock: Res<crate::game::GameClock>,
-    menu: Res<crate::menus::menu::MenuState>,
+    clock: Res<GameClock>,
+    menu: Res<MenuState>,
     mut view: ResMut<View3d>,
     mut day: ResMut<DayClock>,
     mut daylight: ResMut<Daylight>,
-    library: Res<crate::render::models3d::ModelLibrary>,
+    library: Res<ModelLibrary>,
     mut materials: LitMaterials,
     mut cameras: Query<&mut Camera, With<MapCamera3d>>,
     mut sun: Query<&mut Transform, With<DirectionalLight>>,
@@ -238,7 +243,7 @@ pub fn advance_day(
         return;
     };
     // A project's word on the light (none: the table's).
-    let light = crate::extend::drawing::lit(day.hour, light);
+    let light = drawing::lit(day.hour, light);
     // SET-4b: the shadows switch is read every frame; the map's size is
     // the game's start's.
     let drawn = view.game_shadows.now(&menu.settings);
@@ -248,7 +253,7 @@ pub fn advance_day(
         if shadow_map.size != size {
             shadow_map.size = size;
         }
-    } else if !light.differs(&daylight.0) {
+    } else if !drawn_anew(&light, &daylight.0, extend::smooth_day_light()) {
         return;
     }
     daylight.0 = light;
@@ -273,7 +278,7 @@ pub fn advance_day(
     // no material.
     let (buffers, terrain, water, objects) = &mut materials;
     if let Some(mut buffer) = library.light.as_ref().and_then(|h| buffers.get_mut(h)) {
-        *buffer = crate::render::models3d::scene_light(dir, color, ambient);
+        *buffer = models3d::scene_light(dir, color, ambient);
     }
     for (_, m) in terrain.iter_mut() {
         (m.params.light_dir, m.params.light_color, m.params.ambient) = (dir, color, ambient);
@@ -393,7 +398,7 @@ impl View3d {
     pub(crate) fn receivers_light(
         &self,
         light: &world3d::DayLight,
-        settings: &crate::menus::settings::Settings,
+        settings: &Settings,
     ) -> world3d::ShaderLight {
         receivers_light(light.shader(), self.game_shadows.now(settings).is_some())
     }

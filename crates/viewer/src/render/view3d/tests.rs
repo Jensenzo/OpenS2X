@@ -1,5 +1,15 @@
 use super::*;
+use crate::menus::menu::MenuState;
+use crate::render::models3d::{self, Family, ModelLibrary};
+use crate::render::terrain3d::{self, TerrainHeights};
+use crate::render::world3d::{self, DayLight};
 use crate::render::world3d::{CameraRig, Heights};
+use crate::render::{terrain, textures};
+use crate::tools::scenes;
+use crate::world::decor::Particle;
+use crate::world::scene3d::{self, Kind, MoverId, Parts, Placed};
+use crate::{extend, game};
+use bevy::camera::visibility::RenderLayers;
 use bevy::camera::CameraProjection;
 
 /// GFX-ANIM-3.8c, GFX-ANIM T11a: the lying tree's box height h (element size 1,
@@ -22,14 +32,11 @@ fn lying_tree_box_heights() {
         let path = s2_rules::resolve(std::path::Path::new(&dir), &rel).expect(&rel);
         let data = std::fs::read(&path).expect(&rel);
         let gr2 = s2_assets::gr2::load(&path.to_string_lossy(), &data).expect(&rel);
-        let basis = crate::render::models3d::basis_conversion(
-            gr2.art_tool.as_ref(),
-            crate::render::models3d::DEFAULT_SCALE,
-        );
+        let basis = models3d::basis_conversion(gr2.art_tool.as_ref(), models3d::DEFAULT_SCALE);
         let mut b = [[f32::MAX; 3], [f32::MIN; 3]];
         for m in &gr2.meshes {
             for p in &m.vertices.positions {
-                let q = crate::render::world3d::from_bevy(basis.apply(*p));
+                let q = world3d::from_bevy(basis.apply(*p));
                 for k in 0..3 {
                     b[0][k] = b[0][k].min(q[k]);
                     b[1][k] = b[1][k].max(q[k]);
@@ -37,23 +44,23 @@ fn lying_tree_box_heights() {
             }
         }
         let h = |axis: f32| {
-            let placed = crate::world::scene3d::Placed {
-                key: (crate::world::scene3d::Kind::Deposit, (0, 0), 0),
+            let placed = Placed {
+                key: (Kind::Deposit, (0, 0), 0),
                 file: rel.clone(),
-                units_per_metre: crate::render::models3d::DEFAULT_SCALE,
+                units_per_metre: models3d::DEFAULT_SCALE,
                 at: [0.0; 3],
                 heading: 0.0,
                 scale: [1.0; 3],
                 tilt_axis: axis,
                 tilt: 1.4235,
                 tint: [1.0; 4],
-                family: crate::render::models3d::Family::Plain,
+                family: Family::Plain,
                 player: [0.0; 3],
                 extra: [0.0; 4],
                 shadow: true,
                 pieces: None,
                 plane_of: None,
-                parts: crate::world::scene3d::Parts::All,
+                parts: Parts::All,
                 sink: None,
             };
             box_height(b, &placed)
@@ -110,7 +117,7 @@ fn the_shadows_switch_decides() {
     );
     // With shadows off the receivers' shadow factor is 1: every shadow test
     // gives lit; with shadows on the day's factor (0.1 at noon) stays.
-    let day = crate::render::world3d::DayLight::XML.shader();
+    let day = DayLight::XML.shader();
     assert_eq!(receivers_light(day, false).direction[3], 1.0);
     assert_eq!(receivers_light(day, true).direction, day.direction);
     assert!(day.direction[3] < 1.0);
@@ -293,8 +300,7 @@ fn screen_points_over_hills_pick_their_field() {
                     let t = -origin[1] / direction[1];
                     let [u, v] =
                         frame.to_plane(origin[0] + direction[0] * t, origin[2] + direction[2] * t);
-                    let flat =
-                        crate::render::terrain::nearest_field(u, v, 40, 40).map(|f| (f.x, f.y));
+                    let flat = terrain::nearest_field(u, v, 40, 40).map(|f| (f.x, f.y));
                     flat_misses += usize::from(flat != Some((x, y)));
                 }
             }
@@ -414,35 +420,22 @@ fn a_cell_is_rebuilt_when_a_normal_it_draws_changes() {
         states: vec![0; (width * height) as usize],
         samples: vec![5000; samples],
     };
-    let ([_, c1], _) = crate::render::terrain3d::cell_samples(&frame, 0, 0);
+    let ([_, c1], _) = terrain3d::cell_samples(&frame, 0, 0);
     let before = build::cell_heights(&terrain, &frame, 0, 0);
-    let mesh_before = crate::render::terrain3d::cell_mesh(
-        &crate::render::terrain3d::TerrainHeights::current(&terrain),
-        0,
-        0,
-    );
+    let mesh_before = terrain3d::cell_mesh(&TerrainHeights::current(&terrain), 0, 0);
     // A sample one column past the cell's last: the edge vertex's normal
     // reads it.
     let at = |c: u32, r: u32| (r * frame.columns + c) as usize;
     terrain.samples[at(c1 + 1, 5)] = 5600;
     assert_ne!(build::cell_heights(&terrain, &frame, 0, 0), before);
-    let mesh_after = crate::render::terrain3d::cell_mesh(
-        &crate::render::terrain3d::TerrainHeights::current(&terrain),
-        0,
-        0,
-    );
+    let mesh_after = terrain3d::cell_mesh(&TerrainHeights::current(&terrain), 0, 0);
     assert_ne!(mesh_after.normals, mesh_before.normals);
     // Two columns past it: nothing of this cell changes.
     terrain.samples[at(c1 + 1, 5)] = 5000;
     terrain.samples[at(c1 + 2, 5)] = 5600;
     assert_eq!(build::cell_heights(&terrain, &frame, 0, 0), before);
     assert_eq!(
-        crate::render::terrain3d::cell_mesh(
-            &crate::render::terrain3d::TerrainHeights::current(&terrain),
-            0,
-            0
-        )
-        .normals,
+        terrain3d::cell_mesh(&TerrainHeights::current(&terrain), 0, 0).normals,
         mesh_before.normals
     );
 }
@@ -460,7 +453,7 @@ fn only_the_doodads_that_changed_are_placed_again() {
     let mut track = objects::DoodadTrack::new(&doodads, 20, 20);
     let none = BTreeMap::new();
     let mut removed = BTreeMap::new();
-    let one = crate::world::scene3d::decoration_field((40, 0), 20, 20);
+    let one = scene3d::decoration_field((40, 0), 20, 20);
     removed.insert(one, s2_sim::DOODADS_BY_STREET);
     // The first time nothing is "changed": all are placed anyway.
     assert!(track.changed(&removed, &BTreeSet::new(), &[]).is_empty());
@@ -471,7 +464,7 @@ fn only_the_doodads_that_changed_are_placed_again() {
     assert_eq!(track.changed(&removed, &BTreeSet::new(), &[]), [1]);
     assert!(track.changed(&removed, &BTreeSet::new(), &[]).is_empty());
     // A site clears the field doodad 2 stands on, once.
-    let field = crate::world::scene3d::decoration_field((0, 32), 20, 20);
+    let field = scene3d::decoration_field((0, 32), 20, 20);
     let cleared = BTreeSet::from([field]);
     assert_eq!(track.changed(&removed, &cleared, &[]), [2]);
     assert!(track.changed(&removed, &cleared, &[]).is_empty());
@@ -634,11 +627,11 @@ fn a_played_ahead_tree_falls_toward_its_woodcutter() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let mut world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
     let hut = rules
         .buildings
@@ -646,7 +639,7 @@ fn a_played_ahead_tree_falls_toward_its_woodcutter() {
         .find(|b| b.name.as_deref() == Some("WoodcutterHut"))
         .map(|b| b.id)
         .expect("WoodcutterHut");
-    crate::tools::scenes::building(&mut world, s2_sim::PlayerId(0), hut).expect("a hut");
+    scenes::building(&mut world, s2_sim::PlayerId(0), hut).expect("a hut");
     let frame = Frame::new(world.terrain().width, world.terrain().height);
     let mut ahead = PlayAhead::new(&world, 16.0 / 9.0, true);
     let mut live = std::collections::HashMap::new();
@@ -654,7 +647,7 @@ fn a_played_ahead_tree_falls_toward_its_woodcutter() {
     for _ in 0..30_000 {
         world.step();
         ahead.frame(&world);
-        crate::world::scene3d::update_fall_axes(&world, &frame, &mut live);
+        scene3d::update_fall_axes(&world, &frame, &mut live);
         felled.extend(
             world
                 .deposits()
@@ -672,7 +665,7 @@ fn a_played_ahead_tree_falls_toward_its_woodcutter() {
     for _ in 0..30_000 {
         world.step();
         ahead.frame(&world);
-        crate::world::scene3d::update_fall_axes(&world, &frame, &mut live);
+        scene3d::update_fall_axes(&world, &frame, &mut live);
         for (field, _) in world
             .deposits()
             .filter(|(f, _)| world.fall_of(*f).is_some())
@@ -696,7 +689,7 @@ fn a_played_ahead_tree_falls_toward_its_woodcutter() {
     // GFX-ANIM-3.8c1: a view starting after the felling, the woodcutter
     // gone from the tree (a load), gives it no axis at all, no fixed one.
     let mut late = std::collections::HashMap::new();
-    crate::world::scene3d::update_fall_axes(&world, &frame, &mut late);
+    scene3d::update_fall_axes(&world, &frame, &mut late);
     for (field, _) in world.deposits() {
         if world.fall_of(field).is_some() {
             assert!(!late.contains_key(&field), "tree {field:?}");
@@ -722,11 +715,11 @@ fn a_load_restores_no_fall_and_no_sink() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let mut world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
     let hut = rules
         .buildings
@@ -734,7 +727,7 @@ fn a_load_restores_no_fall_and_no_sink() {
         .find(|b| b.name.as_deref() == Some("WoodcutterHut"))
         .map(|b| b.id)
         .expect("WoodcutterHut");
-    crate::tools::scenes::building(&mut world, s2_sim::PlayerId(0), hut).expect("a hut");
+    scenes::building(&mut world, s2_sim::PlayerId(0), hut).expect("a hut");
     let frame = Frame::new(world.terrain().width, world.terrain().height);
     // To the tick his work action at a tree began.
     let (tree, began) = (0..30_000)
@@ -786,7 +779,7 @@ fn a_load_restores_no_fall_and_no_sink() {
     // About the line to where he stands: his work action restored, the
     // view takes the axis from him, not a fixed one.
     let mut axes = std::collections::HashMap::new();
-    crate::world::scene3d::update_fall_axes(w40, &frame, &mut axes);
+    scene3d::update_fall_axes(w40, &frame, &mut axes);
     assert!(axes.contains_key(&tree), "an axis from the woodcutter");
     // Saved 5 ticks after the harvest: upright, no fall, no sink, gone at
     // its removal's end.
@@ -802,7 +795,7 @@ fn a_load_restores_no_fall_and_no_sink() {
     let mut axes = std::collections::HashMap::new();
     while after.deposit(tree).is_some() {
         assert_eq!(seen_fall_start(&after, tree, loaded), None);
-        crate::world::scene3d::update_fall_axes(&after, &frame, &mut axes);
+        scene3d::update_fall_axes(&after, &frame, &mut axes);
         assert!(!axes.contains_key(&tree), "no fall axis");
         after.step();
     }
@@ -869,7 +862,7 @@ fn the_farm_picture_after_playing_ahead_on_the_castle() {
     };
     let clip = clip_from_world(eye, aspect);
     let frame = Frame::new(world.terrain().width, world.terrain().height);
-    let points = crate::world::scene3d::seen_points(&world, &frame);
+    let points = scene3d::seen_points(&world, &frame);
     let mut marks = ahead.marks;
     let area = drawn_field_rect(world.terrain(), &frame, clip);
     marks.frame(world.explorations(), &points, area, |_| true);
@@ -880,10 +873,10 @@ fn the_farm_picture_after_playing_ahead_on_the_castle() {
             .find(|v| v.object == object)
             .unwrap_or_else(|| panic!("no settler {object}"));
         let id = match view.id {
-            s2_sim::view::SettlerRef::Settler(n) => crate::world::scene3d::MoverId::Settler(n),
-            s2_sim::view::SettlerRef::Carrier(n) => crate::world::scene3d::MoverId::Carrier(n),
-            s2_sim::view::SettlerRef::Builder(at) => crate::world::scene3d::MoverId::Builder(at),
-            s2_sim::view::SettlerRef::Leveller(at) => crate::world::scene3d::MoverId::Leveller(at),
+            s2_sim::view::SettlerRef::Settler(n) => MoverId::Settler(n),
+            s2_sim::view::SettlerRef::Carrier(n) => MoverId::Carrier(n),
+            s2_sim::view::SettlerRef::Builder(at) => MoverId::Builder(at),
+            s2_sim::view::SettlerRef::Leveller(at) => MoverId::Leveller(at),
         };
         let point = points.iter().find(|p| p.id == id).expect("a seen point");
         (
@@ -1020,7 +1013,7 @@ fn the_sea_grounds_normal_map_at_its_own_size() {
     assert_eq!((map.width, map.height), (512, 512));
     let class = normal_class(map.width, map.height);
     assert_eq!(NORMAL_SIZES[class], 512);
-    let chain = crate::render::textures::chain_at(&map, &levels, 512);
+    let chain = textures::chain_at(&map, &levels, 512);
     // The top level is the file's own; below it the file's own levels.
     assert_eq!(&chain[..512 * 512 * 4], &map.rgba[..]);
     assert_eq!(&chain[512 * 512 * 4..][..256 * 256 * 4], &levels[0].2[..]);
@@ -1032,7 +1025,7 @@ fn the_sea_grounds_normal_map_at_its_own_size() {
     let night = toward([0.129134, -0.255417, 0.958168]);
     let n = 200_000;
     let top = &chain[..512 * 512 * 4];
-    let small = crate::render::textures::resample(&map, 256);
+    let small = textures::resample(&map, 256);
     for (l, want) in [
         (noon, [0.567, 0.629, 0.682]),
         (night, [0.232, 0.258, 0.231]),
@@ -1083,11 +1076,11 @@ fn normal_maps_lie_at_their_own_size() {
         cube_map: false,
         rgba: [10, 20, 30, 40].repeat(16),
     };
-    let chain = crate::render::textures::chain_at(&flat, &[], 4);
+    let chain = textures::chain_at(&flat, &[], 4);
     assert_eq!(chain, [10, 20, 30, 40].repeat(16 + 4 + 1));
     // With its own levels (here deliberately different): kept as stored.
     let levels = vec![(2, 2, [1, 2, 3, 4].repeat(4)), (1, 1, vec![5, 6, 7, 8])];
-    let chain = crate::render::textures::chain_at(&flat, &levels, 4);
+    let chain = textures::chain_at(&flat, &levels, 4);
     assert_eq!(&chain[64..80], &[1, 2, 3, 4].repeat(4)[..]);
     assert_eq!(&chain[80..], &[5, 6, 7, 8]);
 }
@@ -1186,7 +1179,7 @@ fn the_shadow_lookup_has_no_normal_offset() {
 // spec: GFX-VIEW-3.2, SET-2
 #[test]
 fn the_camera_speed_is_the_profiles() {
-    let mut menu = crate::menus::menu::MenuState::default();
+    let mut menu = MenuState::default();
     assert_eq!(camera::camera_speed(&menu), 0.25);
     menu.settings.cfg.user.scroll_speed = 0.5;
     assert_eq!(camera::camera_speed(&menu), 0.5);
@@ -1229,10 +1222,7 @@ fn the_settler_clips_with_particles() {
         s2_assets::skip_test!("S2_GAME_DIR is not set");
         return;
     };
-    let mut library = crate::render::models3d::ModelLibrary::new(
-        Some(std::path::Path::new(&dir)),
-        Default::default(),
-    );
+    let mut library = ModelLibrary::new(Some(std::path::Path::new(&dir)), Default::default());
     library.index_clip_sounds();
     assert_eq!(
         library.particles_of_entry("WorkLoop0Bulldozer"),
@@ -1341,7 +1331,7 @@ fn an_effects_particles_take_the_files_colour() {
             )
         })
         .collect();
-    let wood = crate::world::decor::Particle {
+    let wood = Particle {
         at: [1.0, 2.0, 3.0],
         size: 0.25,
         alpha: 0.5,
@@ -1466,23 +1456,23 @@ fn a_prepass_writes_the_surfaces_own_normal() {
 fn a_felled_tree_falls_to_the_woodcutters_left() {
     let top = |woodcutter: [f32; 3]| {
         let axis = woodcutter[2].atan2(woodcutter[0]);
-        let placed = crate::world::scene3d::Placed {
-            key: (crate::world::scene3d::Kind::Deposit, (0, 0), 0),
+        let placed = Placed {
+            key: (Kind::Deposit, (0, 0), 0),
             file: String::new(),
-            units_per_metre: crate::render::models3d::DEFAULT_SCALE,
+            units_per_metre: models3d::DEFAULT_SCALE,
             at: [0.0; 3],
             heading: 0.7,
             scale: [1.0; 3],
             tilt_axis: axis,
             tilt: 0.5,
             tint: [1.0; 4],
-            family: crate::render::models3d::Family::Plain,
+            family: Family::Plain,
             player: [0.0; 3],
             extra: [0.0; 4],
             shadow: true,
             pieces: None,
             plane_of: None,
-            parts: crate::world::scene3d::Parts::All,
+            parts: Parts::All,
             sink: None,
         };
         let t = placed_transform(&placed);
@@ -1545,7 +1535,7 @@ fn the_default_switch_by_zoom() {
         [half, 0.0, -half].map(|off: f32| h / (pitch - off).sin() * off.cos())
     };
     let far = |size: f32, zoom: u8| {
-        depths(zoom).map(|d| far_version(size, d, span, crate::extend::TREE_FAR_BELOW))
+        depths(zoom).map(|d| far_version(size, d, span, extend::TREE_FAR_BELOW))
     };
     assert_eq!(far(10.0, 4), [true, true, true]);
     assert_eq!(far(10.0, 3), [true, false, false]);
@@ -1622,4 +1612,117 @@ fn tree_versions_follow_the_camera() {
     world.get_mut::<Transform>(distant).expect("tree").scale = Vec3::splat(0.1);
     world.run_system_once(tree_versions).expect("runs");
     assert_eq!(shown(&world, distant_far), Visibility::Inherited);
+}
+
+/// GFX-VIEW-6.1: the build-help icons' material is made once and kept from
+/// tick to tick (only the icons' mesh is new), and made again only for
+/// another icon atlas; the road start's mark keeps its own one.
+// spec: GFX-VIEW-6.1
+#[test]
+fn the_marks_keep_their_materials() {
+    let mut materials = Assets::<StandardMaterial>::default();
+    let mut images = Assets::<Image>::default();
+    let atlas = images.add(Image::default());
+    let mut kept = overlays::MarkMaterials::default();
+    let first = kept.icons(&atlas, &mut materials);
+    assert_eq!(kept.icons(&atlas, &mut materials), first);
+    assert_eq!(materials.len(), 1);
+    let shown = materials.get(&first).unwrap();
+    assert_eq!(shown.base_color_texture.as_ref(), Some(&atlas));
+    assert_eq!(shown.alpha_mode, AlphaMode::Blend);
+    assert!(shown.unlit && shown.cull_mode.is_none());
+    let lines = kept.lines(&mut materials);
+    assert_eq!(kept.lines(&mut materials), lines);
+    assert_ne!(lines, first);
+    let other = images.add(Image::default());
+    let second = kept.icons(&other, &mut materials);
+    assert_ne!(second, first);
+    assert_eq!(kept.icons(&other, &mut materials), second);
+}
+
+/// docs/extending.md, "A tree": a project tree's felled model stands for it
+/// only while it lies (GFX-ANIM-3.8a), and its stump only for a tree that
+/// falls (one with a fall axis), at the tree's foot as it stood, turned
+/// and sized as the tree; a tree without these options has neither.
+// spec: none (the felled and stump hooks; the fall is GFX-ANIM-3.8a's)
+#[test]
+fn a_project_trees_felled_model_and_stump() {
+    use scene3d::Fall;
+    use std::collections::HashMap;
+    let mut birch = extend::ModelReplacement::tree("BirchA", "birch.glb");
+    birch.options.felled = Some("trunk.glb".into());
+    birch.options.stump = Some("stump.glb".into());
+    let tree = extend::Replacements::new(vec![birch])
+        .unwrap()
+        .trees
+        .remove(0);
+    let trunk = "trunk.glb".to_string();
+    assert_eq!(felled_file(&tree, &Fall::Lying), Some(&trunk));
+    assert_eq!(felled_file(&tree, &Fall::Falling(0.5)), None);
+    assert_eq!(felled_file(&tree, &Fall::Standing), None);
+    let plain_tree = extend::ModelReplacement::tree("BirchA", "birch.glb");
+    let plain_tree = extend::Replacements::new(vec![plain_tree])
+        .unwrap()
+        .trees
+        .remove(0);
+    assert_eq!(felled_file(&plain_tree, &Fall::Lying), None);
+
+    let placed = |field, kind, tilt| {
+        let mut p = scene3d::plain(
+            (Kind::Deposit, field, kind),
+            "birch.glb".into(),
+            [1.0, 2.0, 3.0],
+            0.7,
+            [0.9, 1.0, 0.8],
+            Family::ReplacedTree,
+            [0.0; 3],
+        );
+        p.tilt = tilt;
+        p
+    };
+    let mut placements = Placements::default();
+    placements.lookup.replaced_trees = HashMap::from([(7, tree), (8, plain_tree)]);
+    // A falling birch, a standing one and a falling tree of another kind
+    // without a stump.
+    placements.fall_axes = HashMap::from([((4, 4), 0.3), ((6, 6), 0.3)]);
+    let desired = [
+        placed((4, 4), 7, 1.1),
+        placed((5, 5), 7, 0.0),
+        placed((6, 6), 8, 1.1),
+    ];
+    let stumps = stumps(&desired, &placements);
+    assert_eq!(stumps.len(), 1, "only the falling birch's");
+    let s = &stumps[0];
+    assert_eq!(
+        (s.key, s.file.as_str()),
+        ((Kind::Stump, (4, 4), 7), "stump.glb")
+    );
+    assert_eq!(
+        (s.at, s.heading, s.scale),
+        (desired[0].at, 0.7, [0.9, 1.0, 0.8])
+    );
+    // Without the options nothing.
+    placements.lookup.replaced_trees.clear();
+    assert!(super::stumps(&desired, &placements).is_empty());
+}
+
+/// Unasked, the light is drawn anew after a tenth of a degree as the game;
+/// a project's smooth light at every change.
+// spec: GFX-VIEW-2.3c (the light drawn when it differs from the drawn one)
+#[test]
+fn a_smooth_day_light_is_drawn_at_every_change() {
+    let drawn = DayLight::XML;
+    let nudged = DayLight {
+        elevation: drawn.elevation + 0.05,
+        ..drawn
+    };
+    let moved = DayLight {
+        elevation: drawn.elevation + 0.2,
+        ..drawn
+    };
+    assert!(!drawn_anew(&nudged, &drawn, false));
+    assert!(drawn_anew(&moved, &drawn, false));
+    assert!(drawn_anew(&nudged, &drawn, true));
+    assert!(!drawn_anew(&drawn, &drawn, true));
+    assert!(!extend::smooth_day_light());
 }

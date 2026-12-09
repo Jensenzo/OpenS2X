@@ -250,6 +250,78 @@ fn ter_t2_second_soldier_claims_nothing() {
     assert_eq!(world.messages().len(), messages);
 }
 
+// TER-2.5: a military building's construction site claims nothing and
+// explores nothing.
+// spec: TER-2.5
+#[test]
+fn a_construction_site_does_not_claim() {
+    let mut world = game(70, 50, &[(P0, (20, 20))]);
+    let at = (27, 20);
+    let size = world.building_types[&BARRACKS].size;
+    world.put_building(P0, BARRACKS, size, at, true);
+    run(&mut world, 50);
+    assert_eq!(world.field_owner((35, 20)), None);
+    assert!(!world.is_explored(P0, (37, 20)));
+    assert_eq!(occupied_messages(&world), 0);
+}
+
+// TER-1.2, 3.4: a claim takes every field within its range by lattice
+// distance, its own field included, and touches nothing beyond: the enemy's
+// field one step outside keeps its owner, unowned land beyond stays unowned.
+// spec: TER-1.2, TER-3.4
+#[test]
+fn a_claim_reaches_exactly_its_range() {
+    // 18 fields between the barracks and the enemy's headquarters: their
+    // ranges 8 and 9 meet on the barracks' ninth ring.
+    let mut world = game(80, 50, &[(P0, (20, 20)), (P1, (45, 20))]);
+    let at = (27, 20);
+    occupied(&mut world, P0, BARRACKS, at);
+    let mut beyond_enemy = 0;
+    for field in world.terrain().fields() {
+        let d = grid::distance(at, field);
+        if d <= 8 {
+            assert_eq!(world.field_owner(field), Some(P0), "{field:?} at {d}");
+        } else if d == 9 && grid::distance((20, 20), field) > 9 {
+            let enemy = grid::distance((45, 20), field) <= 9;
+            let expected = enemy.then_some(P1);
+            assert_eq!(world.field_owner(field), expected, "{field:?}");
+            beyond_enemy += usize::from(enemy);
+        }
+    }
+    assert!(beyond_enemy > 0);
+}
+
+// TER-8.1: ownership changes only at the events of TER-2 and TER-4; no
+// periodic pass recomputes it. A field taken out of the headquarters' land
+// by hand stays unowned while the game runs on.
+// spec: TER-8.1
+#[test]
+fn ownership_is_not_recomputed_on_a_timer() {
+    let mut world = game(70, 50, &[(P0, (20, 20))]);
+    let field = (24, 20);
+    assert_eq!(world.field_owner(field), Some(P0));
+    let index = world.terrain().index(field);
+    world.owners[index] = None;
+    run(&mut world, 2000);
+    assert_eq!(world.field_owner(field), None);
+}
+
+// TER-4.2: what a military building explored stays explored after it is
+// gone, while its land is released.
+// spec: TER-4.2, TER-4.1
+#[test]
+fn exploration_is_not_undone() {
+    let mut world = game(70, 50, &[(P0, (20, 20))]);
+    let at = (27, 20);
+    occupied(&mut world, P0, BARRACKS, at);
+    assert!(world.is_explored(P0, (38, 20)));
+    world.submit(Command::RemoveBuilding { player: P0, at });
+    run(&mut world, 3);
+    assert!(world.building_at(at).is_none());
+    assert_eq!(world.field_owner((35, 20)), None);
+    assert!(world.is_explored(P0, (38, 20)));
+}
+
 /// Two players: headquarters at (22, 20) and (50, 20); returns the world.
 fn two_players() -> World {
     game(80, 50, &[(P0, (22, 20)), (P1, (50, 20))])
@@ -351,7 +423,7 @@ fn ter_t7_buildings_on_lost_land_are_removed() {
 // (TER-6.2, before the settlers' part of the tick) sends its worker home from
 // the removal tick R itself: the going-home state from R, standing R, R + 1 and
 // R + 2, the walk home at progress 0 in R + 3. (A removal after the settlers'
-// part, the computer player's, gives the tick after, T28.)
+// part, the computer player's, gives the tick after, TRN-FREE T28.)
 // spec: TRN-FREE-6.4a (TRN-FREE T49), TER-6.2
 #[test]
 fn trn_free_t49_a_worker_of_lost_land_goes_home_from_the_removal_tick() {
@@ -590,6 +662,78 @@ fn trn_free_t74_a_worker_on_his_approach_walks_it_to_its_end() {
     assert_eq!((s.walker.at, s.walker.progress_bits), (field, 0));
 }
 
+// TRN-FREE T77 (TRN-FREE-6.4b): a worker on his fine walk back to his field's
+// point when his hut goes with the land walks it on to its end without a
+// break, arrives on the point in A, stands in A and A + 1 and walks home at
+// progress 0 in A + 2.
+// spec: TRN-FREE-6.4b (TRN-FREE T77)
+#[test]
+fn trn_free_t77_a_worker_on_his_walk_back_walks_it_to_its_end() {
+    use crate::movement::LatticeWalk;
+    let mut world = owned_world(60, 50);
+    occupied(&mut world, P0, BARRACKS, (30, 25));
+    let hut = (35, 25);
+    finished(&mut world, P0, HUT, hut);
+    let target = world.target_of(hut).unwrap();
+    let field = (34, 28);
+    let point = grid::field_sample(field);
+    let start = (point.0 - 2, point.1);
+    let speed = world.settings.settler_speed;
+    let mut walk = LatticeWalk::new(&world.terrain, speed, start, point);
+    for _ in 0..5 {
+        walk.advance(&world.terrain, speed);
+    }
+    let worker = world.add_settler(Settler {
+        number: 0,
+        player: P0,
+        profession: RANK[0],
+        list: crate::SettlerList::Workers,
+        walker: Walker::new(field),
+        job: SettlerJob::Worker {
+            target,
+            work: crate::production::Work::Return {
+                stand: start,
+                score: 0,
+                walk: Some(walk),
+            },
+        },
+        timer: 0,
+        carrying: None,
+    });
+    world.delete_building_as(hut, true);
+    let middle = (point.0 - 1, point.1);
+    let mut path = vec![start];
+    let mut arrived = false;
+    for _ in 0..200 {
+        world.step();
+        let s = world.settlers[worker].as_ref().unwrap();
+        assert!(matches!(s.job, SettlerJob::Leaving { .. }), "{:?}", s.job);
+        assert!(!s.walker.has_walk(), "no walk home before A + 2");
+        let f = world.fine_position(s);
+        let at = f.map_or(point, |f| f.at);
+        if path.last() != Some(&at) {
+            path.push(at);
+        }
+        if f.is_none_or(|f| f.at == point && f.next.is_none()) {
+            arrived = true;
+            break;
+        }
+    }
+    assert!(arrived);
+    assert_eq!(
+        path,
+        [start, middle, point],
+        "on along the walk, no restart"
+    );
+    world.step();
+    let s = world.settlers[worker].as_ref().unwrap();
+    assert!(!s.walker.has_walk(), "standing in A + 1");
+    world.step();
+    let s = world.settlers[worker].as_ref().unwrap();
+    assert!(s.walker.has_walk(), "the walk home in A + 2");
+    assert_eq!((s.walker.at, s.walker.progress_bits), (field, 0));
+}
+
 // TRN-FREE T55 (TRN-FREE-6.4a, a walk ordered, not yet begun): a worker whose
 // walk was ordered in an earlier tick (its first step set, at progress 0, not
 // yet advanced) when he is sent home counts as moving: he finishes that first
@@ -767,8 +911,8 @@ fn stock_of(world: &World, at: Point, good: u32) -> u32 {
     world.warehouse(at).unwrap().count(good)
 }
 
-// T1: far from enemies a guard house wants one soldier, once.
-// spec: MIL-SOL-3.3, MIL-SOL-4.1, MIL-SOL-4.3, MIL-SOL-4.7 (MIL T1)
+// MIL-SOL T1: far from enemies a guard house wants one soldier, once.
+// spec: MIL-SOL-3.3, MIL-SOL-4.1, MIL-SOL-4.3, MIL-SOL-4.7 (MIL T1), ECO-REQ-1.5
 #[test]
 fn mil_t1_one_request_when_no_enemy() {
     let mut world = quiet_game();
@@ -785,6 +929,92 @@ fn mil_t1_one_request_when_no_enemy() {
     run_to(&mut world, 100);
     assert_eq!(military_requests(&world, P0), 0);
     assert_eq!(world.military_at(at).unwrap().soldiers.len(), 1);
+}
+
+// A soldier is linked to his building from the tick he is sent: the open
+// request goes and the building lists him while he is still on the road,
+// and it lists the same soldier once he has come in.
+// spec: MIL-SOL-2.2, MIL-SOL-4.1
+#[test]
+fn a_sent_soldier_is_listed_on_his_way() {
+    let mut world = quiet_game();
+    let at = (26, 20);
+    finished(&mut world, P0, GUARD, at);
+    road_between(&mut world, at, HQ);
+    run_to(&mut world, 21);
+    assert_eq!(military_requests(&world, P0), 1);
+    assert!(world.military_at(at).unwrap().soldiers.is_empty());
+    while military_requests(&world, P0) == 1 {
+        assert!(world.tick() < 100, "never served");
+        world.step();
+    }
+    let listed = world.military_at(at).unwrap().soldiers.clone();
+    assert_eq!(listed.len(), 1);
+    let id = listed[0];
+    assert_ne!(world.settlers[id].as_ref().unwrap().walker.at, at);
+    run(&mut world, 600);
+    assert_eq!(world.military_at(at).unwrap().soldiers, [id]);
+    assert_eq!(world.settlers[id].as_ref().unwrap().walker.at, at);
+}
+
+// A destroyed building's soldier loses his link to it in the removal and goes
+// home by road to the nearest warehouse that takes him: back in the
+// headquarters' stock.
+// spec: MIL-CON-4.2, TRN-FREE-6.4
+#[test]
+fn a_destroyed_buildings_soldier_goes_home() {
+    let mut world = quiet_game();
+    let at = (26, 20);
+    finished(&mut world, P0, GUARD, at);
+    road_between(&mut world, at, HQ);
+    let id = garrison(&mut world, at, 0, 3);
+    world.step();
+    let before = stock_of(&world, HQ, RANK[0]);
+    world.remove_with_remains(at);
+    world.step();
+    let s = world.settlers[id].as_ref().expect("still out");
+    assert!(matches!(s.job, SettlerJob::Leaving { .. }), "{:?}", s.job);
+    for _ in 0..600 {
+        if world.settlers[id].is_none() {
+            break;
+        }
+        world.step();
+    }
+    assert!(world.settlers[id].is_none(), "not home");
+    assert_eq!(stock_of(&world, HQ, RANK[0]), before + 1);
+}
+
+// A professional keeps his profession: the woodcutter of a removed hut goes
+// home and is stored again as a woodcutter, not turned back into a helper.
+// spec: ECO-PROF-1.2, MIL-CON-4.2
+#[test]
+fn a_removed_huts_woodcutter_stays_a_woodcutter() {
+    let mut world = quiet_game();
+    let hut_type = world.building_types.get_mut(&HUT).unwrap();
+    hut_type.worker = Some(WOODCUTTER);
+    hut_type.worker_limit = 1;
+    let hut = (26, 20);
+    finished(&mut world, P0, HUT, hut);
+    road_between(&mut world, hut, HQ);
+    world.warehouses.get_mut(&HQ).unwrap().stock = vec![(WOODCUTTER, 1), (HELPER, 5)];
+    for _ in 0..600 {
+        if world.building_at(hut).unwrap().workers == 1 {
+            break;
+        }
+        world.step();
+    }
+    assert_eq!(world.building_at(hut).unwrap().workers, 1, "never came");
+    assert_eq!(stock_of(&world, HQ, WOODCUTTER), 0);
+    let helpers = stock_of(&world, HQ, HELPER);
+    world.remove_with_remains(hut);
+    for _ in 0..600 {
+        if stock_of(&world, HQ, WOODCUTTER) == 1 {
+            break;
+        }
+        world.step();
+    }
+    assert_eq!(stock_of(&world, HQ, WOODCUTTER), 1, "not home");
+    assert_eq!(stock_of(&world, HQ, HELPER), helpers);
 }
 
 // TRN-FREE T52 (TRN-FREE-6.4): all three tries also on a flag: a settler whose
@@ -902,7 +1132,7 @@ fn trn_free_t67_a_walk_home_ending_at_a_warehouse_site() {
     assert_eq!(world.warehouse(HQ).unwrap().count(HELPER), helpers);
 }
 
-/// T67's other cases: a helper of P0 walks home onto the flag of the
+/// TRN-FREE T67's other cases: a helper of P0 walks home onto the flag of the
 /// warehouse-type building on (26, 24) of `owner` (`done` or a site),
 /// with a finished storehouse of his own on `near`; `released`: at the end
 /// of a released carrier's free walk. Whether he stepped into the building
@@ -1068,10 +1298,71 @@ fn trn_free_t51_a_reinforcement_walks_out_to_the_flag_first() {
     assert_eq!(x.walker.progress_bits, 0);
 }
 
+// TRN-FREE T75 (6.5 (h), 6.3 soldier): a soldier on his road walk to a
+// military building whose road is removed under his step finishes the step;
+// the field reached has no road mark, so his walk ends there (A), and he goes
+// home by 6.4a with T = A: standing in A, A + 1 and A + 2, his walk home at
+// progress 0 in A + 3 (the catapult game's soldier 33046).
+// spec: TRN-FREE-6.5 (TRN-FREE T75), TRN-FREE-6.3, TRN-FREE-6.4a
+#[test]
+fn trn_free_t75_a_road_walk_ends_on_a_field_without_its_road() {
+    let mut world = quiet_game();
+    let at = (26, 20);
+    finished(&mut world, P0, GUARD, at);
+    road_between(&mut world, at, HQ);
+    let mut id = None;
+    while id.is_none() {
+        world.step();
+        assert!(world.tick() < 100, "the soldier is sent");
+        id = world
+            .settlers()
+            .find(|(_, s)| matches!(s.job, SettlerJob::ToMilitary { .. }))
+            .map(|(i, _)| i);
+    }
+    let id = id.unwrap();
+    let s = |world: &World| world.settlers[id].clone().expect("the soldier");
+    // On a step onto an inner field of the road.
+    let road = loop {
+        world.step();
+        assert!(world.tick() < 300, "on the road");
+        let w = s(&world).walker;
+        let inner = w
+            .next
+            .filter(|&f| world.flag_at(f).is_none())
+            .and_then(|f| world.road_at(f).map(|_| f));
+        if let Some(f) = inner {
+            break world.streets[world.terrain.index(f)].unwrap();
+        }
+    };
+    world.remove_road(road);
+    while s(&world).walker.next.is_some() {
+        world.step();
+        assert!(world.tick() < 600, "he reaches a field");
+    }
+    let x = s(&world);
+    assert!(
+        matches!(x.job, SettlerJob::Leaving { .. }),
+        "A: {:?} {:?}",
+        x.job,
+        x.walker
+    );
+    let a = x.walker.at;
+    for tick in ["A + 1", "A + 2"] {
+        world.step();
+        let x = s(&world);
+        assert_eq!(x.walker.at, a);
+        assert!(!x.walker.has_walk(), "he stands in {tick}");
+    }
+    world.step();
+    let x = s(&world);
+    assert!(x.walker.has_walk(), "A + 3: the walk home");
+    assert_eq!((x.walker.at, x.walker.progress_bits), (a, 0));
+}
+
 // AI-MIL T35, T36 (AI-MIL-5.4 "def as built, restated"): the computer player's
 // def is the building's whole soldier list: one inside, one out attacking (he
 // stays on the list), one still walking to the flag from a warehouse and one on
-// his step in all count (T33's "from the arrival at the flag" is withdrawn).
+// his step in all count (AI-MIL T33's "from the arrival at the flag" is withdrawn).
 // spec: AI-MIL-5.4 (AI-MIL T35, T36)
 #[test]
 fn ai_mil_t36_def_counts_the_whole_list() {
@@ -1099,6 +1390,7 @@ fn ai_mil_t36_def_counts_the_whole_list() {
             job: SettlerJob::ToMilitary {
                 target: home,
                 health: 3,
+                returning: false,
             },
             timer: 0,
             carrying: None,
@@ -1118,6 +1410,49 @@ fn ai_mil_t36_def_counts_the_whole_list() {
     stepping.path.clear();
     coming(&mut world, stepping);
     assert_eq!(world.listed_soldiers(at), 4, "on his step in");
+}
+
+// MIL-SOL-2.4: a soldier whose building no longer holds him when he steps onto
+// its field is not let in; he looks for a warehouse at once, from that field,
+// without the going-home steps of a walk that ended short (TRN-FREE-6.3).
+// spec: MIL-SOL-2.4, TRN-FREE-6.3
+#[test]
+fn a_soldier_no_longer_listed_on_arrival_goes_home_at_once() {
+    let mut world = quiet_game();
+    let at = (26, 20);
+    finished(&mut world, P0, GUARD, at);
+    road_between(&mut world, at, HQ);
+    let flag = world.flag_of(at);
+    let coming = |world: &World| {
+        world
+            .settlers()
+            .find(|(_, s)| matches!(s.job, SettlerJob::ToMilitary { .. }))
+            .map(|(id, s)| (id, s.walker.clone()))
+    };
+    let id = loop {
+        world.step();
+        assert!(world.tick() < 1000, "the soldier comes");
+        if let Some((id, w)) = coming(&world) {
+            if w.at == flag && w.next == Some(at) {
+                break id;
+            }
+        }
+    };
+    world
+        .military
+        .get_mut(&at)
+        .unwrap()
+        .soldiers
+        .retain(|&s| s != id);
+    let job = |world: &World| world.settlers[id].as_ref().map(|s| s.job.clone());
+    while matches!(job(&world), Some(SettlerJob::ToMilitary { .. })) {
+        world.step();
+        assert!(world.tick() < 1100, "he arrives");
+    }
+    let s = world.settlers[id].as_ref().expect("still out");
+    assert_eq!(s.walker.at, at);
+    assert!(matches!(s.job, SettlerJob::Home { .. }), "{:?}", s.job);
+    assert!(!world.military_at(at).unwrap().soldiers.contains(&id));
 }
 
 // MIL-SOL-4.7a: the soldier sent for the request stands in its creation
@@ -1421,8 +1756,9 @@ fn a_homeless_soldier_loses_health_every_52nd_failure() {
     assert_eq!(world.rng.draws(), draws + 156, "one draw per wander step");
 }
 
-// MIL-SOL T6: one departure per 42 ticks from a full fortress.
-// spec: MIL-SOL-4.4 (MIL T6)
+// MIL-SOL T6: one departure per 42 ticks from a full fortress; each waits
+// for the release cooldown to be 0 and sets it to 40.
+// spec: MIL-SOL-4.4 (MIL T6), MIL-SOL-8.1
 #[test]
 fn mil_t6_release_cooldown() {
     let mut world = quiet_game();
@@ -1464,7 +1800,11 @@ fn mil_t7_walking_soldiers_released_at_once() {
             profession: RANK[0],
             list: crate::SettlerList::Soldiers,
             walker,
-            job: SettlerJob::ToMilitary { target, health: 3 },
+            job: SettlerJob::ToMilitary {
+                target,
+                health: 3,
+                returning: false,
+            },
             timer: 0,
             carrying: None,
         });
@@ -1547,7 +1887,7 @@ fn mil_t10_at_most_ten_per_run() {
 }
 
 // MIL-SOL T11: the headquarters keeps one soldier of each rank outside its
-// stock; T20: one comes out at a time, every 30 ticks (the door wait).
+// stock; MIL-SOL T20: one comes out at a time, every 30 ticks (the door wait).
 // spec: MIL-SOL-6.1, MIL-SOL-6.2 (MIL T11, T20)
 #[test]
 fn mil_t11_headquarters_keeps_one_of_each_rank() {
@@ -1659,7 +1999,7 @@ fn mil_t12_healing() {
     assert_eq!(world.garrison(at)[0].health, 3, "not above the maximum");
 }
 
-// T13, T14: the duel numbers of MIL-SOL-1.3 (the fight itself is tested with combat).
+// MIL-SOL T13, T14: the duel numbers of MIL-SOL-1.3 (the fight itself is tested with combat).
 #[test]
 fn mil_t13_t14_duel_hit_chance() {
     let hits = |s, o| {
@@ -1693,6 +2033,85 @@ fn mil_t15_enemy_distance_counts_enemies_only() {
     // Player 1's headquarters at distance 23 is no enemy; player 2's
     // headquarters at 53 is.
     assert_eq!(world.military_at(at).unwrap().enemy_distance, 53);
+}
+
+// MIL-SOL T24a: a building finished between two 11-tick passes already has
+// its distance from the pass before, made while it was a site, so a computer
+// player's arrangement right after does not skip it.
+// spec: MIL-SOL-3.1 (MIL T24a)
+#[test]
+fn mil_t24a_a_new_building_has_its_distance_from_the_pass_over_its_site() {
+    let mut world = two_enemies();
+    // The passes run in counters 10, 21, 32 (done when `tick()` is one more).
+    run_to(&mut world, 15);
+    let at = (27, 20);
+    site(&mut world, P0, BARRACKS, at);
+    run_to(&mut world, 24);
+    world.finish_building_after(at, 0);
+    let m = world.military_at(at).unwrap();
+    assert_eq!(m.enemy_distance, 53);
+    // MIL-PROM-3.3: the first pass starts the accumulator as well.
+    assert_eq!(m.accumulator(), 0.0);
+}
+
+// MIL-SOL T24b: the 11-tick pass covers a military building from its
+// placement as a site and is the only setter: -1 until the first pass after
+// the placement; a building finished between two passes keeps the site's
+// value to the next pass, though an enemy building was occupied nearer in
+// between.
+// spec: MIL-SOL-3.1 (MIL T24b)
+#[test]
+fn mil_t24b_the_pass_sets_a_sites_distance_and_the_building_keeps_it() {
+    // `tick()` after a step is the number of ticks run: counter c is done at
+    // c + 1. The passes run in counters 10, 21, 32.
+    let done = |counter: u64| counter + 1;
+    let mut world = two_enemies();
+    run_to(&mut world, done(14));
+    let at = (27, 20);
+    site(&mut world, P0, BARRACKS, at);
+    let site_distance = |w: &World| w.sites[&at].enemy_distance;
+    while world.tick() < done(20) {
+        world.step();
+        assert_eq!(site_distance(&world), -1, "tick {}", world.tick());
+    }
+    world.step();
+    assert_eq!(site_distance(&world), 53, "the pass of counter 21");
+    run_to(&mut world, done(24));
+    occupied(&mut world, P1, BARRACKS, (45, 20));
+    run_to(&mut world, done(27));
+    world.finish_building_after(at, 0);
+    while world.tick() < done(31) {
+        assert_eq!(world.military_at(at).unwrap().enemy_distance, 53);
+        world.step();
+    }
+    assert_eq!(
+        world.military_at(at).unwrap().enemy_distance,
+        53,
+        "counter 31"
+    );
+    world.step();
+    assert_eq!(
+        world.military_at(at).unwrap().enemy_distance,
+        18,
+        "the pass of counter 32"
+    );
+}
+
+/// Players 0 and 1, enemies, their headquarters 60 fields apart.
+fn two_enemies() -> World {
+    let setup = GameSetup {
+        players: vec![(P0, (20, 20)), (P1, (80, 20))],
+        local_player: P0,
+        ..Default::default()
+    };
+    World::new_game(5, flat(110, 40), rules(), &setup)
+}
+
+/// A construction site of `kind` placed on `at`.
+fn site(world: &mut World, player: PlayerId, kind: u32, at: Point) {
+    let size = world.building_types[&kind].size;
+    world.put_building(player, kind, size, at, true);
+    world.start_construction(at);
 }
 
 // The whole way: a request is filed, served, the soldier walks, arrives
@@ -1745,6 +2164,38 @@ fn barracks_with(world: &mut World, ranks: &[usize]) -> Point {
         garrison(world, at, r, 3);
     }
     at
+}
+
+// MIL-ATK-7.1: a promotion changes the rank only; the health stays, and the
+// healing then goes on up to the new rank's maximum (4), not the old one's.
+// spec: MIL-ATK-7.1, MIL-SOL-1.2
+#[test]
+fn a_promoted_soldier_keeps_his_health() {
+    let mut world = quiet_game();
+    let at = barracks_with(&mut world, &[]);
+    garrison(&mut world, at, 0, 1);
+    coins(&mut world, at, 1);
+    run_to(&mut world, 301);
+    assert_eq!(ranks_of(&world, at), [1]);
+    assert_eq!(world.garrison(at)[0].health, 1);
+    run_to(&mut world, 301 + 602 * 5);
+    assert_eq!(world.garrison(at)[0].health, 4);
+}
+
+// MIL-ATK-7.2: a warehouse keeps soldiers as counts per rank; one that
+// leaves it is made with his rank's full health.
+// spec: MIL-ATK-7.2
+#[test]
+fn a_soldier_from_the_stock_has_full_health() {
+    let mut world = quiet_game();
+    set_stock(&mut world, HQ, &[(RANK[3], 1)]);
+    let at = (26, 20);
+    finished(&mut world, P0, BARRACKS, at);
+    road_between(&mut world, at, HQ);
+    run_to(&mut world, 500);
+    assert_eq!(world.present_soldiers(at), 1);
+    let soldier = &world.garrison(at)[0];
+    assert_eq!((soldier.rank, soldier.health), (3, 6));
 }
 
 // spec: MIL-PROM-4.1, MIL-PROM-4.2 (PROM T1)
@@ -1808,7 +2259,7 @@ fn prom_t5_switch_off_cancels_orders() {
     assert_eq!(world.orders.iter().filter(|o| o.good == COIN).count(), 0);
 }
 
-// spec: MIL-PROM-3.1, MIL-PROM-3.2 (PROM T6, T7)
+// spec: MIL-PROM-3.1, MIL-PROM-3.2 (PROM T6, T7), ECO-REQ-4.4
 #[test]
 fn prom_t6_t7_orders_to_the_stock_limit() {
     let mut world = quiet_game();
@@ -1948,7 +2399,7 @@ fn prom_t11_accumulators() {
     assert_eq!(acc(&world, a), 0.1f32);
 }
 
-// T14 (as the original's player 1 at counter 19 536): the open coin orders are
+// MIL-PROM T14 (as the original's player 1 at counter 19 536): the open coin orders are
 // gone through in list order and each raises its building's accumulator by 1 /
 // n, so a building with k open orders rises k times in one choice; an order
 // wins only when its building's value is strictly higher than the best order's
@@ -2051,7 +2502,11 @@ fn a_soldier_whose_walk_ended_short_stays_linked_until_he_goes() {
         profession: RANK[0],
         list: crate::SettlerList::Soldiers,
         walker: Walker::new(flag),
-        job: SettlerJob::ToMilitary { target, health: 3 },
+        job: SettlerJob::ToMilitary {
+            target,
+            health: 3,
+            returning: false,
+        },
         timer: 0,
         carrying: None,
     });
@@ -2095,8 +2550,8 @@ fn a_soldier_whose_walk_ended_short_stays_linked_until_he_goes() {
 // builder whose work walk under way ends in the removal tick T itself stands on
 // its position in T; the line to his field's point is ordered at progress 0 in
 // T + 1 and he moves from T + 2. (A walk ending after T orders the line in the
-// tick he reaches it, T34.)
-// spec: TRN-FREE-6.4b (TRN-FREE T53)
+// tick he reaches it, TRN-FREE T34.)
+// spec: TRN-FREE-6.4b (TRN-FREE T53), ECO-WORK-2.2
 #[test]
 fn trn_free_t53_a_work_walk_ending_in_t_orders_the_line_in_t_plus_1() {
     use crate::movement::LatticeWalk;
@@ -2425,4 +2880,323 @@ fn trn_free_t61_a_walk_home_ending_short_chooses_again_by_the_three_tries() {
         s.job
     );
     assert!(s.walker.path.len() > 1, "a walk to the flag, not one step");
+}
+
+// A walking soldier on a field his player has not explored uncovers the
+// fields within 2 of it, and no more.
+// spec: MIL-SOL-1.4, ECO-HQ-3.3
+#[test]
+fn a_walking_soldier_explores_around_him() {
+    let mut world = quiet_game();
+    let at = (60, 20);
+    assert!(!world.explored(P0, at));
+    world.soldier_explores(P0, at);
+    for k in 0..=4 {
+        let ring = grid::ring(at, k, 80, 40);
+        assert!(
+            ring.iter().all(|&f| world.explored(P0, f) == (k <= 2)),
+            "ring {k}"
+        );
+    }
+}
+
+// The far class begins one step above its boundary: there a tower wants
+// trunc(0.1 x 6 + 0.5) = 1 soldier, at the boundary the medium class's 2.
+// spec: MIL-SOL-3.2
+#[test]
+fn the_far_class_begins_above_its_boundary() {
+    let mut world = quiet_game();
+    let at = (26, 20);
+    finished(&mut world, P0, TOWER, at);
+    let mut wanted = |n| {
+        world.military.get_mut(&at).unwrap().enemy_distance = n;
+        world.wanted_soldiers(at)
+    };
+    assert_eq!(
+        [wanted(18), wanted(19), wanted(24), wanted(25)],
+        [6, 2, 2, 1]
+    );
+}
+
+// Each military setting takes a factor from 0 to 1 (0 to 1000
+// thousandths); above that, or for a fourth distance class, the command is
+// refused and the setting kept.
+// spec: MIL-SOL-7.1, MIL-ATK-7.3
+#[test]
+fn military_settings_hold_factors_up_to_one() {
+    let mut world = quiet_game();
+    assert_eq!(world.set_attack_strength(P0, 1000), Ok(()));
+    assert_eq!(world.set_defenders(P0, 1000), Ok(()));
+    assert_eq!(world.set_allocation(P0, 2, 1000), Ok(()));
+    assert_eq!(world.set_attack_strength(P0, 400), Ok(()));
+    assert_eq!(world.set_defenders(P0, 400), Ok(()));
+    let refused = Err(crate::Rejection::NoSuchSetting);
+    assert_eq!(world.set_attack_strength(P0, 1001), refused);
+    assert_eq!(world.set_defenders(P0, 1001), refused);
+    assert_eq!(world.set_allocation(P0, 1, 1001), refused);
+    assert_eq!(world.set_allocation(P0, 3, 500), refused);
+    let settings = world.military_settings(P0);
+    assert_eq!(settings.attack_strength(), 0.4);
+    assert_eq!(settings.defenders(), 0.4);
+    assert_eq!(settings.allocation(2), 1.0);
+}
+
+// Players whose land has never touched have not met.
+// spec: TER-5.4
+#[test]
+fn players_far_apart_have_not_met() {
+    let world = two_players();
+    assert!(!world.have_met(P0, P1));
+    assert!(!world.have_met(P1, P0));
+}
+
+// With one soldier too many and one request still open, the request is
+// cancelled first and then one present soldier is let go in the same pass.
+// spec: MIL-SOL-4.4, MIL-SOL-4.5
+#[test]
+fn surplus_cancels_the_open_request_then_releases_a_soldier() {
+    let mut world = quiet_game();
+    let at = (26, 20);
+    finished(&mut world, P0, BARRACKS, at);
+    run_to(&mut world, 21);
+    assert_eq!(military_requests(&world, P0), 1, "no road: never served");
+    garrison(&mut world, at, 0, 3);
+    garrison(&mut world, at, 0, 3);
+    assert_eq!(world.wanted_soldiers(at), 1);
+    run_to(&mut world, 42);
+    assert_eq!(ranks_of(&world, at), [0], "one of the two is let go");
+}
+
+// A promotion run uses up a coin of the building's inputs, never another
+// good listed before it.
+// spec: MIL-PROM-4.2
+#[test]
+fn a_promotion_uses_a_coin_not_another_input() {
+    let mut world = quiet_game();
+    let at = barracks_with(&mut world, &[0]);
+    world.inputs.insert(at, vec![(BEER, 2), (COIN, 1)]);
+    run_to(&mut world, 301);
+    assert_eq!(ranks_of(&world, at), [1]);
+    assert_eq!(world.inputs[&at], [(BEER, 2), (COIN, 0)]);
+}
+
+// A building with no soldier limit but a territory or explore radius, such
+// as the lookout tower, is occupied in the first update in which it is
+// active with a worker type and a worker limit: it explores its radius and
+// says "Watchtower occupied!"; it is never occupied before that, nor with a
+// worker limit of 0.
+// spec: TER-2.1, MIL-SOL-2.1, ECO-HQ-3.3
+#[test]
+fn a_lookout_is_occupied_when_its_worker_makes_it_active() {
+    const LOOKOUT: u32 = 107;
+    const IDLE_LOOKOUT: u32 = 108;
+    let mut world = quiet_game();
+    for (id, limit) in [(LOOKOUT, 1), (IDLE_LOOKOUT, 0)] {
+        let mut kind = BuildingType::new(id, BuildingSize::Small);
+        kind.explore_radius = 15;
+        kind.worker = Some(HELPER);
+        kind.worker_limit = limit;
+        world.building_types.insert(id, kind);
+    }
+    let (at, idle) = ((26, 20), (20, 26));
+    finished(&mut world, P0, LOOKOUT, at);
+    finished(&mut world, P0, IDLE_LOOKOUT, idle);
+    let far = (40, 20);
+    let messages = |w: &World| {
+        w.messages()
+            .iter()
+            .filter(|m| m.text == "Watchtower occupied!")
+            .count()
+    };
+    run(&mut world, 3);
+    assert!(!world.military_at(at).unwrap().applied, "not active yet");
+    assert!(!world.explored(P0, far));
+    for field in [at, idle] {
+        let i = world.terrain().index(field);
+        world.buildings[i].as_mut().unwrap().active = true;
+    }
+    run(&mut world, 3);
+    assert!(world.military_at(at).unwrap().applied);
+    assert!(world.explored(P0, far));
+    assert_eq!(messages(&world), 1);
+    assert!(!world.military_at(idle).unwrap().applied, "worker limit 0");
+}
+
+// A military building that has not been occupied takes no part in a claim:
+// fields within 2 of an enemy's unoccupied barracks go to the claiming tower.
+// spec: TER-3.1, TER-3.2
+#[test]
+fn an_unoccupied_building_is_no_claimant() {
+    let mut world = game(80, 40, &[(P0, (20, 20)), (P1, (46, 20))]);
+    finished(&mut world, P1, BARRACKS, (38, 20));
+    assert_eq!(world.field_owner((38, 20)), Some(P1));
+    assert_eq!(world.field_owner((36, 20)), None);
+    occupied(&mut world, P0, TOWER, (28, 20));
+    assert!(!world.military_at((38, 20)).unwrap().applied);
+    assert_eq!(world.field_owner((36, 20)), Some(P0));
+    assert_eq!(
+        world.field_owner((38, 20)),
+        Some(P1),
+        "the headquarters' claim"
+    );
+}
+
+/// Fields from `from` to `to`, each a neighbour of the one before, always
+/// stepping closer.
+fn steps_towards(world: &World, from: Point, to: Point) -> Vec<Point> {
+    let mut path = vec![from];
+    let mut at = from;
+    while at != to {
+        at = world
+            .terrain()
+            .neighbours(at)
+            .into_iter()
+            .flatten()
+            .min_by_key(|&n| grid::distance(n, to))
+            .unwrap();
+        path.push(at);
+    }
+    path
+}
+
+// A road whose flags stay on inner land is still removed when a claim turns
+// one of its fields into Border, as far out as the claim's new border.
+// spec: TER-5.3, TER-5.1
+#[test]
+fn a_claim_removes_a_road_that_crosses_its_new_border() {
+    let mut world = owned_world(60, 50);
+    let enemy = (40, 25);
+    let (a, w, b) = ((28, 21), (31, 25), (28, 29));
+    assert_eq!(grid::distance(enemy, w), 9);
+    let mut path = steps_towards(&world, a, w);
+    path.extend(steps_towards(&world, w, b).into_iter().skip(1));
+    assert!(path.iter().all(|&f| grid::distance(enemy, f) >= 9));
+    assert!(grid::distance(enemy, a) >= 11 && grid::distance(enemy, b) >= 11);
+    assert_eq!(flag(&mut world, a), Ok(()));
+    assert_eq!(flag(&mut world, b), Ok(()));
+    world.add_road(P0, path, false);
+    assert_eq!(world.roads().count(), 1);
+    occupied(&mut world, P1, BARRACKS, enemy);
+    assert!(world.terrain().has(w, state::BORDER));
+    assert_eq!(world.roads().count(), 0);
+    assert_eq!(world.flag_at(a), Some(P0));
+    assert_eq!(world.flag_at(b), Some(P0));
+}
+
+// A building made finished claims at once, and Border and the placement
+// classes follow the new land right away.
+// spec: TER-2.2, TER-5.1, TER-5.2
+#[test]
+fn a_building_made_finished_moves_the_border_at_once() {
+    let mut world = game(70, 50, &[(P0, (20, 20))]);
+    let at = (27, 20);
+    assert!(world.terrain().has((29, 20), state::BORDER));
+    finished(&mut world, P0, BARRACKS, at);
+    world.claim_now(at);
+    assert_eq!(world.field_owner((35, 20)), Some(P0));
+    assert!(world.terrain().has((35, 20), state::BORDER));
+    assert!(!world.terrain().has((34, 20), state::BORDER));
+    assert!(!world.terrain().has((29, 20), state::BORDER));
+    assert_ne!(world.placement_at((33, 20)), crate::Placement::Nothing);
+    assert_eq!(world.placement_at((35, 20)), crate::Placement::Nothing);
+}
+
+// An upgrade's new range moves Border out by one and opens the old Border
+// ring for building at once.
+// spec: TER-2.3, TER-5.1, TER-5.2
+#[test]
+fn an_upgrade_moves_the_border_at_once() {
+    let mut world = game(70, 50, &[(P0, (20, 20))]);
+    let at = (27, 20);
+    occupied(&mut world, P0, BARRACKS, at);
+    assert!(world.terrain().has((35, 20), state::BORDER));
+    assert_eq!(world.placement_at((35, 20)), crate::Placement::Nothing);
+    world.change_building_type(at, GUARD);
+    assert!(world.terrain().has((36, 20), state::BORDER));
+    assert!(!world.terrain().has((35, 20), state::BORDER));
+    assert_ne!(world.placement_at((35, 20)), crate::Placement::Nothing);
+}
+
+// A lookout claims no land, so even once occupied it is no claimant: the
+// fields within 2 of an enemy's lookout go to the claiming tower.
+// spec: TER-3.1, TER-3.2, TER-1.1
+#[test]
+fn an_occupied_lookout_is_no_claimant() {
+    const LOOKOUT: u32 = 107;
+    let mut world = game(80, 40, &[(P0, (20, 20)), (P1, (46, 20))]);
+    let mut kind = BuildingType::new(LOOKOUT, BuildingSize::Small);
+    kind.explore_radius = 15;
+    kind.worker = Some(HELPER);
+    kind.worker_limit = 1;
+    world.building_types.insert(LOOKOUT, kind);
+    let lookout = (38, 20);
+    finished(&mut world, P1, LOOKOUT, lookout);
+    world.military.get_mut(&lookout).unwrap().applied = true;
+    assert_eq!(world.field_owner((36, 20)), None);
+    occupied(&mut world, P0, TOWER, (28, 20));
+    assert_eq!(world.field_owner((36, 20)), Some(P0));
+    assert_eq!(world.field_owner(lookout), Some(P1));
+}
+
+// Inner land is owned land that is neither Border, Water, ElevationBlocked
+// nor DoodadBlocked.
+// spec: TER-6.1
+#[test]
+fn inner_land_is_none_of_border_water_or_blocked() {
+    let mut world = owned_world(30, 30);
+    let field = (15, 15);
+    assert!(world.is_inner_land(P0, field));
+    assert!(!world.is_inner_land(P1, field));
+    for bit in [
+        state::BORDER,
+        state::WATER,
+        state::ELEVATION_BLOCKED,
+        state::DOODAD_BLOCKED,
+    ] {
+        world.set_bits(field, bit, true);
+        assert!(!world.is_inner_land(P0, field), "{bit:#x}");
+        world.set_bits(field, bit, false);
+        assert!(world.is_inner_land(P0, field));
+    }
+}
+
+// MIL-PROM-3.3: a building whose enemy distance is not set yet (before its
+// first distance update) gets no raise; the coin goes to the other building,
+// and the first keeps its accumulator.
+// spec: MIL-PROM-3.3
+#[test]
+fn a_building_with_no_enemy_distance_yet_is_not_raised() {
+    let mut world = quiet_game();
+    let a = (26, 20);
+    let b = (26, 24);
+    for at in [a, b] {
+        finished(&mut world, P0, BARRACKS, at);
+        garrison(&mut world, at, 0, 3);
+    }
+    for (at, n) in [(a, 0), (b, 30)] {
+        let m = world.military.get_mut(&at).unwrap();
+        m.enemy_distance = n;
+        m.accumulator = 0.0f32.bits();
+        world.order(at, COIN);
+    }
+    assert_eq!(world.pick_coin_order(&[0, 1]), Some(1));
+    assert_eq!(world.military_at(a).unwrap().accumulator(), 0.0);
+}
+
+// MIL-SOL-6.4: the headquarters files no soldier request, even with a soldier
+// limit on its type.
+// spec: MIL-SOL-6.4, MIL-SOL-4.3
+#[test]
+fn the_headquarters_asks_for_no_soldier() {
+    let mut world = quiet_game();
+    let kind = world.building_at(HQ).unwrap().building_type;
+    world.building_types.get_mut(&kind).unwrap().soldier_limit = 3;
+    let hq = world.target_of(HQ).unwrap();
+    for _ in 0..300 {
+        world.step();
+        assert!(!world
+            .queue
+            .iter()
+            .any(|r| r.requester == Requester::Military(hq)));
+    }
 }

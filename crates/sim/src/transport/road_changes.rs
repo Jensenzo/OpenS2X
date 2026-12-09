@@ -29,6 +29,10 @@ impl World {
             task,
             fresh: false,
             bound: None,
+            kept_place: None,
+            placeless: false,
+            split_claim: None,
+            anywhere: false,
         });
         let r = self.roads[road].as_mut().expect("live road");
         if donkey {
@@ -79,6 +83,12 @@ impl World {
             walker.road_to = None;
         }
         let c = &mut self.carriers[carrier];
+        // TRN-CARRY T74: one held on his road (no step under way) counts as
+        // standing: he takes up nothing of his walk.
+        if c.walker.held && c.walker.next.is_none() && !to_road {
+            c.walker.path.clear();
+            c.walker.held = false;
+        }
         // TRN-ROAD-6.3: the exchange ware it was bound to stays bound over the
         // walk home.
         c.bound = match c.task {
@@ -90,6 +100,7 @@ impl World {
             _ => None,
         };
         c.task = CarrierTask::Retired;
+        c.split_claim = None;
         let (number, walker) = (c.number, c.walker.clone());
         let profession = if donkey {
             self.roles.donkey
@@ -121,7 +132,7 @@ impl World {
     /// TRN-ROAD-6.3: a released carrier lets go as its walk home starts:
     /// the ware in its hands is destroyed, a ware it had claimed at a flag to
     /// fetch is free again; the exchange ware it was bound to stays claimed by
-    /// it while it walks home (T32), until it is taken in at a warehouse or
+    /// it while it walks home (TRN-ROAD T32), until it is taken in at a warehouse or
     /// dies ([`World::release_claims_of`]).
     pub(crate) fn let_go(&mut self, carrier: usize) {
         if let Some(ware) = self.carriers[carrier].ware {
@@ -154,19 +165,85 @@ impl World {
                 w.claimed_by = None;
             }
         }
+        self.road_lets_go(carrier);
     }
 
-    /// TRN-ROAD-4.2 for carriers: the old road's carrier (and donkey) is
-    /// attached by one field: the field it stands on, or the field its step
-    /// goes to. That field on the first half (the old road's first flag to
-    /// the split, the split included) or the field of the building at the
-    /// first flag: the first half; any other field, also off the old road
-    /// on its way to it: the second. A half left without a carrier requests
-    /// one (ECO-REQ-1.1). A carrier carrying a ware to an end of its half
-    /// goes on unchanged; any other walk or claim that no longer fits is cut
-    /// back to the new road; a carrier on its way to its road ends that walk
-    /// on the next flag it reaches (TRN-FREE-6.5 g).
+    /// TRN-FREE-6.3a (T76, T81): a road that kept the carrier who went home
+    /// from it lets him go when his object goes. Left without a carrier and
+    /// without a donkey, the ware networks of its two ends are renumbered,
+    /// two numbers; its request for a new carrier comes after them, in its
+    /// next pass (ECO-REQ-1.1).
+    fn road_lets_go(&mut self, carrier: usize) {
+        let road = self.carriers[carrier].road;
+        let Some(r) = self.roads.get_mut(road).and_then(Option::as_mut) else {
+            return;
+        };
+        if r.carrier != Some(carrier) {
+            return;
+        }
+        r.carrier = None;
+        if r.donkey.is_none() {
+            let owner = r.owner;
+            self.new_number();
+            self.new_number();
+            // TRN-CARRY-5.3a: the ware renumberings empty the store.
+            self.route_store.empty_ware(owner);
+        }
+    }
+
+    /// TRN-FREE-6.3 carrier (T56, T76): a carrier who cannot reach his road,
+    /// with no ware claimed, goes home as a settler from where he stands. The
+    /// road keeps him as its carrier (its end flags' bars too) until his
+    /// object goes ([`World::release_claims_of`]). His failed road walk marks
+    /// him: his next free walk crosses every field (TRN-FREE-2.8).
+    pub(super) fn cut_off_carrier_goes_home(&mut self, carrier: usize) {
+        let c = &mut self.carriers[carrier];
+        c.bound = None;
+        c.task = CarrierTask::Retired;
+        c.anywhere = true;
+        // What was left of his road walk goes with the idle step.
+        c.walker.path.clear();
+        c.walker.pauses.clear();
+        c.walker.held = false;
+        c.walker.road_to = None;
+        c.walker.stop_at_flag = false;
+        let (number, walker, road) = (c.number, c.walker.clone(), c.road);
+        let player = self.roads[road].as_ref().expect("live road").owner;
+        let Some(profession) = self.roles.helper else {
+            self.let_go(carrier);
+            self.release_claims_of(number);
+            return;
+        };
+        self.add_settler(crate::Settler {
+            number,
+            player,
+            profession,
+            list: crate::SettlerList::Carriers,
+            walker,
+            // 6.4a with T = R, the tick he is sent: his first update as a
+            // settler comes in R + 1, he stands in R .. R + 2.
+            job: crate::SettlerJob::Released {
+                carrier,
+                step: crate::ReleasedStep::Standing,
+            },
+            timer: crate::settlers::RELEASED_STAND_TICKS + 1,
+            carrying: None,
+        });
+    }
+
+    /// The old road's carrier and donkey go to the half of the split road that
+    /// holds the field each is attached by (TRN-ROAD-4.2).
     pub(crate) fn split_carriers(&mut self, old: usize, new: usize, split: Point, road: &Road) {
+        // TRN-ROAD-4.2 for carriers: the old road's carrier (and donkey) is
+        // attached by one field: the field it stands on, or the field its step
+        // goes to. That field on the first half (the old road's first flag to
+        // the split, the split included) or the field of the building at the
+        // first flag: the first half; any other field, also off the old road
+        // on its way to it: the second. A half left without a carrier requests
+        // one (ECO-REQ-1.1). A carrier carrying a ware to an end of its half
+        // goes on unchanged; any other walk or claim that no longer fits is cut
+        // back to the new road; a carrier on its way to its road ends that walk
+        // on the next flag it reaches (TRN-FREE-6.5 g).
         let old_path = &road.path;
         let places = [(road.carrier, false), (road.donkey, true)];
         let split_index = old_path
@@ -190,7 +267,7 @@ impl World {
             // of the old road's end flags are reset.
             self.reset_end_bars(old_path);
             let c = &self.carriers[carrier];
-            // T37: a walk ordered earlier in this tick counts as a step
+            // TRN-ROAD T37: a walk ordered earlier in this tick counts as a step
             // under way (the order starts its first step at progress 0):
             // attached by the field its first step goes to.
             let field = c
@@ -232,8 +309,8 @@ impl World {
         let ends = (path[0], *path.last().expect("road ends"));
         let is_end = |f: Point| f == ends.0 || f == ends.1;
         match self.carriers[carrier].task {
-            // T33: on his way to the idle field with the new flag ahead, as
-            // T31: his walk ends on the new flag, he stands there in the
+            // TRN-ROAD T33: on his way to the idle field with the new flag ahead, as
+            // TRN-ROAD T31: his walk ends on the new flag, he stands there in the
             // arrival tick and walks to his half's idle field from the next.
             CarrierTask::Idle if self.split_ahead(carrier, split) => {
                 self.carriers[carrier].walker.end_at_next(|f| f == split);
@@ -252,7 +329,7 @@ impl World {
                     walker.road_to = None;
                     walker.held = false;
                 } else if let Some(goal) = goal.filter(|g| path.contains(g)) {
-                    // T34: the new flag beyond the walk's goal: the walk is
+                    // TRN-ROAD T34: the new flag beyond the walk's goal: the walk is
                     // kept to the old idle field, where he stands in the
                     // arrival tick; his walk to the half's idle field is
                     // ordered in the next. Is that his half's idle field
@@ -278,7 +355,7 @@ impl World {
                     let terrain = &self.terrain;
                     let walker = &mut self.carriers[carrier].walker;
                     walker.end_at_next(|f| flags[terrain.index(f)].is_some());
-                    // T62: tested again at every flag reached, also one
+                    // TRN-FREE T62: tested again at every flag reached, also one
                     // set on the way after this cut.
                     walker.stop_at_flag = walker.is_walking();
                 }
@@ -288,14 +365,14 @@ impl World {
                 };
             }
             CarrierTask::Fetch { flag, .. } if is_end(flag) => {
-                // T27: with the new flag ahead on his walk, the walk ends
+                // TRN-ROAD T27: with the new flag ahead on his walk, the walk ends
                 // there (TRN-FREE-6.5 g); on from there in the Fetch step.
-                // T30: with it behind, his walk to the ware is unchanged.
+                // TRN-ROAD T30: with it behind, his walk to the ware is unchanged.
                 if self.split_ahead(carrier, split) {
                     self.carriers[carrier].walker.end_at_next(|f| f == split);
                 }
             }
-            // T31: the ware on the other half and the new flag ahead: his
+            // TRN-ROAD T31: the ware on the other half and the new flag ahead: his
             // walk ends on the new flag and he keeps his claim until he
             // arrives; then he stands a tick and walks to his half's idle
             // field (the Arrive step releases the claim).
@@ -320,34 +397,7 @@ impl World {
             // behind, nothing changes: it finishes its step and walks on along
             // the same fields, its entry check going on where it was.
             CarrierTask::Carry { to, .. } if is_end(to) && !self.split_ahead(carrier, split) => {}
-            CarrierTask::Carry { entry, .. } => {
-                if let Entry::Exchange(other) = entry {
-                    if let Some(w) = self.wares[other].as_mut() {
-                        w.claimed_by = None;
-                    }
-                }
-                // T28, T29: with the new flag ahead, whichever half its flag
-                // lies on, the walk is cut there, the step kept; he puts the
-                // ware down there, its next flag unchanged. In his step onto
-                // it he arrives with a place, without an entry check (T29).
-                let ahead = self.split_ahead(carrier, split);
-                let entry = if self.carriers[carrier].walker.next == Some(split) {
-                    *self.flag_reserved.entry(split).or_default() += 1;
-                    let key = self.take_join();
-                    if let Some(ware) = self.carriers[carrier].ware {
-                        self.wares[ware].as_mut().expect("live ware").joined = key;
-                    }
-                    Entry::Reserved
-                } else {
-                    Entry::Open { stop: false }
-                };
-                self.carriers[carrier].task = CarrierTask::Carry { to: split, entry };
-                if ahead {
-                    self.carriers[carrier].walker.end_at_next(|f| f == split);
-                } else {
-                    self.route_carrier(carrier, split);
-                }
-            }
+            CarrierTask::Carry { to, entry } => self.cut_carry_at_split(carrier, split, to, entry),
             CarrierTask::PickUp { .. }
             | CarrierTask::PutDown { .. }
             | CarrierTask::Deliver { .. }
@@ -355,6 +405,58 @@ impl World {
             | CarrierTask::Out { .. }
             | CarrierTask::Stop { .. }
             | CarrierTask::Retired => {}
+        }
+    }
+
+    /// A carrier carrying when his road is split (TRN-ROAD T28, T29, T39): with the
+    /// new flag ahead his walk is cut there; whether he must be cleared there
+    /// anew depends on whether he was cleared at his old flag `to`.
+    fn cut_carry_at_split(&mut self, carrier: usize, split: Point, to: Point, entry: Entry) {
+        let ahead = self.split_ahead(carrier, split);
+        if let Entry::Exchange(other) = entry {
+            // TRN-ROAD T39b: with the new flag ahead the exchange ware stays
+            // claimed until he arrives there.
+            if ahead {
+                self.carriers[carrier].split_claim = Some(other);
+            } else if let Some(w) = self.wares[other].as_mut() {
+                w.claimed_by = None;
+            }
+        }
+        // TRN-ROAD T28, T29: with the new flag ahead, whichever half its flag
+        // lies on, the walk is cut there, the step kept; he puts the
+        // ware down there, its next flag unchanged. In his step onto
+        // it he arrives with a place, without an entry check (TRN-ROAD T29).
+        // TRN-ROAD T39: one already cleared at his old flag stays cleared
+        // wherever the new flag lies ahead, his place counting at the
+        // old flag until his put-down.
+        let entry = if ahead && entry == Entry::Building {
+            // TRN-ROAD T39a: one cleared into the building there stays cleared as
+            // well; he had no place, and none counts for him until his
+            // put-down.
+            self.carriers[carrier].placeless = true;
+            Entry::Reserved
+        } else if ahead && entry == Entry::Reserved {
+            self.carriers[carrier].kept_place = Some(to);
+            let key = self.take_join();
+            if let Some(ware) = self.carriers[carrier].ware {
+                self.wares[ware].as_mut().expect("live ware").joined = key;
+            }
+            Entry::Reserved
+        } else if self.carriers[carrier].walker.next == Some(split) {
+            *self.flag_reserved.entry(split).or_default() += 1;
+            let key = self.take_join();
+            if let Some(ware) = self.carriers[carrier].ware {
+                self.wares[ware].as_mut().expect("live ware").joined = key;
+            }
+            Entry::Reserved
+        } else {
+            Entry::Open { stop: false }
+        };
+        self.carriers[carrier].task = CarrierTask::Carry { to: split, entry };
+        if ahead {
+            self.carriers[carrier].walker.end_at_next(|f| f == split);
+        } else {
+            self.route_carrier(carrier, split);
         }
     }
 }

@@ -220,7 +220,7 @@ fn a_waterway_is_at_most_six_steps() {
     );
 }
 
-/// T63's world: water over x 13 to 17 on every row, so the land east of it
+/// TRN-CARRY T63's world: water over x 13 to 17 on every row, so the land east of it
 /// (island C) has no land road to the headquarters' island A, with a rock
 /// at (16, 9) (rock B); the land fields next to water are Coast.
 fn strait() -> World {

@@ -240,9 +240,29 @@ general site and flag site as in `ECO-building-placement.md` ECO-PLACE-2.
   T29; the paragraph "If the flag he carries it to lies on the other half"
   below): he puts the ware down at F, and from there he works as at any flag
   (with the ware's next flag the far end of his own half, he takes it up
-  again at once: T29). If the split comes while he is in his step onto F,
-  that step is not checked: he arrives on F with a place there, without the
-  entry check (T29; confidence medium, one case). With F behind him and
+  again at once: T29). **A carrier already cleared at the flag he carried it to**
+  (`TRN-carriers-transport.md` TRN-CARRY-4.3: his ware has its place there) **stays
+  cleared**: the split does not take that place, so he makes no entry check at F,
+  wherever F lies ahead (in his step onto F or further on), walks on to F without a
+  stop and puts the ware down there. The place keeps counting at the old flag (it is
+  his ware's entry in that flag's list) until his put-down at F ends (corrected
+  2026-12-06, E-trn-085, code reading and E-trace-055, T39: it was said only of the
+  step onto F, T29; a new check at F is refused once by F's new bar, TRN-CARRY-4.4,
+  and so stops a carrier one field before F). **The same holds for a carrier whose ware goes into the
+  building at the flag he carried it to** (`TRN-carriers-transport.md` TRN-CARRY-3.3, case 1: cleared
+  without a place): he makes no check at F, walks on to F without a stop and puts the ware down there;
+  no place is counted for him at F or anywhere (2026-12-06, E-trn-086: code reading, a recording and an
+  experiment build, T39a; high for the walk, medium that F counts no place for him). **A carrier holding an
+  exchange ware at the flag he carried to** (`TRN-carriers-transport.md` TRN-CARRY-3.7: a ware there claimed for
+  his way back) **keeps that claim while he walks on to F and loses it in the tick he arrives at F** (with F
+  ahead; added 2026-12-07, E-trn-087: a recording, a recording with memory pictures and an experiment build,
+  T39b; medium: one case). So until then the ware is not re-checked (`ECO-distribution.md` ECO-DIST-1.6, a
+  claimed ware) and keeps its next flag and destination, even when the split left its half without a carrier;
+  its re-check after the release finds it cut off and the next matching gives its order to another ware. A
+  carrier not yet cleared goes on
+  checking, at F now, as at any flag (T28). Confidence: high that the split leaves
+  the clearance as it is (code reading, measured T29, T39); medium for the old
+  flag's count until the put-down (code reading of the clearance only). With F behind him and
   the flag he carries it to an end of the half he gets, nothing about his
   walk changes: he finishes the step he is in, walks on along the same fields,
   and his entry check at that flag (`TRN-carriers-transport.md` TRN-CARRY-3.2,
@@ -512,6 +532,9 @@ headquarters at (45,38) and its flag at (45,37); player owns every field.
 | T36 | 4.2, a fetching carrier whose ware no longer goes over his half: E-trace-038 (MP_6P_the_others), player 4's road 25142 "62,24 62,25 63,26 63,27 64,28 64,29 65,30 65,31 65,32" with carrier 25160 walking from his idle field (64, 28) to fetch the plank 25782 at (62, 24) (next flag (65, 32), claimed by him from counter 16 169); the computer player's flag 25951 on (63, 26) splits the road at counter 16 193; he gets the half 25955 "62,24 62,25 63,26", the other half 25958 has no carrier yet | his walk and the plank | he walks on to (63, 26) (fetch state), stands there, and from about 16 206 walks to his idle field (62, 25) (state 28), standing there from 16 230; the plank is unclaimed with next flag (60, 23) at 16 209 (another road) and is fetched by 17565. In T27 the ware's next flag became the new flag, his half's other end, and he fetched it. Fetching on as in T27 here: the game's settlers differ from 16 230; with the rule (experiment build) from 16 690, buildings 17 350 -> 19 640; every other pair unchanged |
 | T37 | 4.2, a carrier who claimed a ware in the split's tick (added 2026-11-30, E-trn-067): E-trace-044 (four players), player 2's road "58,35 58,34 57,33 57,32 56,31" (first flag (58, 35), second flag (56, 31)), its carrier 16103 standing on its idle field (57, 33); another carrier puts a plank down at (56, 31) in counter 5 616 (for the site on (58, 36)); 16103 claims it in counter 5 617, and in the same tick the computer player's flag on (57, 33) splits the road | which half he gets, his rows | the half (56, 31) - (57, 33) (road "56,31 57,32 57,33"); he walks on to the plank: fine (229 819, 131 639) at trace tick 5 620, (228 919, 129 839) at 5 630; the half (58, 35) - (57, 33) has no carrier and asks for one. Attaching him by the field he stands on gives him the first half and a walk to its idle field (58, 34) |
 | T38 | 4.2, a fetching carrier arriving before the wares' step (E-trn-081): E-trace-041 (Paradise Island), player 3's road "194,89 195,90 195,91 195,92 194,93 193,93" is split at (195, 91) in counter 27 588; its carrier 479633 is on his way to fetch ware 480084 at (194, 89) (next flag (193, 93)) | his claim and his walk | he arrives on (195, 91) in 27 598, the claim ends; in 27 599 the ware still names (193, 93) and he starts to his idle field (195, 90) at progress 0; the ware's next flag is (195, 91) from 27 600; he claims it from the idle field and walks at progress 0 in 27 667. Computing the next flag in 27 599 fetches at once: settlers differ from 27 660 instead of 35 710 |
+| T39 | 4.2, a cleared carrier with the new flag two fields ahead (E-trn-085): E-trace-055 (mission 5), carrier 63086 on the road "40,63 41,63 42,62 42,61 43,60", carrying a plank from (40, 63) to (43, 60), cleared there; at counter 3 144 a flag on (42, 62) splits the road while he is in his step (40, 63) -> (41, 63) (nearly done) | the carrier | he walks on without a stop: trace tick 3 150 at (166 430, 251 139), in his step (41, 63) -> (42, 62), then the put-down on (42, 62). A new entry check at (42, 62) in the split's tick is refused by the flag's new bar; he stands on (41, 63) from trace tick 3 146 and walks on only after his next check on the 10-tick grid, from 3 155: the game's settlers differ from 3 150. Kept cleared: they are equal to 21 660; every other pair unchanged (experiment build) |
+| T39a | 4.2, a carrier cleared into the building (E-trn-086): E-trace-055 (mission 5), carrier 69148 carrying a ware into the building at his road's far flag (67, 38), on his step (70, 38) -> (69, 39); player 2 places a flag on (68, 39) at counter 23 250, splitting the road two fields ahead of him | his walk | no stop: on (69, 39) and straight on, standing on (68, 39) by 23 275, the ware put down there; with a new check at F (refused once by F's new bar) he stands on (69, 39) from trace tick 23 253 to 23 262 and the mission's settlers first differ at 23 260 |
+| T39b | 4.2, a carrier's exchange ware at a split (E-trn-087): E-trace-056 / E-trace-063 (MP_4P_Fight, three Strong computer players, start resources Low, "Destroy all enemies"), player 1's carrier 17783 carrying a ware from (54, 49) to (54, 45) on the road (54, 45) (55, 46) (54, 47) (54, 48) (54, 49), with the wood 18532 at (54, 45) claimed for his way back (bound for the sawmill on (53, 54)); a flag is placed on (54, 47) at counter 16 677 | the claim and the wood's destination | he walks on to (54, 47), stands there from counter 16 713 and puts his ware down; the wood stays claimed to 16 713, loses its claim at 16 714 and its destination at the matching of 16 720 (its half (54, 45) - (54, 47) has no carrier yet); the sawmill's wood order, open again, takes the wood 18541 lying at (54, 49) in that matching (its carrier 16485, already on his way, loses his claim and is given it again at 16 729, picking it up from 16 733). Releasing the claim at the split gives the sawmill the wood 18541 at the matching of 16 687 and its carrier picks it up 8 ticks early: settlers first differ at 16 740 |
 
 ## Evidence
 
@@ -546,6 +569,9 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trn-053, E-trace-038, E-trace-013 | recordings and experiment build | (session 2026-11-27 rec): E-trace-038 `streets` and `wares` (road 25142's split, plank 25782) at counters 16 159 .. 16 269; E-trace-013 `wares` (T27's ware 90652: next flag (137, 52) -> (138, 50) at 4 825) | TRN-ROAD-4.2, T36 |
 | E-trn-067, E-trace-044 | code reading, recording, experiment build | (session 2026-12-02 rec): the split's attach test (the step's target whenever the progress is not below 0, else the field), the walk order starting its first step; E-trace-044 settlers, streets and wares tables, counters 5 599 .. 5 629 | 4.2 a walk ordered in the split's tick (T37) |
 | E-trn-081, E-trace-041, E-trace-013 | code reading, recordings, experiment build | (session 2026-12-04 points): the carrier's fetch state when its walk ends off the ware's flag; carrier 479633 at 27 589 .. 27 700; carrier 90659's state at 4824 and 4825 (idle, then fetching) | 4.2 (T27, T36, T38) |
+| E-trn-085, E-trace-055 | code reading, recording, experiment build | (session 2026-12-06 pairs): a carrier's road change marks his walk to stop at the next flag and cuts it there, and touches neither his ware's place in a flag's list nor his exchange partner; the carry state asks for an entry check only while he is not cleared, and he counts as cleared while his ware is in a flag's list (or goes into the building at its next flag, or he has an exchange partner) | 4.2 (a cleared carrier), T39 |
+| E-trn-086, E-trace-055 | code reading, recording, experiment build | (session 2026-12-06 points5) carrier 69148's rows at counters 23 245 .. 23 290 and the flag (68, 39) | 4.2 (cleared into the building), T39a |
+| E-trn-087, E-trace-063, E-trace-056 | recording, recording with memory pictures, experiment build | (session 2026-12-07 night2): the dense rows of counters 16 660 .. 16 750 and pictures of the wood orders at 16 680 .. 16 730; the experiment build keeping the claim: Keyhole Low settlers 16 740 -> 18 480, the catapult game's settlers 42 010 -> 42 890, every other pair unchanged | 4.2 exchange ware at a split (T39b) |
 
 ## Open questions
 

@@ -44,7 +44,7 @@ impl AiPlayer {
         let Some(b) = ctx.snapshot.building(self.id, rec.at) else {
             return;
         };
-        // The building is unfinished or its worker is at home (T41).
+        // The building is unfinished or its worker is at home (AI-CON T41).
         if !(b.under_construction || ctx.snapshot.at_home.contains(&rec.at)) {
             return;
         }
@@ -78,7 +78,7 @@ impl AiPlayer {
             }
         }
         // AI-CON-9.3: torn down with remains (T41); first its needs lose
-        // their cells (T84, T111).
+        // their cells (AI-CON T84, T111).
         self.tear_down_needs(rec.at);
         ctx.out.push(Command::TearDown {
             player: self.id,
@@ -125,7 +125,7 @@ impl AiPlayer {
         let world = ctx.world;
         let terrain = world.terrain();
         let flags = world.flags_in_order(self.id);
-        // T50: the list as it is now, with the flags this think's commands
+        // AI-CON T50: the list as it is now, with the flags this think's commands
         // made (they act at once in the original, AI-2.1a), appended.
         let mut made: Vec<s2_sim::grid::Point> = Vec::new();
         for command in ctx.out.iter() {

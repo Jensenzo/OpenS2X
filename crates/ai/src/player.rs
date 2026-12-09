@@ -46,7 +46,7 @@ pub struct Protect {
     pub military: bool,
     /// The type's depot flag: the headquarters, storehouses and harbours.
     pub depot: bool,
-    /// No product and a planting good: the forester, not the farm (T46).
+    /// No product and a planting good: the forester, not the farm (AI-CON T46).
     pub planting: bool,
     pub harbour: bool,
 }
@@ -378,12 +378,6 @@ impl AiPlayer {
     /// site placed by one part of a think is in the player's lists (records,
     /// cells, needs, the catapult count, the tear-down list of AI-2.6) for
     /// every later part of the same think.
-    /// The sites of `issued` (this part's commands) that `view` now holds are
-    /// announced here, their records numbered as the player stands now
-    /// (SIM-START-4.4 b, `prenumbered`). Their serial is not known before the
-    /// command takes effect: the record holds the view's with [`PROVISIONAL`]
-    /// set, which sorts after every real one, until the next update puts in the
-    /// real one.
     pub(crate) fn announce_placed(
         &mut self,
         world: &World,
@@ -391,6 +385,12 @@ impl AiPlayer {
         config: &AiConfig,
         issued: &[Command],
     ) {
+        // The sites of `issued` (this part's commands) that `view` now holds are
+        // announced here, their records numbered as the player stands now
+        // (SIM-START-4.4 b, `prenumbered`). Their serial is not known before the
+        // command takes effect: the record holds the view's with `PROVISIONAL`
+        // set, which sorts after every real one, until the next update puts in the
+        // real one.
         for command in issued {
             let Command::PlanBuilding {
                 player,
@@ -506,7 +506,7 @@ impl AiPlayer {
             // SIM-START-4.4 b: every building whose type has a product makes
             // its production record with it, whether or not a planned
             // production waits for it, except the hunter's hut (sawmill 90212,
-            // T6; hunter's hut 90716 none, T12).
+            // SIM-START T6; hunter's hut 90716 none, T12).
             // AI-CON-2.5a: the hunter's hut has no production at all.
             let hunter = b.building_type == names.hunter;
             if !hunter {
@@ -633,7 +633,7 @@ impl AiPlayer {
         };
         // Its productions are deleted (AI-CON-9.3); a need linked to one
         // loses only the production and keeps its cell and its square
-        // ("which removals take the cell away", T111): the needs order of
+        // ("which removals take the cell away", AI-CON T111): the needs order of
         // that cell places a new producer there. Only the computer player's
         // own tear-down takes the cell away ([`Self::tear_down_needs`]).
         let gone: Vec<_> = self
@@ -723,7 +723,7 @@ impl AiPlayer {
     /// building is added and when a military or ordinary one is removed: if
     /// 5 x military buildings < ordinary buildings + (1 if the cell has a
     /// harbour) the marker is set, otherwise cleared. A set marker keeps its
-    /// time and weight (T96); a clear one set gets the time `now` and the
+    /// time and weight (AI-CON T96); a clear one set gets the time `now` and the
     /// weight 100 if the cell has a harbour and no military building, else
     /// 1.
     fn update_crowded(&mut self, cell: CellPos, now: u64) {

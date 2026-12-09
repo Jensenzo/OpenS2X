@@ -33,6 +33,12 @@ pub mod state {
     pub const BRING_HOME: u32 = 36;
     /// A worker walking back without a product, then resting.
     pub const BACK_AND_REST: u32 = 37;
+    /// An idle carrier, on his road or on his way to it.
+    pub const CARRIER_IDLE: u32 = 27;
+    /// An idle carrier walking back along his road to his idle field.
+    pub const CARRIER_BACK: u32 = 28;
+    /// A carrier putting his ware down at the flag he carried it to.
+    pub const CARRIER_PUT_DOWN: u32 = 31;
 }
 
 /// How far a worker's harvest, plant, hunter or ship state has come, and a
@@ -151,6 +157,12 @@ pub struct SavedAnimation {
 }
 
 impl SavedAnimation {
+    /// The ticks left of a put-down that runs: its count of ticks left goes
+    /// below 0 in the last of them (FMT-SAV-6.17a a).
+    pub fn put_down_left(&self) -> Option<u32> {
+        (self.code == 2 && self.left > 0.0).then(|| self.left.ceil() as u32)
+    }
+
     /// No animation runs.
     pub fn is_none(&self) -> bool {
         self.code == 0

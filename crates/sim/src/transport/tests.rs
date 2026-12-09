@@ -74,6 +74,36 @@ fn every_road_gets_a_carrier_on_its_idle_field() {
     assert_eq!(world.roads().next().unwrap().carrier, Some(0));
 }
 
+// TRN-CARRY-2.3, 2.6: a ware at flag A bound for B is work only for the
+// carrier of the road A-B, whose other flag is its next flag; the carrier of
+// the road A-C never takes it. Once claimed it stays that carrier's.
+// spec: TRN-CARRY-2.3, TRN-CARRY-2.6
+#[test]
+fn a_ware_is_ready_only_for_the_road_to_its_next_flag() {
+    let (mut world, a, _, b) = two_step_road();
+    let c = (1, 4);
+    assert_eq!(flag(&mut world, c), Ok(()));
+    assert_eq!(road(&mut world, a, c), Ok(()));
+    assert_eq!(world.carriers().len(), 2);
+    drop(&mut world, PLANK, a, b);
+    let ware = world.wares_at(a)[0];
+    let mut claimed = None;
+    for _ in 0..200 {
+        world.step();
+        assert_ne!(world.carriers()[1].ware, Some(ware), "not the road to C");
+        let by = world.ware(ware).and_then(|w| w.claimed_by);
+        if claimed.is_some() {
+            assert_eq!(by, claimed, "claimed for good");
+        }
+        claimed = claimed.or(by);
+        if world.carriers()[0].ware == Some(ware) {
+            break;
+        }
+    }
+    assert_eq!(claimed, Some(0));
+    assert_eq!(world.carriers()[0].ware, Some(ware));
+}
+
 // TRN-ROAD T13: the road is destroyed while its carrier holds a ware:
 // the held ware is destroyed, the wares at A stay, the flags stay, the
 // carrier is released.
@@ -260,7 +290,7 @@ fn reaction_waits_for_the_look_tick() {
 }
 
 // TRN-CARRY T3, T4: priority first, then the second flag on a tie.
-// spec: TRN-CARRY-2.4, TRN-CARRY-2.5 (TRN-CARRY T3, T4)
+// spec: TRN-CARRY-2.4, TRN-CARRY-2.5 (TRN-CARRY T3, T4), ECO-DIST-4.3
 #[test]
 fn work_choice() {
     let (mut world, a, _, b) = two_step_road();
@@ -281,7 +311,8 @@ fn work_choice() {
     assert_eq!(world.choose_work(0), Some((1, b)));
 }
 
-// TRN-CARRY-2.4: among equal priorities the first put down wins.
+// Among wares of equal priority the one put down first wins.
+// spec: TRN-CARRY-2.4
 #[test]
 fn first_listed_wins_among_equals() {
     let (mut world, a, _, b) = two_step_road();
@@ -295,8 +326,8 @@ fn first_listed_wins_among_equals() {
 fn takes_the_way_back_at_once() {
     let (mut world, a, m, b) = two_step_road();
     drop(&mut world, PLANK, a, b);
-    // Run until the plank lies... is delivered at B, then drop a stone at B
-    // for A while the carrier is still at B.
+    // Run until the plank is delivered at B, then drop a stone at B for A
+    // while the carrier is still at B.
     while world.ware(0).is_some() {
         world.step();
     }
@@ -467,7 +498,7 @@ fn the_swapped_idle_carrier_walks_through_f() {
 // (F-G's road and carrier made first), so it has been updated in the swap's
 // tick already: it stands through that tick, is at progress 0 in the next
 // and advances from the one after (after the swapping carrier it would
-// advance from the next tick, T44).
+// advance from the next tick, TRN-CARRY T44).
 // spec: TRN-CARRY-3.6 (TRN-CARRY T54)
 #[test]
 fn the_other_carrier_before_the_swapping_one_starts_a_tick_later() {
@@ -512,6 +543,37 @@ fn a_road_swap_takes_its_numbers() {
         world.step();
         if world.roads[1].as_ref().unwrap().carrier == Some(0) {
             assert_eq!(world.next_object() - before, 6);
+            return;
+        }
+    }
+    panic!("no swap");
+}
+
+// SIM-START T17 (4.3 b, d): in a road swap the road with a donkey keeps its
+// ends joined in the ware network while its carrier is off, so it takes no
+// number when he leaves or when the other comes: X-F (no donkey) takes two
+// and one, F-G (a donkey) none, three in all (Paradise Island, counter
+// 17 094).
+// spec: SIM-START-4.3 (SIM-START T17), TRN-CARRY-3.6
+#[test]
+fn sim_start_t17_a_swap_beside_a_donkey_takes_three_numbers() {
+    let (mut world, x, _, g) = blocked_flag();
+    world.roles.donkey = Some(0x98);
+    let path = world.roads[1].as_ref().unwrap().path.clone();
+    let number = world.carriers.len() as u32;
+    world.place_carrier(
+        1,
+        true,
+        Walker::new(idle_field(&path)),
+        CarrierTask::Idle,
+        number,
+    );
+    drop(&mut world, PLANK, x, g);
+    for _ in 0..800 {
+        let before = world.next_object();
+        world.step();
+        if world.roads[1].as_ref().unwrap().carrier == Some(0) {
+            assert_eq!(world.next_object() - before, 3);
             return;
         }
     }
@@ -843,7 +905,7 @@ fn waits_before_a_full_flag() {
     // A third flag beyond B whose road has no working carrier: wares at B
     // for it go nowhere.
     // A sixth for D fits because it leaves the other way (TRN-CARRY-4.2);
-    // no ware at B heads to A, so there is nothing to exchange (T16).
+    // no ware at B heads to A, so there is nothing to exchange (TRN-CARRY T16).
     assert_eq!(flag(&mut world, (8, 4)), Ok(()));
     assert_eq!(flag(&mut world, (6, 7)), Ok(()));
     away_road(&mut world, b, (8, 4));
@@ -964,7 +1026,7 @@ fn no_check_in_the_tick_the_carrier_comes_to_a_stop() {
     assert_eq!(flag(&mut world, f), Ok(()));
     assert_eq!(road(&mut world, a, f), Ok(()));
     let before_f = world.roads().next().unwrap().path[3];
-    // F is full as in T35.
+    // F is full as in TRN-CARRY T35.
     assert_eq!(flag(&mut world, (10, 4)), Ok(()));
     assert_eq!(flag(&mut world, (8, 7)), Ok(()));
     away_road(&mut world, f, (10, 4));
@@ -1019,7 +1081,7 @@ fn no_check_in_the_tick_the_carrier_comes_to_a_stop() {
 #[test]
 fn the_admitted_carrier_shows_its_walk_from_the_admission_tick() {
     let (mut world, a, m, b) = two_step_road();
-    // B full as in T6: five stones one way, a sixth the other.
+    // B full as in TRN-CARRY T6: five stones one way, a sixth the other.
     assert_eq!(flag(&mut world, (8, 4)), Ok(()));
     assert_eq!(flag(&mut world, (6, 7)), Ok(()));
     away_road(&mut world, b, (8, 4));
@@ -1336,7 +1398,7 @@ fn a_carrier_stands_two_ticks_in_the_building_it_delivers_to() {
 // the end of a carrying walk: standing in A + 1, the drop-time action A + 2 ..
 // A + 5, the ware lying at the flag from A + 6 (R6: Stand at trace ticks 8453
 // and 8454, PutDown 8455 .. 8458, the ware at the flag from 8459).
-// spec: TRN-CARRY-3.3 (TRN-CARRY T60), TRN-CARRY-3.3a, ECO-REQ-5.5
+// spec: TRN-CARRY-3.3 (TRN-CARRY T60), TRN-CARRY-3.3a, ECO-REQ-5.5, ECO-WORK-3.8b
 #[test]
 fn a_ware_for_a_building_removed_meanwhile_comes_back_out() {
     let (mut world, a, _, b) = two_step_road();
@@ -1379,12 +1441,17 @@ fn a_ware_for_a_building_removed_meanwhile_comes_back_out() {
     );
     assert_eq!((c.walker.at, c.walker.progress()), (at, 0.0));
     assert!(c.walker.has_walk(), "the walk out ordered");
+    // From the building's field it is the one step to the flag (ECO-WORK-3.8b).
+    assert_eq!(c.walker.path.iter().copied().collect::<Vec<_>>(), [b]);
+    assert!(c.walker.pauses.is_empty());
     // A + 2: the first move.
     world.step();
     let c = world.carriers[0].clone();
     assert!(c.walker.at != at || c.walker.progress() > 0.0, "moving");
     // Back on the flag: the put-down, then the ware lies there, no
     // destination; the carrier keeps his road.
+    let reserved = |world: &World| world.flag_reserved.get(&b).copied().unwrap_or(0);
+    let before = reserved(&world);
     while world.carriers[0].walker.at != b || world.carriers[0].walker.is_walking() {
         world.step();
         steps += 1;
@@ -1395,12 +1462,18 @@ fn a_ware_for_a_building_removed_meanwhile_comes_back_out() {
         matches!(task(&world), CarrierTask::Out { .. }),
         "A: standing"
     );
+    // His place at the flag is taken as a granted one, at that flag only.
+    assert_eq!(reserved(&world), before + 1);
+    assert!(world.carrier_reserved(b));
+    assert!(!world.carrier_reserved(a));
     world.step();
     assert!(
         matches!(task(&world), CarrierTask::Stop { exchange: None, .. }),
         "A + 1: standing, {:?}",
         task(&world)
     );
+    // The tick's reservations, made while he stood with it, count his place.
+    assert_eq!(reserved(&world), before + 1);
     world.step();
     assert!(
         matches!(task(&world), CarrierTask::PutDown { second: false, .. }),
@@ -1421,9 +1494,9 @@ fn a_ware_for_a_building_removed_meanwhile_comes_back_out() {
     assert!(!matches!(world.carriers[0].task, CarrierTask::Retired));
 }
 
-// TRN-CARRY-3.3a (TRN-CARRY T67): T60's carrier comes back out of the removed
+// TRN-CARRY-3.3a (T67): T60's carrier comes back out of the removed
 // building with the ware it did not deliver, and a ware for the way back lies
-// at the flag. T60's second standing tick is the bid for a place at the flag,
+// at the flag. TRN-CARRY T60's second standing tick is the bid for a place at the flag,
 // which he does not make with an exchange ware there: he stands in A only, the
 // drop-time action runs A + 1 .. A + 4 and the pickup-time action A + 5 .. A +
 // 8 (taking the exchange ware in the same actions), and his walk back with it
@@ -1596,6 +1669,49 @@ fn an_exchange_ware_released_in_the_arrival_tick_counts_as_none() {
     }
 }
 
+// TRN-CARRY T70 (3.7, 3.3a): a carrier standing on the flag whose exchange
+// ware was taken away makes the whole entry check in A + 1 and in every tick
+// after until it says yes, not on the 10-tick grid, and the put-down's two
+// actions start in the tick of the yes (Paradise Island, carrier 468772:
+// refused in 17 679, a ware bound and the put-down begun in 17 680).
+// spec: TRN-CARRY-3.7 (TRN-CARRY T70), TRN-CARRY-3.3a
+#[test]
+fn trn_carry_t70_the_check_on_the_flag_runs_in_every_tick() {
+    let (mut world, a, b, z, c) = exchange_world();
+    let log = world.new_ware_at(LOG, b, Some(z), None);
+    step_to_look_tick(&mut world, 0);
+    drop(&mut world, PLANK, a, c);
+    while !matches!(world.carriers[0].task, CarrierTask::Stop { .. }) {
+        world.step();
+        assert!(world.tick() < 400, "arrives");
+    }
+    // The matching takes the log away in A, and the flag is full.
+    let w = world.wares[log].as_mut().unwrap();
+    (w.claimed_by, w.next, w.destination) = (None, None, None);
+    for _ in 0..5 {
+        world.new_ware_at(STONE, b, Some(c), None);
+    }
+    world.step();
+    assert_eq!(
+        world.carriers[0].task,
+        CarrierTask::Carry {
+            to: b,
+            entry: Entry::Open { stop: false }
+        },
+        "A + 1: refused, still checking every tick"
+    );
+    let other = world.new_ware_at(LOG, b, Some(z), None);
+    world.step();
+    assert!(
+        matches!(
+            world.carriers[0].task,
+            CarrierTask::PutDown { second: false, exchange: Some(x), bid: false, .. } if x == other
+        ),
+        "A + 2: bound, and the put-down begun: {:?}",
+        world.carriers[0].task
+    );
+}
+
 // ECO-REQ T24 (ECO-REQ-5.3e): the ware bound for an exchange loses its
 // claim while the carrier puts his ware down at its flag: the pick-up half
 // does not take it; he stands, chooses work afresh and may take it in a
@@ -1631,7 +1747,7 @@ fn an_exchange_ware_redirected_during_the_put_down_is_not_taken() {
 
 // TRN-CARRY T14: B is full, but a log there is bound for A: the carrier
 // claims it at its first check, in the tick after its walk is ordered
-// (T36), never stops, and swaps at B.
+// (TRN-CARRY T36), never stops, and swaps at B.
 // spec: TRN-CARRY-3.7 (TRN-CARRY T14), TRN-CARRY-3.2 (TRN-CARRY T36)
 #[test]
 fn exchange_at_a_full_flag() {
@@ -1934,6 +2050,36 @@ fn last_place_needs_another_direction() {
     assert!(world.flag_has_room(b, plank));
 }
 
+// TRN-CARRY T73 (TRN-CARRY-4.2): a ware whose destination has no route from
+// the flag counts as going to no flag: it takes the last place only when a
+// ware lying there has a next flag. Five wares at B without a route keep the
+// plank, which has none either, out; with one of them routed to C it enters.
+// A ware without a destination still takes the last place freely.
+// spec: TRN-CARRY-4.2 (TRN-CARRY T73)
+#[test]
+fn trn_carry_t73_a_destination_without_a_route_does_not_take_the_last_place() {
+    let mut world = transport_world(20, 10);
+    let (a, b, c, island) = ((2, 4), (5, 4), (8, 4), (14, 8));
+    for f in [a, b, c, island] {
+        assert_eq!(flag(&mut world, f), Ok(()));
+    }
+    for (from, to) in [(a, b), (b, c)] {
+        assert_eq!(road(&mut world, from, to), Ok(()));
+    }
+    for _ in 0..5 {
+        drop(&mut world, STONE, b, island);
+    }
+    drop(&mut world, PLANK, a, island);
+    let plank = world.wares().last().unwrap().0;
+    assert!(world.wares().all(|(_, w)| w.next.is_none()), "no route");
+    assert!(!world.flag_has_room(b, plank));
+    assert!(world.flag_has_room_for(b, None), "no destination: free");
+    let one = world.flag_wares[&b][0];
+    world.wares[one].as_mut().unwrap().destination = Some(c);
+    world.route_ware(one);
+    assert!(world.flag_has_room(b, plank));
+}
+
 // TRN-CARRY-4.2a (TRN-CARRY T28): four wares at B all leaving towards C and a
 // fifth place counted for a ware on its way. A road carrier's ware passes the
 // direction test of the last place (its next flag is B itself); a ware a worker
@@ -2062,9 +2208,10 @@ fn the_exchange_routes_the_put_down_ware_with_the_carrier_free() {
 // of his half when his road is split by a flag on the field his step goes
 // to: his walk ends on the new flag, he stands on it in the arrival tick,
 // his walk on to the ware's flag is ordered in the next at progress 0 and
-// first advances in the tick after; he still fetches the ware, its next
-// flag computed again then being his half's other end (T36: the other half
-// has its carrier, so the ware's route goes on over it).
+// first advances in the tick after; his claim ended in the arrival tick, and
+// he finds the ware again, its next flag being his half's other end by then
+// (TRN-ROAD T36: the other half has its carrier, so the ware's route goes on over it;
+// TRN-ROAD T38).
 // spec: TRN-ROAD-4.2 (TRN-ROAD T27, TRN-ROAD T36), TRN-FREE-6.5
 #[test]
 fn a_fetching_carrier_stops_on_the_new_flag_ahead() {
@@ -2110,9 +2257,9 @@ fn a_fetching_carrier_stops_on_the_new_flag_ahead() {
 }
 
 // TRN-ROAD T36 (TRN-ROAD-4.2): as T27, but the other half has no carrier yet:
-// in the tick after his arrival on the new flag the ware's next flag, computed
-// again over the roads with carriers, is not the flag he stands on; his claim
-// ends and he walks to his half's idle field, and the ware waits at its flag
+// his claim ends in his arrival tick on the new flag; in the next the ware's
+// next flag is not the flag he stands on, so he finds no work and walks to his
+// half's idle field, and the ware waits at its flag
 // (the catapult recording, player 4's carrier 25160 and the plank 25782 at (62,
 // 24), the road split at (63, 26) at counter 16 193).
 // spec: TRN-ROAD-4.2 (TRN-ROAD T36)
@@ -2139,11 +2286,11 @@ fn trn_road_t36_a_fetching_carrier_whose_ware_takes_another_way() {
         !world.carriers[0].walker.has_walk(),
         "stands in the arrival tick"
     );
-    assert_eq!(world.ware(plank).unwrap().claimed_by, Some(0), "claim kept");
+    assert_eq!(world.ware(plank).unwrap().claimed_by, None, "claim ended");
     world.step();
     let c = &world.carriers[0];
     assert!(
-        matches!(c.task, CarrierTask::Arrive { .. }),
+        matches!(c.task, CarrierTask::Idle),
         "to the idle field: {:?}",
         c.task
     );
@@ -2151,6 +2298,61 @@ fn trn_road_t36_a_fetching_carrier_whose_ware_takes_another_way() {
     assert_eq!((c.walker.at, c.walker.progress_bits), (split, 0));
     assert_eq!(world.ware(plank).unwrap().claimed_by, None, "claim ended");
     assert_eq!(world.ware(plank).unwrap().next, None, "no way now");
+}
+
+// TRN-ROAD T38 (TRN-ROAD-4.2): a fetching carrier whose walk ends on the new
+// flag ahead loses his claim in the arrival tick itself; in the next he looks
+// for work before the wares' step, while the ware still names the old road's
+// end, so he starts to his half's idle field. The ware's next flag is the new
+// flag from that wares' step on (the other half has its carrier, unlike
+// TRN-ROAD T36), and he claims it from the idle field (Paradise Island, carrier 479633
+// on (195, 91) in counter 27 598).
+// spec: TRN-ROAD-4.2 (TRN-ROAD T38), TRN-CARRY-2.2
+#[test]
+fn trn_road_t38_a_fetching_carriers_claim_ends_in_his_arrival_tick() {
+    let mut world = transport_world(16, 8);
+    let (a, b, split) = ((3, 4), (11, 4), (5, 4));
+    assert_eq!(flag(&mut world, a), Ok(()));
+    assert_eq!(flag(&mut world, b), Ok(()));
+    assert_eq!(road(&mut world, a, b), Ok(()));
+    step_to_look_tick(&mut world, 0);
+    drop(&mut world, PLANK, a, b);
+    while world.carriers[0].walker.next != Some(split) {
+        world.step();
+        assert!(world.tick() < 300, "on his way");
+    }
+    assert_eq!(flag(&mut world, split), Ok(()));
+    // The second half's carrier (test worlds have no warehouse).
+    world.spawn_carrier(world.roads.len() - 1);
+    let plank = world.wares().find(|(_, w)| w.good == PLANK).unwrap().0;
+    while world.carriers[0].walker.at != split {
+        world.step();
+        assert!(world.tick() < 400, "on the new flag");
+    }
+    assert!(!world.carriers[0].walker.has_walk(), "the arrival tick");
+    assert_eq!(world.ware(plank).unwrap().claimed_by, None, "claim ended");
+    assert_eq!(
+        world.ware(plank).unwrap().next,
+        Some(b),
+        "the old road's end"
+    );
+    world.step();
+    let c = &world.carriers[0];
+    assert!(matches!(c.task, CarrierTask::Idle), "{:?}", c.task);
+    assert_eq!(c.walker.destination(), (4, 4), "his half's idle field");
+    assert_eq!((c.walker.at, c.walker.progress_bits), (split, 0));
+    assert_eq!(
+        world.ware(plank).unwrap().next,
+        Some(split),
+        "the new flag, after his look"
+    );
+    while !matches!(world.carriers[0].task, CarrierTask::Fetch { .. }) {
+        world.step();
+        assert!(world.tick() < 600, "claims it");
+    }
+    let c = &world.carriers[0];
+    assert!(matches!(c.task, CarrierTask::Fetch { ware, flag, .. } if ware == plank && flag == a));
+    assert_eq!(c.walker.at, (4, 4), "from the idle field");
 }
 
 // TRN-ROAD T30 (TRN-ROAD-4.2): a carrier walking to fetch a ware at an end
@@ -2284,6 +2486,42 @@ fn a_carrier_going_to_his_idle_field_ends_on_the_new_flag() {
     assert_eq!(c.walker.destination(), idle_field(&road.path));
 }
 
+// TRN-CARRY T72 (2.2): a carrier whose walk ended off his idle field, on a
+// field of his road (here the new flag that split it), looks for work there
+// first in the next update, before any walk to the idle field (Paradise
+// Island, carrier 477835: fetching from 22 657).
+// spec: TRN-CARRY-2.2 (TRN-CARRY T72), TRN-ROAD-4.2
+#[test]
+fn trn_carry_t72_a_carrier_off_his_idle_field_looks_for_work_first() {
+    let mut world = transport_world(16, 8);
+    let (a, b, split) = ((3, 4), (11, 4), (7, 4));
+    assert_eq!(flag(&mut world, a), Ok(()));
+    assert_eq!(flag(&mut world, b), Ok(()));
+    assert_eq!(road(&mut world, a, b), Ok(()));
+    step_to_look_tick(&mut world, 0);
+    drop(&mut world, PLANK, a, b);
+    while !(world.carriers[0].task == CarrierTask::Idle
+        && world.carriers[0].walker.next == Some((10, 4)))
+    {
+        world.step();
+        assert!(world.tick() < 600, "on his way back");
+    }
+    assert_eq!(flag(&mut world, split), Ok(()));
+    while world.carriers[0].walker.at != split || world.carriers[0].walker.is_walking() {
+        world.step();
+        assert!(world.tick() < 700, "on the new flag");
+    }
+    // A ware ready for his half lies on the flag he stands on.
+    let ware = world.new_ware_at(PLANK, split, Some(b), None);
+    world.step();
+    let c = &world.carriers[0];
+    assert!(
+        matches!(c.task, CarrierTask::PickUp { ware: w, .. } | CarrierTask::Fetch { ware: w, .. } if w == ware),
+        "{:?}",
+        c.task
+    );
+}
+
 // TRN-ROAD T34 (TRN-ROAD-4.2): a carrier walking back to his idle field when
 // a new flag splits his road beyond the walk's goal (the goal and his
 // step's field on his half): the walk does not change; he stands on the old
@@ -2365,7 +2603,7 @@ fn free_t43_a_walk_from_a_road_field_searches_from_the_first_flag() {
 // TRN-FREE T63 (TRN-FREE-6.1, the Paradise Island recording's carrier 468282):
 // a carrier on a field of his own road walks to its idle field along that road
 // directly, without the search and without a flag first (the rule from a field
-// of another road, T43, walks to the road's first flag and back).
+// of another road, TRN-FREE T43, walks to the road's first flag and back).
 // spec: TRN-FREE-6.1 (TRN-FREE T63)
 #[test]
 fn free_t63_a_carrier_on_his_own_road_walks_to_its_idle_field_directly() {
@@ -2403,6 +2641,11 @@ fn a_reserved_place_counts_in_the_arrival_tick() {
             assert_eq!(counted, 1, "counted while standing");
             assert!(world.carrier_reserved(b));
             seen = true;
+        }
+        if matches!(task, CarrierTask::PutDown { second: false, .. }) {
+            // His place is kept at B through the drop-time action, at B only.
+            assert!(world.carrier_reserved(b));
+            assert!(!world.carrier_reserved(a));
         }
         if matches!(task, CarrierTask::PutDown { second: true, .. }) {
             break;
@@ -2669,7 +2912,7 @@ fn costs_to_a_flag_equal_each_route_cost() {
         }
     };
     check(&world, &[a, b, c]);
-    // The A-B carrier is carrying something: A-B costs 3 x 4 (T9).
+    // The A-B carrier is carrying something: A-B costs 3 x 4 (TRN-CARRY T9).
     world.carriers[0].ware = Some(99);
     assert_eq!(world.route_costs_to(P0, c, Search::Ware).from(a), Some(10));
     check(&world, &[a, b, c]);
@@ -2714,6 +2957,27 @@ fn road_length_with_slopes() {
     // 2.25 + 2.25 = 4.5, cut to 4.
     assert_eq!(world.road_length(&[(1, 1), (2, 1), (3, 1)]), 4);
     assert_eq!(world.road_length(&[(3, 1), (4, 1), (5, 1)]), 4);
+    // Both ways count in every step, so a step's length is the same either
+    // way round: 1.25 + 1, cut to 2, down as up.
+    assert_eq!(world.road_length(&[(2, 1), (3, 1)]), 2);
+    assert_eq!(world.road_length(&[(3, 1), (2, 1)]), 2);
+}
+
+// TRN-CARRY T71 (5.2, the float32 sum): three steps of height class 2 give
+// 3 x (1 / 0.6 + 1), summed in float32 to 7.9999995 and cut to 7, not the 8
+// of exact fractions (Paradise Island's road (110, 51) .. (111, 49)); three
+// level steps before them give 13, not 14.
+// spec: TRN-CARRY-5.2 (TRN-CARRY T71)
+#[test]
+fn trn_carry_t71_a_roads_length_is_a_float32_sum() {
+    let mut terrain = flat(12, 4);
+    for (x, h) in [(5, 700), (6, 1400), (7, 2100)] {
+        set_height(&mut terrain, (x, 1), h);
+    }
+    let world = world(terrain);
+    assert_eq!(world.road_length(&[(4, 1), (5, 1), (6, 1), (7, 1)]), 7);
+    let longer = [(1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)];
+    assert_eq!(world.road_length(&longer), 13);
 }
 
 // TRN-CARRY T50, in T1's ticks: the plank lies at B from 81, but it counts on
@@ -2992,7 +3256,7 @@ fn released(world: &World, number: u32) -> &crate::Settler {
 // its carrier walks a step with a plank, three more steps to its flag. In
 // its next update the carrier walks on at its rate, loses the plank and
 // keeps to its walk, every step of it without a stop, as every field ahead
-// is still a road field (T34); on the walk's last field it stands in A and
+// is still a road field (TRN-CARRY T34); on the walk's last field it stands in A and
 // A + 1, orders its way home in A + 2 (progress 0) and walks from A + 3. It
 // keeps one trace row throughout.
 // spec: TRN-CARRY-7.1a, TRN-CARRY-7.1b, TRN-ROAD-6.3, TRN-CARRY-7.2 (T22, T34)
@@ -3246,6 +3510,54 @@ fn released_standing_carrier_walks_in_the_third_tick() {
     );
 }
 
+// TRN-CARRY T74 (TRN-CARRY-7.1a): a carrier held on an inner field of his
+// road, waiting with a ware before a flag with no room, counts as standing
+// when the road goes: he does not take up the held step, stands on that
+// field through R + 2 and orders his way home in R + 3.
+// spec: TRN-CARRY-7.1a (TRN-CARRY T74), TRN-CARRY-7.1b
+#[test]
+fn trn_carry_t74_a_held_carrier_counts_as_standing() {
+    use crate::requests::tests::PLANK;
+    let (mut world, far, mid, carrier) = road_from_headquarters();
+    let number = world.carriers()[carrier].number;
+    let held_at = (far.0 - 1, far.1);
+    let ware = world.new_ware_at(PLANK, far, None, None);
+    world
+        .flag_wares
+        .get_mut(&far)
+        .unwrap()
+        .retain(|&w| w != ware);
+    let w = world.wares[ware].as_mut().unwrap();
+    w.location = WareLocation::Carried(carrier);
+    w.claimed_by = Some(carrier);
+    let c = &mut world.carriers[carrier];
+    c.ware = Some(ware);
+    c.walker = movement::Walker::new(held_at);
+    c.walker.path = [far].into();
+    c.walker.held = true;
+    c.task = CarrierTask::Carry {
+        to: far,
+        entry: Entry::Open { stop: true },
+    };
+    world.step_then(|_, _, _, _| {
+        vec![Command::RemoveRoad {
+            player: P0,
+            at: mid,
+        }]
+    });
+    assert_eq!(world.late_results()[0].outcome, Ok(()));
+    for tick in ["R", "R + 1", "R + 2"] {
+        world.step();
+        let s = released(&world, number);
+        assert!(!s.walker.is_walking(), "it stands in {tick}");
+        assert_eq!(s.walker.at, held_at, "{tick}");
+    }
+    world.step();
+    let s = released(&world, number);
+    assert!(s.walker.has_walk(), "R + 3: the walk is ordered");
+    assert_eq!(s.walker.progress_bits, 0);
+}
+
 // TRN-CARRY T45, T48 (TRN-CARRY-7.1a): a carrier still on his way to his
 // road over another road when it is removed: his walk ends on the next flag
 // he reaches. Reaching it after the notice tick, he is the walking case: he
@@ -3343,7 +3655,7 @@ fn wares_use_only_roads_with_a_carrier() {
 // road, finds nothing at the field or south-east of it, so in R + 3 it
 // free-walks (TRN-FREE-2) to the network flag of the nearest warehouse nearest
 // to it, the headquarters' flag; at the end of that walk the warehouse
-// north-west of the flag takes it in (T55: its way in ordered in the arrival
+// north-west of the flag takes it in (TRN-CARRY T55: its way in ordered in the arrival
 // tick).
 // spec: TRN-CARRY-7.1b (TRN-CARRY T55), TRN-FREE-6.4
 #[test]
@@ -4276,51 +4588,172 @@ fn a_split_ahead_cuts_the_walk_at_the_new_flag() {
     panic!("not put down at F and carried on (lay {lay})");
 }
 
-// TRN-FREE T56 (TRN-FREE-6.3 carrier, Q-046): a carrier standing on a flag
-// that has no road to its own road's flags searches for its walk to its
-// idle field again in every update, does not move and stays on its road;
-// once a ware waits at one of its road's flags it starts a road walk for
-// it (which fails the same way); with its road removed it goes home.
-// spec: TRN-FREE-6.3 (TRN-FREE T56)
+// TRN-ROAD T39 (TRN-ROAD-4.2): a carrier already cleared at the flag he
+// carries to stays cleared when his road is split with the new flag F two
+// fields ahead of him: no entry check at F, his place keeps counting at the old
+// flag until his put-down at F, and he walks on to F without a stop.
+// spec: TRN-ROAD-4.2 (TRN-ROAD T39), TRN-CARRY-4.3
 #[test]
-fn a_carrier_cut_off_from_its_road_keeps_it_and_searches() {
-    let (mut world, a, m, b) = two_step_road();
-    let island = (10, 4);
-    assert_eq!(flag(&mut world, island), Ok(()));
-    for _ in 0..200 {
+fn a_cleared_carrier_stays_cleared_over_a_split() {
+    let mut world = transport_world(20, 8);
+    world.roles.helper = Some(0x99);
+    let (a, b) = ((2, 4), (14, 4));
+    assert_eq!(flag(&mut world, a), Ok(()));
+    assert_eq!(flag(&mut world, b), Ok(()));
+    assert_eq!(road(&mut world, a, b), Ok(()));
+    for _ in 0..30 {
         world.step();
     }
-    assert_eq!(world.carriers()[0].task, CarrierTask::Idle);
-    world.carriers[0].walker = Walker::new(island);
-    world.carriers[0].task = CarrierTask::Out { flag: island };
-    for _ in 0..5 {
+    world.submit(Command::DropWare {
+        player: P0,
+        good: PLANK,
+        at: b,
+        destination: a,
+    });
+    let split = loop {
         world.step();
-        let c = &world.carriers()[0];
-        assert!(matches!(c.task, CarrierTask::Arrive { .. }), "{:?}", c.task);
-        assert_eq!(c.walker.at, island);
-        assert!(!c.walker.is_walking());
-        assert_eq!(c.road, 0);
-    }
-    drop(&mut world, PLANK, a, b);
-    world.step();
-    let c = &world.carriers()[0];
+        assert!(
+            world.tick() < 900,
+            "never cleared two fields short of (4, 4)"
+        );
+        let c = &world.carriers[0];
+        if let (CarrierTask::Carry { entry, .. }, Some(next)) = (c.task, c.walker.next) {
+            let ahead = (next.0 - 1, next.1);
+            if entry == Entry::Reserved && ahead.0 >= 4 && ahead.0 <= 12 {
+                break ahead;
+            }
+        }
+    };
+    let ware = world.carriers[0].ware.expect("his ware");
+    assert_eq!(flag(&mut world, split), Ok(()));
+    let c = &world.carriers[0];
     assert_eq!(
         c.task,
-        CarrierTask::Fetch { ware: 0, flag: a },
-        "a waiting ware sends it walking"
+        CarrierTask::Carry {
+            to: split,
+            entry: Entry::Reserved
+        },
+        "still cleared, now for F"
     );
-    assert_eq!(c.walker.at, island);
-    assert!(!c.walker.is_walking(), "no road walk can start");
-    for _ in 0..3 {
+    assert_eq!(c.kept_place, Some(a));
+    assert_eq!(c.walker.destination(), split);
+    world.step();
+    assert_eq!(world.flag_reserved.get(&a).copied(), Some(1), "counts at A");
+    assert_eq!(world.flag_reserved.get(&split).copied().unwrap_or(0), 0);
+    let mut at = world.carriers[0].walker.at;
+    let mut still = 0;
+    for _ in 0..200 {
         world.step();
-        assert_eq!(world.carriers()[0].walker.at, island);
+        if world.wares[ware].as_ref().unwrap().location == WareLocation::Flag(split) {
+            for _ in 0..5 {
+                world.step();
+            }
+            assert_eq!(world.carriers[0].kept_place, None, "the put-down ended");
+            return;
+        }
+        let now = world.carriers[0].walker.at;
+        if now == at && now != split && world.carriers[0].walker.next.is_none() {
+            still += 1;
+        }
+        assert!(still <= 1, "he stopped on {now:?}");
+        at = now;
     }
-    assert_eq!(
-        apply(&mut world, Command::RemoveRoad { player: P0, at: m }),
-        Ok(())
+    panic!("not put down at F");
+}
+
+// TRN-FREE T56, T80, T81 (TRN-FREE-6.3 carrier, 6.3a road): a carrier
+// standing on a flag with no road to his own road's flags, and no ware claimed,
+// goes home in his first update there (R), although his road stands; a ware
+// waiting at his road's flag is not looked at. He stands in R .. R + 2 and
+// walks home at progress 0 in R + 3. The road keeps him as its carrier and asks
+// for none while he walks; once his object goes it lets him go, the ware
+// networks of its two ends taking two numbers before its request.
+// spec: TRN-FREE-6.3 (TRN-FREE T56, T80), TRN-FREE-6.3a (TRN-FREE T81)
+#[test]
+fn a_carrier_cut_off_from_its_road_goes_home_and_the_road_keeps_him() {
+    use crate::requests::tests::{HQ_FLAG, PLANK};
+    let (mut world, far, _, carrier) = road_from_headquarters();
+    let road = world.carriers()[carrier].road;
+    let number = world.carriers()[carrier].number;
+    let island = (HQ_FLAG.0 + 2, HQ_FLAG.1 + 6);
+    assert_eq!(flag(&mut world, island), Ok(()));
+    drop(&mut world, PLANK, far, HQ_FLAG);
+    world.carriers[carrier].walker = Walker::new(island);
+    world.carriers[carrier].task = CarrierTask::Out { flag: island };
+    let keeps = |world: &World| world.roads[road].as_ref().unwrap().carrier == Some(carrier);
+    // R: sent home, the waiting plank not looked at.
+    world.step();
+    assert_eq!(world.carriers()[carrier].task, CarrierTask::Retired);
+    assert!(keeps(&world), "the road still names him");
+    assert!(world.wares().all(|(_, w)| w.claimed_by.is_none()));
+    for _ in 0..2 {
+        assert!(!released(&world, number).walker.has_walk());
+        world.step();
+    }
+    assert!(
+        !released(&world, number).walker.has_walk(),
+        "standing in R + 2"
     );
     world.step();
-    assert_eq!(world.carriers()[0].task, CarrierTask::Retired);
+    let s = released(&world, number);
+    assert!(s.walker.has_walk(), "his walk home ordered in R + 3");
+    assert_eq!(s.walker.progress_bits, 0);
+    let mut gone = None;
+    for _ in 0..3000 {
+        let before = world.next_object();
+        world.step();
+        if !world.settlers().any(|(_, s)| s.number == number) {
+            gone = Some(before);
+            break;
+        }
+        assert!(keeps(&world), "kept while he walks");
+        assert!(!world.has_open_request(P0, crate::Requester::Road(road)));
+    }
+    let before = gone.expect("taken in at the headquarters");
+    assert_eq!(world.roads[road].as_ref().unwrap().carrier, None);
+    assert_eq!(world.next_object(), before + 2, "the two renumberings");
+    world.step();
+    assert!(
+        world.has_open_request(P0, crate::Requester::Road(road)),
+        "then the road asks for a new carrier"
+    );
+}
+
+// TRN-FREE T76 (TRN-FREE-2.8, the mark after a failed start): the walk home
+// of a carrier whose road walk could not start is searched with every field
+// passable at once: it goes straight over a row of blocked fields that the
+// first try would walk round.
+// spec: TRN-FREE-2.8, TRN-FREE-6.3 (TRN-FREE T76)
+#[test]
+fn trn_free_t76_a_failed_road_walk_lets_the_next_free_walk_cross_everything() {
+    use crate::requests::tests::HQ_FLAG;
+    let (mut world, _, _, carrier) = road_from_headquarters();
+    let number = world.carriers()[carrier].number;
+    let island = (HQ_FLAG.0 + 2, HQ_FLAG.1 + 6);
+    assert_eq!(flag(&mut world, island), Ok(()));
+    for x in 0..39 {
+        world.set_bits((x, 13), crate::map::state::MOVEMENT_BLOCKED, true);
+    }
+    world.carriers[carrier].walker = Walker::new(island);
+    world.carriers[carrier].task = CarrierTask::Out { flag: island };
+    for _ in 0..4 {
+        world.step();
+    }
+    let s = released(&world, number);
+    assert!(s.walker.has_walk(), "his walk home ordered");
+    let fields: Vec<Point> = s
+        .walker
+        .next
+        .into_iter()
+        .chain(s.walker.path.iter().copied())
+        .collect();
+    assert!(
+        fields.len() < 12
+            && fields
+                .iter()
+                .any(|&f| world.terrain().has(f, crate::map::state::MOVEMENT_BLOCKED)),
+        "straight over the blocked row: {fields:?}"
+    );
 }
 
 // TRN-ROAD T35 (TRN-ROAD-4.2 'the donkey of a split road'; SIM-START-4.4 (j)):
@@ -4371,5 +4804,267 @@ fn trn_road_t35_a_split_releases_the_donkey() {
         with.next_object() - before_with,
         without.next_object() - before_without,
         "numbered as a road with a carrier and no donkey"
+    );
+}
+
+// TRN-CARRY-6.1: the roads' traffic clocks run in the world's tick. A road whose
+// period closes with 70 transports has the average (L x 70) / 2 and its counts
+// reset.
+// spec: TRN-CARRY-6.1
+#[test]
+fn every_roads_traffic_clock_runs_in_the_tick() {
+    let (mut world, ..) = two_step_road();
+    world.step();
+    let ticks = world.roads().next().unwrap().traffic.ticks;
+    world.step();
+    assert_eq!(world.roads().next().unwrap().traffic.ticks, ticks + 1);
+    let road = world.roads[0].as_mut().unwrap();
+    road.traffic.ticks = TRAFFIC_PERIOD;
+    road.traffic.transport_count = 70;
+    world.step();
+    let road = world.roads().next().unwrap();
+    let traffic = &road.traffic;
+    assert_eq!((traffic.ticks, traffic.transport_count), (0, 0));
+    assert_eq!(traffic.average(), (road.length * 70) as f32 * 0.5);
+    assert!(traffic.average() > 0.0);
+}
+
+// FMT-SAV-3.9: a cost stored before a load stands for its network (0 all roads,
+// 1 ware, 2 land), either way round; a flag to itself and an unknown network
+// store nothing.
+// spec: FMT-SAV-3.9
+#[test]
+fn a_loaded_route_cost_stands_for_its_network() {
+    let (world, a, _, b) = two_step_road();
+    let mut store = RouteStore::default();
+    store.preset(P0, 1, a, a, Some(9));
+    store.preset(P0, 3, a, b, Some(9));
+    assert_eq!(store, RouteStore::default());
+    store.preset(P0, 0, b, a, Some(33));
+    store.preset(P0, 1, a, b, Some(77));
+    store.preset(P0, 2, b, a, Some(55));
+    assert_eq!(store.walk_cost(&world, P0, true, a, b), Some(33));
+    assert_eq!(store.ware_cost(&world, P0, b, a), Some(77));
+    assert_eq!(store.walk_cost(&world, P0, false, a, b), Some(55));
+}
+
+// SIM-START-4.3 a, c: a renumbering of the all-roads network empties the
+// player's store of it: the cost is searched again.
+// spec: SIM-START-4.3
+#[test]
+fn an_all_roads_renumbering_empties_its_store() {
+    let (world, a, _, b) = two_step_road();
+    let mut store = RouteStore::default();
+    store.preset(P0, 0, a, b, Some(999));
+    store.empty_all_roads(P0);
+    let searched = store.walk_cost(&world, P0, true, a, b);
+    assert!(searched.is_some_and(|c| c != 999), "{searched:?}");
+}
+
+// TRN-CARRY T68: a think that renumbered no ware network more often than before it
+// sets no store aside; the costs it asked stay stored.
+// spec: TRN-CARRY-5.3a (TRN-CARRY T68)
+#[test]
+fn a_think_without_a_renumbering_of_its_own_sets_nothing_aside() {
+    let (world, a, _, b) = two_step_road();
+    let mut store = RouteStore::default();
+    store.empty_ware(P0);
+    store.preset(P0, 1, a, b, Some(77));
+    let before = BTreeMap::from([(P0, 1)]);
+    assert!(store.set_aside(&before).is_empty());
+    assert_eq!(store.ware_cost(&world, P0, a, b), Some(77));
+}
+
+// TRN-CARRY-2.5 step 1: a carrier standing on one of its road's flags takes the
+// best ware there, though the other flag holds a better one; one stepping off
+// the flag chooses by step 2.
+// spec: TRN-CARRY-2.5
+#[test]
+fn a_carrier_on_its_flag_takes_the_ware_there() {
+    for on_second in [false, true] {
+        let (mut world, a, m, b) = two_step_road();
+        let (here, there) = if on_second { (b, a) } else { (a, b) };
+        drop(&mut world, PLANK, here, there);
+        drop(&mut world, COIN, there, here);
+        world.carriers[0].walker = movement::Walker::new(here);
+        assert_eq!(world.choose_work(0), Some((0, here)), "on {here:?}");
+        world.carriers[0].walker.next = Some(m);
+        assert_eq!(world.choose_work(0), Some((1, there)), "off {here:?}");
+    }
+}
+
+// TRN-CARRY-2.2, 3.1: a carrier already on the ware's flag starts its pick-up at
+// once, and the first action takes the drop time from the tick of the claim.
+// spec: TRN-CARRY-2.2, TRN-CARRY-3.1
+#[test]
+fn a_carrier_on_the_wares_flag_starts_the_pick_up_at_once() {
+    let (mut world, a, _, b) = two_step_road();
+    drop(&mut world, PLANK, a, b);
+    world.carriers[0].walker = movement::Walker::new(a);
+    let tick = world.tick();
+    world.start_fetch(0, 0, a, tick);
+    let drop_ticks = Tick::from(world.settings.drop_ticks);
+    assert_eq!(
+        world.carriers[0].task,
+        CarrierTask::PickUp {
+            ware: 0,
+            ends: tick + drop_ticks,
+            second: false,
+        }
+    );
+    assert!(drop_ticks > 0);
+    assert_eq!(world.ware(0).unwrap().claimed_by, Some(0));
+}
+
+// TRN-FREE-6.3 carrier (TRN-FREE T80): a carrier cut off from his road who has
+// claimed a ware at one of its flags does not go home; he fetches that ware,
+// his claim kept, though no road walk can start from where he stands.
+// spec: TRN-FREE-6.3 (TRN-FREE T80)
+#[test]
+fn a_cut_off_carrier_with_a_claimed_ware_fetches_it() {
+    use crate::requests::tests::{HQ_FLAG, PLANK};
+    let (mut world, far, _, carrier) = road_from_headquarters();
+    let island = (HQ_FLAG.0 + 2, HQ_FLAG.1 + 6);
+    assert_eq!(flag(&mut world, island), Ok(()));
+    drop(&mut world, PLANK, far, HQ_FLAG);
+    let (ware, _) = world.wares().next().expect("the plank");
+    world.wares[ware].as_mut().unwrap().claimed_by = Some(carrier);
+    world.carriers[carrier].walker = Walker::new(island);
+    world.carriers[carrier].task = CarrierTask::Out { flag: island };
+    world.step();
+    assert_eq!(
+        world.carriers()[carrier].task,
+        CarrierTask::Fetch { ware, flag: far }
+    );
+    assert_eq!(world.ware(ware).unwrap().claimed_by, Some(carrier));
+}
+
+// ECO-REQ-5.3e, TRN-CARRY-3.1: a carrier whose claim is released during his
+// drop-time action does not take the ware, but plays the pick-up half all the
+// same: the pickup time from the end of the first action.
+// spec: ECO-REQ-5.3e, TRN-CARRY-3.1
+#[test]
+fn a_carrier_whose_claim_goes_plays_the_pick_up_half() {
+    let (mut world, a, _, b) = two_step_road();
+    drop(&mut world, PLANK, a, b);
+    world.carriers[0].walker = movement::Walker::new(a);
+    let tick = world.tick();
+    world.start_fetch(0, 0, a, tick);
+    let first = tick + Tick::from(world.settings.drop_ticks);
+    world.wares[0].as_mut().unwrap().claimed_by = None;
+    let second = loop {
+        world.step();
+        assert!(world.tick() < tick + 20, "the second half");
+        if let CarrierTask::PickUp {
+            ends, second: true, ..
+        } = world.carriers[0].task
+        {
+            break ends;
+        }
+    };
+    assert_eq!(second, first + Tick::from(world.settings.pickup_ticks));
+    assert_eq!(world.ware(0).unwrap().location, WareLocation::Flag(a));
+    assert_eq!(world.carriers[0].ware, None);
+}
+
+// TRN-CARRY-4.1: the most wares a flag holds is the rule set's flag limit.
+// spec: TRN-CARRY-4.1
+#[test]
+fn a_flags_limit_is_the_rule_sets() {
+    let (mut world, ..) = two_step_road();
+    for limit in [6, 8] {
+        world.settings.flag_package_limit = limit;
+        assert_eq!(world.flag_package_limit(), limit as usize);
+    }
+}
+
+// TRN-CARRY-4.4: the bar of a flag is reset to -1 when a ware leaves it,
+// here picked up by the road's carrier.
+// spec: TRN-CARRY-4.4
+#[test]
+fn a_ware_picked_up_resets_its_flags_bar() {
+    let (mut world, a, _, b) = two_step_road();
+    drop(&mut world, PLANK, a, b);
+    world.flag_bar.insert(a, 5);
+    while world.ware(0).unwrap().location == WareLocation::Flag(a) {
+        assert_eq!(world.flag_bar.get(&a), Some(&5));
+        world.step();
+        assert!(world.tick() < 300, "picked up");
+    }
+    assert_eq!(world.flag_bar.get(&a), None);
+}
+
+// TRN-CARRY-4.3: a carrier walking out of the building he delivered to, his
+// hands empty, keeps no place at its flag: the reservations of the tick after
+// his step out count none.
+// spec: TRN-CARRY-4.3, TRN-CARRY-3.3
+#[test]
+fn a_carrier_out_of_a_building_with_empty_hands_keeps_no_place() {
+    let (mut world, a, _, b) = two_step_road();
+    let at = world.terrain.neighbour(b, 4).unwrap();
+    assert_eq!(building(&mut world, crate::test_support::SMALL, at), Ok(()));
+    let target = world.target_of(at).unwrap();
+    world.new_ware_at(PLANK, a, Some(b), Some(target));
+    let mut checked = false;
+    for _ in 0..400 {
+        let c = &world.carriers[0];
+        let out = matches!(c.task, CarrierTask::Out { .. }) && c.ware.is_none();
+        world.step();
+        if out {
+            assert_eq!(world.flag_reserved.get(&b).copied().unwrap_or(0), 0);
+            checked = true;
+            break;
+        }
+    }
+    assert!(checked, "out of the building");
+}
+
+// TRN-CARRY-5.3: a road towards a flag that holds the flag limit of wares costs
+// 4L in the ware network.
+// spec: TRN-CARRY-5.3
+#[test]
+fn a_road_towards_a_full_flag_costs_four_times_its_length() {
+    let (mut world, a, _, b) = two_step_road();
+    let length = world.roads().next().unwrap().length;
+    assert_eq!(world.route_cost(P0, a, b), Some(length));
+    for _ in 0..world.flag_package_limit() {
+        world.new_ware_at(PLANK, b, Some(a), None);
+    }
+    assert_eq!(world.route_cost(P0, a, b), Some(4 * length));
+}
+
+// TRN-CARRY-5.1a: a flag's ware network is every flag reached from it over
+// roads of its player with a carrier or donkey assigned, either way along a
+// road; a road with neither joins nothing.
+// spec: TRN-CARRY-5.1a
+#[test]
+fn a_ware_network_follows_the_manned_roads() {
+    let (mut world, a, _, b) = two_step_road();
+    let (c, lone) = ((8, 4), (11, 4));
+    assert_eq!(flag(&mut world, c), Ok(()));
+    assert_eq!(road(&mut world, b, c), Ok(()));
+    assert_eq!(flag(&mut world, lone), Ok(()));
+    let all = std::collections::BTreeSet::from([a, b, c]);
+    assert_eq!(world.ware_network_of(P0, a), all);
+    assert_eq!(world.ware_network_of(P0, c), all);
+    assert_eq!(
+        world.ware_network_of(P0, lone),
+        std::collections::BTreeSet::from([lone])
+    );
+    let bc = world
+        .roads
+        .iter()
+        .position(|r| r.as_ref().is_some_and(|r| r.path.contains(&c)))
+        .unwrap();
+    let road = world.roads[bc].as_mut().unwrap();
+    road.carrier = None;
+    road.donkey = None;
+    assert_eq!(
+        world.ware_network_of(P0, a),
+        std::collections::BTreeSet::from([a, b])
+    );
+    assert_eq!(
+        world.ware_network_of(P0, c),
+        std::collections::BTreeSet::from([c])
     );
 }

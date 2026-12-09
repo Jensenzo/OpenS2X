@@ -1,8 +1,14 @@
 //! Roads, waterway buoys, flag-to-door strips and donkey crossings
 //! (GFX-OBJ-6).
 
-use super::*;
+use crate::render::world3d::Heights;
+use crate::render::world3d::{ground_height, Frame};
+use crate::render::{terrain3d, world3d};
+use crate::world::roads::{self, Curve, Strip};
 use s2_sim::grid::direction::FLAG_DIRECTION;
+use s2_sim::grid::Point;
+use s2_sim::World;
+use std::collections::HashMap;
 
 /// GFX-OBJ-6.2: `width` is the half width; a road is 2.0 units wide.
 pub const STREET_WIDTH: f32 = 1.0;
@@ -36,7 +42,7 @@ pub const BUOY_DISTANCE: f32 = 1.7;
 /// P + S x [`BUOY_DISTANCE`] and P - S x it, in that order (game x, z).
 /// Nothing at the flags; the model is not turned.
 pub fn buoy_points(points: &[[f32; 2]], water: f32) -> Vec<[f32; 2]> {
-    let curve = crate::world::roads::Curve::new(
+    let curve = Curve::new(
         points.iter().map(|p| [p[0], water, p[1]]).collect(),
         vec![[0.0, 1.0, 0.0]; points.len()],
     );
@@ -77,17 +83,17 @@ impl Street {
     /// come from the terrain lattice the other way round, and the object shader
     /// lights a triangle seen from behind with its normal turned over: the
     /// roads would be lit from below, by the ambient light alone).
-    fn from_strip(strip: crate::world::roads::Strip) -> Self {
+    fn from_strip(strip: Strip) -> Self {
         Self {
             positions: strip
                 .positions
                 .iter()
-                .map(|p| crate::render::world3d::to_bevy([p[0], p[1] + ROAD_LIFT, p[2]]))
+                .map(|p| world3d::to_bevy([p[0], p[1] + ROAD_LIFT, p[2]]))
                 .collect(),
             normals: strip
                 .normals
                 .iter()
-                .map(|n| crate::render::world3d::to_bevy(crate::render::world3d::normalize(*n)))
+                .map(|n| world3d::to_bevy(world3d::normalize(*n)))
                 .collect(),
             uvs: strip.uvs,
             tangents: strip.tangents.iter().map(|t| [t[0], -t[2]]).collect(),
@@ -109,7 +115,7 @@ pub(crate) fn field_point(world: &World, field: Point) -> ([f32; 3], [f32; 3]) {
     let [x, z] = terrain.frame().sample_xz(c, r);
     (
         [x, terrain.world(c, r), z],
-        crate::render::world3d::grid_normal(terrain, c, r),
+        world3d::grid_normal(terrain, c, r),
     )
 }
 
@@ -182,7 +188,7 @@ pub fn streets(world: &World, donkey: bool) -> Street {
 }
 
 /// [`streets`] of the roads whose first field lies in `chunk` (all without),
-/// each stopping short at the ends `ends` says (6.2a d, T47).
+/// each stopping short at the ends `ends` says (6.2a d, GFX-OBJ T47).
 pub(crate) fn streets_in(
     world: &World,
     donkey: bool,
@@ -256,7 +262,7 @@ fn door_strips_in(world: &World, chunk: Option<RoadChunk>) -> Street {
             continue;
         }
         let ((p0, n0), (p1, n1)) = (field_point(world, flag), field_point(world, building.at));
-        let d = crate::render::world3d::normalize([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]);
+        let d = world3d::normalize([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]);
         let (a, b) = (
             Sample {
                 at: p0,
@@ -269,7 +275,7 @@ fn door_strips_in(world: &World, chunk: Option<RoadChunk>) -> Street {
                 normal: n1,
             },
         );
-        let (s0, s1) = (crate::world::roads::side(&a), crate::world::roads::side(&b));
+        let (s0, s1) = (roads::side(&a), roads::side(&b));
         strip.piece(
             world.terrain(),
             &a,
@@ -311,14 +317,6 @@ pub fn donkey_road_ends(world: &World) -> Vec<[Point; 2]> {
 /// GFX-OBJ-6.2, 6.2a (d), 6.2c: one crossing under every flag with a road (a
 /// road stops a segment short where the flag holds two or more); `donkey`: the
 /// crossings moved to crossing texture 1, else the others.
-/// The crossing is a hexagon of six triangles: the centre at the flag's
-/// sample point, normal up; six corners at crossingRadius in the
-/// directions (sin a, 0, cos a), a = 60, 120, .. 360 degrees, each on the
-/// plane of the terrain triangle under it with that triangle's normal;
-/// triangles (centre, corner k + 1, corner k); the texture laid flat in x
-/// and z, u = (dx / 2.25 + 1) / 2, v = (dz / 2.25 + 1) / 2. A corner whose
-/// direction holds a waterway keeps the flag's height ([`crossing_corners`],
-/// T44). No lift but [`ROAD_LIFT`], the roads' depth-precision stand-in.
 #[cfg(test)]
 pub fn crossings(
     world: &World,
@@ -326,6 +324,14 @@ pub fn crossings(
     moved: &std::collections::HashSet<Point>,
     donkey: bool,
 ) -> Street {
+    // The crossing is a hexagon of six triangles: the centre at the flag's
+    // sample point, normal up; six corners at crossingRadius in the
+    // directions (sin a, 0, cos a), a = 60, 120, .. 360 degrees, each on the
+    // plane of the terrain triangle under it with that triangle's normal;
+    // triangles (centre, corner k + 1, corner k); the texture laid flat in x
+    // and z, u = (dx / 2.25 + 1) / 2, v = (dz / 2.25 + 1) / 2. A corner whose
+    // direction holds a waterway keeps the flag's height (`crossing_corners`,
+    // GFX-OBJ T44). No lift but `ROAD_LIFT`, the roads' depth-precision stand-in.
     crossings_in(world, frame, moved, donkey, None)
 }
 
@@ -366,10 +372,8 @@ fn crossings_in(
         let mut vertex = |dx: f32, dz: f32, y: f32, normal: [f32; 3]| {
             let (x, z) = (cx + dx, cz + dz);
             let y = y + ROAD_LIFT;
-            street
-                .positions
-                .push(crate::render::world3d::to_bevy([x, y, z]));
-            street.normals.push(crate::render::world3d::to_bevy(normal));
+            street.positions.push(world3d::to_bevy([x, y, z]));
+            street.normals.push(world3d::to_bevy(normal));
             street.uvs.push([
                 (dx / CROSSING_RADIUS + 1.0) / 2.0,
                 (dz / CROSSING_RADIUS + 1.0) / 2.0,
@@ -384,7 +388,7 @@ fn crossings_in(
             |x, z| {
                 (
                     ground_height(terrain, x, z),
-                    crate::render::world3d::ground_normal(terrain, x, z),
+                    world3d::ground_normal(terrain, x, z),
                 )
             },
         );
@@ -579,7 +583,7 @@ pub fn road_chunks_on_cells(
     if cells.is_empty() {
         return out;
     }
-    let cell_samples = 4 * crate::render::terrain3d::CELL_FIELDS;
+    let cell_samples = 4 * terrain3d::CELL_FIELDS;
     let near = |p: Point| {
         let (c, r) = s2_sim::grid::field_sample(p);
         let (cx, cy) = (c / cell_samples, r / cell_samples);

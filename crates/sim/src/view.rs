@@ -12,10 +12,11 @@
 use crate::combat::{AttackStep, DefendStep};
 use crate::grid::{self, Point};
 use crate::movement::{Walker, ONE};
+use crate::requests::Target;
 use crate::trace::{worker_request, Action};
 use crate::{
-    BuilderPose, CarrierTask, PlayerId, ReleasedStep, SettlerJob, SpecialistStep, Work, WorkCycle,
-    World,
+    BuilderPose, CarrierTask, PlayerId, ReleasedStep, Settler, SettlerJob, SpecialistStep, Work,
+    WorkCycle, World,
 };
 
 /// One step of a walk on a lattice (fields, or height samples for a fine
@@ -280,7 +281,6 @@ impl World {
         }
     }
 
-    #[expect(clippy::too_many_lines)]
     fn view_of_settler(&self, n: usize) -> Option<SettlerView> {
         let s = self.settlers.get(n)?.as_ref()?;
         let mut view = SettlerView {
@@ -337,40 +337,33 @@ impl World {
         if let (SettlerJob::Attack { .. }, Some(f)) = (&s.job, &view.fine) {
             view.walk = Step::standing(grid::sample_field_truncating(f.step.at));
         }
+        view.activity = self.settler_activity(n, s, &mut view);
+        Some(view)
+    }
+
+    /// What the settler `n` is doing, for its view; fills in the request,
+    /// health, details and the like that go with it.
+    fn settler_activity(&self, n: usize, s: &Settler, view: &mut SettlerView) -> Activity {
         let standing_on = |at: Point| s.walker.at == at && s.walker.next.is_none();
-        view.activity = match &s.job {
+        match &s.job {
             SettlerJob::ToSite { target, builder } => Activity::ToSite {
                 site: target.at,
                 builder: *builder,
             },
-            SettlerJob::ToBuilding { target } => Activity::ToBuilding {
+            SettlerJob::ToBuilding { target }
+            | SettlerJob::Placed {
+                target,
+                health: None,
+                ..
+            } => Activity::ToBuilding {
                 building: target.at,
                 serial: target.serial,
             },
-            SettlerJob::Worker { target, work } => {
-                let farmer = self.target_building(*target).is_some_and(|b| {
-                    self.building_types[&b.building_type].cycle == WorkCycle::Farm
-                });
-                (view.request, view.inside) = worker_request(self, work, farmer);
-                // GFX-ANIM-3.1a: a walk to a target next to the flag, with no
-                // field to walk, counts as moving.
-                if matches!(work, Work::ToSpot { .. }) {
-                    view.has_walk = true;
-                }
-                // ECO-WORK-3.8 (T-door-4): inside, it waits on the door field.
-                view.hidden = standing_on(target.at) || standing_on(self.door_field(target.at));
-                view.detail = Some(format!("{work:?}"));
-                match *work {
-                    Work::AtSpot { spot } => view.work_spot = Some(spot),
-                    Work::TakeWare { stand, .. } => view.stand = stand,
-                    _ => {}
-                }
-                Activity::Worker {
-                    building: target.at,
-                    serial: target.serial,
-                    phase: WorkPhase::from(work),
-                }
-            }
+            // CAM-1.3: a script's soldier walking out and back in.
+            SettlerJob::Placed { target, .. } => Activity::ToMilitary {
+                building: target.at,
+            },
+            SettlerJob::Worker { target, work } => self.worker_activity(s, *target, work, view),
             // ECO-HQ-4.7: a builder whose building completed during his
             // step's action works on until it ends.
             SettlerJob::Leaving {
@@ -400,7 +393,7 @@ impl World {
                 view.detail = Some(format!("{step:?}"));
                 Activity::Home
             }
-            SettlerJob::ToMilitary { target, health } => {
+            SettlerJob::ToMilitary { target, health, .. } => {
                 view.health = Some(*health);
                 Activity::ToMilitary {
                     building: target.at,
@@ -419,7 +412,7 @@ impl World {
                 view.request = self.fight_request(n, s);
                 view.detail = Some(format!("{step:?}"));
                 Activity::Attack {
-                    // T26: on the meeting field before his wait job too.
+                    // MIL-ATK T26: on the meeting field before his wait job too.
                     waiting: matches!(step, AttackStep::Waiting | AttackStep::Arrived),
                 }
             }
@@ -461,8 +454,41 @@ impl World {
                 view.detail = Some(format!("Released.{step:?}"));
                 Activity::Home
             }
-        };
-        Some(view)
+        }
+    }
+
+    /// A worker's activity at its building, with its request, whether it is
+    /// inside and the spot or stand of its step.
+    fn worker_activity(
+        &self,
+        s: &Settler,
+        target: Target,
+        work: &Work,
+        view: &mut SettlerView,
+    ) -> Activity {
+        let standing_on = |at: Point| s.walker.at == at && s.walker.next.is_none();
+        let farmer = self
+            .target_building(target)
+            .is_some_and(|b| self.building_types[&b.building_type].cycle == WorkCycle::Farm);
+        (view.request, view.inside) = worker_request(self, work, farmer);
+        // GFX-ANIM-3.1a: a walk to a target next to the flag, with no
+        // field to walk, counts as moving.
+        if matches!(work, Work::ToSpot { .. }) {
+            view.has_walk = true;
+        }
+        // ECO-WORK-3.8 (T-door-4): inside, it waits on the door field.
+        view.hidden = standing_on(target.at) || standing_on(self.door_field(target.at));
+        view.detail = Some(format!("{work:?}"));
+        match *work {
+            Work::AtSpot { spot } => view.work_spot = Some(spot),
+            Work::TakeWare { stand, .. } => view.stand = stand,
+            _ => {}
+        }
+        Activity::Worker {
+            building: target.at,
+            serial: target.serial,
+            phase: WorkPhase::from(work),
+        }
     }
 
     fn view_of_carrier(&self, n: usize) -> Option<SettlerView> {

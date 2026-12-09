@@ -252,6 +252,93 @@ fn mine_takes_the_field_first_in_flood_order() {
     assert_eq!(found, Some(((10, 11), 101)));
 }
 
+// ECO-FOOD-2.2: a mine's search runs once every 101 ticks from the tick it
+// is finished. A field that appears just after a try is found at the next
+// try, 101 ticks later, not before.
+// spec: ECO-FOOD-2.2, ECO-FOOD-2.2a
+#[test]
+fn a_mine_searches_once_every_101_ticks() {
+    let mut w = world();
+    let at = (10, 10);
+    let _ = working(&mut w, COAL_MINE, at, MINER);
+    let t0 = w.tick();
+    for _ in 0..102 {
+        w.step();
+    }
+    assert_eq!(w.ore_field(at), None);
+    ore(&mut w, (10, 11), COAL, 7);
+    let mut found = None;
+    for _ in 0..202 {
+        w.step();
+        if found.is_none() && w.ore_field(at).is_some() {
+            found = Some(w.tick() - t0);
+        }
+    }
+    assert_eq!(found, Some(202));
+}
+
+// ECO-PROD-8.3: a mine with its ore field but no food makes nothing; one
+// fish delivered, it makes one product.
+// spec: ECO-PROD-8.3, ECO-PROD-3.1
+#[test]
+fn a_mine_without_food_makes_nothing() {
+    let mut w = world();
+    let at = (10, 10);
+    ore(&mut w, (10, 11), COAL, 7);
+    let _ = working(&mut w, COAL_MINE, at, MINER);
+    for _ in 0..3000 {
+        w.step();
+        clear_flags(&mut w);
+    }
+    assert!(w.ore_field(at).is_some());
+    assert_eq!(made(&w, at), 0);
+    w.receive_input(at, FISH);
+    for _ in 0..1000 {
+        w.step();
+        clear_flags(&mut w);
+    }
+    assert_eq!(made(&w, at), 1);
+}
+
+// ECO-PROD-6.2: a mine with fish, bread and ham in stock eats the fish
+// first, then the bread, then the ham.
+// spec: ECO-PROD-6.2, ECO-PROD-2.4
+#[test]
+fn a_mine_eats_fish_then_bread_then_ham() {
+    let mut w = world();
+    let at = (10, 10);
+    ore(&mut w, (10, 11), COAL, 7);
+    let _ = working(&mut w, COAL_MINE, at, MINER);
+    stock(&mut w, at, &[(FISH, 1), (BREAD, 1), (HAM, 1)]);
+    let held = |w: &World, good: u32| {
+        w.inputs(at)
+            .iter()
+            .find(|&&(g, _)| g == good)
+            .map_or(0, |&(_, n)| n)
+    };
+    let mut eaten = Vec::new();
+    let mut last = (1, 1, 1);
+    for _ in 0..3000 {
+        w.step();
+        clear_flags(&mut w);
+        let now = (held(&w, FISH), held(&w, BREAD), held(&w, HAM));
+        if now != last {
+            if now.0 < last.0 {
+                eaten.push(FISH);
+            }
+            if now.1 < last.1 {
+                eaten.push(BREAD);
+            }
+            if now.2 < last.2 {
+                eaten.push(HAM);
+            }
+            last = now;
+        }
+    }
+    assert_eq!(eaten, [FISH, BREAD, HAM]);
+    assert_eq!(made(&w, at), 3);
+}
+
 // ECO-FOOD T2, 2.7, 2.8: seven units, seven products, then idle.
 #[test]
 fn a_field_gives_seven_products_then_the_mine_is_idle() {
@@ -764,6 +851,37 @@ fn grain(w: &mut World, field: Point, ripe_at: u64, life_left: Option<u32>) {
     w.changed(&[field]);
 }
 
+// ECO-FOOD-3.1: the farmer, once ready, harvests when the farm has a
+// reserved ripe field and sows otherwise; while the farm is off neither can
+// start and he checks again every tick.
+// spec: ECO-FOOD-3.1
+#[test]
+fn the_farmer_harvests_a_reserved_field_and_sows_otherwise() {
+    for ripe_field in [false, true] {
+        let mut w = world();
+        let at = (10, 10);
+        finished(&mut w, FARM, at);
+        if ripe_field {
+            grain(&mut w, (12, 10), 0, Some(3000));
+        }
+        w.toggle_production(P0, at).unwrap();
+        let id = staff(&mut w, at, FARMER);
+        for _ in 0..200 {
+            w.step();
+            assert_eq!(work_of(&w, id), Work::Begin, "off");
+        }
+        assert_eq!(w.targets.contains_key(&at), ripe_field);
+        w.toggle_production(P0, at).unwrap();
+        w.step();
+        let expected = if ripe_field {
+            Work::WaitTarget { countdown: 50 }
+        } else {
+            Work::WaitSpot { countdown: 50 }
+        };
+        assert_eq!(work_of(&w, id), expected, "ripe field: {ripe_field}");
+    }
+}
+
 // ECO-FOOD T9, 3.3: sowing, 1067 ticks to ripe, then a harvest trip.
 // ECO-FOOD-1.2 (ECO-OUT T26): the sowing does not raise the farm's
 // productivity, the harvest does.
@@ -962,6 +1080,46 @@ fn grain_field_withers_unless_reserved() {
     assert_eq!(w.deposit((16, 16)).unwrap().life_left, Some(3000));
 }
 
+// A grain field's lifetime runs while it is still growing, stops for the
+// ticks it is reserved and goes on after; in the tick it reaches 0 the field
+// is marked for removal, and it is deleted 19 ticks later.
+// spec: ECO-FOOD-3.5, ECO-FOOD-3.4
+#[test]
+fn a_grain_fields_lifetime_pauses_while_reserved() {
+    let mut w = world();
+    let field = (12, 12);
+    grain(&mut w, field, 100_000, Some(3000));
+    let target = crate::Target {
+        at: (1, 1),
+        serial: 0,
+        storage: false,
+    };
+    let mut marked = None;
+    let mut deleted = None;
+    for _ in 0..3200 {
+        let before = w.tick();
+        match before {
+            100 => w.deposits.get_mut(&field).unwrap().reserved_by = Some(target),
+            150 => w.deposits.get_mut(&field).unwrap().reserved_by = None,
+            _ => {}
+        }
+        w.step();
+        if before == 120 {
+            assert_eq!(w.deposit(field).unwrap().life_left, Some(2900), "paused");
+        }
+        let state = w.deposit(field).map(|d| d.state);
+        if marked.is_none() && matches!(state, Some(DepositState::Removing { .. })) {
+            marked = Some(before);
+        }
+        if deleted.is_none() && state.is_none() {
+            deleted = Some(before);
+        }
+    }
+    // 3000 counting ticks from tick 0, with ticks 100 to 149 left out.
+    assert_eq!(marked, Some(3049));
+    assert_eq!(deleted, Some(3049 + 19));
+}
+
 // ECO-FOOD T11, T58, 6.2: a donkey settler at the door, no ware; in the
 // donkey's tick the breeder goes back to waiting, the next production starts
 // in the tick after (with corn and water at hand): a cycle of 335 ticks.
@@ -1016,6 +1174,44 @@ fn donkey_farm_makes_a_settler() {
     }
     assert_eq!(again, Some(ended + 2 + 333));
     assert_eq!(made(&w, at), 0, "no product is taken");
+}
+
+// ECO-FOOD-6.1: the donkey breeder's production is the workshop's: no start
+// without both corn and water, the inputs used at the end of the 333 ticks,
+// and each used input ordered again.
+// spec: ECO-FOOD-6.1, ECO-PROD-3.1, ECO-PROD-4.2
+#[test]
+fn the_donkey_breeder_runs_the_workshop_production() {
+    let mut w = world();
+    let at = (10, 10);
+    let id = working(&mut w, DONKEY_FARM, at, BREEDER);
+    w.orders.clear();
+    stock(&mut w, at, &[(CORN, 1)]);
+    for _ in 0..500 {
+        w.step();
+        assert_ne!(work_of(&w, id), Work::Working, "no water");
+    }
+    w.receive_input(at, WATER);
+    let mut started = None;
+    let mut ended = None;
+    for _ in 0..400 {
+        w.step();
+        if started.is_none() && work_of(&w, id) == Work::Working {
+            started = Some(w.tick());
+            assert_eq!(w.inputs(at), [(CORN, 1), (WATER, 1)], "used at the end");
+        }
+        if work_of(&w, id) == Work::Donkey {
+            ended = Some(w.tick());
+            break;
+        }
+    }
+    assert_eq!(ended.unwrap() - started.unwrap(), 333);
+    assert!(
+        w.inputs(at).iter().all(|&(_, n)| n == 0),
+        "{:?}",
+        w.inputs(at)
+    );
+    assert_eq!((w.open_orders(at, CORN), w.open_orders(at, WATER)), (1, 1));
 }
 
 // ECO-FOOD T11a, 6.3: the new donkey walks out to the farm's flag and goes
@@ -1278,7 +1474,7 @@ fn the_ship_step_starts_only_while_production_is_on() {
 }
 
 // ECO-FOOD T61, T70 (7.3b): a launched ship frees its water field by sailing
-// away (T61), not while it still lies on it (T70); an unfinished one keeps it.
+// away (ECO-FOOD T61), not while it still lies on it (T70); an unfinished one keeps it.
 // spec: ECO-FOOD-7.3b (ECO-FOOD T61, T70)
 #[test]
 fn a_launched_ship_frees_its_water_field() {
@@ -1481,6 +1677,37 @@ fn switched_off_outdoor_buildings_stay_inside() {
     assert_eq!(w.resource_at(water).unwrap().amount, 3);
 }
 
+/// ECO-FOOD-5.6: while the hunter's hut is switched off its hunter starts no
+/// trip, though an animal is in reach; the hut's animal search still runs
+/// every 51 ticks and reserves the animal. Switched on again, he goes out.
+// spec: ECO-FOOD-5.6, ECO-FOOD-5.1
+#[test]
+fn a_switched_off_hunters_hut_searches_but_sends_nobody() {
+    let mut w = world();
+    let at = (10, 10);
+    finished(&mut w, HUNTER_HUT, at);
+    assert_eq!(w.toggle_production(P0, at), Ok(()));
+    let hunter = staff(&mut w, at, HUNTSMAN);
+    let animal = w.add_animal(1, (14, 10));
+    let mut searches = 0;
+    for _ in 0..300 {
+        w.step();
+        assert_eq!(work_of(&w, hunter), Work::Begin);
+        if w.search_timers.get(&at) == Some(&0) {
+            searches += 1;
+        }
+    }
+    assert!(searches >= 5, "{searches} searches");
+    assert_eq!(w.hunted_animal(at), Some(animal));
+    assert_eq!(w.toggle_production(P0, at), Ok(()));
+    let mut out = false;
+    for _ in 0..300 {
+        w.step();
+        out |= work_of(&w, hunter) != Work::Begin;
+    }
+    assert!(out, "switched on, the hunter goes out");
+}
+
 /// The worker's steps over `ticks` ticks, each with the tick it began in;
 /// the wares at the flags are removed each tick.
 fn trace(w: &mut World, id: usize, ticks: u32) -> Vec<(u64, Work)> {
@@ -1556,7 +1783,7 @@ fn hunter_door_to_door() {
 
 // ECO-FOOD-4.4, ECO-OUT-7.1, 10: the fisherman stands on the Coast spot,
 // fishes 333 ticks, and starts his next trip 1113 ticks after stepping in
-// (step in 1, rest 1112, the trip's start in the rest's last tick, T53), with
+// (step in 1, rest 1112, the trip's start in the rest's last tick, ECO-FOOD T53), with
 // no 51-tick wait; ECO-FOOD-4.1a (ECO-FOOD T51): his walk out a tick after the
 // start, 1114 ticks after stepping in.
 // spec: ECO-FOOD-4.4, ECO-FOOD-4.6 (ECO-FOOD T53), ECO-FOOD-4.1a (ECO-FOOD T51)
@@ -1591,8 +1818,8 @@ fn fisher_door_to_door() {
 // one outing: 51 ticks inside (the sowing step's 50-tick wait, then the
 // search), out, sow, back, in; after a harvest or a sowing he is inside
 // 57 ticks (the step in, the 56-tick rest, and he decides in the tick it is
-// over), + 51 for the spot search before he leaves to sow (T20: 108) or
-// for the target wait before he leaves to harvest (T21: 108).
+// over), + 51 for the spot search before he leaves to sow (ECO-OUT T20: 108) or
+// for the target wait before he leaves to harvest (ECO-OUT T21: 108).
 // spec: ECO-OUT-9.1, ECO-OUT-10 (ECO-OUT T15, T20, T21), ECO-FOOD-3.2a
 #[test]
 fn farmer_door_to_door() {
@@ -1621,7 +1848,7 @@ fn farmer_door_to_door() {
     // Inside before an outing that sows: 57 + 51 (the spot search); before
     // one that harvests (to a field an earlier outing sowed; the fields
     // sown first ripen within the trace now that the walk home has its
-    // lattice part, TRN-FREE-5.6), 57 + 51 too (the target wait, T21).
+    // lattice part, TRN-FREE-5.6), 57 + 51 too (the target wait, ECO-OUT T21).
     let mut checked = 0;
     let mut sown_spots = Vec::new();
     for (i, &(closed, work)) in changes.iter().enumerate() {

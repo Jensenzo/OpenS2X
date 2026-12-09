@@ -46,7 +46,38 @@ is engine driven, keyed by one global step index.
   - `setPlayerColor(player, r, g, b)`: sets the player colour (floats 0..1, alpha 1).
   - `createBuilding(player, building, x, y)`: places the building, finished, at the field.
   - `createBuildingWithSettler(player, building, x, y, settler)`: the same, then creates the
-    settler kind in it (a soldier kind occupies a military building).
+    settler kind in it. **Corrected 2026-12-05 (Q-1128, E-cam-022 code reading, E-trace-053 recording):** for a
+    military building type it creates **three** settlers of the kind, whatever the building's number of
+    places; for any other type, one. Each is put into the building as a settler arriving there, so on the
+    first tick every one of them walks out to the building's flag (22 ticks), stands there, walks back in and
+    takes up its place on tick 47 / 48 (soldiers as garrison, a worker as the building's worker). A military
+    building with fewer than three places keeps what fits and sends the rest home like any surplus soldier
+    (lesson 3's barracks keeps two; the third walks to its headquarters). A settler of a kind other than the
+    building's own worker becomes its worker all the same: lesson 3's helper works the lookout tower for the
+    whole game and no explorer is ever requested for it. Confidence: high (code and recording agree).
+    **The walk, tick by tick (2026-12-06, Q-1133 answered; E-cam-023: the recordings of lessons 3 and 4, every
+    tick, and an experiment build that matches both lessons in every row to tick 20 000; high).** Ticks count
+    from the game's first tick after the script ran (tick 1).
+    - All settlers of one call start on the building's own field (not a door field), in the same tick.
+    - A **soldier** (military type) begins his step to the flag in tick 1 at progress 0 and first moves in
+      tick 2. The **one settler of another type** moves already in tick 1 (progress 0.045 then): one tick
+      ahead of soldiers.
+    - Every step of this walk, out and back, goes at the level rate (0.045 per tick, 23 ticks a field),
+      whatever the rise between the building's field and its flag: the slope factor (`TRN-settler-movement.md`
+      TRN-MOVE-1.3) is not applied. (Lesson 4's shipbuilder climbs a class-1 rise at 0.045.)
+    - A soldier stands on the flag in tick 24 (the other settler in tick 23). In the next tick he begins the
+      step back onto the building's field at progress 0 and moves from the tick after. He stands on the
+      building's field in tick 48 (the other settler 47) and is garrison (the worker at work) from the next
+      tick (49; 48).
+    - **Surplus:** the soldier pass (`MIL-soldiers.md` MIL-SOL-4, its tick 20) releases none of the three
+      while they walk, and files no request for the building. A building with fewer places turns away the
+      **first made** of the three in the tick he reaches the flag (tick 24); he is sent home there
+      (TRN-FREE-6.4a: he stands in 24, 25 and 26 and walks home from progress 0 in tick 27). The others walk in
+      as above.
+    - **Object numbers** (SIM-START-4.2): the building, its flag, the flag's three network ids, then the
+      settlers, one number each, in creation order (lesson 3: guard house 3374, flag 3375, soldiers 3379,
+      3380, 3381; lookout tower 3382, flag 3383, helper 3387). The computer player of a lesson is activated
+      before the script (its cell takes a number, CAM-5.1) though it never thinks.
   - `createShip(player, x, y)`: creates a ship at the field, loaded with 1 + 4 + 6 units of three
     goods (ids 0xdd2daebe, 0xcd6ec133, 0x55e952d3), switches its expedition mode on and explores
     around it (2026-11-05, E-ship-004: the same expedition switch as SHIP-5.5). The new ship's last
@@ -58,7 +89,10 @@ is engine driven, keyed by one global step index.
 - **CAM-1.3b `createStreet` in detail (answered 2026-11-13, Q-187 c; E-cam-007, code
   reading).** `createStreet(player, x1, y1, x2, y2)` searches a land route for that player
   from (x1, y1) to (x2, y2), the same search as the road-building mode
-  (`TRN-roads-flags.md` TRN-ROAD-2). It then builds in this order:
+  (`TRN-roads-flags.md` TRN-ROAD-2). **Starting that search takes one object number, before the
+  road's own** (2026-12-06, E-cam-023: the road planner's start, as the computer player's road builder,
+  `SIM-game-start.md` SIM-START-4.4 (c); the lesson recordings count one number more per call than a
+  player's road; high). It then builds in this order:
   1. If (x1, y1) holds no flag of the player, nothing is built.
   2. The end (x2, y2) gets a flag only when it lies on **another, existing road** and a
      flag may be placed there (the flag test of ECO-PLACE, as for a player's flag). That
@@ -425,6 +459,18 @@ is engine driven, keyed by one global step index.
   Lesson 3's script creates a guard house with a `good_soldier3`, a watchtower with a helper, roads,
   and an enemy barracks with a `good_soldier0`; lesson 4's script clears the resources and creates
   a harbour, a road, a shipyard with a ship builder and two ships. Lessons 1 and 2 have no script.
+  **Added 2026-12-05 (E-trace-053, E-trace-054, recordings to 20 000 ticks, nobody playing):** lessons 3 and 4
+  have exactly two players, the human and player 1 (UI-SETUP-2.4), and **player 1 never acts**: in 20 000
+  ticks it builds nothing, places no flag or road, and its computer player's state never changes. Only what
+  the script made for it (lesson 3: its barracks and road) exists besides its headquarters. Lesson 4's two
+  script ships stand where they were made for the whole recording. **Why (answered 2026-12-05, Q-1131,
+  E-cam-022: code reading and a live read of lesson 3's first 300 ticks):** player 1 does get a computer player
+  (Weak profile, active, at its headquarters), but the tutorial switches the whole computer-player system off: the
+  system's per-tick step does nothing while switched off (its tick counter stays 0), and nothing in the game switches
+  it on again during the lesson. So no computer player thinks in a lesson, from the first tick. The switch-off is made
+  by the tutorial's step handling of the game screen; which step's call comes first was not pinned, but the system is
+  already off on tick 1. Confidence: high for the effect (pictures and recordings), medium for "nothing switches it on
+  again" (a scan of the writers, not a reading of every lesson step).
 - **CAM-5.2** One global step index drives the guidance. Text key by step: steps 0x00..0x0d = T04
   (14 steps), 0x0e..0x1c = T03 (15), 0x1d..0x34 = T01 (24), 0x35..0x50 = T02 (28). Lesson 1 starts
   at 0x1d, lesson 2 at 0x35, lesson 3 at 0x0e, lesson 4 at 0x00. Advancing increments the index
@@ -635,6 +681,8 @@ Pointer fields: 0x01 (104,56), 0x04 (103,60), 0x08 (101,63), 0x0a (127,35), 0x0f
 | T20c | 3.6, 3.6a (2026-11-17 night): a free game on Summer Breeze, the human against one Hard computer player; the computer player takes the human's headquarters | the end screen, the world behind it, the buttons | end screen: `SUMMER BREEZE`, `DEFEAT` at (374, 110), "Your headquarters has been destroyed!" 25 px lower; rows `Player #1:` (blue) `Look` `Team 1` `DEFEAT` (190, 190, 90) and `Player #2:` (red) `AI` `Team 2` `VICTORY` (255, 255, 155); the world keeps stepping while the end screen is open (the winner's soldiers and builders go on); CONTINUE drawn with a darker face, its label unchanged, no hover highlight, a click does nothing; Statistics opens the statistics window over the end screen and its close returns to it; Exit map opens the main menu |
 | T21 | 3.3 target 3 (Q-1063): a free game with "Collect 100 gold coins", the human alone on his team | (a) `GiveMeSomeMore` until the headquarters holds 106 coins, no mint; (b) then a mint of his finishes its 100th coin cycle (coins spent on promotions meanwhile); (c) the same with two allied players whose mints made 60 and 40 | (a) no victory, the briefing panel reads `(0/100)`; (b) victory at the next tick's test with the target 3 text, whatever the stock; (c) victory for both once 60 + 40 is reached, each panel showing its own figure (60/100 and 40/100) |
 | T22 | 1.3, 3.6b (2026-12-01, E-cam-021): campaign mission 10 as shipped (its `onLoaded` calls `addExtro("extro")`), target met; and campaign mission 1 likewise | CONTINUE in the victory book | mission 10: `extro.bik` plays (subtitles `Extro_01` .. `Extro_03`, track 0 + the language's voice track), the game clock held while it plays, then the mission goes on; mission 1: no film, the mission goes on at once |
+| T23 | 1.3, 5.1 (2026-12-05, E-trace-053, E-trace-054): tutorial lesson 3, then lesson 4, started and left alone for 20 000 ticks | the script's settlers; player 1 | lesson 3: three soldiers in the guard house (51, 36) and three in player 1's barracks (55, 29), each walking out to its flag on tick 0 and back in by tick 48; the barracks keeps two and its third walks to player 1's headquarters (60, 22); the helper works the lookout tower (51, 38) to the end; player 1 builds nothing (at 20 000 it has only its headquarters and the barracks); lesson 4: two players only, four buildings throughout, the two ships unmoved |
+| T23a | 1.3 walk timeline, 1.3b number (2026-12-06, E-cam-023): lesson 3 and lesson 4 as T23, every tick from the first | the script's settlers' rows | lesson 3: soldiers 3379, 3380, 3381 stand on (51, 36) in tick 1 (step to the flag begun, progress 0), move from tick 2 at 0.045 a tick, stand on the flag in tick 24, start back at progress 0 in tick 25, on (51, 36) in tick 48, garrison from 49; the lookout tower's helper 3387 moves already in tick 1 and is one tick ahead throughout (flag 23, building 47); the barracks' first-made soldier is turned away on its flag in tick 24 and walks home from progress 0 in tick 27; lesson 4: the shipbuilder climbs to his flag at 0.045 a tick although the rise is class 1; with any one of these differing the lessons' settlers first differ in ticks 1 to 27 |
 
 ## Evidence
 
@@ -663,6 +711,7 @@ Pointer fields: 0x01 (104,56), 0x04 (103,60), 0x08 (101,63), 0x0a (127,35), 0x0f
 | E-trace-033 | pictures of the original | (session 2026-11-17 night) | 3.6, 3.6a: a free game's defeat end screen on Summer Breeze (Hard computer player), the disabled CONTINUE's look, Statistics, Exit map, the world running behind the end screen |
 | E-trace-031 | pictures of the original | (session 2026-11-16 night) | 4.2: the campaign map before and after mission 1 won (markers, the description box); 3.3: a coins game not ended by 106 coins in the headquarters |
 | E-trace-032 | pictures of the original | (session 2026-11-16 day) | 3.6a: a free game's victory end screen after `INeedSomeHelp`, its Statistics window and Exit map |
+| E-cam-023 | recordings and an experiment build | (session 2026-12-06 points5) E-trace-053, E-trace-054 every tick to 20 000 | 1.3 walk timeline (Q-1133), 1.3b planner number, T23a |
 
 ## Open questions
 

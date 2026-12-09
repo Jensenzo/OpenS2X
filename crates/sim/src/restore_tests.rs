@@ -72,6 +72,7 @@ fn restored_in(
             donkey: false,
             numbers: [named.then_some(4321), None],
             standing: [None, None],
+            putting_down: [None; 2],
         }],
         ..Default::default()
     };
@@ -181,7 +182,7 @@ fn a_homeless_settler_wanders_on_with_its_saved_count() {
 
 // FMT-SAV-3.5a (FMT-SAV T10): a package in the hands of a building's named
 // worker is his product again: he holds the good inside and waits for its place
-// at the flag (ECO-WORK-3.4), then carries it out. (c, T11): a settler no list
+// at the flag (ECO-WORK-3.4), then carries it out. (c, FMT-SAV T11): a settler no list
 // names goes home from its field.
 // spec: FMT-SAV-3.5a
 #[test]
@@ -802,6 +803,7 @@ fn damaged_saves_never_panic() {
                             profession: 48 + g.below(10) as u32,
                             health: g.below(9) as u32,
                             healing: g.below(700) as u32,
+                            on_way: None,
                         })
                         .collect(),
 
@@ -828,6 +830,7 @@ fn damaged_saves_never_panic() {
                         donkey: g.below(2) == 0,
                         numbers: [None, None],
                         standing: [None, None],
+                        putting_down: [None; 2],
                     }
                 })
                 .collect(),
@@ -890,6 +893,7 @@ fn named_soldiers_are_present() {
                 profession,
                 health,
                 healing,
+                on_way: None,
             })
             .to_vec(),
             ..Default::default()
@@ -925,6 +929,7 @@ fn named_soldiers_are_present() {
             profession: RANK[1],
             health: 0,
             healing: 0,
+            on_way: None,
         },
         at,
     ));
@@ -983,6 +988,7 @@ fn a_restored_site_orders_what_its_work_has_not_used() {
         leveller_on_way: false,
         builder_on_way: false,
         orders_filed: false,
+        enemy_distance: -1,
     };
     let mut site = new_site();
     // Frame done, 209 of the main part's decrements: one unit under way.
@@ -1217,7 +1223,7 @@ fn a_woodcutter_of_a_save_goes_on_cutting_his_tree() {
 // FMT-SAV-3.5b (FMT-SAV T19) on a save made here: a fisherman resting at home whose
 // rest of `rest_ticks` (the script's rest time + 1, ECO-WORK-3.9: the fisherman's
 // 1112, the forester's 223) has run `ran` of them starts his next cycle in the save's
-// counter + `rest_ticks` - ran (T25: the foresters of job state 37, FMT-SAV-6.13). A
+// counter + `rest_ticks` - ran (FMT-SAV T25: the foresters of job state 37, FMT-SAV-6.13). A
 // worker who works inside has no such rest: he stays seated and begins at once.
 // spec: FMT-SAV-3.5b (FMT-SAV T19), FMT-SAV-6.13 (FMT-SAV T25), ECO-FOOD-4.6
 #[test]
@@ -1591,7 +1597,7 @@ fn a_farmer_of_a_save_going_out_to_harvest_walks_on() {
 // with 27 left of the countdown goes on with that wait (ECO-OUT-3.2): it falls
 // to 0 in the 27th tick after the load and he checks in the 28th (not 51 ticks
 // after the load, as at the cycle's start), finds the farm's reserved grain,
-// which the farm keeps (ECO-OUT-2.6), and goes out (3.3). (T15) A woodcutter's
+// which the farm keeps (ECO-OUT-2.6), and goes out (3.3). (FMT-SAV T15) A woodcutter's
 // hut runs the same harvest state; a hunter's hut takes the hunter state's
 // countdown instead (ECO-FOOD-5.3). A forester's hut (no target wait), a farm
 // whose harvest state is not at step 7 and a countdown above the wait's start
@@ -1818,7 +1824,7 @@ fn a_constructor_saved_on_the_way_out_walks_back_first() {
     };
     let walk_out = |w: &World| {
         let (flag_sample, far) = points(w);
-        // (T26: from a field's sample the far point is that sample + (1, 3).)
+        // (ECO-HQ T26: from a field's sample the far point is that sample + (1, 3).)
         assert_eq!(far, (flag_sample.0 + 1, flag_sample.1 + 3));
         let mut walk = crate::movement::LatticeWalk::standing(flag_sample);
         walk.to = far;
@@ -2028,6 +2034,8 @@ fn step(number: u32, from: (u32, u32), to: (u32, u32)) -> crate::RestoredStep {
         progress: 0.9,
         rate: 0.027,
         rest: Vec::new(),
+        carrier_back: false,
+        carrier_idle: false,
     }
 }
 
@@ -2322,6 +2330,7 @@ fn restored_guard(more: impl FnOnce(&mut Restore)) -> (World, RestoreReport) {
             donkey: false,
             numbers: [None, None],
             standing: [None, None],
+            putting_down: [None; 2],
         }],
         ..Default::default()
     };

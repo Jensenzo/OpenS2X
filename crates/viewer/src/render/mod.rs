@@ -4,6 +4,7 @@
 pub(crate) mod instances;
 pub(crate) mod models3d;
 pub(crate) mod palette;
+pub(crate) mod pipelines;
 pub(crate) mod portrait;
 pub(crate) mod scene;
 pub(crate) mod scene_clock;

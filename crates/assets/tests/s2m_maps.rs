@@ -198,7 +198,7 @@ fn tutorial_object_counts() {
     assert_eq!(map.padding, 106);
 }
 
-// T7, MAP-GRID T21
+// FMT-S2M T7, MAP-GRID T21
 // spec: FMT-S2M-5.2, MAP-GRID-4.2 (T7, MAP-GRID T21)
 #[test]
 fn tutorial_first_deposit() {
@@ -459,10 +459,10 @@ fn grid_t24_tutorial_coast() {
     }
 }
 
-// T19, T21, T22, T26, T27, T29 and MAP-GRID T22, T25, T26 over every release
+// FMT-S2M T19, T21, T22, T26, T27, T29 and MAP-GRID T22, T25, T26 over every release
 // map. The loader rejects every marker version other than those of
 // FMT-S2M-1.6 and every out-of-range cursor other than a none step target, so
-// loading all maps is most of T22 and T26; the counts are checked here.
+// loading all maps is most of FMT-S2M T22 and T26; the counts are checked here.
 #[test]
 #[expect(clippy::too_many_lines)]
 fn all_release_maps() {
@@ -503,7 +503,7 @@ fn all_release_maps() {
         let lists = &map.doodads;
         doodads += lists.non_blocking.len() + lists.unknown.len() + lists.blocking.len();
 
-        // T26, T27
+        // FMT-S2M T26, T27
         for animal in &map.animals {
             none_cursors += usize::from(animal.step_target.is_none());
             let Some(path) = &animal.path else { continue };
@@ -526,7 +526,7 @@ fn all_release_maps() {
             );
         }
 
-        // T29
+        // FMT-S2M T29
         let largest_id = (map.triggers.iter().map(|t| t.id))
             .chain(map.deposits.iter().map(|d| d.id))
             .chain(map.animals.iter().map(|a| a.id))
@@ -538,7 +538,7 @@ fn all_release_maps() {
         assert!(map.logic.next_unique_id > largest_id, "{rel}");
         tight_next_id += usize::from(map.logic.next_unique_id == largest_id + 1);
 
-        // T19
+        // FMT-S2M T19
         for &start in &map.info.start_positions {
             assert!(has(&map, start, state::FOR_BUILDING), "{rel}: {start:?}");
         }
@@ -621,4 +621,108 @@ fn every_release_map_is_written_back_byte_for_byte() {
         assert_eq!(written.len(), plain.len(), "{rel}");
         assert!(written == plain, "{rel}: the written bytes differ");
     }
+}
+
+/// GFX-WATER-5.2: the second info value of the map header selects the
+/// water style; every one of the 34 release maps has 0, the `Default` style.
+// spec: GFX-WATER-5.2, FMT-S2M-2.7
+#[test]
+fn every_release_map_selects_the_default_water_style() {
+    let Some(dir) = game_dir() else { return };
+    let mut maps = Vec::new();
+    for folder in ["tutorialMaps", "campaignMaps", "freeGameMaps"] {
+        let path = dir.root().join("data/maps").join(folder);
+        for entry in std::fs::read_dir(&path).unwrap_or_else(|e| panic!("{folder}: {e}")) {
+            let path = entry.expect("an entry").path();
+            if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("s2m"))
+            {
+                maps.push(path);
+            }
+        }
+    }
+    assert_eq!(maps.len(), 34);
+    for path in maps {
+        let name = path.display().to_string();
+        let wrapped = std::fs::read(&path).expect("the map");
+        let plain = rc00::decode(&name, &wrapped).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let info = s2m::parse_info(&plain).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(info.info_values[1], 0, "{name}");
+    }
+}
+
+/// FMT-S2M-0.1: the 34 maps are 20 free-game maps, 10 campaign maps and 4
+/// tutorial maps. In each: no territory (4.6), nothing explored in any of
+/// the 8 player layers (4.7), the two closing words of the resources 0
+/// (5.6), every object id unique and below the next id (1.5), and a UUID of
+/// its own (2.8).
+// spec: FMT-S2M-0.1, FMT-S2M-1.5, FMT-S2M-2.8, FMT-S2M-4.6, FMT-S2M-4.7, FMT-S2M-5.6
+#[test]
+fn every_release_map_starts_empty_with_unique_ids() {
+    let Some(maps) = release_maps() else { return };
+    let folder = |f: &str| maps.iter().filter(|m| m.contains(f)).count();
+    assert_eq!(
+        (
+            folder("freeGameMaps"),
+            folder("campaignMaps"),
+            folder("tutorialMaps")
+        ),
+        (20, 10, 4)
+    );
+    let mut uuids = std::collections::BTreeSet::new();
+    for rel in &maps {
+        let file = read_game_file(rel).unwrap();
+        let map = s2m::load(rel, &file).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let cells = map.info.width as usize * map.info.height as usize;
+        assert_eq!(map.territory.len(), cells, "{rel}");
+        assert!(map.territory.iter().all(|&o| o == -1), "{rel}: territory");
+        assert_eq!(map.exploration.len(), 8, "{rel}");
+        for layer in &map.exploration {
+            assert_eq!(layer.len(), cells, "{rel}");
+            assert!(layer.iter().all(|&e| e == 0), "{rel}: exploration");
+        }
+        assert_eq!(map.resources_trailer, [0, 0], "{rel}");
+        let lists = &map.doodads;
+        let ids: Vec<u64> = (map.triggers.iter().map(|t| t.id))
+            .chain(map.deposits.iter().map(|d| d.id))
+            .chain(map.animals.iter().map(|a| a.id))
+            .chain(
+                (lists.non_blocking.iter())
+                    .chain(&lists.unknown)
+                    .chain(&lists.blocking)
+                    .map(|d| d.id),
+            )
+            .collect();
+        let unique: std::collections::BTreeSet<u64> = ids.iter().copied().collect();
+        assert_eq!(unique.len(), ids.len(), "{rel}: ids unique");
+        assert!(
+            ids.iter().all(|&id| id < map.logic.next_unique_id),
+            "{rel}: below the next id"
+        );
+        assert!(uuids.insert(map.info.uuid), "{rel}: its own UUID");
+    }
+}
+
+/// The simulation takes a map's stored state layer as it is, without working
+/// out any bit again: a Blocked bit stored on a ForBuilding field (6337 such
+/// fields in the release maps) stays, though the terrain alone would not give
+/// it.
+// spec: ECO-PLACE-1.6, ECO-PLACE-1.1
+#[test]
+fn the_stored_state_layer_is_kept_on_load() {
+    let Some(maps) = release_maps() else { return };
+    let mut blocked_building = 0;
+    for rel in &maps {
+        let file = read_game_file(rel).unwrap();
+        let map = s2m::load(rel, &file).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let terrain = map.terrain();
+        assert!(terrain.states == map.states, "{rel}");
+        blocked_building += terrain
+            .states
+            .iter()
+            .filter(|&&s| s & state::FOR_BUILDING != 0 && s & state::BLOCKED != 0)
+            .count();
+    }
+    assert_eq!(blocked_building, 6337);
 }

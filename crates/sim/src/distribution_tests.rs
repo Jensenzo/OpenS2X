@@ -310,6 +310,35 @@ fn reset_clears_accumulators() {
     assert_eq!(w.distribution(P0)[0][0].weight(), 0.5);
 }
 
+// A reset brings back every default weight and zero accumulators, after
+// both the weights and the accumulators have moved.
+// spec: ECO-DIST-2.2
+#[test]
+fn reset_restores_the_whole_table() {
+    let mut w = grain_world();
+    let fresh = w.distribution(P0)[0].clone();
+    picks(&mut w, 0, GRAIN, 5);
+    apply_all(
+        &mut w,
+        vec![Command::DistributionWeight {
+            player: P0,
+            table: 0,
+            entry: 1,
+            thousandths: 900,
+        }],
+    );
+    assert_ne!(w.distribution(P0)[0], fresh);
+    apply_all(
+        &mut w,
+        vec![Command::DistributionReset {
+            player: P0,
+            table: 0,
+        }],
+    );
+    assert_eq!(w.distribution(P0)[0], fresh);
+    assert!(fresh.iter().all(|e| e.accumulator() == 0.0));
+}
+
 // ECO-DIST T8: fish and bread are served from the one food table.
 // spec: ECO-DIST-2.1, ECO-DIST-2.3 (ECO-DIST T8)
 #[test]
@@ -379,6 +408,8 @@ fn a_priority_move_changes_the_ranks_between() {
         [w.rank(P0, SWORD), w.rank(P0, BEER), w.rank(P0, IRON)],
         [4, 1, 2]
     );
+    // Only the ranks between the two places move: below and above stay.
+    assert_eq!([w.rank(P0, COIN), w.rank(P0, COAL)], [0, 6]);
 }
 
 // ECO-DIST T24 (3.3a): the orders of a finished warehouse-type building
@@ -793,6 +824,99 @@ fn flag_commands() {
 }
 
 /// Three consumers of wood with an open order each, connected to the HQ.
+// Toggling flips the one flag and leaves the other, so a second toggle of
+// the same flag undoes the first.
+// spec: ECO-DIST-1.3
+#[test]
+fn a_toggle_flips_one_flag_only() {
+    let mut w = game(&[(HELPER, 26)]);
+    let mut toggle = |stop| {
+        apply_all(
+            &mut w,
+            vec![Command::WarehouseToggle {
+                player: P0,
+                at: HQ,
+                good: PLANK,
+                stop,
+            }],
+        );
+        let f = w.warehouse(HQ).unwrap().flags_of(PLANK);
+        (f.stop, f.out)
+    };
+    assert_eq!(
+        [toggle(true), toggle(true), toggle(false), toggle(false)],
+        [(true, false), (false, false), (false, true), (false, false)]
+    );
+}
+
+// A warehouse command is refused for another player's warehouse and for a
+// building of one's own that is no warehouse.
+// spec: ECO-DIST-1.3
+#[test]
+fn warehouse_commands_need_ones_own_warehouse() {
+    let mut w = game(&[(HELPER, 26)]);
+    place_at(&mut w, MILL, (14, 10));
+    assert_eq!(
+        w.warehouse_cycle(PlayerId(1), HQ, PLANK),
+        Err(Rejection::NoBuilding)
+    );
+    assert_eq!(
+        w.warehouse_toggle(PlayerId(1), HQ, PLANK, true),
+        Err(Rejection::NoBuilding)
+    );
+    assert_eq!(
+        w.warehouse_cycle(P0, (14, 10), PLANK),
+        Err(Rejection::NoBuilding)
+    );
+    assert_eq!(
+        w.warehouse_all(P0, (14, 10), 1, false),
+        Err(Rejection::NoBuilding)
+    );
+    assert!(w.warehouse(HQ).unwrap().flags.is_empty());
+    assert_eq!(w.warehouse_cycle(P0, HQ, PLANK), Ok(()));
+}
+
+// A ware taken out leaves only with a helper the warehouse has or can make
+// from every good of the helper's cost list.
+// spec: ECO-DIST-1.7, ECO-REQ-3.3
+#[test]
+fn a_ware_goes_out_only_with_a_helper_to_carry_it() {
+    let mut w = game(&[(PLANK, 5)]);
+    w.goods.get_mut(&HELPER).unwrap().costs = vec![(AXE, 1), (SHOVEL, 1)];
+    apply_all(
+        &mut w,
+        vec![Command::WarehouseSet {
+            player: P0,
+            at: HQ,
+            good: PLANK,
+            stop: false,
+            on: true,
+        }],
+    );
+    let try_out = |w: &mut World, stock: &[(u32, u32)]| {
+        let hq = w.warehouses.get_mut(&HQ).unwrap();
+        hq.cooldown = 0;
+        for &(good, n) in stock {
+            hq.set(good, n);
+        }
+        w.take_out();
+        5 - w.warehouse(HQ).unwrap().count(PLANK)
+    };
+    // No helper and no tools; then only one of the two tools.
+    assert_eq!(try_out(&mut w, &[(HELPER, 0), (AXE, 0), (SHOVEL, 0)]), 0);
+    assert_eq!(try_out(&mut w, &[(AXE, 1)]), 0);
+    // Both tools: a helper is made from them and carries the plank.
+    assert_eq!(try_out(&mut w, &[(SHOVEL, 1)]), 1);
+    let hq = w.warehouse(HQ).unwrap();
+    assert_eq!([hq.count(AXE), hq.count(SHOVEL)], [0, 0]);
+    // A helper in stock and no tools.
+    assert_eq!(try_out(&mut w, &[(HELPER, 1)]), 2);
+    assert_eq!(w.warehouse(HQ).unwrap().count(HELPER), 0);
+    // A helper whose cost list is empty cannot be made.
+    w.goods.get_mut(&HELPER).unwrap().costs.clear();
+    assert_eq!(try_out(&mut w, &[]), 2);
+}
+
 fn wood_world() -> (World, [Point; 3]) {
     let mut w = game(&[(HELPER, 26), (WOOD, 10)]);
     let at = [(14, 10), (14, 14), (6, 10)];
@@ -1046,11 +1170,18 @@ fn settler_out_goes_to_another_warehouse() {
     );
     run_to_multiple(&mut w, 7);
     assert_eq!(w.warehouse(HQ).unwrap().count(SOLDIER), 2);
-    let soldier = w
+    let (id, _) = w
         .settlers()
         .find(|(_, s)| s.profession == SOLDIER)
         .expect("one leaves");
-    match &soldier.1.job {
+    while !matches!(
+        w.settlers[id].as_ref().unwrap().job,
+        crate::SettlerJob::Home { .. }
+    ) {
+        w.step();
+        assert!(w.tick() < 300, "never on his way home");
+    }
+    match &w.settlers[id].as_ref().unwrap().job {
         crate::SettlerJob::Home { target } => assert_eq!(target.at, depot),
         job => panic!("{job:?}"),
     }
@@ -1080,15 +1211,76 @@ fn settler_taken_out_blocks_the_door() {
     assert_eq!(w.warehouse(HQ).unwrap().cooldown, 0);
     run_to_multiple(&mut w, 7);
     assert_eq!(w.warehouse(HQ).unwrap().count(WOODCUTTER), 0);
-    let woodcutter = w
+    assert_eq!(w.warehouse(HQ).unwrap().cooldown, 30);
+    let (id, _) = w
         .settlers()
         .find(|(_, s)| s.profession == WOODCUTTER)
         .expect("one leaves");
-    match &woodcutter.1.job {
+    while !matches!(
+        w.settlers[id].as_ref().unwrap().job,
+        crate::SettlerJob::Home { .. }
+    ) {
+        w.step();
+        assert!(w.tick() < 300, "never on his way home");
+    }
+    match &w.settlers[id].as_ref().unwrap().job {
         crate::SettlerJob::Home { target } => assert_eq!(target.at, depot),
         job => panic!("{job:?}"),
     }
-    assert_eq!(w.warehouse(HQ).unwrap().cooldown, 30);
+}
+
+// ECO-DIST T27 (ECO-DIST-1.7a, a soldier taken out): made on the warehouse's
+// door field in the take-out tick k, he first moves in k + 2: his first update
+// orders the donkey's walk out (the door step onto the building's field, then
+// the step to its flag, each from progress 0). On the flag he stands, and his
+// way home to the other warehouse starts from there.
+// spec: ECO-DIST-1.7a (ECO-DIST T27), ECO-WORK-3.8a, ECO-WORK-3.8b, TRN-FREE-6.4a
+#[test]
+fn a_soldier_taken_out_leaves_by_the_door() {
+    let (mut w, depot, _) = depot_world(&[(HELPER, 26), (SOLDIER, 3)]);
+    apply_all(
+        &mut w,
+        vec![Command::WarehouseSet {
+            player: P0,
+            at: HQ,
+            good: SOLDIER,
+            stop: false,
+            on: true,
+        }],
+    );
+    run_to_multiple(&mut w, 7);
+    let (id, _) = w
+        .settlers()
+        .find(|(_, s)| s.profession == SOLDIER)
+        .expect("one leaves");
+    let door = w.door_field(HQ);
+    let at = |w: &World| w.settlers[id].as_ref().unwrap().walker.clone();
+    assert_eq!((at(&w).at, at(&w).is_walking()), (door, false), "tick k");
+    w.step();
+    assert_eq!(
+        (at(&w).at, at(&w).progress()),
+        (door, 0.0),
+        "k + 1: ordered"
+    );
+    assert!(at(&w).is_walking());
+    w.step();
+    assert!(at(&w).progress() > 0.0, "k + 2: the first move");
+    let mut on_flag = None;
+    while !matches!(
+        w.settlers[id].as_ref().unwrap().job,
+        crate::SettlerJob::Home { .. }
+    ) {
+        w.step();
+        if on_flag.is_none() && at(&w).at == HQ_FLAG {
+            on_flag = Some(w.tick());
+        }
+        assert!(w.tick() < 300, "never on his way home");
+    }
+    assert!(on_flag.is_some(), "home only from the flag");
+    match &w.settlers[id].as_ref().unwrap().job {
+        crate::SettlerJob::Home { target } => assert_eq!(target.at, depot),
+        job => panic!("{job:?}"),
+    }
 }
 
 /// The inner field of the road from `a` to `b`, and makes its carrier one
@@ -1212,6 +1404,65 @@ fn the_order_of_a_lost_ware_keeps_its_stamp() {
     );
 }
 
+// ECO-REQ T52 (ECO-REQ-5.7 a): orders that lose their wares together are filed
+// open again last made first, each in the same step as its ware is released, so
+// the one made last comes first among them at the end of the open orders (it is
+// the representative the matching asks the stored cost for). The ware of the
+// order made first is the older ware here, so filing in the wares' order would
+// keep the orders in the order made.
+// spec: ECO-REQ-5.7 (ECO-REQ T52), ECO-REQ-5.4a
+#[test]
+fn lost_orders_are_filed_open_last_made_first() {
+    let mut w = game(&[(HELPER, 26)]);
+    let f = (13, 9);
+    apply_all(&mut w, vec![Command::PlaceFlag { player: P0, at: f }]);
+    connect(&mut w, HQ_FLAG, f);
+    let site = (17, 10);
+    consumer(&mut w, SMELTER, site, PLANK);
+    let fd = w.flag_of(site);
+    connect(&mut w, f, fd);
+    let inner = idle_road(&mut w, f, fd);
+    let old = w
+        .orders
+        .iter()
+        .find(|o| o.good == PLANK && o.target.at == site)
+        .copied()
+        .expect("the consumer's plank order");
+    w.orders.retain(|o| o.good != PLANK);
+    let target = w.target_of(site).expect("the consumer");
+    let first = crate::Order { stamp: 70, ..old };
+    let second = crate::Order {
+        stamp: 71,
+        made: old.made + 1,
+        ..old
+    };
+    for order in [first, second] {
+        let plank = w.new_ware_at(PLANK, f, Some(fd), Some(target));
+        w.wares[plank].as_mut().unwrap().order = Some(order);
+    }
+    while w.tick() < 100 {
+        w.step();
+    }
+    w.step_then(|_, _, _, _| {
+        vec![Command::RemoveRoad {
+            player: P0,
+            at: inner,
+        }]
+    });
+    while !w.wares().all(|(_, x)| x.good != PLANK || x.stranded) {
+        w.step();
+        assert!(w.tick() < 110, "the re-check finds no next flag");
+    }
+    w.drop_stranded_orders();
+    let again: Vec<u64> = w
+        .orders()
+        .iter()
+        .filter(|o| o.good == PLANK && o.target.at == site)
+        .map(|o| o.made)
+        .collect();
+    assert_eq!(again, [second.made, first.made]);
+}
+
 // ECO-REQ-5.7 (c), 5.1 (T41): a ware lying at F on a storage trip to the
 // depot loses its way when the road toward the depot goes (tick 103); the
 // re-check of 105 finds no next flag and the storage run of the same tick,
@@ -1323,4 +1574,103 @@ fn one_warehouse_list_for_all_players() {
         vec![PlayerId(1), P0],
         "player 1's headquarters sends first"
     );
+}
+
+// The take-out walk of ECO-DIST-1.7, step by step: `r = draw mod n` over all
+// four records; each "out" record lowers `r` by one, and the first one in
+// stock with `r < 1` sends. Wood is marked but has none, fish has a record
+// without "out", so grain goes for r = 0, 1, 2 and meat for r = 3.
+// spec: ECO-DIST-1.7
+#[test]
+fn the_draw_walks_the_marked_goods_in_id_order() {
+    let mut w = game(&[(HELPER, 200)]);
+    for (good, on) in [(WOOD, true), (GRAIN, true), (FISH, false), (MEAT, true)] {
+        let command = Command::WarehouseSet {
+            player: P0,
+            at: HQ,
+            good,
+            stop: false,
+            on,
+        };
+        apply_all(&mut w, vec![command]);
+    }
+    let mut seen = [false; 4];
+    for _ in 0..40 {
+        let hq = w.warehouses.get_mut(&HQ).unwrap();
+        hq.cooldown = 0;
+        for (good, n) in [(WOOD, 0), (GRAIN, 50), (FISH, 50), (MEAT, 50)] {
+            hq.set(good, n);
+        }
+        let r = w.rng.clone().draw() % 4;
+        seen[r as usize] = true;
+        w.take_out();
+        let hq = w.warehouse(HQ).unwrap();
+        let sent: Vec<u32> = [WOOD, GRAIN, FISH, MEAT]
+            .into_iter()
+            .filter(|&g| g != WOOD && hq.count(g) < 50)
+            .collect();
+        let expected = if r < 3 { GRAIN } else { MEAT };
+        assert_eq!(sent, [expected], "r = {r}");
+        assert_eq!(hq.count(WOOD), 0);
+    }
+    assert_eq!(seen, [true; 4], "every r was drawn");
+}
+
+// A weight is set in thousandths: 250 is 0.25, and 2 stays above the floor.
+// spec: ECO-DIST-2.2
+#[test]
+fn a_weight_is_set_in_thousandths() {
+    let mut w = grain_world();
+    for (entry, thousandths) in [(0, 250), (1, 2)] {
+        let command = Command::DistributionWeight {
+            player: P0,
+            table: 0,
+            entry,
+            thousandths,
+        };
+        apply_all(&mut w, vec![command]);
+    }
+    let table = &w.distribution(P0)[0];
+    assert_eq!(table[0].weight(), 0.25);
+    assert_eq!(table[1].weight(), 0.002);
+}
+
+// The rules' tables are listed in their order, one per scarce good.
+// spec: ECO-DIST-2.1
+#[test]
+fn the_rules_tables_are_listed_in_order() {
+    let w = game(&[(HELPER, 26)]);
+    assert_eq!(w.distribution_rules(), &tables()[..]);
+}
+
+// A warehouse that orders a good it does not accept would be sent wares it
+// then turns away, so its order waits until "stop" is lifted again: with
+// "stop" on planks its own plank order is never chosen, and once lifted it
+// is.
+// spec: ECO-DIST-1.8, ECO-DIST-3.3
+#[test]
+fn a_warehouses_own_order_waits_while_it_refuses_the_good() {
+    let (mut w, depot, _) = depot_world(&[(HELPER, 26)]);
+    w.order(depot, PLANK);
+    let group: Vec<usize> = (0..w.orders.len())
+        .filter(|&i| w.orders[i].target.at == depot)
+        .collect();
+    assert_eq!(group.len(), 1);
+    let set_stop = |w: &mut World, stop: bool| {
+        apply_all(
+            w,
+            vec![Command::WarehouseSet {
+                player: P0,
+                at: depot,
+                good: PLANK,
+                stop: true,
+                on: stop,
+            }],
+        )
+    };
+    set_stop(&mut w, true);
+    assert!(!w.warehouse_accepts(depot, PLANK));
+    assert_eq!(w.pick_order(P0, PLANK, &group), None);
+    set_stop(&mut w, false);
+    assert_eq!(w.pick_order(P0, PLANK, &group), Some(group[0]));
 }

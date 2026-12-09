@@ -180,7 +180,7 @@ char id=150 x=16 y=0 width=7 height=1 xoffset=0 yoffset=8 xadvance=9 page=0
 
     /// FMT-3.8b T7 (Q-1088 a; stand-ins list row 12): the gb `credits.txt`
     /// holds the byte 0x96 twice (in the shipped file on two lines, `cr170` and
-    /// `cr501`, not on one as T7 reads); each draws glyph 150 in a font that
+    /// `cr501`, not on one as FMT T7 reads); each draws glyph 150 in a font that
     /// has it (`light_system`), adding its advance (the fonts' extra spacing is
     /// 0, UI-MENU-1.8); in `mini` (glyphs up to 126) it draws nothing and adds
     /// no width. Skipped without `S2_GAME_DIR`.

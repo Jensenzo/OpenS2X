@@ -10,9 +10,10 @@ use std::collections::BTreeMap;
 
 /// ECO-time-units: `rm_setBurningTime`, ticks a ruin burns.
 const BURNING_TICKS: u64 = 333;
-/// The timer of a stock's donkey that has no way out yet: 1 left in his first
-/// update (MIL-CON-4.3).
-const STOCK_DONKEY: u32 = 2;
+/// The timer of a settler on a door field whose way out is ordered in his
+/// first update (a stock's donkey, MIL-CON-4.3; a settler taken out,
+/// ECO-DIST-1.7a): 1 left in that update.
+pub(crate) const STOCK_DONKEY: u32 = 2;
 /// The catapult faces direction 1 at rest (MIL-CON-5.4).
 const REST_FACING: u8 = 1;
 /// The search step fires on the update where its counter exceeds this
@@ -115,14 +116,22 @@ impl World {
             return false;
         };
         // Only soldiers still on their way in do not count; a present one
-        // is an opponent (MIL-ATK-5.1) as well.
+        // is an opponent (MIL-ATK-5.1) as well, and so is a taker walking in.
         let only_coming = m.soldiers.iter().all(|&id| {
             self.settlers
                 .get(id)
                 .and_then(|s| s.as_ref())
-                .is_some_and(|s| matches!(s.job, SettlerJob::ToMilitary { .. }))
+                .is_some_and(|s| {
+                    matches!(
+                        s.job,
+                        SettlerJob::ToMilitary {
+                            returning: false,
+                            ..
+                        }
+                    )
+                })
         });
-        // Condition 2 (T20): no opponent available, so no interceptor waiting
+        // Condition 2 (MIL-CON T20): no opponent available, so no interceptor waiting
         // outside for the target (MIL-ATK-5.1).
         only_coming && self.waiting_interceptor(target).is_none()
     }
@@ -170,14 +179,16 @@ impl World {
             }
         }
         // 4: a finished building of the same type for the attacker, which
-        // claims at once (TER-2.2).
-        let mut touched = self.put_building(settler.player, old.building_type, old.size, at, false);
+        // claims at once (TER-2.2). An upgrade under way is forgotten: the
+        // type's own size, not the larger one the upgrade blocked (MIL-CON T31).
+        let size = self.building_types[&old.building_type].size;
+        let mut touched = self.put_building(settler.player, old.building_type, size, at, false);
         self.complete(at);
-        // 4 (T23): created finished, a building of a levelled size levels its
+        // 4 (MIL-CON T23): created finished, a building of a levelled size levels its
         // six neighbours to its own field's height at once, each spread as a
         // levelling step (ECO-HQ-1.2, 4.8), as the headquarters at the start;
         // its own field keeps its height (no mean first).
-        if self.needs_levelling(at, old.size) {
+        if self.needs_levelling(at, size) {
             let height = self.terrain.height_at(at);
             for neighbour in self.terrain.neighbours(at).into_iter().flatten() {
                 touched.extend(self.set_field_height(neighbour, height));
@@ -187,11 +198,20 @@ impl World {
         self.changed(&touched);
         // 5
         self.message(settler.player, at, "Military Building conquered.");
-        // 6: the other attackers have the new building as their target.
+        // 6: the other attackers have the new building as their target. The
+        // re-link is a new attack: one of another player than the new owner
+        // gets a new fight record, whose round counter is drawn (MIL-CON T36).
         let new = self.target_of(at).expect("the new building");
-        for r in &mut self.attackers {
-            if r.target == target {
-                r.target = new;
+        for i in 0..self.attackers.len() {
+            if self.attackers[i].target != target {
+                continue;
+            }
+            self.attackers[i].target = new;
+            let other_player = self.settlers[self.attackers[i].soldier]
+                .as_ref()
+                .is_some_and(|s| s.player != settler.player);
+            if other_player {
+                self.attackers[i].counter = (u64::from(self.rng.draw()) % 2) as u32;
             }
         }
         // 2.3
@@ -233,7 +253,14 @@ impl World {
             room += 1;
         }
         if room < 0 {
-            self.attacker_goes_home(settler, number, home, health);
+            // MIL-CON-3.1a: refused, his errand ends here. Without a home
+            // building nothing else happens in this update; with no link left
+            // he is sent home in his next one (MIL-CON T37).
+            if self.linked_to_home(home, number) {
+                self.attacker_goes_home(settler, number, home, health);
+            } else {
+                self.attackers.retain(|r| r.soldier != number);
+            }
             return;
         }
         self.attackers.retain(|r| r.soldier != number);
@@ -244,7 +271,13 @@ impl World {
         // inside when it ends (`soldier_arrived`). Ours ends the walk on the
         // building's field (no separate door step: TRN-FREE-6.3, he enters
         // standing there).
-        settler.job = SettlerJob::ToMilitary { target, health };
+        // He walks in as a soldier returning to his building, who counts
+        // (MIL-CON-1.1, T35).
+        settler.job = SettlerJob::ToMilitary {
+            target,
+            health,
+            returning: true,
+        };
         settler.timer = 0;
         if settler.walker.at != target.at {
             settler.walker.walk([target.at]);
@@ -339,7 +372,7 @@ impl World {
         for (profession, number) in numbered {
             // MIL-CON-4.3: each comes out of the stock as a settler made, sent
             // home on arriving on the flag (TRN-FREE-6.4a, T = A, as the donkey
-            // of T40). A donkey (T25, T26) stands on the door field; his own
+            // of TRN-FREE T40). A donkey (MIL-CON T25, T26) stands on the door field; his own
             // next update starts his way out ([`World::stock_donkey_out`]).
             let donkey = Some(profession) == self.roles.donkey;
             let walker = walker.clone().expect("a walk out");
@@ -386,9 +419,23 @@ impl World {
     /// MIL-CON-4.3: a donkey of a fallen warehouse's stock, in his first update
     /// after it fell: the door step back to the building's field `at` and, when
     /// its flag still stands, the step to the flag, at progress 0; he is sent
-    /// home where that walk ends.
+    /// home where that walk ends. Without a door his first step is the one to
+    /// the flag's field, whether or not the flag still stands (MIL-CON T30). A settler
+    /// taken out of a warehouse that stands (ECO-DIST-1.7a) walks out of its
+    /// door the same way.
     pub(crate) fn stock_donkey_out(&self, settler: &mut Settler) {
         let door = settler.walker.at;
+        // ECO-DIST-1.7a: out of a warehouse that still stands, the walk out of
+        // its door to its flag.
+        let standing = self.warehouses.keys().copied().find(|&w| {
+            self.building_at(w)
+                .is_some_and(|b| b.owner == settler.player)
+                && self.door_field(w) == door
+        });
+        if let Some(at) = standing {
+            settler.walker = self.walker_leaving(at, vec![self.flag_of(at)]);
+            return;
+        }
         // The building is gone: its field is the one whose door offset
         // leads here, the ruin's.
         let field = self
@@ -402,7 +449,8 @@ impl World {
         };
         let flag = self.flag_of(at);
         let step = (door != at).then_some(at);
-        let flag = (self.flag_at(flag) == Some(settler.player)).then_some(flag);
+        let stands = self.flag_at(flag) == Some(settler.player);
+        let flag = (stands || step.is_none()).then_some(flag);
         settler.walker.walk(step.into_iter().chain(flag));
         settler.walker.pauses = step.filter(|_| flag.is_some()).into_iter().collect();
     }
@@ -479,7 +527,9 @@ impl World {
         while amounts.values().any(|&n| n > 0) {
             for (&good, n) in amounts.iter_mut().filter(|(_, n)| **n > 0) {
                 *n -= 1;
-                if self.wares_at(flag).len() < limit {
+                // Step 5: the flag's count of TRN-CARRY-4.1, the places
+                // kept for wares on their way included.
+                if self.flag_load(flag) < limit {
                     self.new_number();
                     self.made(Some(good), 1);
                     self.new_ware_at(good, flag, None, None);
@@ -489,9 +539,15 @@ impl World {
     }
 
     /// The ruins that have burnt out disappear, and the marks of their
-    /// fields are cleared (MIL-CON-4.1a).
-    pub(crate) fn burn_ruins(&mut self) {
+    /// fields are cleared (MIL-CON-4.1a). Those from `fresh` on were made in
+    /// this tick before its buildings' part (MIL-CON T34: land lost there, or a
+    /// player's command): this tick counts for them, so they burn one tick
+    /// less than one made later in a tick.
+    pub(crate) fn burn_ruins(&mut self, fresh: usize) {
         let now = self.tick;
+        for ruin in self.ruins.iter_mut().skip(fresh) {
+            ruin.burns_until -= 1;
+        }
         let out: Vec<(Point, BuildingSize)> = self
             .ruins
             .iter()
@@ -518,7 +574,7 @@ impl World {
     // ---- The catapult (MIL-CON-5) ----
 
     /// The nearest occupied enemy military building within the catapult's
-    /// radius that is no headquarters (MIL-CON-5.3).
+    /// radius that is no headquarters and not spared (MIL-CON-5.3).
     pub(crate) fn catapult_target(&self, at: Point, owner: PlayerId, radius: u32) -> Option<Point> {
         let mut best: Option<(u32, Point)> = None;
         for candidate in self.military_order() {
@@ -533,8 +589,9 @@ impl World {
             {
                 continue;
             }
-            // Interceptors are out and fewer than 2 are at home: spared.
-            if self.interceptors_out(candidate) > 0 && self.present_soldiers(candidate) < 2 {
+            // Under attack (some soldier, whoever's, has it as his target)
+            // and fewer than 2 at home: spared (MIL-CON T32).
+            if self.is_attack_target(candidate) && self.present_soldiers(candidate) < 2 {
                 continue;
             }
             let d = grid::distance(at, candidate);
@@ -650,7 +707,7 @@ impl World {
                 self.used(stone, 1);
             }
         }
-        // T27: exactly one new one is ordered, whatever the production switch
+        // MIL-CON T27: exactly one new one is ordered, whatever the production switch
         // and the stock limit say.
         self.order(at, stone);
     }
@@ -695,7 +752,7 @@ impl World {
         let present = self.present_ranks(target);
         // The lowest rank, the first in the list on equal rank.
         if let Some(&(id, _)) = present.iter().min_by_key(|&&(_, r)| r) {
-            // T28: he dies on the step to the flag, at progress 0 now; his own
+            // MIL-CON T28: he dies on the step to the flag, at progress 0 now; his own
             // update in this tick moves him.
             let flag = self.flag_of(target);
             if let Some(s) = self.settlers[id].as_mut() {

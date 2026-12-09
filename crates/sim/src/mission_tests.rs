@@ -51,7 +51,7 @@ fn territory_trigger_fires_at_the_five_second_evaluation() {
     assert_eq!(world.active_trigger(), None);
     run(&mut world, 1);
     assert_eq!(world.active_trigger(), Some("Region_K"));
-    // T10: not cleared while the script keeps it.
+    // CAM T10: not cleared while the script keeps it.
     run(&mut world, 3);
     assert_eq!(world.active_trigger(), Some("Region_K"));
     assert_eq!(
@@ -286,7 +286,7 @@ fn script_stock_commands() {
     assert_eq!(apply(&mut world, unknown), Err(Rejection::UnknownGood));
 }
 
-// spec: CAM-1.3
+// spec: CAM-1.3 (CAM T23a)
 #[test]
 fn created_buildings_are_finished_and_manned() {
     let mut world = alone(target::ENDLESS, Vec::new());
@@ -300,12 +300,13 @@ fn created_buildings_are_finished_and_manned() {
     let b = *world.building_at((16, 12)).unwrap();
     assert!(!b.under_construction);
     assert_eq!(world.flags().count(), 2);
+    // Three soldiers, listed from the start, not yet inside: they walk out
+    // to the flag and back first (CAM-1.3, T23a).
     let garrison = world.garrison((16, 12));
-    assert_eq!(garrison.len(), 1);
-    assert_eq!(
-        (garrison[0].rank, garrison[0].health, garrison[0].present),
-        (3, 6, true)
-    );
+    assert_eq!(garrison.len(), 3);
+    assert!(garrison
+        .iter()
+        .all(|s| (s.rank, s.health, s.present) == (3, 6, false)));
     let hut = Command::CreateBuilding {
         player: P0,
         building: HUT,
@@ -497,4 +498,154 @@ fn create_street_to_a_free_field_or_from_no_flag_builds_nothing() {
     assert_eq!(apply(&mut world, from_free), Err(Rejection::NoFlagAtStart));
     assert_eq!(world.flag_at(free), None);
     assert_eq!(world.roads().count(), 0);
+}
+
+/// A settler's number, field and step progress.
+type Placed = (u32, Point, f32);
+
+/// The settlers of `profession` on the map, by object number.
+fn made(world: &World, profession: u32) -> Vec<Placed> {
+    let mut found: Vec<Placed> = world
+        .settlers()
+        .map(|(_, s)| s)
+        .filter(|s| s.profession == profession)
+        .map(|s| (s.number, s.walker.at, s.walker.progress()))
+        .collect();
+    found.sort_by_key(|&(n, _, _)| n);
+    found
+}
+
+/// CAM T23a (CAM-1.3): `createBuildingWithSettler` puts three soldiers into a
+/// military building, one settler into any other, all on the building's own
+/// field. Each walks to the flag and back at the level rate whatever the rise:
+/// a soldier begins his step in tick 1 and moves from tick 2, stands on the
+/// flag in tick 24 and on the building's field in tick 48, garrison from 49;
+/// the other settler is one tick ahead (flag 23, field 47). A barracks with
+/// two places turns away the first made soldier on its flag in tick 24; the
+/// soldier pass releases none of them on the way and files no request.
+// spec: CAM-1.3 (CAM T23a)
+#[test]
+fn script_settlers_walk_out_to_the_flag_and_back_in() {
+    let mut world = alone(target::ENDLESS, Vec::new());
+    let (barracks, hut) = ((16, 12), (6, 14));
+    // A rise between each building and its flag: the walk ignores it.
+    for at in [barracks, hut] {
+        crate::test_support::set_height(&mut world.terrain, at, 4);
+    }
+    world.submit(Command::CreateBuilding {
+        player: P0,
+        building: BARRACKS,
+        at: barracks,
+        settler: Some(RANK[0]),
+    });
+    world.submit(Command::CreateBuilding {
+        player: P0,
+        building: HUT,
+        at: hut,
+        settler: Some(HELPER),
+    });
+    let start = world.tick();
+    let flag = world.flag_of(barracks);
+    let mut soldiers_at: Vec<(u64, Vec<Placed>)> = Vec::new();
+    let mut helper_at: Vec<(u64, Point, f32)> = Vec::new();
+    let mut requests = 0;
+    for _ in 0..50 {
+        world.step();
+        let t = world.tick() - start;
+        let walking: Vec<_> = made(&world, RANK[0])
+            .into_iter()
+            .filter(|&(_, at, _)| at == barracks || at == flag)
+            .collect();
+        soldiers_at.push((t, walking));
+        let helpers: Vec<_> = made(&world, HELPER)
+            .into_iter()
+            .filter(|&(_, at, _)| at == hut || at == world.flag_of(hut))
+            .collect();
+        if let Some(&(_, at, p)) = helpers.first() {
+            helper_at.push((t, at, p));
+        }
+        requests = requests.max(world.linked_requests(P0, world.target_of(barracks).unwrap()));
+        if t < 48 {
+            assert_eq!(world.present_soldiers(barracks), 0, "tick {t}");
+        }
+    }
+    let at = |t: u64| soldiers_at[(t - 1) as usize].1.clone();
+    // Tick 1: three soldiers on the building's field, not yet moving.
+    let first = at(1);
+    assert_eq!(first.len(), 3, "{first:?}");
+    assert!(first.iter().all(|&(_, f, p)| f == barracks && p == 0.0));
+    // Tick 2: the level rate, 0.045.
+    assert!(at(2).iter().all(|&(_, _, p)| (p - 0.045).abs() < 1e-6));
+    assert!(at(23).iter().all(|&(_, f, _)| f == barracks));
+    assert!(at(24).iter().all(|&(_, f, p)| f == flag && p == 0.0));
+    // Tick 25: the step back begun at progress 0 (the turned-away one stands).
+    assert!(at(25).iter().all(|&(_, f, p)| f == flag && p == 0.0));
+    let numbers: Vec<u32> = first.iter().map(|&(n, _, _)| n).collect();
+    let military = world.military_at(barracks).unwrap();
+    assert_eq!(military.soldiers.len(), 2, "one turned away");
+    let kept: Vec<u32> = military
+        .soldiers
+        .iter()
+        .map(|&id| world.settlers[id].as_ref().unwrap().number)
+        .collect();
+    assert_eq!(kept, numbers[1..].to_vec(), "the first made goes");
+    let back = at(48);
+    for n in &numbers[1..] {
+        assert!(
+            back.iter().any(|&(m, f, _)| m == *n && f == barracks),
+            "{back:?}"
+        );
+    }
+    assert!(at(47)
+        .iter()
+        .filter(|&&(n, _, _)| n != numbers[0])
+        .all(|&(_, f, _)| f == flag));
+    assert_eq!(world.present_soldiers(barracks), 2, "garrison from 49");
+    assert_eq!(requests, 0, "no request filed");
+    // The helper: moving in tick 1, on the flag in 23, back in 47.
+    let h = |t: u64| {
+        helper_at
+            .iter()
+            .find(|&&(u, _, _)| u == t)
+            .copied()
+            .unwrap()
+    };
+    assert!((h(1).2 - 0.045).abs() < 1e-6, "{:?}", h(1));
+    assert_eq!(h(22).1, hut);
+    assert_eq!((h(23).1, h(23).2), (world.flag_of(hut), 0.0));
+    assert_eq!(h(46).1, world.flag_of(hut));
+    assert_eq!(h(47).1, hut);
+    assert_eq!(world.building_at(hut).unwrap().workers, 1);
+}
+
+/// CAM-1.3b (T23a): starting `createStreet`'s route search takes one object
+/// number before the road's own, so it counts one number more than the same
+/// road built by the player.
+// spec: CAM-1.3b (CAM T23a)
+#[test]
+fn create_street_takes_one_number_more_than_a_players_road() {
+    let numbers_for = |command: fn(Point, Point) -> Command| {
+        let mut world = alone(target::ENDLESS, Vec::new());
+        let a = world.flags().next().expect("the headquarters' flag").0;
+        let b = (a.0 + 4, a.1);
+        assert_eq!(
+            apply(&mut world, Command::PlaceFlag { player: P0, at: b }),
+            Ok(())
+        );
+        let before = world.next_object;
+        assert_eq!(world.apply(&command(a, b)), Ok(()));
+        assert_eq!(world.roads().count(), 1);
+        world.next_object - before
+    };
+    let script = numbers_for(|from, to| Command::CreateStreet {
+        player: P0,
+        from,
+        to,
+    });
+    let player = numbers_for(|from, to| Command::BuildRoad {
+        player: P0,
+        from,
+        to,
+    });
+    assert_eq!(script, player + 1);
 }

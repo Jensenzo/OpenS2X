@@ -94,7 +94,7 @@ impl World {
         let (WareLocation::Flag(at), Some(destination)) = (w.location, w.destination) else {
             return (None, true);
         };
-        // T59, ECO-REQ T41: one lying at the flag of the building it is
+        // TRN-CARRY T59, ECO-REQ T41: one lying at the flag of the building it is
         // bound for (put down there, refused) has no next flag and no way.
         if at == destination {
             return (None, w.target.is_none());

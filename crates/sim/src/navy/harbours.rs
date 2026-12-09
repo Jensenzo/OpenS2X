@@ -34,10 +34,22 @@ impl World {
         let Some(h) = self.harbours.iter_mut().find(|h| h.at == harbour) else {
             return;
         };
-        if let Some(n) = h.needs.iter_mut().find(|n| n.good == good) {
-            n.count = n.count.saturating_sub(1);
+        let Some(i) = h.needs.iter().position(|n| n.good == good) else {
+            return;
+        };
+        h.needs[i].count = h.needs[i].count.saturating_sub(1);
+        if h.needs[i].count > 0 {
+            return;
         }
-        h.needs.retain(|n| n.count > 0);
+        // SHIP-4.4 "After the loading" (T41): the entry's end removes its
+        // supplier's transfer order; what the supplier already ordered into
+        // itself for it stays open.
+        let ended = h.needs.remove(i);
+        let supplier = ended.supplier;
+        if let Some(s) = self.harbours.iter_mut().find(|s| Some(s.at) == supplier) {
+            s.transfers
+                .retain(|t| !(t.destination == harbour && t.good == good));
+        }
     }
 
     /// SHIP-4.1 (Q-063): the harbour a request of `player` for `good` is
@@ -151,7 +163,14 @@ impl World {
         self.warehouses.entry(at).or_default();
         let (width, height) = (self.terrain.width, self.terrain.height);
         let mut docks = Vec::new();
-        for field in grid::ring(at, DOCK_RING, width, height) {
+        // SHIP T43: this walk tests the ring's start field (the last of
+        // MAP-GRID-3.2's order) first, and not again at the end.
+        let mut ring = grid::ring_positions(at, DOCK_RING);
+        ring.rotate_right(1);
+        let ring = ring
+            .into_iter()
+            .filter_map(|p| grid::inside(p, width, height));
+        for field in ring {
             let usable = self.terrain.has(field, state::WATER)
                 && !self
                     .terrain
@@ -436,7 +455,7 @@ impl World {
         // as it counts at this pass, not the order's count.
         let mut wanted: Vec<(u32, u32)> = Vec::new();
         for t in &self.harbours[h].transfers {
-            let count = self.destination_need(t.destination, t.good);
+            let count = self.transfer_wants(t);
             match wanted.iter_mut().find(|(g, _)| *g == t.good) {
                 Some((_, n)) => *n += count,
                 None => wanted.push((t.good, count)),
@@ -452,7 +471,7 @@ impl World {
             // SHIP-4.3 'what is "already on the way"': the open orders and the
             // ordered wares on their way (in a helper's hands too), SHIP-5.2's
             // count; a ware on a storage trip here does not count. SHIP-4.3
-            // 'already on the way', settlers (T31): the open requests of the
+            // 'already on the way', settlers (SHIP T31): the open requests of the
             // job plus the settlers of the job walking here; soldiers of the
             // five ranks summed. One request per missing one.
             let coming = if settler {
@@ -506,10 +525,25 @@ impl World {
             .map_or(0, |e| e.count)
     }
 
+    /// SHIP-4.3 "what an order wants", "the ship's cargo counts against it"
+    /// (SHIP T41): the destination's need now, less what ships carry of the good
+    /// for it.
+    fn transfer_wants(&self, t: &Transfer) -> u32 {
+        let cargo = self.ships.iter().flat_map(|s| &s.vessel.cargo);
+        let aboard: u32 = cargo
+            .filter(|c| c.destination == t.destination)
+            .flat_map(|c| &c.goods)
+            .filter(|g| g.0 == t.good)
+            .map(|g| g.1)
+            .sum();
+        self.destination_need(t.destination, t.good)
+            .saturating_sub(aboard)
+    }
+
     /// ECO-REQ-5.3 "a harbour as H": what the warehouse on `at` can spare of
     /// `good` for other users. A harbour: min(A, max(0, A + B - N)), A its
     /// stock, B the wares on their way to it, N the sum over its transfer
-    /// orders for the good of each destination's need now (SHIP-4.3). Any other
+    /// orders for the good of what each wants now (SHIP-4.3). Any other
     /// warehouse: its stock.
     pub(crate) fn spare_for_others(&self, at: Point, good: u32) -> u32 {
         let stock = self.warehouses.get(&at).map_or(0, |w| w.count(good));
@@ -520,7 +554,7 @@ impl World {
             .transfers
             .iter()
             .filter(|t| t.good == good)
-            .map(|t| self.destination_need(t.destination, good))
+            .map(|t| self.transfer_wants(t))
             .sum();
         // min(A, A + B - 0) is A and min(0, ...) is 0 whatever B is: the
         // search over every ware for B only when it can change the answer.
@@ -539,7 +573,13 @@ impl World {
         };
         let limit = self.ship_rules.stock_limit as usize;
         let mut loaded = false;
-        let mut served = false;
+        // Whether an order got past the ready test for the called ship.
+        let mut reached = false;
+        let seas: Vec<u32> = self.harbours[h]
+            .docks
+            .iter()
+            .map(|d| self.region_of(d.field))
+            .collect();
         for n in 0..self.harbours[h].transfers.len() {
             let Some(t) = self.harbours[h].transfers.get(n).cloned() else {
                 break;
@@ -552,6 +592,11 @@ impl World {
                 })
             });
             if shipped {
+                continue;
+            }
+            // A game saved by an older version may hold an order whose need
+            // has ended.
+            if self.destination_need(t.destination, t.good) == 0 {
                 continue;
             }
             // SHIP-4.4 corrections (T26): "ready" is at least one in stock.
@@ -568,7 +613,7 @@ impl World {
                         self.ships[ship].vessel.called = Some(at);
                     } else {
                         // A free ship lying elsewhere (at another harbour
-                        // too, T34) is sent off.
+                        // too, SHIP T34) is sent off.
                         self.call_ship(ship, at);
                     }
                     self.harbours[h].called = Some(ship);
@@ -577,10 +622,15 @@ impl World {
                 }
             }
             if let Some(ship) = self.harbours[h].called {
-                if self.docked_at(ship) == Some(at)
-                    && self.ships[ship].vessel.cargo.len() < limit
-                    && ready
-                {
+                // The order reaches the called ship when the ship is on one
+                // of this harbour's seas, the good is ready and the ship has
+                // room for another entry, wherever on that sea it is.
+                let on_our_sea = seas.contains(&self.region_of(self.ships[ship].vessel.walker.at));
+                let room = self.ships[ship].vessel.cargo.len() < limit;
+                if on_our_sea && ready && room {
+                    reached = true;
+                }
+                if self.docked_at(ship) == Some(at) && room && ready {
                     // SHIP-4.4 corrections (T26): as many as the
                     // destination's need counts now, at most the stock.
                     let need = self.destination_need(t.destination, t.good);
@@ -594,29 +644,26 @@ impl World {
                             destination: t.destination,
                             goods: vec![(t.good, count)],
                         });
-                        served = true;
                         loaded = true;
                     }
-                    // The order keeps what is not aboard yet; with no need
-                    // left it goes (its slot is reused below).
-                    let left = if need == 0 {
-                        0
-                    } else {
-                        t.count.saturating_sub(count)
-                    };
-                    self.harbours[h].transfers[n].count = left;
+                    // SHIP-4.4 "After the loading" (T41): the order stays; it
+                    // goes with the destination's need entry.
                 }
             }
         }
-        self.harbours[h].transfers.retain(|t| t.count > 0);
-        // SHIP-4.5: the ship is released to sail when it is here and
-        // something was loaded or nothing could be served.
+        // The pass releases its called ship when something was loaded or no
+        // order reached it, docked here or still sailing here (SHIP-4.4 T42,
+        // SHIP-4.5). A sailing ship keeps its route and docking place and
+        // lies idle here without a call when it arrives.
         if let Some(ship) = self.harbours[h].called {
-            if self.docked_at(ship) == Some(at) && (loaded || !served) {
+            if loaded || !reached {
                 self.harbours[h].called = None;
+                let docked = self.docked_at(ship) == Some(at);
                 let v = &mut self.ships[ship].vessel;
                 v.called = None;
-                v.state = ShipState::Idle;
+                if docked {
+                    v.state = ShipState::Idle;
+                }
             }
         }
     }

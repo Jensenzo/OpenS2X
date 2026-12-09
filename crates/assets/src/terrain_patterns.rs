@@ -206,7 +206,9 @@ mod tests {
 </terrain_static_data>"#;
 
     // GFX-PAT-1.1, 1.2: entries in file order, the first of a name wins,
-    // comments are not entries, scale defaults to 1 1.
+    // comments are not entries, scale defaults to 1 1; GFX-PAT-5.1: an entry's
+    // place in the list is its priority.
+    // spec: GFX-PAT-1.1, GFX-PAT-1.2, GFX-PAT-5.1
     #[test]
     fn parses_entries_in_order() {
         let list = TerrainPatterns::parse(SAMPLE);

@@ -73,16 +73,24 @@ impl World {
         }
     }
 
-    /// TRN-FREE-6.3 carrier (T56, Q-046): no road walk to its idle field
-    /// can start from where it stands, so its idle step ends at once and in
-    /// the same update its job looks at its road as from its idle field: a
-    /// ware waiting at one of its flags sends it on a road walk there (which
-    /// may fail the same way, and is ordered again in every update, as the
-    /// fetch's walk); with none it keeps the idle step, searched again next
-    /// update. (Its road gone, it goes home: the road's removal.)
+    /// A carrier cut off from its road: no road walk to its idle field can
+    /// start from where it stands, so its idle step ends at once and in the
+    /// same update it looks at the ware it has claimed. With one it fetches
+    /// it, by a road walk to its flag that may fail the same way and is
+    /// ordered again in every update; with none it goes home, although its
+    /// road stands. A ware waiting at its road's flags is not looked at
+    /// (TRN-FREE-6.3, TRN-FREE T56, T80).
     fn cut_off_carrier_looks(&mut self, carrier: usize, tick: Tick) {
-        if let Some((ware, from)) = self.choose_work(carrier) {
-            self.start_fetch(carrier, ware, from, tick);
+        let claimed = self.wares.iter().enumerate().find_map(|(i, w)| match w {
+            Some(w) if w.claimed_by == Some(carrier) => match w.location {
+                WareLocation::Flag(flag) => Some((i, flag)),
+                _ => None,
+            },
+            _ => None,
+        });
+        match claimed {
+            Some((ware, flag)) => self.start_fetch(carrier, ware, flag, tick),
+            None => self.cut_off_carrier_goes_home(carrier),
         }
     }
 
@@ -128,7 +136,7 @@ impl World {
         let next = self.wares[ware].as_ref().and_then(|w| w.next);
         let own = self.carriers[carrier].road;
         let owner = self.roads[own].as_ref().expect("live road").owner;
-        // T58: the walk's search counts his own road as 1.
+        // TRN-CARRY T58: the walk's search counts his own road as 1.
         let walk = next
             .filter(|&n| n != far)
             .and_then(|n| self.road_walk_by(owner, self.own_walk(own), at, n));
@@ -179,7 +187,7 @@ impl World {
         // there (its exchange undone on the way, 3.7), it cancels the step in
         // the next tick: it stands on the last field before the flag, back on
         // its point, and makes no check in that tick; the checks of the 10-tick
-        // grid follow. Unless that tick's movement completes the step (T51): it
+        // grid follow. Unless that tick's movement completes the step (TRN-CARRY T51): it
         // then waits on the flag.
         if let CarrierTask::Carry {
             to,
@@ -367,14 +375,17 @@ impl World {
         let walker = &self.carriers[carrier].walker;
         if walker.ended_short() {
             // TRN-FREE-6.3: its idle step orders the walk to the idle field
-            // again, a new road walk from where it stands, in every check; with
-            // none possible it stays (what the job then does is not traced).
+            // again, a new road walk from where it stands, in every check.
             let to = walker.road_to.expect("a road walk");
             let own = self.carriers[carrier].road;
             let owner = self.roads[own].as_ref().map(|r| r.owner);
             let route = owner.and_then(|owner| self.road_walk_to_field(owner, own, now.at, to));
             if route.is_some() {
                 self.carriers[carrier].walker.reroute(route);
+            } else if !now.came_to_stop && !now.arrived {
+                // TRN-FREE T76: in the first check after the walk ended no road walk
+                // starts: the idle step ends and the job looks on.
+                self.cut_off_carrier_looks(carrier, now.tick);
             }
         } else if now.standing && !walker.is_walking() {
             if stand {
@@ -401,8 +412,20 @@ impl World {
                     return;
                 }
                 self.route_carrier(carrier, now.idle);
+            } else if let Some((ware, from)) = self
+                .roads
+                .get(self.carriers[carrier].road)
+                .and_then(Option::as_ref)
+                .is_some_and(|r| r.path.contains(&now.at))
+                .then(|| self.choose_work(carrier))
+                .flatten()
+            {
+                // TRN-CARRY-2.2 (T72): standing off the idle field on a field
+                // of his road, he looks for work there first.
+                self.carriers[carrier].task = CarrierTask::Idle;
+                self.start_fetch(carrier, ware, from, now.tick);
             } else if let Some(walk) = self.walk_to_idle_field(carrier, now.at) {
-                // T24: over the roads to its road and on to the idle field as
+                // TRN-CARRY T24: over the roads to its road and on to the idle field as
                 // one walk (the excess carries on at its road's flag), ordered
                 // here at progress 0.
                 self.carriers[carrier].walker.walk(walk);
@@ -427,7 +450,7 @@ impl World {
         if !back {
             // TRN-CARRY-3.3a: the tick the walk in ends is spent standing, and
             // the next too but in a building with a door offset (on its door
-            // field; T27). TRN-CARRY-3.3: with the building gone meanwhile the
+            // field; TRN-CARRY T27). TRN-CARRY-3.3: with the building gone meanwhile the
             // next tick is the hand-over tick, the walk out ordered in it: one
             // standing tick.
             let door = self
@@ -444,7 +467,7 @@ impl World {
                 waits: !door && !gone,
             };
         } else if self.carriers[carrier].ware.is_some() {
-            // T60: back with the ware the removed building did not take (its
+            // TRN-CARRY T60: back with the ware the removed building did not take (its
             // place taken now, as a granted one). TRN-CARRY-3.3a: he stands in
             // A as after any delivery; from A + 1 he puts it down as at the end
             // of a carrying walk (`Out` with a ware in hand, then `Stop`).
@@ -474,7 +497,7 @@ impl World {
             let w = self.wares[ware].take().expect("live ware");
             self.hand_over(target.expect("a target"), w.good, w.order);
         } else if let Some(w) = self.wares[ware].as_mut() {
-            // T60: the building went while he walked in: the hand-over finds no
+            // TRN-CARRY T60: the building went while he walked in: the hand-over finds no
             // order, nothing is delivered and the ware stays in his hands,
             // bound for nothing; he brings it back out and puts it down at the
             // flag.
@@ -575,38 +598,28 @@ impl World {
                 ends: now.tick + Tick::from(self.settings.drop_ticks),
                 second: false,
             };
-        } else if now.standing && !self.carriers[carrier].walker.is_walking() && !now.arrived {
-            // TRN-ROAD-4.2: his walk ended short of the ware's flag (on a
-            // split's new flag): he stood there in the arrival tick. T36: now
-            // the ware's next flag is computed again, over the roads and
-            // carriers as they are; is it the flag he stands on, the walk on at
-            // progress 0; else his claim ends and he walks to his half's idle
-            // field (as T31).
-            let next = self.wares[ware]
-                .as_ref()
-                .filter(|_| now.on_end())
-                .and_then(|w| {
-                    let owner = self.flag_at(flag)?;
-                    Some(self.next_flag(owner, flag, w.destination?))
-                });
-            if let (Some(next), Some(w)) = (next, self.wares[ware].as_mut()) {
-                w.next = next;
-                w.recheck = 0;
-            }
-            if next.is_none_or(|n| n == Some(now.at)) {
+        } else if now.standing && !self.carriers[carrier].walker.is_walking() {
+            let on_road = self
+                .roads
+                .get(self.carriers[carrier].road)
+                .and_then(Option::as_ref)
+                .is_some_and(|r| r.path.contains(&now.at));
+            if !on_road {
+                // TRN-FREE-6.3 carrier (T56): cut off from his road, the walk
+                // to the ware is ordered again in every update.
                 self.route_carrier(carrier, flag);
-            } else {
-                if let Some(w) = self.wares[ware].as_mut() {
-                    if w.claimed_by == Some(carrier) {
-                        w.claimed_by = None;
-                    }
-                }
-                self.carriers[carrier].task = CarrierTask::Arrive {
-                    flag: now.idle,
-                    stand: false,
-                };
-                self.route_carrier(carrier, now.idle);
+                return;
             }
+            // TRN-ROAD-4.2 (T38): his walk ended short of the ware's flag (on
+            // a split's new flag): his claim ends in the arrival tick. From
+            // the next he looks for work as any carrier off his idle field
+            // (TRN-CARRY-2.2), with the next flags the wares hold then.
+            if let Some(w) = self.wares[ware].as_mut() {
+                if w.claimed_by == Some(carrier) {
+                    w.claimed_by = None;
+                }
+            }
+            self.carriers[carrier].task = CarrierTask::Idle;
         }
     }
 
@@ -662,6 +675,15 @@ impl World {
     fn carrier_carries(&mut self, carrier: usize, now: JobTick, to: Point, entry: Entry) {
         let arrived = now.standing && now.at == to && !self.carriers[carrier].walker.is_walking();
         if arrived {
+            // TRN-ROAD T39b: the exchange ware kept over a split is free in
+            // the tick he arrives at the new flag.
+            if let Some(other) = self.carriers[carrier].split_claim.take() {
+                if let Some(w) = self.wares[other].as_mut() {
+                    if w.claimed_by == Some(carrier) {
+                        w.claimed_by = None;
+                    }
+                }
+            }
             self.carrier_at_far_flag(carrier, now, to, entry);
             return;
         }
@@ -711,8 +733,10 @@ impl World {
             }
             Entry::Open { stop: false } => {
                 // No answer yet at the flag (an exchange that fell through):
-                // ask every tick (TRN-CARRY-3.3).
-                self.entry_check(carrier, to);
+                // from the tick after the arrival, every tick (TRN-CARRY-3.7).
+                if !now.arrived {
+                    self.check_on_flag(carrier, now, to);
+                }
             }
             Entry::Building => {
                 let ware = self.carriers[carrier].ware.expect("a carried ware");
@@ -801,7 +825,7 @@ impl World {
         // begins: a ware ready for the way back is claimed now and taken in the
         // same two actions.
         let bid = exchange.is_none();
-        // T57: an exchange ware whose claim went in the arrival tick counts as
+        // TRN-CARRY T57: an exchange ware whose claim went in the arrival tick counts as
         // none: it looks again the same way.
         let exchange = exchange.filter(|&x| self.claimed_at(x, carrier, flag));
         let road = self.carriers[carrier].road;
@@ -810,14 +834,13 @@ impl World {
             self.wares[other].as_mut()?.claimed_by = Some(carrier);
             Some(other)
         });
-        self.carriers[carrier].task = if exchange.is_none() && !bid {
-            // None ready either: as after a cancelled exchange (3.3), its entry
-            // is asked again (not measured).
-            CarrierTask::Carry {
-                to: flag,
-                entry: Entry::Open { stop: false },
-            }
-        } else {
+        if exchange.is_none() && !bid {
+            // None ready either: the put-down begins with the whole entry
+            // check, made now and in every tick until it says yes (3.7).
+            self.check_on_flag(carrier, now, flag);
+            return;
+        }
+        self.carriers[carrier].task = {
             // TRN-CARRY-3.3a: the drop-time action from the tick after the
             // arrival.
             CarrierTask::PutDown {
@@ -827,6 +850,40 @@ impl World {
                 exchange,
                 bid,
             }
+        };
+    }
+
+    /// TRN-CARRY-3.7, 3.3a: a carrier standing on the flag `flag` with neither
+    /// a place kept nor an exchange ware makes the entry check of 3.2 in every
+    /// tick; a no keeps it asking in the next tick (the 10-tick grid is only
+    /// for one refused while walking), a yes starts the put-down's two actions
+    /// in this tick.
+    fn check_on_flag(&mut self, carrier: usize, now: JobTick, flag: Point) {
+        if !self.entry_check(carrier, flag) {
+            self.carriers[carrier].task = CarrierTask::Carry {
+                to: flag,
+                entry: Entry::Open { stop: false },
+            };
+            return;
+        }
+        let (exchange, bid) = match self.carriers[carrier].task {
+            CarrierTask::Carry {
+                entry: Entry::Exchange(x),
+                ..
+            } => (Some(x), false),
+            CarrierTask::Carry {
+                entry: Entry::Reserved,
+                ..
+            } => (None, true),
+            // Into the building at the flag: as on arriving with that entry.
+            _ => return,
+        };
+        self.carriers[carrier].task = CarrierTask::PutDown {
+            at: flag,
+            ends: now.tick + Tick::from(self.settings.drop_ticks),
+            second: false,
+            exchange,
+            bid,
         };
     }
 
@@ -888,7 +945,7 @@ impl World {
         } else {
             // 3., 4.
             let w = self.wares[ware].as_ref().expect("live ware");
-            let (good, mut score) = (w.good, w.wait_score);
+            let (good, mut score, destination) = (w.good, w.wait_score, w.destination.is_some());
             // TRN-CARRY-5.4: the flag after `to`, from the ware's memory, asked
             // only by the last-place test (the ware would take `to`'s last
             // place); at a full flag or with more places free it asks and
@@ -899,7 +956,7 @@ impl World {
             } else {
                 None
             };
-            let admitted = self.flag_bid_next(to, good, next, &mut score);
+            let admitted = self.flag_bid_next(to, good, (destination, next), &mut score);
             self.wares[ware].as_mut().expect("live ware").wait_score = score;
             // TRN-CARRY-2.4a: admitted, it joins the flag's list now.
             if admitted {
@@ -921,7 +978,7 @@ impl World {
 
     /// A carry walk to the flag `to` started again from where the carrier
     /// stands, with the road it now holds at cost 1 (TRN-FREE-6.1): from a
-    /// flag, or from a road's field by T43 (TRN-CARRY-3.5a, 3.6a).
+    /// flag, or from a road's field by TRN-FREE T43 (TRN-CARRY-3.5a, 3.6a).
     pub(crate) fn carry_walk_again(
         &self,
         carrier: usize,
@@ -957,8 +1014,11 @@ impl World {
         // is still claimed by him and lies at the flag.
         let take = exchange.filter(|&other| self.claimed_at(other, carrier, flag));
         // TRN-CARRY-4.3: a reserved place is used now, the exchange claimed at
-        // the put-down's start too.
-        if exchange.is_none() || bid {
+        // the put-down's start too. One cleared into a building before his
+        // road was split had none, and his ware joins the flag's list now
+        // (TRN-ROAD-4.2, T39a).
+        let placeless = self.carriers[carrier].placeless;
+        if (exchange.is_none() || bid) && !placeless {
             self.unreserve(flag);
         }
         match exchange {
@@ -979,7 +1039,7 @@ impl World {
         // his road counts him as free (L, not 3L).
         let w = self.wares[ware].as_mut().expect("live ware");
         w.wait_score = 0;
-        // T59: put down at the flag of the building it is bound for (that
+        // TRN-CARRY T59: put down at the flag of the building it is bound for (that
         // building no longer taking it), it keeps that destination, with
         // no next flag (ECO-REQ-5.7 a, c).
         if w.destination == Some(flag) && w.target.is_none() {
@@ -994,7 +1054,7 @@ impl World {
         w.claimed_by = None;
         // TRN-CARRY-2.4a: an exchange ware entered without a bid and joins
         // the list now; an admitted one joined when its place was granted.
-        if exchange.is_some() && !bid {
+        if (exchange.is_some() && !bid) || placeless {
             let key = self.take_join();
             self.wares[ware].as_mut().expect("live ware").joined = key;
         }

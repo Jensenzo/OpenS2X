@@ -552,6 +552,45 @@ mod tests {
         s
     }
 
+    // SND-7.3: the five volumes, master, music, UI, sound and ambient, are
+    // fields 11 to 15: the five floats right after the map states (field
+    // 10), read back in that order.
+    // spec: SND-7.3, SET-2
+    #[test]
+    fn the_volumes_are_fields_11_to_15() {
+        let mut s = Settings::default();
+        s.user.volumes = [0.125, 0.25, 0.375, 0.5, 0.625];
+        let bytes = write(&s);
+        let floats: Vec<u8> = s
+            .user
+            .volumes
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let at = bytes
+            .windows(floats.len())
+            .position(|w| w == floats.as_slice())
+            .expect("the volumes");
+        assert_eq!(
+            &bytes[at - 4..at],
+            &0u32.to_le_bytes(),
+            "after no map state"
+        );
+        let mut one_map = s.clone();
+        one_map.user.maps.push(MapState {
+            name: "m".into(),
+            completed: true,
+            acknowledged: 1,
+        });
+        let bytes = write(&one_map);
+        let after = bytes
+            .windows(floats.len())
+            .position(|w| w == floats.as_slice())
+            .expect("the volumes");
+        assert!(after > at, "after the map states");
+        assert_eq!(parse(&bytes).unwrap().user.volumes, s.user.volumes);
+    }
+
     // spec: SET-1.3 (SET T1)
     #[test]
     fn layout_and_round_trip() {

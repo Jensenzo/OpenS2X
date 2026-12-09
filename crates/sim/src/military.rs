@@ -281,7 +281,11 @@ impl World {
                     // MIL-ATK-2.3: an attacker out stays listed, not present.
                     SettlerJob::ToMilitary { health, .. }
                     | SettlerJob::Defend { health, .. }
-                    | SettlerJob::Attack { health, .. } => (health, false),
+                    | SettlerJob::Attack { health, .. }
+                    | SettlerJob::Placed {
+                        health: Some(health),
+                        ..
+                    } => (health, false),
                     _ => return None,
                 };
                 Some(SoldierView {
@@ -398,7 +402,8 @@ impl World {
         };
         m.cooldown = m.cooldown.saturating_sub(1);
         let building = *self.building_at(at).expect("a building");
-        if self.is_headquarters_type(&building) {
+        let headquarters = self.is_headquarters_type(&building);
+        if headquarters {
             self.update_headquarters_soldiers(at);
         } else {
             self.coin_check(at, building.serial);
@@ -465,7 +470,7 @@ impl World {
             }
             return;
         }
-        // T13: "no open order" is the building's own order list empty, whatever
+        // MIL-PROM T13: "no open order" is the building's own order list empty, whatever
         // the good; a served order stays on it until its ware is delivered
         // (ECO-REQ-5.3f), so no coin is ordered while one is on its way.
         if self.any_order_filed_for(at) {
@@ -531,7 +536,7 @@ impl World {
     /// MIL-SOL-6.2: one soldier of `rank` leaves the stock at the door and
     /// is linked to the headquarters, only while the warehouse's door is
     /// free (its send cooldown, ECO-REQ-3.7, at 0); coming out starts the
-    /// 30-tick cooldown (T20).
+    /// 30-tick cooldown (MIL-SOL T20).
     fn bring_out_soldier(&mut self, at: Point, rank: usize) {
         let Some(good) = self.military_rules.soldiers[rank] else {
             return;
@@ -636,7 +641,9 @@ impl World {
         // coming) until his object goes.
         if linked && settler.walker.at != target.at {
             self.linked_home.insert(settler.number, target);
-            self.plan_home_excluding(settler, None);
+            // TRN-FREE-6.5 (h), T75: home by the steps of 6.4a from the tick
+            // his walk ended.
+            self.start_leaving(settler);
             return;
         }
         if linked {
@@ -834,6 +841,7 @@ impl World {
             job: SettlerJob::ToMilitary {
                 target,
                 health: self.military_rules.max_health[rank],
+                returning: false,
             },
             // MIL-SOL-4.7a: it stands in its creation tick.
             timer: SOLDIER_FIRST_STAND,
@@ -906,7 +914,6 @@ impl World {
         self.military_timers = timers;
         // MIL-ATK-6.3: the duels, after the settlers' updates.
         self.fight_rounds();
-        self.burn_ruins();
     }
 
     /// Every warehouse makes privates from helper, sword, shield and beer
@@ -963,37 +970,100 @@ impl World {
         !(team(a) != -1 && team(a) == team(b))
     }
 
-    /// MIL-SOL-3.1
+    /// MIL-SOL-3.1: every military building's enemy distance, in the 11-tick
+    /// pass, the only place that sets it. The player's list holds a military
+    /// building from its placement as a site (MIL-SOL T24b), so the pass
+    /// covers the sites too; a building finished between two passes takes its
+    /// site's value ([`World::take_site_distance`]).
     fn update_enemy_distances(&mut self) {
-        let order = self.military_order();
-        // The occupied military buildings: (field, owner).
-        let occupied: Vec<(Point, PlayerId)> = order
-            .iter()
-            .filter(|&&at| self.military[&at].applied)
-            .filter(|&&at| {
+        let occupied = self.occupied_military();
+        for at in self.military_order() {
+            self.set_enemy_distance(at, &occupied);
+        }
+        let sites: Vec<Point> = self
+            .sites
+            .keys()
+            .copied()
+            .filter(|&at| self.is_military_site(at))
+            .collect();
+        for at in sites {
+            let owner = self.building_at(at).expect("a site's building").owner;
+            let distance = self.distance_to_enemy(owner, at, &occupied);
+            self.sites.get_mut(&at).expect("a site").enemy_distance = distance;
+        }
+    }
+
+    /// A site of a military type that is not an upgrade (an upgraded
+    /// building keeps its own record).
+    fn is_military_site(&self, at: Point) -> bool {
+        let Some(building) = self.building_at(at) else {
+            return false;
+        };
+        let kind = &self.building_types[&building.building_type];
+        (kind.territory_range > 0 || kind.explore_radius > 0)
+            && !kind.warehouse
+            && !self.military.contains_key(&at)
+    }
+
+    /// MIL-SOL-3.1 (T24a, T24b): a building finished between two passes keeps
+    /// the value of the last pass over its site, and with it the started
+    /// accumulator (MIL-PROM-3.3), until the next pass.
+    pub(crate) fn take_site_distance(&mut self, at: Point, distance: i32) {
+        if distance < 0 {
+            return;
+        }
+        if let Some(m) = self.military.get_mut(&at) {
+            if m.enemy_distance < 0 {
+                m.accumulator = 0.0f32.bits();
+                m.enemy_distance = distance;
+            }
+        }
+    }
+
+    /// The occupied military buildings that claim land, with their owners: the
+    /// buildings an enemy distance is measured to (MIL-SOL-3.1).
+    fn occupied_military(&self) -> Vec<(Point, PlayerId)> {
+        self.military_order()
+            .into_iter()
+            .filter(|at| self.military[at].applied)
+            .filter(|&at| {
                 let b = self.building_at(at).expect("a building");
                 self.building_types[&b.building_type].territory_range > 0
             })
-            .map(|&at| (at, self.building_at(at).expect("a building").owner))
-            .collect();
-        for at in order {
-            let building = *self.building_at(at).expect("a building");
-            if self.is_headquarters_type(&building) {
-                continue;
-            }
-            let distance = occupied
-                .iter()
-                .filter(|&&(_, owner)| self.are_enemies(building.owner, owner))
-                .map(|&(field, _)| grid::distance(at, field) as i32)
-                .min()
-                .unwrap_or(NO_ENEMY);
-            let m = self.military.get_mut(&at).expect("military");
-            if m.enemy_distance < 0 {
-                // MIL-PROM-3.3: the first update starts the accumulator.
-                m.accumulator = 0.0f32.bits();
-            }
-            m.enemy_distance = distance;
+            .map(|at| (at, self.building_at(at).expect("a building").owner))
+            .collect()
+    }
+
+    /// MIL-SOL-3.1: the building's distance to the nearest enemy building of
+    /// `occupied`; the headquarters keeps none.
+    fn set_enemy_distance(&mut self, at: Point, occupied: &[(Point, PlayerId)]) {
+        let building = *self.building_at(at).expect("a building");
+        if self.is_headquarters_type(&building) {
+            return;
         }
+        let distance = self.distance_to_enemy(building.owner, at, occupied);
+        let m = self.military.get_mut(&at).expect("military");
+        if m.enemy_distance < 0 {
+            // MIL-PROM-3.3: the first update starts the accumulator.
+            m.accumulator = 0.0f32.bits();
+        }
+        m.enemy_distance = distance;
+    }
+
+    /// MIL-SOL-3.1: the distance from `at` to the nearest building of
+    /// `occupied` whose owner is an enemy of `player`; 1000 if there is none.
+    fn distance_to_enemy(
+        &self,
+        player: PlayerId,
+        at: Point,
+        occupied: &[(Point, PlayerId)],
+    ) -> i32 {
+        occupied
+            .iter()
+            .filter(|&&(_, owner)| self.are_enemies(player, owner))
+            .map(|&(field, _)| grid::distance(at, field) as i32)
+            .min()
+            .unwrap_or(NO_ENEMY)
     }
 
     /// Soldiers a building wants (MIL-SOL-3.2).
@@ -1075,7 +1145,9 @@ impl World {
                                 return Some((id, Away::GoingHome));
                             }
                             match s.job {
-                                SettlerJob::Garrison { .. } => None,
+                                // CAM-1.3: a script's soldier on his walk out
+                                // and back is neither let go nor replaced.
+                                SettlerJob::Garrison { .. } | SettlerJob::Placed { .. } => None,
                                 SettlerJob::ToMilitary { .. } => Some((id, Away::Coming)),
                                 _ => Some((id, Away::Errand)),
                             }
@@ -1122,7 +1194,7 @@ impl World {
     }
 
     /// MIL-PROM-3.3: which coin order of `group` (order indices of one
-    /// network, in list order) is served. T14: every order whose building
+    /// network, in list order) is served. MIL-PROM T14: every order whose building
     /// can use coins raises that building's accumulator, so a building with
     /// k open orders rises k times; an order is the best so far when its
     /// building's value after its raise is strictly higher than the best

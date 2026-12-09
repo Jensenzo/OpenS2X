@@ -18,7 +18,17 @@ use self::sound::{
     Channels, Held, Music, MusicCommand, MusicSource, SoundBank, SoundRequest, Start, Voice,
     Volumes,
 };
+use crate::extend::{self, MusicSlot};
+use crate::files;
+use crate::game::{self, Viewer};
+use crate::menus::campaign::{EndScreen, MissionUi};
+use crate::menus::menu::{MenuState, Screen};
+use crate::render::view3d::{MapCamera3d, Movers, View3d};
+use crate::render::world3d;
 use crate::render::world3d::Heights;
+use crate::standin::{self, Kind};
+use crate::ui::render::UiEvents;
+use crate::world::scene3d;
 use crate::world::scene3d::MoverId;
 
 /// Sounds asked for this frame.
@@ -57,25 +67,22 @@ struct Playing {
 
 /// Where a mover is drawn now, in the game's frame (SND-2.4).
 fn mover_at(
-    movers: Option<&crate::render::view3d::Movers>,
+    movers: Option<&Movers>,
     transforms: &Query<&Transform>,
     id: MoverId,
 ) -> Option<[f32; 3]> {
     let state = movers?.states.get(&id)?;
     let t = transforms.get(state.entity).ok()?;
-    Some(crate::render::world3d::from_bevy(t.translation.to_array()))
+    Some(world3d::from_bevy(t.translation.to_array()))
 }
 
 /// SND-8.1, SND-8.3a: the listener point and its right the pan is measured
 /// from (the right from the camera's view direction); none in the 2D view,
 /// where sounds play in the middle.
-fn pan_view(
-    view: &crate::render::view3d::View3d,
-    camera: Option<&Transform>,
-) -> Option<([f32; 3], [f32; 3])> {
+fn pan_view(view: &View3d, camera: Option<&Transform>) -> Option<([f32; 3], [f32; 3])> {
     let camera = camera.filter(|_| view.active)?;
     let ear = view.ear?;
-    let forward = crate::render::world3d::from_bevy(camera.forward().to_array());
+    let forward = world3d::from_bevy(camera.forward().to_array());
     Some((ear, sound::listener_right(forward)?))
 }
 
@@ -138,14 +145,14 @@ impl AudioState {
 /// A sound file's bytes as the decoder reads them (`None`: not found).
 fn read_sound(root: Option<&std::path::Path>, file: &str) -> Option<Arc<[u8]>> {
     let data = root.and_then(|root| {
-        let path = crate::extend::find(root, file).ok()?;
+        let path = extend::find(root, file).ok()?;
         // IMA ADPCM files become PCM, which the decoder reads.
-        crate::files::read(&path)
+        files::read(&path)
             .ok()
             .map(|d| Arc::from(s2_assets::wav::playable(&d)))
     });
     if data.is_none() {
-        crate::standin::note(crate::standin::Kind::Sound, file, "not found");
+        standin::note(Kind::Sound, file, "not found");
     }
     data
 }
@@ -209,12 +216,12 @@ pub(crate) fn collapses(before: &HashSet<(Point, u32)>, now: &HashSet<(Point, u3
 /// whether the player fights.
 #[expect(clippy::too_many_lines)]
 pub fn world_events(
-    viewer: Res<crate::game::Viewer>,
-    view: Res<crate::render::view3d::View3d>,
-    camera: Single<&Transform, With<crate::render::view3d::MapCamera3d>>,
+    viewer: Res<Viewer>,
+    view: Res<View3d>,
+    camera: Single<&Transform, With<MapCamera3d>>,
     mut state: ResMut<AudioState>,
     mut queue: ResMut<SoundQueue>,
-    mut ui: ResMut<crate::ui::render::UiEvents>,
+    mut ui: ResMut<UiEvents>,
 ) {
     for name in ui.sounds.drain(..) {
         queue.0.push(SoundRequest::Gui(name.to_owned()));
@@ -226,18 +233,14 @@ pub fn world_events(
     let frame = world.terrain().frame();
     let at = |p: Point| -> [f32; 3] {
         let [x, z] = frame.field_xz(p.0, p.1);
-        [
-            x,
-            crate::render::world3d::ground_height(world.terrain(), x, z),
-            z,
-        ]
+        [x, world3d::ground_height(world.terrain(), x, z), z]
     };
     // GFX-ANIM-3.6: footsteps of every visible settler and carrier: the
     // visibility counter per frame, the step accumulator per logic tick.
     // SND-8.6: the gate measures from the camera's eye; while it follows a
     // settler that is the follow camera's eye (GFX-VIEW-3.7), which trails
     // him.
-    let eye = crate::render::world3d::from_bevy(camera.translation.to_array());
+    let eye = world3d::from_bevy(camera.translation.to_array());
     let near = |p: [f32; 3]| !view.active || sound::step_near(eye, p);
     let ticks = match state.step_tick {
         Some(t) if world.tick() >= t => world.tick() - t,
@@ -302,7 +305,7 @@ pub fn world_events(
     let felling: HashSet<Point> = world
         .fellings()
         .into_iter()
-        .filter(|&(_, b)| world.tick() >= crate::world::scene3d::fall_start(b))
+        .filter(|&(_, b)| world.tick() >= scene3d::fall_start(b))
         .map(|(f, _)| f)
         .collect();
     let buildings: HashSet<(Point, u32)> = world
@@ -363,7 +366,7 @@ fn fighting(world: &s2_sim::World) -> bool {
     let mine = |id: usize| {
         world
             .settlers()
-            .any(|(i, s)| i == id && s.player == crate::game::PLAYER)
+            .any(|(i, s)| i == id && s.player == game::PLAYER)
     };
     world
         .duels()
@@ -373,7 +376,7 @@ fn fighting(world: &s2_sim::World) -> bool {
 
 /// SND-8.1: the listener, set by the 3D camera each frame; the 2D view
 /// listens at its centre.
-fn listener(view: &crate::render::view3d::View3d) -> [f32; 3] {
+fn listener(view: &View3d) -> [f32; 3] {
     match view.ear.filter(|_| view.active) {
         Some(ear) => ear,
         None => [view.rig.target[0], view.rig.target[1], view.rig.target[2]],
@@ -420,20 +423,36 @@ fn distance_to(ear: [f32; 3], at: [f32; 3]) -> f32 {
     (0..3).map(|k| (at[k] - ear[k]).powi(2)).sum::<f32>().sqrt()
 }
 
+/// Where the player hears from, for one update: the listener, the camera's
+/// ear and right for panning (none in the 2D view), and the sliders.
+struct Hearing {
+    ear: [f32; 3],
+    panning: Option<([f32; 3], [f32; 3])>,
+    volumes: Volumes,
+}
+
+impl Hearing {
+    /// A positioned sound's pan; the middle, 128, in the 2D view (SND-8.3a).
+    fn pan_at(&self, at: [f32; 3]) -> u8 {
+        self.panning
+            .map_or(128, |(ear, right)| sound::pan(ear, right, at))
+    }
+}
+
 /// Play the requested sounds, the music and the ambient emitters.
-#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments)]
 pub fn play(
     time: Res<Time>,
-    viewer: Res<crate::game::Viewer>,
-    view: Res<crate::render::view3d::View3d>,
-    menu: Res<crate::menus::menu::MenuState>,
-    mission: Res<crate::menus::campaign::MissionUi>,
+    viewer: Res<Viewer>,
+    view: Res<View3d>,
+    menu: Res<MenuState>,
+    mission: Res<MissionUi>,
     mut state: ResMut<AudioState>,
     mut queue: ResMut<SoundQueue>,
-    mut slots: MessageWriter<crate::extend::MusicSlot>,
+    mut slots: MessageWriter<MusicSlot>,
     mut stats: Option<ResMut<SoundStats>>,
-    movers: Option<Res<crate::render::view3d::Movers>>,
-    cameras: Query<&Transform, With<crate::render::view3d::MapCamera3d>>,
+    movers: Option<Res<Movers>>,
+    cameras: Query<&Transform, With<MapCamera3d>>,
     transforms: Query<&Transform>,
     mut out: output::Out,
 ) {
@@ -447,40 +466,115 @@ pub fn play(
     let Some(bank) = state.bank.clone() else {
         return;
     };
-    let volumes = Volumes::from_settings(menu.settings.volumes);
-    let ear = listener(&view);
-    let panning = pan_view(&view, cameras.single().ok());
-    // SND-8.3a: a positioned sound's pan (the middle, 128, in the 2D view).
-    let pan_at = |at: [f32; 3]| panning.map_or(128, |(ear, right)| sound::pan(ear, right, at));
+    let hearing = Hearing {
+        ear: listener(&view),
+        panning: pan_view(&view, cameras.single().ok()),
+        volumes: Volumes::from_settings(menu.settings.volumes),
+    };
     // SND-2.6: finished channels are released at the next audio update.
     state.channels.retain(|held| out.alive(held.handle.entity));
-    // SND-2.4: a sound fired for a moving object is where the object is
-    // now. SND-8.3, SND-7.1: a playing sound's level and pan follow the
-    // listener, its place and the sliders.
+    follow_playing(
+        &mut state,
+        &hearing,
+        movers.as_deref(),
+        &transforms,
+        &mut out,
+    );
+    start_requested(
+        &mut state,
+        &bank,
+        requests,
+        &hearing,
+        stats.as_deref_mut(),
+        &mut out,
+    );
+    if let Some(stats) = stats.as_mut() {
+        let loops = state.ambients.len() + usize::from(state.music_entity.is_some());
+        stats.most_at_once = stats.most_at_once.max(out.playing().saturating_sub(loops));
+    }
+    // SND-3: the music.
+    let ended = state.music_entity.is_some_and(|e| !out.alive(e));
+    let (command, source) = music_command(
+        &mut state,
+        &bank,
+        &viewer,
+        &menu,
+        &mission,
+        time.elapsed_secs_f64(),
+        ended,
+    );
+    // A project's music (`docs/extending.md`): what the player switched to.
+    if let Some(slot) = command
+        .as_ref()
+        .and_then(|c| sound::music_slot(source, c, |f| sound::tribe_of(&bank, f)))
+    {
+        slots.write(slot);
+    }
+    // SND-7.1: the music stream plays at the music volume; the master is
+    // the library's effects master. Silent when a project plays the music.
+    let music_volume = sound::music_volume(extend::music_external(), hearing.volumes.music);
+    play_music(&mut state, command, music_volume, &mut out);
+    let emitters = ambient_emitters(&bank, &viewer, &menu);
+    update_ambients(
+        &mut state,
+        &bank,
+        &hearing,
+        &emitters,
+        time.delta_secs(),
+        &mut out,
+    );
+}
+
+/// A sound fired for a moving object is where the object is now (SND-2.4);
+/// a playing sound's level and pan follow the listener, its place and the
+/// sliders (SND-8.3, SND-7.1).
+fn follow_playing(
+    state: &mut AudioState,
+    hearing: &Hearing,
+    movers: Option<&Movers>,
+    transforms: &Query<&Transform>,
+    out: &mut output::Out,
+) {
     for held in state.channels.held_mut() {
         let Some((at, voice)) = held.handle.fired else {
             continue;
         };
         let at = match (at, held.handle.source) {
             (Some(last), Some(id)) => {
-                let now = sound::position_now(last, mover_at(movers.as_deref(), &transforms, id));
+                let now = sound::position_now(last, mover_at(movers, transforms, id));
                 held.handle.fired = Some((Some(now), voice));
                 Some(now)
             }
             _ => at,
         };
-        let pan_now = at.filter(|_| held.handle.pan.is_some()).map(pan_at);
+        let pan_now = at
+            .filter(|_| held.handle.pan.is_some())
+            .map(|at| hearing.pan_at(at));
         if let (Some(p), Some(gains)) = (pan_now, &held.handle.pan) {
             gains.set(sound::pan_gains(p));
         }
-        let distance = at.map(|at| distance_to(ear, at));
-        held.level = voice.present_level(volumes, distance, pan_now);
-        let volume = voice.volume(volumes, distance);
+        let distance = at.map(|at| distance_to(hearing.ear, at));
+        held.level = voice.present_level(hearing.volumes, distance, pan_now);
+        let volume = voice.volume(hearing.volumes, distance);
         if volume != held.handle.sent {
             held.handle.sent = volume;
             out.set_volume(held.handle.entity, volume);
         }
     }
+}
+
+/// Start the sounds requested since the last update, each on a free
+/// channel or the one it may cut; a sound with neither is lost, with no
+/// retry (SND-2.6b).
+fn start_requested(
+    state: &mut AudioState,
+    bank: &SoundBank,
+    requests: Vec<SoundRequest>,
+    hearing: &Hearing,
+    mut stats: Option<&mut SoundStats>,
+    out: &mut output::Out,
+) {
+    let (ear, volumes) = (hearing.ear, hearing.volumes);
     for r in requests {
         let (def, at, source) = match &r {
             SoundRequest::Gui(name) => match bank.get(name) {
@@ -497,8 +591,6 @@ pub fn play(
             }
         };
         let distance = at.map(|at| distance_to(ear, at));
-        // SND-2.6b: a free channel, or the one this sound may cut, or none:
-        // then it is lost, with no retry.
         let start = state.channels.choose(def.priority);
         if matches!(start, Start::Refused) {
             if let Some(stats) = stats.as_mut() {
@@ -526,7 +618,7 @@ pub fn play(
         };
         let volume = def.voice().volume(volumes, distance);
         // SND-8.3a: a positioned sound pans; a GUI sound plays in the middle.
-        let pan_now = at.map(pan_at);
+        let pan_now = at.map(|at| hearing.pan_at(at));
         let pan = pan_now.map(|p| Arc::new(sound::PanGains::new(sound::pan_gains(p))));
         if let Some(entity) = out.play(&file, bytes, volume, false, pan.clone()) {
             state.channels.hold(
@@ -549,79 +641,70 @@ pub fn play(
             }
         }
     }
-    if let Some(stats) = stats.as_mut() {
-        let loops = state.ambients.len() + usize::from(state.music_entity.is_some());
-        stats.most_at_once = stats.most_at_once.max(out.playing().saturating_sub(loops));
-    }
-    // SND-3: the music.
-    let ended = state.music_entity.is_some_and(|e| !out.alive(e));
-    // SND-2.2, CAM-3.6: the end dialog's jingle and the book's briefing
-    // music, over the game's playlist.
+}
+
+/// What the music does this update, and where it comes from: the intro's
+/// own sound, the credits' track, the end dialog's jingle or the book's
+/// briefing music over the game's playlist (SND-2.2, CAM-3.6), the game's
+/// playlist, else the menu's track.
+fn music_command(
+    state: &mut AudioState,
+    bank: &SoundBank,
+    viewer: &Viewer,
+    menu: &MenuState,
+    mission: &MissionUi,
+    now: f64,
+    ended: bool,
+) -> (Option<MusicCommand>, MusicSource) {
     let interface = sound::interface_music(
-        mission
-            .end
-            .map(|e| matches!(e, crate::menus::campaign::EndScreen::Victory(_))),
+        mission.end.map(|e| matches!(e, EndScreen::Victory(_))),
         mission.book.is_some(),
     );
-    let (command, source) = match menu.screen {
+    let first_file = |name: &str| bank.get(name).and_then(|d| d.files.first().cloned());
+    match menu.screen {
         // UI-MENU-0.1: the intro brings its own sound.
-        crate::menus::menu::Screen::Intro => (None, MusicSource::Menu),
-        crate::menus::menu::Screen::Credits => (
-            bank.get(sound::MUSIC_CREDITS)
-                .and_then(|d| d.files.first().cloned())
-                .and_then(|f| state.music.menu(&f)),
+        Screen::Intro => (None, MusicSource::Menu),
+        Screen::Credits => (
+            first_file(sound::MUSIC_CREDITS).and_then(|f| state.music.menu(&f)),
             MusicSource::Credits,
         ),
-        crate::menus::menu::Screen::None | crate::menus::menu::Screen::GameMenu
-            if interface.is_some() =>
-        {
+        Screen::None | Screen::GameMenu if interface.is_some() => {
             let (name, looping) = interface.expect("checked");
             (
-                bank.get(name)
-                    .and_then(|d| d.files.first().cloned())
-                    .and_then(|f| state.music.slot(&f, looping)),
+                first_file(name).and_then(|f| state.music.slot(&f, looping)),
                 MusicSource::Interface(name),
             )
         }
-        crate::menus::menu::Screen::None | crate::menus::menu::Screen::GameMenu
-            if viewer.world.is_some() && menu.in_game =>
-        {
+        Screen::None | Screen::GameMenu if viewer.world.is_some() && menu.in_game => {
             let world = viewer.world.as_ref().expect("checked");
             let tribes: Vec<u8> = (0..8u8)
                 .map(s2_sim::PlayerId)
                 .filter(|&p| world.is_player(p))
                 .map(|p| world.tribe(p))
                 .collect();
-            let list = sound::playlist(&bank, &tribes);
-            let battle = bank
-                .get(sound::MUSIC_BATTLE)
-                .and_then(|d| d.files.first().cloned());
-            let command = state.music.game(
-                time.elapsed_secs_f64(),
-                fighting(world),
-                ended,
-                &list,
-                battle.as_deref(),
-            );
+            let list = sound::playlist(bank, &tribes);
+            let battle = first_file(sound::MUSIC_BATTLE);
+            let command = state
+                .music
+                .game(now, fighting(world), ended, &list, battle.as_deref());
             (command, MusicSource::Game)
         }
         _ => (
-            bank.get(sound::MUSIC_MAIN)
-                .and_then(|d| d.files.first().cloned())
-                .and_then(|f| state.music.menu(&f)),
+            first_file(sound::MUSIC_MAIN).and_then(|f| state.music.menu(&f)),
             MusicSource::Menu,
         ),
-    };
-    // A project's music (`docs/extending.md`): what the player switched to.
-    if let Some(slot) = command
-        .as_ref()
-        .and_then(|c| sound::music_slot(source, c, |f| sound::tribe_of(&bank, f)))
-    {
-        slots.write(slot);
     }
-    // SND-7.1: the music stream plays at the music volume; the master is
-    // the library's effects master. Silent when a project plays the music.
-    let music_volume = sound::music_volume(crate::extend::music_external(), volumes.music);
+}
+
+/// Carry out the music's command: start a track (at once if read before,
+/// else once read off the frame), stop, or follow the music slider; then
+/// start a track whose bytes have come.
+fn play_music(
+    state: &mut AudioState,
+    command: Option<MusicCommand>,
+    music_volume: f32,
+    out: &mut output::Out,
+) {
     match command {
         Some(MusicCommand::Play { file, looping }) => {
             if let Some(e) = state.music_entity.take() {
@@ -633,12 +716,10 @@ pub fn play(
             state.music_read = None;
             match state.files.get(&file).cloned() {
                 Some(Some(bytes)) => {
-                    state.music_entity = start_set_aside(
-                        &mut state.channels,
-                        &mut out,
-                        sound::MUSIC_PRIORITY,
-                        |out| out.play(&file, bytes, music_volume, looping, None),
-                    );
+                    state.music_entity =
+                        start_set_aside(&mut state.channels, out, sound::MUSIC_PRIORITY, |out| {
+                            out.play(&file, bytes, music_volume, looping, None)
+                        });
                 }
                 Some(None) => {}
                 None => {
@@ -664,39 +745,53 @@ pub fn play(
         let read = state.music_read.take().expect("checked");
         state.files.insert(read.file.clone(), bytes.clone());
         if let Some(bytes) = bytes {
-            state.music_entity = start_set_aside(
-                &mut state.channels,
-                &mut out,
-                sound::MUSIC_PRIORITY,
-                |out| out.play(&read.file, bytes, music_volume, read.looping, None),
-            );
-        }
-    }
-    // SND-7.4: the four nearest emitters of different sounds play, looping,
-    // their levels by distance and height moving at most 255 a second of
-    // real time; a dropped one fades out and stops.
-    let mut emitters = Vec::new();
-    if menu.screen == crate::menus::menu::Screen::None {
-        if let (Some(map), Some(world)) = (&viewer.map, &viewer.world) {
-            let frame = world.terrain().frame();
-            for a in &map.ambients {
-                let Some(def) = bank.by_id(a.sound_id) else {
-                    continue;
-                };
-                let [x, z] = frame.field_xz(a.field.x, a.field.y);
-                let y = crate::render::world3d::ground_height(world.terrain(), x, z);
-                emitters.push(sound::Emitter {
-                    sound: a.sound_id,
-                    at: [x, y, z],
-                    volume: (def.volume * 255.0).round(),
-                    distance: def.distance_2d,
+            state.music_entity =
+                start_set_aside(&mut state.channels, out, sound::MUSIC_PRIORITY, |out| {
+                    out.play(&read.file, bytes, music_volume, read.looping, None)
                 });
-            }
         }
     }
-    let changes = state
-        .ambient_player
-        .update(ear, &emitters, time.delta_secs());
+}
+
+/// The map's ambient emitters, on the ground at their fields; none outside
+/// the game's own screen.
+fn ambient_emitters(bank: &SoundBank, viewer: &Viewer, menu: &MenuState) -> Vec<sound::Emitter> {
+    let mut emitters = Vec::new();
+    if menu.screen != Screen::None {
+        return emitters;
+    }
+    let (Some(map), Some(world)) = (&viewer.map, &viewer.world) else {
+        return emitters;
+    };
+    let frame = world.terrain().frame();
+    for a in &map.ambients {
+        let Some(def) = bank.by_id(a.sound_id) else {
+            continue;
+        };
+        let [x, z] = frame.field_xz(a.field.x, a.field.y);
+        let y = world3d::ground_height(world.terrain(), x, z);
+        emitters.push(sound::Emitter {
+            sound: a.sound_id,
+            at: [x, y, z],
+            volume: (def.volume * 255.0).round(),
+            distance: def.distance_2d,
+        });
+    }
+    emitters
+}
+
+/// The four nearest emitters of different sounds play, looping, their
+/// levels by distance and height moving at most 255 a second of real time;
+/// a dropped one fades out and stops (SND-7.4).
+fn update_ambients(
+    state: &mut AudioState,
+    bank: &SoundBank,
+    hearing: &Hearing,
+    emitters: &[sound::Emitter],
+    delta: f32,
+    out: &mut output::Out,
+) {
+    let changes = state.ambient_player.update(hearing.ear, emitters, delta);
     for id in changes.stop {
         if let Some(e) = state.ambients.remove(&id) {
             state.channels.retain(|held| held.handle.entity != e);
@@ -709,7 +804,7 @@ pub fn play(
             .and_then(|def| Some((def.priority, def.files.first()?.clone())));
         let started = file.and_then(|(priority, file)| {
             let bytes = state.bytes(&file)?;
-            start_set_aside(&mut state.channels, &mut out, priority, |out| {
+            start_set_aside(&mut state.channels, out, priority, |out| {
                 out.play(&file, bytes, 0.0, true, None)
             })
         });
@@ -721,7 +816,7 @@ pub fn play(
             None => state.ambient_player.refused(id),
         }
     }
-    let master = volumes.master;
+    let master = hearing.volumes.master;
     for p in &state.ambient_player.playing {
         if let Some(&e) = state.ambients.get(&p.sound) {
             out.set_volume(e, sound::Ambients::volume(p) * master);
@@ -985,10 +1080,9 @@ mod tests {
             .collect()
     }
 
-    // Play test 50 (GFX-OBJ-8.7 (4), SND-2.2): a finished building the
-    // player tears down gives the collapse sound once, at its field, over
-    // the whole collapse and the ruin's 333 ticks; another building
-    // standing on gives none.
+    // A finished building the player tears down gives the collapse sound
+    // once, at its field, over the whole collapse and the ruin's 333 ticks;
+    // another building standing on gives none (GFX-OBJ-8.7 (4), SND-2.2).
     // spec: GFX-OBJ-8.7, SND-2.2
     #[test]
     fn a_tear_down_plays_the_collapse_sound_once() {
@@ -1041,5 +1135,35 @@ mod tests {
         let now: HashSet<(Point, u32)> = [((3, 3), 9), ((5, 5), 2)].into();
         assert_eq!(collapses(&before, &now), [(7, 7)]);
         assert!(collapses(&now, &now).is_empty());
+    }
+
+    /// SND-1.2: a sound with three files picks each with the same chance:
+    /// over 3000 plays every file comes about 1000 times. The pick draws
+    /// from the sound side's own generator, never the simulation's.
+    // spec: SND-1.2
+    #[test]
+    fn a_sound_with_three_files_picks_each_a_third_of_the_time() {
+        let def = sound::SoundDef {
+            name: "variants".into(),
+            files: vec!["a.wav".into(), "b.wav".into(), "c.wav".into()],
+            kind: s2_rules::model::SoundType::Effect,
+            looping: false,
+            volume: 1.0,
+            priority: 0,
+            min_distance: sound::DEFAULT_MIN_DISTANCE,
+            distance_2d: sound::AMBIENT_DISTANCE,
+            tribe: None,
+            percussion: false,
+        };
+        let mut state = AudioState::default();
+        let mut counts = HashMap::new();
+        for _ in 0..3000 {
+            let file = sound::pick_file(&def, state.next_random()).expect("a file");
+            *counts.entry(file.to_owned()).or_insert(0) += 1;
+        }
+        assert_eq!(counts.len(), 3);
+        for (file, n) in counts {
+            assert!((900..=1100).contains(&n), "{file}: {n}");
+        }
     }
 }

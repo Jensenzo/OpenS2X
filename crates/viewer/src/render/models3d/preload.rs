@@ -14,7 +14,10 @@
 //! [`ModelLibrary::loads`] after [`Preloaded::loads_before`], and the long
 //! play names it beside a slow frame (`--bench-log`).
 
-use super::*;
+use super::{building_entry, deposit_model, file_key, ModelLibrary, DEFAULT_SCALE, TRIBE_NAMES};
+use crate::world::scene3d::Lookup;
+use bevy::prelude::*;
+use s2_assets::model_tables::ModelTables;
 
 /// What [`preload_game`] read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -29,22 +32,24 @@ pub struct Preloaded {
 /// A model as the view asks for it: file, skeleton file, units per metre.
 type ModelKey = (String, Option<String>, f32);
 
-/// The models (and building clips) a game of `tribes` can show, as the
-/// view asks for them (the same file, skeleton and scale, so the view finds
-/// them loaded): GFX-OBJ-1.1a a building's model and its levels of detail,
-/// GFX-OBJ-2.6a its site model, GFX-OBJ-8.7 (5) its ruin, GFX-OBJ-1.6a its
-/// production animal, TOOL-1.2 its door and Working clips; GFX-OBJ-5.2 the
-/// wares and tools carried and stacked; the settlers of the tribes, the
-/// donkey, the animals, the tribes' ships (GFX-ANIM-7.1); the deposits
-/// (trees, stones, the wheat field) and every doodad type of the rules, the
-/// fallen soldier's skeleton among them (TRN-CARRY-7.1).
+/// The models and building clips a game of `tribes` can show, asked for as the
+/// view asks for them so that it finds them loaded.
 #[expect(clippy::too_many_lines)]
 pub(crate) fn game_models(
     tables: &ModelTables,
-    lookup: &crate::world::scene3d::Lookup,
+    lookup: &Lookup,
     elements: &dyn Fn(&str) -> Option<String>,
     tribes: &[u8],
 ) -> (Vec<ModelKey>, Vec<ModelKey>, Vec<(String, ModelKey)>) {
+    // The models (and building clips) a game of `tribes` can show, as the
+    // view asks for them (the same file, skeleton and scale, so the view finds
+    // them loaded): GFX-OBJ-1.1a a building's model and its levels of detail,
+    // GFX-OBJ-2.6a its site model, GFX-OBJ-8.7 (5) its ruin, GFX-OBJ-1.6a its
+    // production animal, TOOL-1.2 its door and Working clips; GFX-OBJ-5.2 the
+    // wares and tools carried and stacked; the settlers of the tribes, the
+    // donkey, the animals, the tribes' ships (GFX-ANIM-7.1); the deposits
+    // (trees, stones, the wheat field) and every doodad type of the rules, the
+    // fallen soldier's skeleton among them (TRN-CARRY-7.1).
     let mut models: Vec<ModelKey> = Vec::new();
     let mut lods: Vec<ModelKey> = Vec::new();
     // (clip file, the model whose skeleton it is bound to)
@@ -171,7 +176,7 @@ pub(crate) fn game_models(
 /// library then counts every later read as a first use during play.
 pub fn preload_game(
     library: &mut ModelLibrary,
-    lookup: &crate::world::scene3d::Lookup,
+    lookup: &Lookup,
     tribes: &[u8],
     meshes: &mut Assets<Mesh>,
     images: &mut Assets<Image>,
@@ -209,6 +214,8 @@ pub fn preload_game(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+    use std::path::PathBuf;
 
     /// 0.12.2's long play stalled 107 ms when its game showed the first well's
     /// site. After a Roman game's preload every building type's house, site
@@ -226,7 +233,7 @@ mod tests {
         let game = s2_assets::GameDir::new(&dir).expect("game dir");
         let (rules, _) = s2_rules::load(&game).expect("rules");
         let mut library = ModelLibrary::new(Some(&dir), HashMap::new());
-        let lookup = crate::world::scene3d::Lookup::new(&rules, &library.tables);
+        let lookup = Lookup::new(&rules, &library.tables);
         let mut meshes = Assets::<Mesh>::default();
         let mut images = Assets::<Image>::default();
         let started = std::time::Instant::now();

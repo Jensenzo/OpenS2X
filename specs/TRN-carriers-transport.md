@@ -778,7 +778,13 @@ ticks each. Roads and flags as in `TRN-roads-flags.md`.
   is chosen from that field (TRN-FREE-6.4) and its first walk starts at progress 0;
   the walk advances from A + 3. A carrier standing when it notices the removal (tick R)
   stands through R + 2 and starts its walk at progress 0 in R + 3 (the same three steps
-  with R + 1 in the place of A). The way home is a road walk over the player's roads as
+  with R + 1 in the place of A). **A carrier held on his road counts as standing (2026-12-07,
+  E-trn-089: the catapult recording and an experiment build; high for the measured case):** one
+  who stands on an inner field of his road with steps left, held there (waiting before a flag
+  with no room for his ware, TRN-CARRY-3), is not walking when the road goes. He does not take
+  up the held step, not even in R, when the road no longer holds him: he stands through R + 2 on
+  that field and chooses his way home in R + 3 by 7.1b (the field is an inner field of the
+  removed road). Test T74. The way home is a road walk over the player's roads as
   they now are, the new roads without carriers included. A carrier keeps one trace row
   throughout. Confidence: high for the walking case (two releases measured, the step's
   end and the ticks A .. A + 3 in both; E-sim-007);
@@ -977,6 +983,7 @@ one tick off (confidence medium), totals within 2 ticks.
 | T71 | 5.2 (the float32 sum; E-trn-076): E-trace-041 (Paradise Island), player 4's road (110, 51), (110, 50), (110, 49), (111, 49), three steps of height class 2 | its L; the matching of counter 17 721 (ECO-REQ-5.3 a) for the gold mine 473351 (flag (118, 52)): the free flesh 475598 at (110, 48), the castle's flag (116, 42) with stored cost 71 (asked at 17 332) | L = 7 (not 8); the road's carrier is busy, 3L = 21; the free ware costs 69, not more than 71: it gets the mine as its destination in 17 721. With L = 8 it costs 72 and stays with the castle. Experiment build: Paradise 17 750 / 20 750 / 20 473 -> 22 660 / 22 980 / 22 751 |
 | T72 | 2.2 (E-trn-079): E-trace-041 (Paradise Island), player 4's road 477805 "111,57 112,57 113,56 113,55 114,54 114,53 115,53" is split at (114, 54) while its carrier 477835 walks to its idle field; he arrives on (114, 54) in counter 22 656, ware 477786 lies at (115, 53) ready for his half | his next walk | in 22 657 the walk to fetch it, (114, 54) -> (114, 53), at progress 0 (recorded as fetching; no look on the new idle field (114, 53)) |
 | T73 | 4.2 (a destination without a route; E-trn-080): E-trace-038 (catapult game), carrier 21905 waits at (35, 37) with ware 34940 before the flag (36, 37), which counts 5 wares; the road to (44, 38) falls in counter 36 099: the five, and 34940, have no route and no next flag | his checks every 10 ticks | 36 105 refused (wait score 532 -> 539), 36 115 the bid (the five have the next flag (32, 39) again), 36 125 admitted, walking at progress 0. Taking the place freely bids in 36 105 and walks from 36 115 |
+| T74 | 7.1a, 7.1b (a held carrier; E-trn-089): the catapult game (MP_6P_the_others, players 1 to 5 Hard; E-trace-038), player 4's carrier 37173 of the road (48, 21) - (49, 21) - (50, 22), held on (49, 21) with a ware for the flag (48, 21), which has no room; the road goes in counter 42 879, with most of player 4's roads around it; he notices in 42 880 (R) | his way home | standing on (49, 21) through R + 2; in R + 3 (counter 42 883) 7.1b's tries: nothing from the field itself, then a warehouse whose network flag nearest to him is (57, 21): a free walk east at progress 0 (its draws in that tick: 44 in all, recorded), moving from trace tick 42 885: (199 080, 84 000) at 42 890, (200 880, 84 000) at 42 900 (recorded). Taking up the held step west to the flag (48, 21) gives 42 draws and the walk west: the generator first differs at trace tick 42 884; with the rule the catapult pair's generator equals to 46 080 |
 
 ## Evidence
 
@@ -1038,6 +1045,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trn-076, E-trace-041 | code reading, recording, experiment build | (session 2026-12-04 points): the road's length and the pathfinder's; the wares, streets and flags tables at 17 329 .. 17 729; road lengths in E-trace-050 .. 052's heap pictures (586 roads equal, none on the edge) | 5.2 (T71) |
 | E-trn-079, E-trace-041 | code reading, recording, experiment build | (session 2026-12-04 points): the carrier's idle step (the test of its field against the road's fields before the search); carrier 477835 at 22 649 .. 22 709 | 2.2 (T72) |
 | E-trn-080, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the flag's full test; the wares and settlers tables, ware 34940 and carrier 21905 at 36 089 .. 36 129 | 4.2 (T73) |
+| E-trn-089, E-trace-038 | recording and experiment build | (session 2026-12-07 points6): carrier 37173's rows 42 860 .. 42 910, the streets table at 42 869 / 42 889, the generator at 42 884 | 7.1a held carrier (T74) |
 
 ## Open questions
 

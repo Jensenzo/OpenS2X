@@ -16,6 +16,9 @@ pub(super) struct Roads {
     pub carriers: Vec<[Option<usize>; 2]>,
     /// The field of its road each carrier was saved on.
     pub standing: BTreeMap<usize, Point>,
+    /// The ticks left of the put-down of each carrier saved putting his ware
+    /// down on the flag he stands on (FMT-SAV-6.17a a).
+    pub putting: BTreeMap<usize, u32>,
 }
 
 impl World {
@@ -25,6 +28,7 @@ impl World {
             numbers: vec![None; saved.roads.len()],
             carriers: vec![[None; 2]; saved.roads.len()],
             standing: BTreeMap::new(),
+            putting: BTreeMap::new(),
         };
         for (r, road) in saved.roads.iter().enumerate() {
             if !self.road_fits(road) {
@@ -86,6 +90,9 @@ impl World {
             made.carriers[r][which] = Some(c);
             if let Some(at) = road.standing[which].filter(|f| road.path.contains(f)) {
                 made.standing.insert(c, at);
+            }
+            if let Some(left) = road.putting_down[which] {
+                made.putting.insert(c, left);
             }
             if donkey {
                 report.donkeys += 1;

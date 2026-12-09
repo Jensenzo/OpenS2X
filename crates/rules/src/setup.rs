@@ -127,6 +127,25 @@ pub fn game_setup(map: &Map, rules: &RuleSet, start_resources: u8) -> GameSetup 
             .filter(|c| !c.is_water)
             .flat_map(|c| c.positions.iter().map(|p| (p.x, p.y)))
             .collect(),
+        // TRN-CARRY-7.1, GFX-OBJ-1.4a: every doodad of the three lists on its
+        // sample, with its type's delete-by-street switch (on unless a
+        // script turns it off).
+        map_doodads: [
+            &map.doodads.non_blocking,
+            &map.doodads.unknown,
+            &map.doodads.blocking,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|d| s2_sim::MapDoodad {
+            sample: (d.position.x, d.position.y),
+            by_street: rules
+                .doodads
+                .get(d.type_id)
+                .and_then(|t| t.delete_by_street)
+                .unwrap_or(true),
+        })
+        .collect(),
         // FMT-S2M-5.4: each animal on the field it is on.
         animals: map
             .animals
@@ -154,6 +173,8 @@ pub fn game_setup(map: &Map, rules: &RuleSet, start_resources: u8) -> GameSetup 
                     state: a.counters[0],
                     counter: a.counters[1],
                     walk,
+                    // ECO-FOOD-5.13: the step in progress at the record's rate.
+                    step_rate: s2_sim::float::Bits::bits(a.progress_per_tick.max(0.0)),
                     // ECO-FOOD-5.14a: the walk's start clock.
                     walk_start: s2_sim::float::Bits::bits(a.walk_start),
                 }

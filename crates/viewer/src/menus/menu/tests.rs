@@ -1,5 +1,13 @@
 use super::*;
+use crate::menus::display::{self, Display};
+use crate::menus::{campaign, settings};
+use crate::ui::widgets::Action;
+use crate::ui::widgets::Hover;
+use crate::ui::widgets::SliderKind;
+use crate::ui::widgets::HEADING;
 use crate::ui::widgets::MENU_BAR;
+use crate::ui::widgets::WHITE;
+use crate::ui::widgets::{Align, Focus, Input};
 
 /// UI-SETUP T6, T19: a single-player free game's slots 1..5 are computers
 /// with strength 0 and tribe 0, and start position, colour and team all the
@@ -76,6 +84,22 @@ fn players_from_slots() {
     );
 }
 
+/// UI-SETUP-2.5: a computer's strength 0, 1 or 2 selects AI profile 1, 2 or
+/// 3; a human has none. UI-SETUP-3.1: every player's tribe is 0 (Romans)
+/// unless the user picks another.
+// spec: UI-SETUP-2.5, UI-SETUP-3.1
+#[test]
+fn a_computers_strength_selects_its_profile() {
+    let mut slots = single_player_slots();
+    for (i, strength) in [(1, 0), (2, 1), (3, 2)] {
+        slots[i].strength = strength;
+    }
+    let players = setup_players(&slots, 6);
+    let profiles: Vec<Option<u8>> = players.iter().map(|p| p.profile).collect();
+    assert_eq!(profiles[..4], [None, Some(1), Some(2), Some(3)]);
+    assert!(players.iter().all(|p| p.tribe == 0));
+}
+
 /// UI-SETUP-2.1 and the start checks: a chosen HQ is the player's start
 /// position; two players on one HQ cannot start.
 #[test]
@@ -111,7 +135,7 @@ fn the_previews_start_markers_on_coastal_storm() {
     assert_eq!(markers[1].0, "2");
     assert!(close(markers[1].1, [202.13, 227.60]), "{:?}", markers[1].1);
     assert_eq!(markers[1].2, [255, 90, 90]);
-    // T13: slot 1 on HQ 1 too: "2" still drawn, brown; "1" slot 0's.
+    // UI-SETUP T13: slot 1 on HQ 1 too: "2" still drawn, brown; "1" slot 0's.
     let mut slots = menu.slots.clone();
     slots[1].start = 0;
     let markers = start_markers(summary, &slots);
@@ -190,7 +214,7 @@ fn sprites(p: &Panel) -> Vec<(Atlas, [u32; 4], [f32; 2])> {
 /// (180 + 275 (i mod 2), 405 + 80 (i / 2)) with its emblem at P, colour square
 /// at P + (-65, 20), portrait at P + (-47, -25) and the HQ / kind / team
 /// drop-downs at P.x + 45, P.y - 22 / P.y / P.y + 22; the options' captions 18
-/// px above their bars (T15).
+/// px above their bars (UI-MENU T15).
 // spec: UI-SETUP-1.8 (UI-SETUP T15)
 #[test]
 fn free_play_page() {
@@ -378,7 +402,7 @@ fn select_map_layout() {
         .collect();
     assert_eq!(rows.len(), MAP_ROWS);
     assert_eq!(rows[0].0, [50.0, 50.0]);
-    // T22: nothing marks the chosen map (row 2): every row in its kind's
+    // UI-MENU T22: nothing marks the chosen map (row 2): every row in its kind's
     // colour (the test's names are no MP_ or sp maps).
     let colours: Vec<[u8; 3]> = p
         .widgets
@@ -390,6 +414,13 @@ fn select_map_layout() {
         .collect();
     assert_eq!(colours.len(), MAP_ROWS);
     assert!(colours.iter().all(|c| *c == MAP_ROW_OTHER));
+    // UI-MENU-1.8 b: a row's name is centred on its bar's middle, 10 px under
+    // the bar's top (a text's y is its line's middle).
+    let first = p.widgets.iter().find_map(|w| match w {
+        Widget::Text { text, at, .. } if text == "m0" => Some([at[0] - o[0], at[1] - o[1]]),
+        _ => None,
+    });
+    assert_eq!(first, Some([50.0 + MAP_ROW_TEXT_X, 50.0 + 10.0]));
     let info = |p: &Panel| -> Vec<_> {
         p.widgets
             .iter()
@@ -704,8 +735,8 @@ fn save_name_input() {
     for (input, shown, art) in [
         (None, "18-10-2026 Coastal Storm", [8, 8]),
         (
-            Some(crate::ui::widgets::Focus {
-                input: crate::ui::widgets::Input::SaveName,
+            Some(Focus {
+                input: Input::SaveName,
                 caret: 24,
                 dot: true,
             }),
@@ -719,7 +750,7 @@ fn save_name_input() {
             Widget::Button {
                 rect,
                 at,
-                action: Action::FocusInput(crate::ui::widgets::Input::SaveName, x),
+                action: Action::FocusInput(Input::SaveName, x),
                 ..
             } if rect[..2] == art && *at == [o[0] + 50.0, o[1] + 316.0] && *x == o[0] + 60.0
         )));
@@ -833,7 +864,7 @@ fn captions_add_one_line_each() {
             font: Font::Big,
             at: [o[0] + 210.0, o[1] + 496.0],
             colour: [229, 209, 196],
-            align: crate::ui::widgets::Align::TopLeft,
+            align: Align::TopLeft,
         }]
     );
     assert_eq!(titled.widgets.len(), plain.widgets.len() + 1);
@@ -847,7 +878,7 @@ fn captions_add_one_line_each() {
             font: Font::Dark,
             at: [o[0] + 908.0, o[1] + 672.0],
             colour: INK,
-            align: crate::ui::widgets::Align::TopRight,
+            align: Align::TopRight,
         }]
     );
 }
@@ -1076,7 +1107,7 @@ fn tutorial_page() {
     let texts = Texts::parse(
         "!TUTORIAL\tTUTORIAL\n!Lesson1\tLesson 1\n!Lesson4\tLesson 4\n!Info1\tInfo 1\n",
     );
-    let p = crate::menus::campaign::tutorial_menu(&texts, [1024.0, 768.0], false);
+    let p = campaign::tutorial_menu(&texts, [1024.0, 768.0], false);
     let bars = bar_texts(&p);
     let find = |t: &str| bars.iter().find(|b| b.0 == t).map(|b| (b.1, b.2));
     assert_eq!(find("TUTORIAL"), Some(([700.0, 450.0], false)));
@@ -1397,7 +1428,7 @@ fn a_save_needs_a_name() {
 }
 
 /// UI-MENU-5.1 (UI-MENU T6): while the game is written the dialog shows `!Saving...` at (50, 50)
-/// and no control; (T5) with the drive full `!Disk Full!` is the caption of the disabled `!Save`
+/// and no control; (UI-MENU T5) with the drive full `!Disk Full!` is the caption of the disabled `!Save`
 /// button and `!Delete` is disabled. Under 5 MB is full; an unread amount is not.
 // spec: UI-MENU-5.1 (UI-MENU T5, T6)
 #[test]
@@ -1677,7 +1708,7 @@ fn exit_from_the_main_menu_asks_first() {
     // 3.3a (e): the question centred on the frame's middle, on y 70.
     assert!(d.widgets.iter().any(|w| matches!(
         w,
-        Widget::Text { text, at, align: crate::ui::widgets::Align::TopCentre, .. }
+        Widget::Text { text, at, align: Align::TopCentre, .. }
             if text.contains("Exit to desktop") && *at == [240.0, 70.0]
     )));
     assert!(!d
@@ -2028,7 +2059,7 @@ fn slot_pictures_by_level() {
 /// strength 2 (Strong), Chinese, colour 7: its emblem, then its portrait, then
 /// its colour square clicked on the free play page: each value steps and wraps,
 /// and the page then shows the stepped pictures.
-// spec: UI-SETUP-1.8 (UI-SETUP T18)
+// spec: UI-SETUP-1.8 (UI-SETUP T18), UI-SETUP-1.4
 #[test]
 fn slot_clicks_step_and_wrap() {
     let mut menu = free_play_menu();
@@ -2159,6 +2190,43 @@ fn the_pressed_bar_chases_the_pointer_and_a_held_arrow_repeats() {
     assert_eq!((menu.map_bar, menu.map_scroll), (1.0, 9));
 }
 
+/// UI-MENU-4.2: the sound page's four wide sliders, master, music, UI and
+/// sound volume, from (168, 72) 32 px apart, each 152 wide and showing its
+/// value of 0..1.
+// spec: UI-MENU-4.2, UI-MENU-4.0
+#[test]
+fn the_sound_page_has_four_volume_sliders() {
+    settings::hold_files();
+    let texts = Texts::parse("");
+    let mut menu = MenuState::default();
+    menu.settings.volumes = [1.0, 0.5, 0.25, 0.0];
+    let o = [324.0, 152.0];
+    let p = settings_screen(&menu, &texts, [1024.0, 768.0], 1);
+    let sliders: Vec<([f32; 2], f32, f32, SliderKind)> = p
+        .widgets
+        .iter()
+        .filter_map(|w| match w {
+            Widget::Slider {
+                at,
+                width,
+                value,
+                kind,
+                ..
+            } => Some(([at[0] - o[0], at[1] - o[1]], *width, *value, *kind)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sliders,
+        [
+            ([168.0, 72.0], 152.0, 1.0, SliderKind::Volume(0)),
+            ([168.0, 104.0], 152.0, 0.5, SliderKind::Volume(1)),
+            ([168.0, 136.0], 152.0, 0.25, SliderKind::Volume(2)),
+            ([168.0, 168.0], 152.0, 0.0, SliderKind::Volume(3)),
+        ]
+    );
+}
+
 /// SET-5.2, 5.5, 5.7 (T7): the Graphics, Input and Network pages. Graphics:
 /// RESOLUTION at (168, 72) showing the mode `<w> x <h>`, MODE at (168, 104), no
 /// Reset. Input: SCROLL SPEED a slider at (168, 72) with its caption 12 px
@@ -2171,7 +2239,7 @@ fn the_pressed_bar_chases_the_pointer_and_a_held_arrow_repeats() {
 #[test]
 #[expect(clippy::too_many_lines)]
 fn the_graphics_input_and_network_pages() {
-    crate::menus::settings::hold_files();
+    settings::hold_files();
     let texts = Texts::parse(
         "!Inverted\tInverted\n!Not Inverted\tNot inverted\n!Activated\tEnabled\n\
          !Not Activated\tDisabled\n!Windowed\tWindowed\n!NONE\tNONE\n",
@@ -2288,7 +2356,7 @@ fn the_graphics_input_and_network_pages() {
     let p = settings_screen(&menu, &texts, [1024.0, 768.0], 5);
     assert_eq!(
         caption(&p, &menu.settings.cfg.user.player_name),
-        Some([168.0, 72.0])
+        Some([168.0, 82.0])
     );
     assert_eq!(
         bar_at(&p, MenuAction::OpenDrop(Drop::InternetSpeed)),
@@ -2370,15 +2438,15 @@ fn select_map_rows() {
                 text,
                 at,
                 colour,
-                align: crate::ui::widgets::Align::TopLeft,
+                align: Align::TopLeft,
                 font: Font::Body,
             } if text == name => Some(([at[0] - o[0], at[1] - o[1]], *colour)),
             _ => None,
         })
     };
-    assert_eq!(text("Coastal Storm"), Some(([59.0, 52.0], [238, 189, 115])));
-    assert_eq!(text("Foo"), Some(([59.0, 73.0], [253, 139, 107])));
-    assert_eq!(text("Big Fish"), Some(([59.0, 94.0], [219, 199, 186])));
+    assert_eq!(text("Coastal Storm"), Some(([59.0, 60.0], [238, 189, 115])));
+    assert_eq!(text("Foo"), Some(([59.0, 81.0], [253, 139, 107])));
+    assert_eq!(text("Big Fish"), Some(([59.0, 102.0], [219, 199, 186])));
     // Case as written: `mp_` is not an MP_ map.
     assert_eq!(
         map_row_colour(Path::new("freeGameMaps/mp_x.s2m")),
@@ -2445,11 +2513,11 @@ fn select_map_order() {
 // spec: SET-5.2, SET-4
 #[test]
 fn the_graphics_page_chooses_the_window() {
-    crate::menus::settings::hold_files();
+    settings::hold_files();
     let texts = Texts::parse("!Fullscreen\tFullscreen Mode\n!Windowed\tWindowed\n");
     let mut menu = MenuState::default();
     menu.settings.cfg.scene.set_resolution(1024, 768);
-    menu.display = crate::menus::display::Display {
+    menu.display = Display {
         window: (1024, 768),
         monitor: Some((1920, 1080)),
         modes: vec![
@@ -2507,7 +2575,7 @@ fn the_graphics_page_chooses_the_window() {
     choose(&mut menu, Drop::DisplayMode, 1);
     assert!(!menu.settings.fullscreen);
     assert_eq!(
-        crate::menus::display::windowed_size(menu.settings.resolution(), &menu.display),
+        display::windowed_size(menu.settings.resolution(), &menu.display),
         (1280, 720)
     );
 }
@@ -2540,4 +2608,222 @@ fn select_map_takes_a_projects_maps_from_any_folder() {
             p("/set/data/maps/own/deep/C.s2m"),
         ]
     );
+}
+
+/// UI-MENU-4.0, 4.1, SET-5.2, 5.5, 5.7: on every settings page a caption sits
+/// on its control's line: a drop-down's caption is centred on the drop-down's
+/// middle (its top + 10; the original's ink of RESOLUTION 78 .. 86 for a row
+/// at 72), a slider's 22 px under the slider's top (ink 90 .. 98); a text's y
+/// is its line's middle (UI-MENU-1.8 b), so the caption's y is that middle.
+// spec: UI-MENU-4.0, UI-MENU-4.1, UI-MENU-1.8, SET-5.2, SET-5.5, SET-5.7
+#[test]
+fn settings_captions_sit_on_their_controls_line() {
+    let menu = MenuState::default();
+    let texts = Texts::default();
+    let o = [324.0, 152.0];
+    for page in [0u8, 1, 2, 3, 4, 5] {
+        let p = settings_screen(&menu, &texts, [1024.0, 768.0], page);
+        let mut drops = Vec::new();
+        let mut sliders = Vec::new();
+        let mut captions = Vec::new();
+        for w in &p.widgets {
+            match w {
+                Widget::BarButton {
+                    at,
+                    action: Action::Menu(MenuAction::OpenDrop(_)),
+                    ..
+                } => drops.push(at[1] - o[1]),
+                Widget::Slider { at, .. } => sliders.push(at[1] - o[1]),
+                Widget::Text { text, at, .. } if at[0] - o[0] == 24.0 => {
+                    captions.push((text.clone(), at[1] - o[1]))
+                }
+                _ => {}
+            }
+        }
+        assert!(!captions.is_empty(), "page {page}");
+        for (text, y) in &captions {
+            let on_drop = drops.iter().any(|d| y - d == 10.0);
+            let on_slider = sliders.iter().any(|s| y - s == 22.0);
+            let on_network_input = page == 5 && *y == 82.0;
+            assert!(
+                on_drop || on_slider || on_network_input,
+                "page {page}: {text} at y {y}, drop-downs {drops:?}, sliders {sliders:?}"
+            );
+        }
+    }
+    // The game page's three rows, by number.
+    let p = settings_screen(&menu, &texts, [1024.0, 768.0], 0);
+    let ys: Vec<f32> = p
+        .widgets
+        .iter()
+        .filter_map(|w| match w {
+            Widget::Text { at, .. } if at[0] - o[0] == 24.0 => Some(at[1] - o[1]),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ys, [82.0, 114.0, 146.0]);
+    // The Network page's name is centred on its input's middle as the caption.
+    let mut menu = MenuState::default();
+    menu.settings.cfg.user.player_name = "callsign".into();
+    let p = settings_screen(&menu, &texts, [1024.0, 768.0], 5);
+    let name = p.widgets.iter().find_map(|w| match w {
+        Widget::Text { text, at, .. } if text == "callsign" => Some([at[0] - o[0], at[1] - o[1]]),
+        _ => None,
+    });
+    assert_eq!(name, Some([168.0, 82.0]));
+}
+
+/// The widgets of the menu's first panel.
+fn first_panel(menu: &MenuState) -> Panel {
+    let texts = Texts::default();
+    panels(menu, &texts, [1280.0, 1024.0], None).expect("a menu")[0].clone()
+}
+
+/// A game started from the menus is read behind the loading picture: the
+/// start screen as it is while the game loads its data, START hidden and
+/// `!SplashText2` at (210, 630) in `light_system_outlined`, everything else
+/// the start screen's. The game is held behind it and not read yet, so the
+/// picture is on screen before the read takes its frame.
+// spec: UI-MENU-0.2 (the start screen while loading), SIM-RNG-3.2 (a loading picture), ECO-TIME-1.7 (the game held)
+#[test]
+fn a_game_starts_behind_the_loading_picture() {
+    let mut menu = free_play_menu();
+    let mut viewer = Viewer::default();
+    let mut ui = GameUi::default();
+    assert!(start_game(&mut menu, &mut viewer, &mut ui));
+    assert_eq!(menu.screen, Screen::Loading);
+    assert!(menu.in_game && viewer.paused && !viewer.reload);
+    let o = desktop_origin([1280.0, 1024.0]);
+    let loading = first_panel(&menu);
+    let start = start_screen(&Texts::default(), [1280.0, 1024.0], None);
+    let line = Widget::Text {
+        text: "!SplashText2".into(),
+        font: Font::Outlined,
+        at: [o[0] + 210.0, o[1] + 630.0],
+        colour: [255, 255, 255],
+        align: Align::TopLeft,
+    };
+    assert!(loading.widgets.contains(&line));
+    let kept: Vec<&Widget> = start
+        .widgets
+        .iter()
+        .filter(|w| loading.widgets.contains(w))
+        .collect();
+    let dropped: Vec<&Widget> = start
+        .widgets
+        .iter()
+        .filter(|w| !loading.widgets.contains(w))
+        .collect();
+    assert!(kept.iter().any(|w| matches!(
+        w,
+        Widget::Sprite {
+            atlas: Atlas::Loading0,
+            ..
+        }
+    )));
+    // Only START goes; the loading line is all that comes.
+    assert!(!dropped.is_empty());
+    assert!(dropped.iter().all(|w| !matches!(
+        w,
+        Widget::Sprite { .. } | Widget::Text { .. } | Widget::Paragraph { .. }
+    )));
+    assert_eq!(loading.widgets.len(), kept.len() + 1);
+    assert!(!loading.widgets.iter().any(|w| matches!(
+        w,
+        Widget::Button { .. }
+            | Widget::TextButton { .. }
+            | Widget::BarButton { .. }
+            | Widget::Slider { .. }
+    )));
+}
+
+/// The loading picture is drawn for two frames before the game is read, and
+/// stays until the game's view is built and has no shader still being made,
+/// three frames after the read at the earliest; then the game runs. Shaders
+/// that are never done hold it 1800 frames at most.
+// spec: UI-MENU-0.2 (the loading line until loading is done), ECO-TIME-1.7 (the game held while loading)
+#[test]
+fn the_loading_picture_stays_until_the_view_is_ready() {
+    let mut menu = free_play_menu();
+    let mut viewer = Viewer::default();
+    let mut ui = GameUi::default();
+    assert!(start_game(&mut menu, &mut viewer, &mut ui));
+    loading_step(&mut menu, &mut viewer, false, 0);
+    assert!(!viewer.reload);
+    loading_step(&mut menu, &mut viewer, false, 0);
+    assert!(viewer.reload);
+    // The read (`load_map`).
+    viewer.reload = false;
+    viewer.frames_since_load = 0;
+    loading_step(&mut menu, &mut viewer, false, 0);
+    assert_eq!(menu.screen, Screen::Loading);
+    viewer.frames_since_load = 1;
+    loading_step(&mut menu, &mut viewer, true, 4);
+    viewer.frames_since_load = 2;
+    loading_step(&mut menu, &mut viewer, true, 0);
+    assert_eq!(menu.screen, Screen::Loading);
+    viewer.frames_since_load = 3;
+    loading_step(&mut menu, &mut viewer, true, 2);
+    assert_eq!(menu.screen, Screen::Loading);
+    assert!(viewer.paused);
+    viewer.frames_since_load = 4;
+    loading_step(&mut menu, &mut viewer, true, 0);
+    assert_eq!(menu.screen, Screen::None);
+    assert!(!viewer.paused && menu.in_game);
+    // Nothing more once the game runs.
+    loading_step(&mut menu, &mut viewer, true, 0);
+    assert_eq!(menu.screen, Screen::None);
+    assert!(!viewer.reload);
+
+    // A second game in the same run, its shaders never done.
+    menu.screen = Screen::SinglePlayer;
+    assert!(start_game(&mut menu, &mut viewer, &mut ui));
+    assert_eq!(menu.screen, Screen::Loading);
+    assert!(viewer.paused && !viewer.reload);
+    loading_step(&mut menu, &mut viewer, false, 0);
+    loading_step(&mut menu, &mut viewer, false, 0);
+    assert!(viewer.reload);
+    viewer.reload = false;
+    viewer.frames_since_load = 1799;
+    loading_step(&mut menu, &mut viewer, true, 7);
+    assert_eq!(menu.screen, Screen::Loading);
+    viewer.frames_since_load = 1800;
+    loading_step(&mut menu, &mut viewer, true, 7);
+    assert_eq!(menu.screen, Screen::None);
+}
+
+/// A game that loads with a notice (a save read in part) stays held behind
+/// the notice when the loading picture goes; a read that ends on another
+/// screen (a save refused) ends the loading picture's part.
+// spec: UI-MENU-0.2, UI-MENU-5.2 (a save loaded from the load screen)
+#[test]
+fn the_loading_picture_leaves_a_notice_held() {
+    let mut menu = free_play_menu();
+    let mut viewer = Viewer::default();
+    let mut ui = GameUi::default();
+    assert!(start_game(&mut menu, &mut viewer, &mut ui));
+    loading_step(&mut menu, &mut viewer, false, 0);
+    loading_step(&mut menu, &mut viewer, false, 0);
+    viewer.reload = false;
+    viewer.frames_since_load = 3;
+    menu.notice = Some(Notice {
+        title: "SAVE LOADED IN PART".into(),
+        lines: vec![],
+    });
+    loading_step(&mut menu, &mut viewer, true, 0);
+    assert_eq!(menu.screen, Screen::None);
+    assert!(viewer.paused);
+
+    menu.notice = None;
+    menu.screen = Screen::SinglePlayer;
+    assert!(start_game(&mut menu, &mut viewer, &mut ui));
+    loading_step(&mut menu, &mut viewer, false, 0);
+    loading_step(&mut menu, &mut viewer, false, 0);
+    // `refuse_own_save`.
+    viewer.reload = false;
+    menu.screen = Screen::Main;
+    viewer.paused = true;
+    loading_step(&mut menu, &mut viewer, true, 0);
+    assert_eq!(menu.screen, Screen::Main);
+    assert!(viewer.paused);
 }

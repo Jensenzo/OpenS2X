@@ -283,8 +283,45 @@ pub enum Align {
     TopLeft,
     Centre,
     TopCentre,
-    /// The text's right end at `at`'s x, its top at `at`'s y.
+    /// The text's right end at `at`'s x, its line's middle at `at`'s y.
     TopRight,
+}
+
+/// A button of the main bar, or a key that does what such a button does
+/// (UI-GAME-2.2, UI-GAME-12.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudButton {
+    MissionTarget,
+    Speed,
+    ConstructionView,
+    Statistics,
+    Minimap,
+    Configuration,
+    Messages,
+    /// Disabled: there is no multiplayer.
+    Chat,
+    GameMenu,
+    /// The small map's border button (UI-GAME-2.5).
+    Borders,
+    /// The I key: the inventory.
+    Inventory,
+    /// The B key: the buildings overview.
+    Buildings,
+}
+
+impl HudButton {
+    /// The bar's nine buttons from left to right (UI-GAME-2.1).
+    pub const BAR: [HudButton; 9] = [
+        HudButton::MissionTarget,
+        HudButton::Speed,
+        HudButton::ConstructionView,
+        HudButton::Statistics,
+        HudButton::Minimap,
+        HudButton::Configuration,
+        HudButton::Messages,
+        HudButton::Chat,
+        HudButton::GameMenu,
+    ];
 }
 
 /// What a control does when clicked (UI-GAME-1.4).
@@ -292,11 +329,12 @@ pub enum Align {
 pub enum Action {
     /// Send a game command (with the refusal box on failure).
     Command(s2_sim::Command),
-    Hud(u8),
+    /// A button of the main bar, or of the small map's frame (UI-GAME-2.2).
+    Hud(HudButton),
     /// A bar button's key (UI-GAME-12.1): does what the button does, but a
     /// tutorial step never sees it (CAM-5.3c: the steps look at the
     /// button's click, not at the key).
-    HudKey(u8),
+    HudKey(HudButton),
     CloseContext,
     CloseGlobal,
     OpenGlobal(Global),
@@ -438,15 +476,8 @@ pub fn restricted_char(c: char) -> bool {
     c == ' ' || c.is_ascii_alphanumeric() || "äÄöÖüÜß!&()+-_çâáàôéèê".contains(c)
 }
 
-/// UI-MENU-5.3: one pressed key on a focused text input whose caret is
-/// `caret` characters in: a printable character (code 32 and above) is
-/// inserted at the caret while the text is shorter than `limit` (none:
-/// no limit); LEFT / RIGHT move the caret by one character, HOME / END to
-/// the ends; DELETE removes the character right of the caret, BACKSPACE
-/// the one left of it; RETURN ends the input, ESC ends it and clears the
-/// result (what clearing does is not given: the caller keeps the old text,
-/// Q-256 e). UI-MENU-5.3a: a character is kept as its Windows-1252 byte;
-/// `<` is never inserted.
+/// One pressed key on a focused text input whose caret is `caret` characters in
+/// (UI-MENU-5.3, 5.3a).
 pub fn edit(
     text: &mut String,
     caret: &mut usize,
@@ -454,6 +485,15 @@ pub fn edit(
     limit: Option<usize>,
     restricted: bool,
 ) -> Edit {
+    // UI-MENU-5.3: one pressed key on a focused text input whose caret is
+    // `caret` characters in: a printable character (code 32 and above) is
+    // inserted at the caret while the text is shorter than `limit` (none:
+    // no limit); LEFT / RIGHT move the caret by one character, HOME / END to
+    // the ends; DELETE removes the character right of the caret, BACKSPACE
+    // the one left of it; RETURN ends the input, ESC ends it and clears the
+    // result (what clearing does is not given: the caller keeps the old text,
+    // Q-256 e). UI-MENU-5.3a: a character is kept as its Windows-1252 byte;
+    // `<` is never inserted.
     use bevy::input::keyboard::Key;
     let n = text.chars().count();
     *caret = (*caret).min(n);
@@ -905,6 +945,7 @@ impl Panel {
         });
     }
 
+    /// A text from `at`'s x, its line's middle at `at`'s y (UI-MENU-1.8 b).
     pub fn text(&mut self, text: impl Into<String>, font: Font, at: [f32; 2], colour: [u8; 3]) {
         self.widgets.push(Widget::Text {
             text: text.into(),
@@ -915,8 +956,8 @@ impl Panel {
         });
     }
 
-    /// A text centred in x on `at`, its line's top at `at`'s y: a label
-    /// is centred only horizontally (UI-MENU-1.8b).
+    /// A text centred in x on `at`, its line's middle at `at`'s y
+    /// (UI-MENU-1.8 b).
     pub fn centred_text(
         &mut self,
         text: impl Into<String>,
@@ -972,7 +1013,7 @@ impl Panel {
         self.text(shown, Font::Body, text_at, [255, 255, 255]);
     }
 
-    /// A text ending at `at`'s x, its top at `at`'s y.
+    /// A text ending at `at`'s x, its line's middle at `at`'s y.
     pub fn right_text(
         &mut self,
         text: impl Into<String>,

@@ -13,9 +13,19 @@
 //! never the water surfaces or the caustics. The water's `RenderWater` then
 //! mixes it in at the surface point's own screen place (GFX-WATER-4.3).
 
-use super::*;
+use super::{MapCamera3d, View3d, WaterMaterial, MAP_LAYER};
+use crate::extend;
+use crate::menus::menu::MenuState;
+use crate::render::stored::StoredColours;
+use crate::render::world3d;
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::RenderLayers;
 use bevy::camera::{CameraProjection, RenderTarget, SubCameraView};
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::math::Vec3A;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::view::Tonemapping;
 
 /// GFX-WATER-2.6b: the render layers of what the mirror camera can draw,
 /// each beside [`MAP_LAYER`]: the land, every object family (settlers,
@@ -177,7 +187,7 @@ pub fn setup_mirror(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         // The map camera's colour handling (GFX-VIEW-2.6 c1): its 8-bit sRGB
         // texture holds the stored values' bytes, which the water reads back.
         bevy::camera::Hdr,
-        crate::render::stored::StoredColours,
+        StoredColours,
         Projection::custom(MirrorProjection(PerspectiveProjection {
             fov: world3d::vertical_fov(4.0 / 3.0),
             aspect_ratio: 4.0 / 3.0,
@@ -200,7 +210,7 @@ pub fn setup_mirror(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
 #[expect(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn place_mirror(
     view: Res<View3d>,
-    menu: Res<crate::menus::menu::MenuState>,
+    menu: Res<MenuState>,
     window: Single<&Window>,
     main: Single<(&Camera, &Transform, &Projection), (With<MapCamera3d>, Without<MirrorCamera3d>)>,
     camera: Single<
@@ -219,10 +229,8 @@ pub fn place_mirror(
 ) {
     let (main_camera, main_transform, main_projection) = main.into_inner();
     let (mut camera, mut transform, mut projection, mut target, mut layers) = camera.into_inner();
-    let shown = view.active
-        && view.built.is_some()
-        && main_camera.is_active
-        && crate::extend::water_mirror();
+    let shown =
+        view.active && view.built.is_some() && main_camera.is_active && extend::water_mirror();
     let size = shown
         .then(|| menu.settings.mirror_size(window.physical_width()))
         .flatten();

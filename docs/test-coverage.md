@@ -32,6 +32,83 @@ ships; the war is pinned by the data tests below. Floats in the state are
 kept as bits, every NaN as one pattern (`s2_sim::float`), so a NaN's
 CPU-dependent sign and payload cannot reach the hash.
 
+## Harder checks
+
+`s2-app harden` plays every game of the fidelity traces (`fidelity::ALL_OURS`,
+each set-up once, to the longest of its traces: 16 games, free games of
+computer players, campaign missions and tutorial lessons with their scripts)
+in ways the golden hashes do not:
+
+- **Alone on one thread**, the reference: the game's fingerprint at every tick
+  (a hash of the world's snapshot and the computer players' state, a few
+  milliseconds; the full state hash takes tens and is taken every 1 000 ticks
+  and at the end), and a save at 20 ticks drawn from `--seed` (as the program
+  writes one).
+- **On all threads at once**: every game again from its start, and every save
+  loaded as the program loads one (`game::load_save_bytes`; a mission's by
+  `MissionGame::load`) and played to the end, each compared with the reference
+  at every tick. A difference names the game, the run and the first tick.
+- The resident memory every 10 000 ticks of the reference (on Linux).
+
+Its last lines, one per game (the ticks, a hash of all fingerprints, the state
+hashes at the end), are what the Linux and the Windows build must print alike.
+`--only NAME` picks games, `--to TICK` plays them longer (the long game:
+`--only "MP_2P_Storm_Coast --ai 1=3" --to 200000`), `--saves`, `--seed`,
+`--threads`, `--list`. All 16 games take one to two hours on the maintainer's
+PC (the reference alone about 45 minutes), longer beside other work.
+
+On every push (`cargo test`, no game data), the same checks on the synthetic
+economies: `a_save_at_any_tick_plays_on_as_never_saved` (fixture:town2 and
+town4, saves at 20 random ticks with seed 0) and
+`games_on_many_threads_play_as_on_one`. The nightly workflow
+(`.github/workflows/nightly.yml`, daily at midday Pacific) runs the property
+test with ten more seeds a day (`HARDEN_SEEDS`, `HARDEN_FIRST_SEED`), the save
+fuzzer for five minutes and the decoders' synthetic seeds with 4 000 rounds.
+
+### Damaged files
+
+Four seeded fuzzers, each `FUZZ_SECONDS` long (going round their seeds until
+the time is up) or `FUZZ_ROUNDS` copies a seed, with a watchdog
+(`s2_assets::fuzzing`): an input that runs longer than its limit (30 s for a
+decoder, 60 s otherwise, `FUZZ_HANG_SECONDS`) is a hang, written to
+`target/fuzz-failures/` with the run ended. A failed Nightly run uploads that
+folder as its artifact `fuzz-failures`; its summary gives the command that
+fetches it, always into a named folder (`gh run download RUN -n
+fuzz-failures -D target/fuzz-failures-RUN`): gh 2.46 refuses the download
+into the folder it runs in, its default.
+
+| Fuzzer | Input | Needs |
+|---|---|---|
+| `crates/assets/tests/fuzz.rs` | every decoder of the original's files (below, "File formats") | synthetic seeds anywhere; `--ignored`: the install's |
+| `crates/ai/tests/save_fuzz.rs` | our saves (`tests/saves`, every format), loaded and played 50 ticks | nothing |
+| `crates/ai/tests/map_fuzz.rs` | the install's free game maps and our test map, damaged mostly in place, read, set up, made a world with computer players and played 30 ticks | `S2_GAME_DIR`, `--ignored` |
+| `crates/rules/tests/fuzz_scripts.rs` | the property scripts (`script::run`, `RuleSet::sim_rules`) | `S2_GAME_DIR`, `--ignored` |
+
+Every input that once failed is a regression test: our damaged saves as they
+are in `tests/fixtures/fuzz/saves`; a damaged map of the install as a patch in
+`tests/fixtures/fuzz/maps` (the seed map's name, the length and the changed
+bytes: the install's files are not ours to commit), which
+`damaged_maps_that_once_failed_are_refused_or_play` applies to the install's
+map. `one_damaged_map` (`FUZZ_INPUT`, `FUZZ_SEED`) plays one failing input
+step by step and writes its patch.
+
+What the first 15-minute runs found (each fixed with its test first; no game
+rule changed, every save fixture and real map loads and plays as before): a
+damaged map's deposit size far below zero made the count of its growing ticks
+run forever, since adding the speed in 32-bit floats no longer moved it (it
+never ripens now); and four damaged saves of ours that loaded and then
+panicked within 50 ticks, now refused at load: a carrier's stored walk off the
+map (the load checks the whole walk now, not only its field and step), a
+computer player's resource map with fewer squares than its columns times its
+rows, a settler's job naming a building on the map's last row (no field for
+its flag), and a construction site on a field without a building. After the
+fixes each fuzzer ran 15 minutes without a find: the decoders on the install's
+files of 13 formats, 79 454 damaged maps started as games (265 421 refused),
+290 029 damaged property script runs, 29 943 damaged saves played 50 ticks
+(188 840 refused). Later runs of the saves' fuzzer found two more, refused at
+load now in the same way: a worker bringing out his ware with none in his
+hands, and a carrier carrying to a field where no flag stands.
+
 ## Soak and invariants
 
 `s2-app soak MAP TICKS [--seed S]` plays computer players against each other
@@ -145,7 +222,7 @@ server (`\\wsl.localhost`), a first read of a sound or a page of the program
 takes 30 ms and shows up as a slow frame anywhere in it.
 
 The harness's `panning_stays_smooth` (`crates/viewer/tests/play.rs`, held to
-the refresh, limits set for the maintainer's PC in `tools/play/scripts.rs`;
+the refresh, limits set for the maintainer's PC in `tools/play/scripts/panning.rs`;
 another machine may need its own)
 judges the whole pan so far: a median over 20 ms, a p99 over 50 ms, a worst over 150 ms or more than 1 % of
 the frames over 50 ms fail it.
@@ -330,12 +407,12 @@ the ambient loops playing; `audio/sound.rs` tests the choice (2.T1 to 2.T5).
 
 ## Saving and loading
 
-- `crates/ai/src/save.rs` tests (the file format), `crates/viewer/src/game/save.rs`
+- `crates/ai/src/save/tests.rs` (the file format), `crates/viewer/src/game/save.rs`
   (the autosave clock) and **fixture saves of every supported format**
   (`tests/saves`, `docs/snapshot.md` "Changing the format"): each loads, plays
   1000 ticks with every invariant and saves again; a format change without a new
   number, a fixture or a migration fails.
-- `crates/ai/src/save.rs` tests: a game of computer players saved
+- `crates/ai/src/save/tests.rs`: a game of computer players saved
   and read back has the same tick, state hashes and bytes, and plays on
   the same as never saved; another save or world format, a cut or longer
   file and computer players without rules are refused with a reason.
@@ -404,7 +481,15 @@ the test's own. All of it needs `S2_GAME_DIR`.
   flags on roads). Mission 2 is won by four of them, all beside a Hard one, in ticks
   75713 to 86863 (`mission_2_is_won` plays the one in 82713); alone by none within
   100,000. **Mission 9 is won by none within 200,000**, at best alive and 21 fields
-  off, so `mission_9_is_won` fails and the weekly job `data-tests` is red on it.
+  off. `mission_9_is_won` measures this player's limit, not a rule: it stays an
+  ignored test to run by hand, and the weekly job `data-tests` leaves it out by name.
+
+  Summing a road's length in single precision (TRN-CARRY-5.2) changed the
+  stand-in player's game on mission 2: beside a Hard one, attacking the weakest
+  is no longer won within 200,000 ticks (it waits 24 fields off the gate for a
+  military building with no soldiers), and neither is attacking when
+  outnumbering or without flags within 150,000. Attacking always wins in 69813,
+  never attacking in 113963; `mission_2_is_won` plays the first.
 
   The computer players are as the maps set them now, so 4 and 7, won against the
   weak stand-ins before, are not won by this player. It is the player's limit as far

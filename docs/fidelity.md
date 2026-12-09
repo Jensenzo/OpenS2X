@@ -12,19 +12,23 @@ repository; this page keeps them. Measured on main after 0.14.0 (2026-11-23), on
 | Game | Equal up to tick | Game time |
 |---|---|---|
 | Two players, the computer player Weak: settlers and buildings | every compared tick to 40,000 | 67 minutes |
-| The same game: the random number generator | 65,989 (from 2026-12-01) | 109 minutes |
+| The same game: the random number generator | 67,872 (from 2026-12-03) | 113 minutes |
 | The same game recorded densely, each settler's animation compared too | every compared tick to 20,000 | 33 minutes |
 | You alone, no computer player: settlers and buildings | every compared tick to 30,000 | 50 minutes |
-| Two players, the computer player Strong: the generator; settlers; buildings (from 2026-12-01) | 59,888; 59,899; 61,799 | 100 minutes |
+| Two players, the computer player Strong: the generator; settlers; buildings (from 2026-12-04) | 62,496; 62,499; 64,099 | 104 minutes |
 | The Strong game recorded densely, with the animations | every compared tick to 20,000 | 33 minutes |
-| Six players on `MP_6P_the_others`, five Strong computer players, catapults in use from about 36,000 (from 2026-11-28; fine positions to one thousandth from 2026-11-30): the generator; buildings; settlers (from 2026-12-01) | 31,360; 31,429; 31,339 | 52 minutes |
+| Six players on `MP_6P_the_others`, five Strong computer players, catapults in use from about 36,000 (from 2026-11-28; fine positions to one thousandth from 2026-11-30): the generator; buildings; settlers (from 0.18.0) | 41,839; 41,449; 40,219 | 67 minutes |
 | Two players, the computer player Strong and of the africans (from 2026-11-30) | every compared tick to 20,000 | 33 minutes |
 | Two players, the computer player Strong and of the chinese (from 2026-11-30) | every compared tick to 20,000 | 33 minutes |
-| Six players on `MP_6P_Paradise_Island`, five Strong computer players, ships and expeditions between them (from 2026-12-02): the generator; settlers; buildings | 14,413; 14,209; 14,739 | 24 minutes |
+| Six players on `MP_6P_Paradise_Island`, five Strong computer players, ships and expeditions between them (from 2026-12-03): the generator; settlers and buildings | 47,793; 50,299 | 80 minutes |
 | Four players at war on `MP_4P_Fight`, three Strong computer players (from 2026-12-02) | every compared tick to 40,000 | 67 minutes |
-| Four players on `MP_4P_Fight`, two Normal computer players and one Strong (from 2026-12-02): the generator; settlers; buildings | 31,930; 31,189; 32,949 | 52 minutes |
+| Four players on `MP_4P_Fight`, two Normal computer players and one Strong (from 0.18.0): the generator; settlers; buildings | 39,956; 33,399; 39,139 | 56 minutes |
 | Campaign mission 1 started from the campaign menu, you giving no command (from 2026-12-01) | every compared tick to 15,000 | 25 minutes |
 | Tutorial lesson 1 started from the tutorial menu, you giving no command (from 2026-12-01) | every compared tick to 10,000 | 17 minutes |
+| Tutorial lessons 3 and 4 started from the tutorial menu, you giving no command (from 0.18.0) | every compared tick to 20,000 | 33 minutes |
+| Campaign mission 5 started from the campaign menu, you giving no command (from 0.18.0) | every compared tick to 30,000 | 50 minutes |
+| Four players on `MP_4P_Fight` with Low start goods, three Hard computer players (from 0.18.0) | every compared tick to 30,000 | 50 minutes |
+| Four players on `MP_4P_Close_Frontier` with High start goods, three computer players (from 0.18.0) | every compared tick to 30,000 | 50 minutes |
 
 The war became a pair of this page on 2026-12-02. Before, measured by hand from
 0.12.2 on (`s2-app trace` against the
@@ -51,9 +55,71 @@ ticks have no view; since 0.12.2 the comparison counts those
 
 "Equal up to" means the first difference comes in the next tick. A change
 that moves a first difference later adds a line to the record at the end of
-this page; no change may move one earlier (a test checks it before every
-release). The rest of the page is the working record: which recordings are
+this page; no change may move one earlier (the ratchet, below, checks it on
+every push). The rest of the page is the working record: which recordings are
 compared, how, and each step, with the evidence ids of the specifications.
+
+## The ratchet
+
+[`tests/fidelity/ratchet.toml`](../tests/fidelity/ratchet.toml) holds, for
+every pair of our trace and a recording of the original and for every
+subsystem compared in it, the first tick that differs today, or `"equal"`
+when every compared tick is equal:
+
+```toml
+[fight4-100000]
+settlers = 31190
+soldiers = 31470
+buildings = 32950
+generator = 31940
+```
+
+`s2-app fidelity` plays the games, compares them and checks the ratchet. It
+fails when a number moves **earlier** (a regression), and when one moves
+**later** without the file being updated: a commit that brings a difference
+later runs `s2-app fidelity --record` and commits the new ratchet with the
+change. A difference as such never fails it. The subsystems:
+
+| Subsystem | Compared, tick for tick |
+|---|---|
+| `settlers` | every settler by place and type (and by animation in the dense pairs) |
+| `soldiers` | the same, the settlers of the five soldier ranks only (ECO-PROF-1.1) |
+| `buildings` | every building's type, state and progress |
+| `generator` | the random generator's state and draw count (every draw of every system, SIM-RNG-2.5) |
+| `objects` | the object counter: every object, record and number the game takes |
+| `wares` | the wares lying at flags, per player and good |
+| `stocks` | the warehouses' stores, per player and good (the settlers kept there count) |
+
+A checkout without a recording (the public copy has none) prints "not
+compared" for that recording's pairs, checks the others and leaves the
+record block of this page alone; `--record` refuses to run without every
+recording.
+
+Where it runs: the fast pairs (our traces made in 15 s or less) on every push
+(`.github/workflows/ci.yml`, step "Fidelity", `s2-app fidelity --fast`);
+every pair daily and by hand (`.github/workflows/fidelity.yml`), where the
+Windows build then makes the same traces, which must be the same bytes as
+the Linux build's (`scripts/fidelity-windows.sh`). The test
+`fidelity::tests::the_ratchet_holds` checks every pair in a release build
+(`cargo test --release -p s2-app fidelity`).
+
+What each recording holds, and so what can be compared (`specs/traces/README.md`):
+
+| Recording | Rows compared |
+|---|---|
+| every `.s2trace.gz` | settlers (soldiers among them), buildings, the generator; the `-generator` files the generator of every tick |
+| the dense recording to 6000 (E-trace-005 to 007) | besides those: the object counter, the wares (`-wares`), the warehouses' and players' stocks (`-stocks`), each warehouse's owner (`-goodflags`) |
+| the dense recordings to 20 000, the default and the Hard game (E-trace-011, 012) | besides those: the object counter, the wares |
+| the dense recording to 6000, and the two to 20 000 | the computer player's route task, road builder, street task and walk pathfinder (`-ai_*`): checked at their ticks by the tests of `crates/ai/tests/real_game.rs`, not by the ratchet |
+| the dense recording to 6000 | the deposits every 100th tick and the day clock (`-deposits`, `-env`): not compared |
+
+No recording holds roads, flags or territory: the recorder read the flags
+and roads tables (TOOL-trace TRACE-4.3), but they were not converted into
+`specs/traces`. A ware names its flag by the original's object number, which
+our world does not keep, so wares are compared per player and good, not by
+place. The players' stocks of the stock table are a summary the original
+refreshes every 88 to 110 ticks, so the warehouses' own stores are compared
+instead.
 
 ## How it is measured
 
@@ -75,15 +141,14 @@ closer:
 cargo run --release -p s2-app -- fidelity
 ```
 
-That command makes our traces from the program as it is (about 30 s; it
-needs the game data, `S2_GAME_DIR`, and the recordings), prints the measures
-and compares them with the record below. The test
-`fidelity::tests::no_earlier_difference_than_recorded` does the same in a
-release build (`cargo test --release -p s2-app fidelity`; a debug build leaves
-it out as too slow). It never fails because the games differ. It fails only
-when a first differing tick moves earlier than recorded, which is a
-regression. A commit that moves a tick later writes the new block here, in the
-same commit.
+That command makes our traces from the program as it is (about four
+minutes for every pair; it needs the game data, `S2_GAME_DIR`, and the
+recordings), prints the measures, checks the ratchet (above) and compares
+the measures with the record below. The test
+`fidelity::tests::the_ratchet_holds` does the same in a release build
+(`cargo test --release -p s2-app fidelity`; a debug build leaves it out as
+too slow). A commit that moves a tick later writes the ratchet and the block
+here with `s2-app fidelity --record`, in the same commit.
 
 The recordings of the original (`specs/traces`) are not in the public copy
 (`docs/releasing.md`, "The public copy"): there the measure cannot be made,
@@ -96,7 +161,7 @@ What runs where:
 | formatting, Clippy, `cargo test --workspace` | yes; the tests that need the game or the recordings skip | yes, with the game and the recordings, before every release |
 | the fixture games' state hashes, the same on Linux and Windows; short soaks | yes | yes |
 | the golden state hashes of the install's maps (`scripts/golden.sh`) | no | before every release |
-| `s2-app fidelity` against the recordings (this page) | no | on every push to the working repository, and before every release |
+| `s2-app fidelity` against the recordings (this page) | no | the fast pairs on every push to the working repository, every pair daily and before every release |
 | the golden pictures and the play harness | no | before every release |
 | the picture comparison (below) | no | when a release measures it again |
 
@@ -134,6 +199,16 @@ player 1 at the strength the original's setup page calls **Strong**
 | the same against `specs/traces/original-mission1-15000-generator.s2trace.gz` | trace ticks 1 to 15 000 | the generator only |
 | `target/traces/tutorial01-10000.csv.gz` against `specs/traces/original-lesson1-10000.s2trace.gz` | tutorial lesson 1 (E-trace-048, started from the tutorial menu, the idle human; ours `trace --lesson 1`): every trace tick to 10 000 | as the africans pair |
 | the same against `specs/traces/original-lesson1-10000-generator.s2trace.gz` | trace ticks 1 to 10 000 | the generator only |
+| `target/traces/tutorial03-20000.csv.gz` against `specs/traces/original-lesson3-20000.s2trace.gz` | tutorial lesson 3 (E-trace-053, started from the tutorial menu, the idle human; ours `trace --lesson 3`): every trace tick to 3000, every 10th to 20 000, the ticks both hold | as the africans pair |
+| the same against `specs/traces/original-lesson3-20000-generator.s2trace.gz` | trace ticks 1 to 20 000 | the generator only |
+| `target/traces/tutorial04-20000.csv.gz` against `specs/traces/original-lesson4-20000.s2trace.gz` | tutorial lesson 4 (E-trace-054, as lesson 3; ours `trace --lesson 4`): every trace tick to 3000, every 10th to 20 000, the ticks both hold | as the africans pair |
+| the same against `specs/traces/original-lesson4-20000-generator.s2trace.gz` | trace ticks 1 to 20 000 | the generator only |
+| `target/traces/campaign05-30000.csv.gz` against `specs/traces/original-mission5-30000.s2trace.gz` | campaign mission 5 (E-trace-055, started from the campaign menu with missions 1 to 4 won, the idle human; ours `trace --mission 5`): every trace tick to 3000, every 10th to 30 000, the ticks both hold | as the africans pair |
+| the same against `specs/traces/original-mission5-30000-generator.s2trace.gz` | trace ticks 1 to 30 000 | the generator only |
+| `target/traces/MP_4P_Fight-hhh-low-30000.csv.gz` against `specs/traces/original-keyhole-low-30000.s2trace.gz` | MP_4P_Fight with the start resources Low (E-trace-056: player 0 the idle human, players 1 to 3 Hard; ours `--ai 1=3,2=3,3=3 --resources 0`; the recording's victory condition "destroy all enemies" is not set in ours): every trace tick to 3000, every 10th to 30 000, the ticks both hold | as the africans pair |
+| the same against `specs/traces/original-keyhole-low-30000-generator.s2trace.gz` | trace ticks 1 to 30 000 | the generator only |
+| `target/traces/MP_4P_Close_Frontier-hhn-high-30000.csv.gz` against `specs/traces/original-frontier-high-30000.s2trace.gz` | MP_4P_Close_Frontier with the start resources High (E-trace-057: player 0 the idle human, player 1 Hard of the africans, player 2 Hard of the chinese, player 3 Normal; ours `--ai 1=3,2=3,3=2 --tribes 0,1,2,0 --resources 2`): every trace tick to 3000 (53 missed), every 10th to 30 000, the ticks both hold | as the africans pair |
+| the same against `specs/traces/original-frontier-high-30000-generator.s2trace.gz` | trace ticks 1 to 30 000 | the generator only |
 
 Our traces are not committed (since 2026-10-27): `s2-app fidelity` makes
 them from the program as it is, one thread each, and leaves them in
@@ -268,12 +343,15 @@ ours.
 
 ## The record
 
+The block below is the README's chart's and `scripts/metrics.py`'s source.
+`s2-app fidelity --record` writes it together with the ratchet.
+
 ```fidelity
 first-differing-tick = none
 settlers-first-differing-tick = none
 buildings-first-differing-tick = none
-generator-first-differing-tick = 65990
-generator-matching-ticks = 66115
+generator-first-differing-tick = 67873
+generator-matching-ticks = 67902
 generator-compared-ticks = 149987
 one-player-first-differing-tick = none
 one-player-generator-first-differing-tick = none
@@ -303,17 +381,17 @@ hard-20000-buildings-first-differing-tick = none
 hard-20000-generator-first-differing-tick = none
 hard-20000-generator-matching-ticks = 14950
 hard-20000-generator-compared-ticks = 14950
-hard-150000-first-differing-tick = 59900
-hard-150000-settlers-first-differing-tick = 59900
-hard-150000-buildings-first-differing-tick = 61800
-hard-150000-generator-first-differing-tick = 59889
-hard-150000-generator-matching-ticks = 60049
+hard-150000-first-differing-tick = 62500
+hard-150000-settlers-first-differing-tick = 62500
+hard-150000-buildings-first-differing-tick = 64100
+hard-150000-generator-first-differing-tick = 62497
+hard-150000-generator-matching-ticks = 62597
 hard-150000-generator-compared-ticks = 149993
-others-50000-first-differing-tick = 31340
-others-50000-settlers-first-differing-tick = 31340
-others-50000-buildings-first-differing-tick = 31430
-others-50000-generator-first-differing-tick = 31361
-others-50000-generator-matching-ticks = 31393
+others-50000-first-differing-tick = 40220
+others-50000-settlers-first-differing-tick = 40220
+others-50000-buildings-first-differing-tick = 41450
+others-50000-generator-first-differing-tick = 41840
+others-50000-generator-matching-ticks = 41882
 others-50000-generator-compared-ticks = 50000
 africans-20000-first-differing-tick = none
 africans-20000-settlers-first-differing-tick = none
@@ -327,17 +405,17 @@ chinese-20000-buildings-first-differing-tick = none
 chinese-20000-generator-first-differing-tick = none
 chinese-20000-generator-matching-ticks = 20000
 chinese-20000-generator-compared-ticks = 20000
-paradise-90000-first-differing-tick = 14210
-paradise-90000-settlers-first-differing-tick = 14210
-paradise-90000-buildings-first-differing-tick = 14740
-paradise-90000-generator-first-differing-tick = 14414
-paradise-90000-generator-matching-ticks = 14478
+paradise-90000-first-differing-tick = 50300
+paradise-90000-settlers-first-differing-tick = 50300
+paradise-90000-buildings-first-differing-tick = 50300
+paradise-90000-generator-first-differing-tick = 47794
+paradise-90000-generator-matching-ticks = 47916
 paradise-90000-generator-compared-ticks = 89996
-fight4-100000-first-differing-tick = 31190
-fight4-100000-settlers-first-differing-tick = 31190
-fight4-100000-buildings-first-differing-tick = 32950
-fight4-100000-generator-first-differing-tick = 31931
-fight4-100000-generator-matching-ticks = 31986
+fight4-100000-first-differing-tick = 33400
+fight4-100000-settlers-first-differing-tick = 33400
+fight4-100000-buildings-first-differing-tick = 39140
+fight4-100000-generator-first-differing-tick = 39957
+fight4-100000-generator-matching-ticks = 39967
 fight4-100000-generator-compared-ticks = 100000
 war-40000-first-differing-tick = none
 war-40000-settlers-first-differing-tick = none
@@ -357,6 +435,36 @@ lesson1-10000-buildings-first-differing-tick = none
 lesson1-10000-generator-first-differing-tick = none
 lesson1-10000-generator-matching-ticks = 10000
 lesson1-10000-generator-compared-ticks = 10000
+lesson3-20000-first-differing-tick = none
+lesson3-20000-settlers-first-differing-tick = none
+lesson3-20000-buildings-first-differing-tick = none
+lesson3-20000-generator-first-differing-tick = none
+lesson3-20000-generator-matching-ticks = 20000
+lesson3-20000-generator-compared-ticks = 20000
+lesson4-20000-first-differing-tick = none
+lesson4-20000-settlers-first-differing-tick = none
+lesson4-20000-buildings-first-differing-tick = none
+lesson4-20000-generator-first-differing-tick = none
+lesson4-20000-generator-matching-ticks = 20000
+lesson4-20000-generator-compared-ticks = 20000
+mission5-30000-first-differing-tick = none
+mission5-30000-settlers-first-differing-tick = none
+mission5-30000-buildings-first-differing-tick = none
+mission5-30000-generator-first-differing-tick = none
+mission5-30000-generator-matching-ticks = 30000
+mission5-30000-generator-compared-ticks = 30000
+keyhole-low-30000-first-differing-tick = none
+keyhole-low-30000-settlers-first-differing-tick = none
+keyhole-low-30000-buildings-first-differing-tick = none
+keyhole-low-30000-generator-first-differing-tick = none
+keyhole-low-30000-generator-matching-ticks = 30000
+keyhole-low-30000-generator-compared-ticks = 30000
+frontier-high-30000-first-differing-tick = none
+frontier-high-30000-settlers-first-differing-tick = none
+frontier-high-30000-buildings-first-differing-tick = none
+frontier-high-30000-generator-first-differing-tick = none
+frontier-high-30000-generator-matching-ticks = 30000
+frontier-high-30000-generator-compared-ticks = 30000
 ```
 
 ## The picture comparison
@@ -733,3 +841,8 @@ and the words of the time. R3 and R4 in it are the recordings E-trace-013
 | 2026-12-01 | campaign mission 1 and tutorial lesson 1 as pairs | none | none | none | 65990 | 66 115 of 149 987 | `s2-app trace --mission N` / `--lesson N` (TOOL-trace; CAM-4.3, UI-SETUP-2.4, CAM-1.2): the mission or lesson as its menu starts it, its script's start callbacks before tick 1 and its calls after every tick, as the viewer's game. Two new pairs: campaign mission 1 against E-trace-045 (every row of every tick to 3000, then every 10th to 15 000; generator every tick) and tutorial lesson 1 against E-trace-048 (every row of every tick to 10 000), converted as the others: both equal on every compared tick (generator 15 000 of 15 000 and 10 000 of 10 000). Every other pair unchanged; no behaviour changed |
 | 2026-12-02 | the war equal over 40 000 ticks, and a pair | none | none | none | 65990 | 66 115 of 149 987 | Rules of the investigation's 2026-12-02 sessions, in order, each commit's first differing ticks (settlers / buildings / generator). Paradise Island 10 330 / 10 140 / 10 148 -> 14 210 / 14 740 / 14 414 with AI-CON-3.4 T118, AI-MIL-6.2 T41 and the whole penalty (6.3, 4.4). The war 29 770 / 29 700 / 29 765 -> 29 840 / 30 940 / 29 842 (T119) -> 30 320 / 31 370 / 30 310 (TRN-CARRY-5.3a T68) -> 31 370 / 32 670 / 31 373 (MIL-ATK-4.1a T51, 4.4 T52) -> 32 860 / 33 620 / 33 118 (TRN-FREE-6.4a T70) -> 33 090 / 33 620 / 33 118 (MIL-CON-4.3 T24) -> 37 340 / 38 340 / 37 278 (MIL-SOL-6.6 T23) -> 38 340 / 38 410 / 38 367 (ECO-FOOD-7.3b T70) -> 39 160 / none / none (MIL-CON-2.1, 4.1, 4.3 T25) -> none (TRN-FREE-6.4 T71, T72). New keys `war-40000-*`. Every other pair unchanged |
 | 2026-12-02 | the four-player game to 31 190 | none | none | none | 65990 | 66 115 of 149 987 | After the war's rules 17 460 / 17 390 / 17 384, then 21 630 / 22 260 / 21 624 (AI-CON-4.2 T120) -> 23 420 / 25 660 / 25 369 (MIL-ATK-6.3b T53, 4.3 T54) -> 28 450 / 28 760 / 28 638 (GFX-OBJ-1.4a T51) -> 28 640 / 28 760 / 28 638 (MIL-CON-4.3 T26, TRN-FREE-6.4 T73) -> 28 860 / 30 300 / 28 858 (MIL-CON-5.4 T27, 5.5 T28) -> 29 070 / 30 300 / 30 752 (TRN-FREE-6.4b T74) -> 31 190 / 32 950 / 31 931 (MIL-PROM-3.2, MIL-UPG-2.4 T16). Every other pair unchanged |
+| 2026-12-03 | Paradise Island to 47 793 | none | none | none | 67873 | 67 902 of 149 987 | Rules of the investigation's 2026-12-04 points, in order (settlers / buildings / generator). Paradise Island 14 210 / 14 740 / 14 414 -> 17 580 / 19 240 / 19 160 (MIL-CON-4.4 T29) -> 17 690 / 20 100 / 20 473 (SIM-START-4.3 (d) T17) -> 17 750 / 20 750 / 20 473 (TRN-CARRY-3.7, 3.3a T70) -> 22 660 / 22 980 / 22 751 (TRN-CARRY-5.2 T71) -> 22 690 / 27 630 / 27 427 (ECO-REQ-5.5 T51) -> 27 280 (TRN-CARRY-2.2 T72) -> 27 660 / 50 300 / 47 794 (ECO-REQ-1.1 T50) -> 35 710 (TRN-ROAD-4.2 T38) -> 50 300 / 50 300 / 47 794 (TRN-FREE-6.5 (h) T78). Hard 150 000 59 900 / 61 800 / 59 889 -> 60 100 / 61 800 / 59 962 (ECO-FOOD-3.3 T71) -> 61 400 / 62 100 / 61 321 (SHIP-4.3, 4.4 T41) -> 62 100 / 63 500 / 61 982 (AI-MISC-1.2 T10). The catapult game 31 340 / 31 430 / 31 361 -> 31 360 / 32 070 / 31 362 (AI-CON-5.4 T121) -> 31 370 / 31 870 / 31 367 (MIL-CON-4.3 T30) -> 32 470 / 32 540 / 32 461 (TRN-FREE-6.5 (h) T75). The Weak 150 000 generator 65 990 -> 67 873 (SHIP T41). MIL-CON-5.3 T32, AI-MIL-5.5 T43, AI-MIL-2.0 T44 and AI-MIL-6.2 T42 move nothing yet (their games part earlier). Every other pair unchanged; the war, mission 1 and lesson 1 equal as before |
+| 2026-12-04 | the Strong game to 62 496 | none | none | none | 67873 | 67 902 of 149 987 | Rules of the investigation's 2026-12-05 points3, in order, each commit's first differing ticks (settlers / buildings / generator). MIL-CON-1.1 T35 and MIL-CON-2.2 step 6 T36 (the taker walking in counts, the take-over's re-link draws), MIL-ATK-4.4 T55 (an attacker sent home goes by the whole of going home): no pair moved, the catapult game (32 470 / 32 540 / 32 461) and the four players (31 190 / 32 950 / 31 931) part before these cases. SHIP-4.4 T42 (the pass releases a called ship that no order reached, even while it sails): the Strong game 62 100 / 63 500 / 61 982 -> 62 500 / 64 100 / 62 497. AI-CON-3.2 T122 (a waiting need is checked for its inputs): no first tick moved (the four players' matching generator ticks 31 995 -> 31 987). TRN-FREE-6.3a T81 not built: it needs the road keeping a carrier who goes home until his object goes (TRN-FREE-6.3 T56, T76), not built yet. Every other pair unchanged |
+| 2026-12-04 | the investigation's points4, no pair moved | none | none | none | 67873 | 67 902 of 149 987 | Rules of the investigation's 2026-12-06 points4, each commit measured (settlers / buildings / generator). MIL-CON-3.1a T37 (a refused joiner without a home is sent home one update later) and MIL-ATK-4.4 T56 (an interceptor without a home goes by the whole of going home): no pair moved, the four players part at 31 190 / 32 950 / 31 931, before these cases (42 102 and 46 485 in the investigation's copy). FMT-SAV-3.9 T32 (the saved route costs loaded) and FMT-SAV-6.17a (c) T33 (state-28 carriers go on along their road) change only a loaded game: every pair and the state hashes unchanged |
+| 2026-12-06 | the catapult game to 40 220 | none | none | none | 67873 | 67 902 of 149 987 | The rules the investigation's 2026-12-05 points3 left unbuilt, in order, each commit measured (settlers / buildings / generator). TRN-FREE-6.3 carrier T56, T76, T80, 2.8, 6.3a T81 (a carrier who cannot reach his road goes home and the road keeps him; a failed road walk lets the next free walk cross everything): the catapult game 32 470 / 32 540 / 32 461 -> 36 120 / 38 750 / 37 769. MIL-CON-2.2 step 4 T31 (a building taken during its upgrade keeps its own size): the four players' generator 31 931 -> 32 684. TRN-CARRY-4.2 T73 (a ware with a destination but no route does not take a flag's last place freely): the catapult settlers 36 120 -> 37 770. TRN-FREE-6.4b T77 (a worker on his fine walk back walks it to its end): no pair moved. MIL-CON-4.1a, ECO-REQ-0.2 T33 and MIL-CON-4.1 T34 (the ruins burn down in the buildings' part; one from before that part counts its own tick): no first difference moved. TRN-FREE-6.3 worker T79 (a short-walked worker goes home by 6.4a's steps): the catapult game -> 40 220 / 41 080 / 40 853 (buildings and generator the investigation's copy's). FMT-SAV-3.5a (b2) T29 and FMT-SAV-6.17a (a), (b) T30, T31 change only a loaded game: the loaded game (by hand, above) generator 36 547 -> 36 667 -> 36 730, the investigation's experiment-build numbers. GFX-OBJ-1.4a T52 .. T54 (the doodad boxes) not built: the four players still part at settlers 31 190 |
+| 2026-12-07 | the lessons and mission 5 equal, Close Frontier equal | none | none | none | 67873 | 67 902 of 149 987 | The rules of the investigation's 2026-12-06 points5, each commit measured (settlers / buildings / generator). MIL-SOL-3.1 T24a (a new military building's enemy distance at its own first update): Close Frontier 20 170 / equal / equal -> equal to 30 000. TRN-ROAD-4.2 T39a (a carrier cleared into the building stays cleared over a split ahead): mission 5 23 260 / 23 930 / 23 388 -> equal to 30 000. MIL-CON-5.2b T38 (the catapult in its operator's update): the catapult game 40 220 / 41 080 / 40 853 -> 40 220 / 41 450 / 41 840 (soldiers 41 040 -> 41 930; the settlers' 40 220 is another rule). CAM-1.3, 1.3b T23a (the script's settlers walk out and back in; one number per createStreet): lessons 3 and 4 settlers 1 and 2 -> equal to 20 000. No other pair moved. |

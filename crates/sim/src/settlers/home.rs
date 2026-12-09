@@ -127,7 +127,7 @@ impl World {
         };
     }
 
-    /// T51: a soldier sent to `target` is still on his walk out of the
+    /// TRN-FREE T51: a soldier sent to `target` is still on his walk out of the
     /// warehouse: a pause of his walk lies ahead other than the one on the
     /// target's flag (MIL-SOL-4.7a; a building's flag is its neighbour in
     /// direction 1), the last of them the warehouse's flag (ECO-WORK-3.8c).
@@ -193,7 +193,7 @@ impl World {
 
     /// TRN-FREE-6.4 "at the end of the walk": into the warehouse north-west
     /// of the flag he stands on, else he chooses again, all in this update; a
-    /// way in is ordered with no standing tick (T32).
+    /// way in is ordered with no standing tick (TRN-FREE T32).
     pub(super) fn chooses_again(&mut self, settler: &mut Settler, health: Option<u32>) {
         if self.step_into_warehouse_site(settler) {
             return;
@@ -220,7 +220,7 @@ impl World {
 
     /// TRN-FREE-6.4a: a released settler of `profession` on `field` goes
     /// home: a leveller after his last step standing on its point, a builder
-    /// whose building is complete on the sample `stand` (T24). Its id.
+    /// whose building is complete on the sample `stand` (TRN-FREE T24). Its id.
     pub(crate) fn send_home_after_steps(
         &mut self,
         player: PlayerId,
@@ -283,9 +283,11 @@ impl World {
                 let elapsed = total.saturating_sub(settler.timer);
                 movement::lattice_walk_at(&self.terrain, speed, stand, &steps, elapsed)
             }
-            // T34: the work walk under way, then the line to the point.
-            LeavingStep::Through { walk, .. } => walk.position(&self.terrain),
-            // T33: on the approach's out leg from `from` to the stand.
+            // TRN-FREE T34: the work walk under way, then the line to the point.
+            LeavingStep::Through { walk, .. } | LeavingStep::Back { walk } => {
+                walk.position(&self.terrain)
+            }
+            // TRN-FREE T33: on the approach's out leg from `from` to the stand.
             LeavingStep::Out { from } => {
                 let steps = movement::fine_approach(&self.terrain, from, stand, 0);
                 let speed = self.settings.settler_speed;
@@ -385,7 +387,7 @@ impl World {
                     })
             });
         let at = settler.walker.at;
-        // T72: where the sum starts, no first leg added.
+        // TRN-FREE T72: where the sum starts, no first leg added.
         let start = match self.road_at(at) {
             _ if self.flag_at(at).is_some() => at,
             Some(road) => road.path[0],
@@ -411,7 +413,7 @@ impl World {
             let Some(mut walk) = self.road_walk_from(settler.player, at, flag) else {
                 continue;
             };
-            // T35, T71, T72: the route's stored sum of road lengths L, from the
+            // TRN-FREE T35, T71, T72: the route's stored sum of road lengths L, from the
             // settler's flag, a road field's first end or the flag of the
             // building he stands in.
             let Some(cost) = self.stored_walk_cost(settler.player, boat, start, flag) else {
@@ -467,10 +469,9 @@ impl World {
     /// settler (water for a boat carrier) and explored by its player. The step
     /// goes to the one at which r drops below 0, else to the last that
     /// qualified; with none the settler stays.
-    ///
-    /// The failure count, 0 when sent home, goes on in the leaving steps. What
-    /// follows the step is [`World::after_wander`].
     pub(super) fn wander(&mut self, settler: &mut Settler) {
+        // The failure count, 0 when sent home, goes on in the leaving steps. What
+        // follows the step is `World::after_wander`.
         let tries = match settler.job {
             SettlerJob::Leaving {
                 step: LeavingStep::Retry { tries },
@@ -515,12 +516,11 @@ impl World {
     /// With the failure count at most [`HOME_FAILURES`] the count goes up by
     /// one and the home search runs again in the next tick. Above it, at the
     /// 52nd failure, the settler dies (TRN-CARRY-7.1).
-    ///
-    /// A soldier loses 1 health instead (MIL-SOL-1.2), with no search for a
-    /// military building, no draw and no healing meanwhile. At 0 or below he
-    /// dies as the others do; else his count starts over at 0 and he searches
-    /// again in the next tick.
     pub(super) fn after_wander(&self, settler: &mut Settler, tries: u8) {
+        // A soldier loses 1 health instead (MIL-SOL-1.2), with no search for a
+        // military building, no draw and no healing meanwhile. At 0 or below he
+        // dies as the others do; else his count starts over at 0 and he searches
+        // again in the next tick.
         let mut health = carried_health(&settler.job);
         let next = if tries <= HOME_FAILURES {
             tries + 1
@@ -560,13 +560,13 @@ impl World {
             return;
         };
         let sample = stand.unwrap_or_else(|| grid::field_sample(settler.walker.at));
-        if self.skeletons.contains_key(&sample) {
+        // None where a doodad already stands on the sample, a skeleton or one
+        // of the map's own (TRN-CARRY T69): no number is taken then.
+        if self.skeletons.contains_key(&sample) || self.map_doodad_on(sample) {
             return;
         }
-        // T62: it belongs to the nearest field of its sample (MAP-GRID-4.4),
-        // not the truncated one. ("Already there" counts every doodad on the
-        // sample; the map's own decorations are not in the simulation, so only
-        // skeletons are tested.)
+        // TRN-CARRY T62: it belongs to the nearest field of its sample (MAP-GRID-4.4),
+        // not the truncated one.
         let field = stand.map_or(settler.walker.at, |s| {
             grid::sample_field_nearest(s, self.terrain.width, self.terrain.height)
         });

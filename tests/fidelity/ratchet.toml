@@ -1,0 +1,180 @@
+# The fidelity ratchet (docs/fidelity.md, "The ratchet"): per pair of our
+# trace and the original's recording, per subsystem, the first trace tick
+# that differs, or "equal" when every compared tick is equal. Written by
+# `s2-app fidelity --record`; no number may move earlier, and a number
+# that moves later is written here in the same commit.
+
+[default]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[default-generator]
+generator = 67873
+
+[one-player]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[one-player-generator]
+generator = "equal"
+
+[dense-6000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+objects = "equal"
+wares = "equal"
+stocks = "equal"
+
+[dense-20000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+objects = "equal"
+wares = "equal"
+
+[dense-40000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[hard-20000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+objects = "equal"
+wares = "equal"
+
+[hard-150000]
+settlers = 62500
+soldiers = 66900
+buildings = 64100
+generator = 62500
+
+[hard-150000-generator]
+generator = 62497
+
+[others-50000]
+settlers = 40220
+soldiers = 41930
+buildings = 41450
+generator = 41840
+
+[others-50000-generator]
+generator = 41840
+
+[africans-20000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[africans-20000-generator]
+generator = "equal"
+
+[chinese-20000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[chinese-20000-generator]
+generator = "equal"
+
+[paradise-90000]
+settlers = 50300
+soldiers = 50300
+buildings = 50300
+generator = 50300
+
+[paradise-90000-generator]
+generator = 47794
+
+[fight4-100000]
+settlers = 33400
+soldiers = 39900
+buildings = 39140
+generator = 39960
+
+[fight4-100000-generator]
+generator = 39957
+
+[war-40000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[war-40000-generator]
+generator = "equal"
+
+[mission1-15000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[mission1-15000-generator]
+generator = "equal"
+
+[lesson1-10000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[lesson1-10000-generator]
+generator = "equal"
+
+[lesson3-20000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[lesson3-20000-generator]
+generator = "equal"
+
+[lesson4-20000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[lesson4-20000-generator]
+generator = "equal"
+
+[mission5-30000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[mission5-30000-generator]
+generator = "equal"
+
+[keyhole-low-30000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[keyhole-low-30000-generator]
+generator = "equal"
+
+[frontier-high-30000]
+settlers = "equal"
+soldiers = "equal"
+buildings = "equal"
+generator = "equal"
+
+[frontier-high-30000-generator]
+generator = "equal"

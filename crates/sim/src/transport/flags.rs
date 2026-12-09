@@ -31,12 +31,13 @@ impl World {
         let next = self
             .flag_at(flag)
             .and_then(|owner| destination.and_then(|d| self.next_flag(owner, flag, d)));
-        self.flag_has_room_next(flag, next)
+        self.flag_has_room_next(flag, destination.is_some(), next)
     }
 
     /// TRN-CARRY-4: whether the flag on `flag` can take a ware that goes on
-    /// to `next` from there (none: no destination or no route).
-    fn flag_has_room_next(&self, flag: Point, next: Option<Point>) -> bool {
+    /// to `next` from there; `destination`: whether the ware has one (with
+    /// one and no `next`, it has no route from there).
+    fn flag_has_room_next(&self, flag: Point, destination: bool, next: Option<Point>) -> bool {
         if self.flag_at(flag).is_none() {
             return false;
         }
@@ -48,19 +49,21 @@ impl World {
         if load + 1 < limit {
             return true;
         }
-        // 4.2: the last place. A ware without a destination or a route only
-        // takes it; any other needs one of the wares there to leave in
-        // another direction. A road carrier's reserved ware always does;
-        // 4.2a: one a worker or helper brings out of its building never
-        // does (no next flag until it is put down).
-        let Some(next) = next else {
+        // 4.2: the last place. A ware without a destination takes it freely;
+        // any other needs one of the wares there to leave in another
+        // direction. One whose destination has no route from here goes to
+        // "no flag" (TRN-CARRY T73): any ware there with a next flag does. A road
+        // carrier's reserved ware always does; 4.2a: one a worker or helper
+        // brings out of its building never does (no next flag until it is
+        // put down).
+        if !destination {
             return true;
-        };
+        }
         // The wares there by the next flags they keep (TRN-CARRY-5.4).
         self.carrier_reserved(flag)
             || self.wares_at(flag).iter().any(|&other| {
                 let other = self.wares[other].as_ref().expect("live ware");
-                other.destination.is_some() && other.next.is_some_and(|n| n != next)
+                other.destination.is_some() && other.next.is_some_and(|n| Some(n) != next)
             })
     }
 
@@ -94,7 +97,7 @@ impl World {
                 to,
                 entry: Entry::Reserved,
             } => to == flag,
-            // T53: also when it claimed an exchange ware as its put-down began,
+            // TRN-CARRY T53: also when it claimed an exchange ware as its put-down began,
             // its place having been reserved (`bid`).
             CarrierTask::PutDown {
                 at,
@@ -103,9 +106,9 @@ impl World {
                 bid,
                 ..
             } => at == flag && (exchange.is_none() || bid),
-            // T40: in its arrival tick, standing on the flag, too.
+            // TRN-CARRY T40: in its arrival tick, standing on the flag, too.
             CarrierTask::Stop { at, exchange: None } => at == flag,
-            // T60: standing with the ware a building did not take.
+            // TRN-CARRY T60: standing with the ware a building did not take.
             CarrierTask::Out { flag: at } => at == flag && c.ware.is_some(),
             _ => false,
         })
@@ -124,18 +127,19 @@ impl World {
         let next = self
             .flag_at(flag)
             .and_then(|owner| destination.and_then(|d| self.next_flag(owner, flag, d)));
-        self.flag_bid_next(flag, good, next, score)
+        self.flag_bid_next(flag, good, (destination.is_some(), next), score)
     }
 
-    /// [`World::flag_bid`] for a ware that goes on to `next` from `flag`.
+    /// [`World::flag_bid`] for a ware that goes on to `next` from `flag`
+    /// (`.0`: whether it has a destination).
     pub(super) fn flag_bid_next(
         &mut self,
         flag: Point,
         good: u32,
-        next: Option<Point>,
+        next: (bool, Option<Point>),
         score: &mut i64,
     ) -> bool {
-        if !self.flag_has_room_next(flag, next) {
+        if !self.flag_has_room_next(flag, next.0, next.1) {
             let owner = self.flag_at(flag).expect("a flag");
             *score += (15 - self.rank(owner, good)).max(0);
             return false;
@@ -181,7 +185,39 @@ impl World {
     /// and workers cleared to bring a product out (TRN-CARRY-4.3).
     pub(crate) fn rebuild_reservations(&mut self) {
         let mut reserved: BTreeMap<Point, u32> = BTreeMap::new();
-        for c in &self.carriers {
+        for c in &mut self.carriers {
+            // TRN-ROAD-4.2 (T39): a place kept over a split counts at the old
+            // flag through the carry, the arrival tick and the put-down's
+            // first action.
+            let kept = match c.task {
+                CarrierTask::Carry {
+                    entry: Entry::Reserved,
+                    ..
+                }
+                | CarrierTask::Stop { exchange: None, .. }
+                | CarrierTask::PutDown { second: false, .. } => c.kept_place,
+                _ => None,
+            };
+            c.kept_place = kept;
+            if let Some(old) = kept {
+                *reserved.entry(old).or_default() += 1;
+                continue;
+            }
+            // TRN-ROAD-4.2 (T39a): cleared into the building before the
+            // split, he has no place through the same ticks.
+            let placeless = c.placeless
+                && matches!(
+                    c.task,
+                    CarrierTask::Carry {
+                        entry: Entry::Reserved,
+                        ..
+                    } | CarrierTask::Stop { exchange: None, .. }
+                        | CarrierTask::PutDown { second: false, .. }
+                );
+            c.placeless = placeless;
+            if placeless {
+                continue;
+            }
             match c.task {
                 CarrierTask::Carry {
                     to,
@@ -201,7 +237,7 @@ impl World {
                 // TRN-CARRY-4.3: in its arrival tick, standing on the flag
                 // before the put-down, its place still counts.
                 CarrierTask::Stop { at, exchange: None } => *reserved.entry(at).or_default() += 1,
-                // T60: standing with the ware a building did not take, the
+                // TRN-CARRY T60: standing with the ware a building did not take, the
                 // place taken at its arrival.
                 CarrierTask::Out { flag } if c.ware.is_some() => {
                     *reserved.entry(flag).or_default() += 1

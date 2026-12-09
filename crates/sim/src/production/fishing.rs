@@ -37,7 +37,7 @@ impl World {
 
     /// ECO-FOOD-4.5: the catch. The hut's fish field gives one unit while
     /// it holds fish; a remembered field emptied meanwhile gives nothing and
-    /// is forgotten (T63). Only a hut remembering no field takes from the
+    /// is forgotten (ECO-FOOD T63). Only a hut remembering no field takes from the
     /// first field holding fish within the fishing distance of `stand`, if
     /// any.
     pub(super) fn catch_fish(&mut self, at: Point, stand: Point) {

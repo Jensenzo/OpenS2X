@@ -48,8 +48,11 @@ pub struct GameSetup {
     /// SIM-START-4.5: the object counter's value when the start sequence
     /// begins (its low 32 bits): the map file's next id (FMT-S2M-3.1
     /// `next_unique_id`), the first castle's number; the map's own objects
-    /// keep their ids (T8: 90 175 on MP_2P_Storm_Coast).
+    /// keep their ids (SIM-START T8: 90 175 on MP_2P_Storm_Coast).
     pub next_object: u32,
+    /// The map's own doodads, its three lists (FMT-S2M-6.1; TRN-CARRY-7.1,
+    /// GFX-OBJ-1.4a).
+    pub map_doodads: Vec<crate::MapDoodad>,
 }
 
 /// A game animal of the map, as its record holds it (FMT-S2M-5.4).
@@ -69,6 +72,10 @@ pub struct MapAnimal {
     /// progress (the bits of the record's float32) and the fields after
     /// it, in walking order.
     pub walk: Option<(Point, u32, Vec<Point>)>,
+    /// ECO-FOOD-5.13: the progress per tick of the step in progress (the
+    /// bits of the record's float32), at which that step is finished; 0
+    /// for the kind's speed.
+    pub step_rate: u32,
     /// ECO-FOOD-5.14a: the clock value its walk started at (the bits of the
     /// record's float32; 0.0, the game's start, in every shipped map).
     pub walk_start: u32,
@@ -85,6 +92,7 @@ impl MapAnimal {
             state: 0,
             counter: 0,
             walk: None,
+            step_rate: 0,
             walk_start: 0,
         }
     }
@@ -205,6 +213,7 @@ impl World {
             world.resources = setup.resources.clone();
         }
         world.respawn = setup.respawn;
+        world.set_map_doodads(setup.map_doodads.iter().copied());
         // SIM-START-4.5: the map's deposits, doodads and animals keep their
         // own numbers and take none.
         world.next_object = setup.next_object;
@@ -817,7 +826,7 @@ mod tests {
     }
 
     // ECO-HQ T13: distance 3 from player 0's (range 8) against 5 from player
-    // 1's: 16/9 against 8/25, player 0. T14: within 2 of both, the first
+    // 1's: 16/9 against 8/25, player 0. ECO-HQ T14: within 2 of both, the first
     // looked at.
     // spec: ECO-HQ-3.5, TER-3.1 (T13, T14)
     #[test]
@@ -835,8 +844,56 @@ mod tests {
         // Equal strength: the lower player number.
         let equal = [((14, 20), p1, 8), ((26, 20), P0, 8)];
         assert_eq!(owner_by_strength(&equal, (20, 20)), Some(P0));
+        let equal = [((26, 20), P0, 8), ((14, 20), p1, 8)];
+        assert_eq!(owner_by_strength(&equal, (20, 20)), Some(P0));
         // Nobody reaches it.
         assert_eq!(owner_by_strength(&[(a, P0, 3)], (40, 20)), None);
+    }
+
+    // A player's strength is the largest contribution of its buildings,
+    // whichever of them is looked at first.
+    // spec: ECO-HQ-3.5
+    #[test]
+    fn a_players_strength_is_its_strongest_building() {
+        let p1 = PlayerId(1);
+        let field = (30, 20);
+        // Player 0: 12 / 36 at distance 6 and 2 * 4 / 16 at distance 4;
+        // player 1 between them with 2 * 3 / 16 at distance 4.
+        let weak = ((24, 20), P0, 12);
+        let strong = ((34, 20), P0, 4);
+        let middle = ((30, 24), p1, 3);
+        assert_eq!(grid::distance(weak.0, field), 6);
+        assert_eq!(grid::distance(strong.0, field), 4);
+        assert_eq!(grid::distance(middle.0, field), 4);
+        assert_eq!(owner_by_strength(&[weak, middle], field), Some(p1));
+        assert_eq!(owner_by_strength(&[strong, middle], field), Some(P0));
+        assert_eq!(owner_by_strength(&[weak, strong, middle], field), Some(P0));
+        assert_eq!(owner_by_strength(&[strong, weak, middle], field), Some(P0));
+        assert_eq!(owner_by_strength(&[middle, weak, strong], field), Some(P0));
+    }
+
+    // The range is doubled below distance 5 only, the reach test uses the
+    // doubled range, and the strength falls with the square of the distance.
+    // spec: ECO-HQ-3.5
+    #[test]
+    fn strength_doubles_below_five_and_falls_with_the_square() {
+        let p1 = PlayerId(1);
+        let field = (30, 20);
+        let at = |d: u32| (30 - d, 20);
+        let below = |d: u32| (30, 20 + d);
+        assert_eq!(grid::distance(below(6), field), 6);
+        // Distance 5 is not doubled: 8 / 25 loses to 16 / 36.
+        let claims = [(at(5), P0, 8), (below(6), p1, 16)];
+        assert_eq!(owner_by_strength(&claims, field), Some(p1));
+        // Distance 4 is: 2 * 4 / 16 beats 14 / 36 (and 6 / 16 would not).
+        let claims = [(at(4), P0, 4), (below(6), p1, 14)];
+        assert_eq!(owner_by_strength(&claims, field), Some(P0));
+        // Range 3 reaches distance 4 only doubled.
+        assert_eq!(owner_by_strength(&[(at(4), P0, 3)], field), Some(P0));
+        assert_eq!(owner_by_strength(&[(at(5), P0, 4)], field), None);
+        // The square: 12 / 36 loses to 2 * 2 / 9 (12 / 12 would win).
+        let claims = [(below(6), P0, 12), (at(3), p1, 2)];
+        assert_eq!(owner_by_strength(&claims, field), Some(p1));
     }
 
     // ECO-HQ-3.5 at game start: two headquarters close together share the
@@ -861,5 +918,54 @@ mod tests {
             .map(|m| (m.player, m.text))
             .collect();
         assert_eq!(texts, [(P0, "Lost Territory.")]);
+    }
+
+    // The map's ground and resources, given for every field, are the game's
+    // from the start.
+    // spec: FMT-S2M-4.5, ECO-OUT-4.3
+    #[test]
+    fn the_maps_ground_and_resources_are_kept() {
+        let terrain = flat(40, 40);
+        let field = (12, 7);
+        let index = terrain.index(field);
+        let mut ground = vec![crate::Ground::default(); terrain.len()];
+        ground[index].for_planting = true;
+        ground[index].tree_type = Some(2);
+        let mut resources = vec![None; terrain.len()];
+        let coal = crate::FieldResource { good: 9, amount: 5 };
+        resources[index] = Some(coal);
+        let setup = GameSetup {
+            players: vec![(P0, (20, 20))],
+            local_player: P0,
+            ground: ground.clone(),
+            resources,
+            ..Default::default()
+        };
+        let world = World::new_game(3, terrain, rules(), &setup);
+        assert_eq!(world.ground_at(field), ground[index]);
+        assert_eq!(world.resource_at(field), Some(coal));
+        assert_eq!(world.resource_at((13, 7)), None);
+    }
+
+    // Every exploration counts once, whatever it sets: the headquarters'
+    // at the start, then each one after.
+    // spec: GFX-VIEW-5.4
+    #[test]
+    fn every_exploration_counts() {
+        let mut world = game(flat(40, 40), (20, 20), 0);
+        assert_eq!(world.explorations(), 1);
+        world.explore(P0, (20, 20), 3);
+        world.explore(PlayerId(1), (5, 5), 0);
+        assert_eq!(world.explorations(), 3);
+    }
+
+    // The warehouse list holds the headquarters with its stock.
+    // spec: ECO-HQ-2.1
+    #[test]
+    fn the_headquarters_is_a_warehouse() {
+        let at = (20, 20);
+        let world = game(flat(40, 40), at, 0);
+        let list: Vec<_> = world.warehouses().collect();
+        assert_eq!(list, [(at, &[(PLANK, 22), (STONE, 34)][..])]);
     }
 }

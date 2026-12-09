@@ -257,6 +257,27 @@ pub fn world_on_terrain(
     rules: Rules,
     terrain: Terrain,
 ) -> World {
+    let starts: Vec<(PlayerId, Point)> = players
+        .iter()
+        .map(|&p| {
+            (
+                PlayerId(p),
+                (20 + 40 * u32::from(p % 2), 20 + 40 * u32::from(p / 2)),
+            )
+        })
+        .collect();
+    world_with_starts(seed, &starts, extras, rules, terrain)
+}
+
+/// A world on `terrain` (96 x 96) with each player's headquarters on its
+/// start field.
+pub fn world_with_starts(
+    seed: u64,
+    starts: &[(PlayerId, Point)],
+    extras: &Extras,
+    rules: Rules,
+    terrain: Terrain,
+) -> World {
     let deposit = |kind: u32, f: &Point| MapDeposit {
         field: *f,
         kind,
@@ -271,15 +292,7 @@ pub fn world_on_terrain(
         });
     }
     let setup = GameSetup {
-        players: players
-            .iter()
-            .map(|&p| {
-                (
-                    PlayerId(p),
-                    (20 + 40 * u32::from(p % 2), 20 + 40 * u32::from(p / 2)),
-                )
-            })
-            .collect(),
+        players: starts.to_vec(),
         start_resources: 0,
         local_player: PlayerId(0),
         deposits: extras

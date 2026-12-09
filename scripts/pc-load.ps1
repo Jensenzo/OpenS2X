@@ -1,9 +1,9 @@
 # The PC's load beside a timed run (scripts/long-play.sh): one line a second
 # with the whole machine's CPU, the disks, the 3D engine of the graphics card
 # and the busiest processes that are not the run's own, so that a slow frame
-# can be read against what else the PC did in that second (the release's
-# long play of 2026-11-23: one frame of 157 ms, render prepare, and nothing
-# in the run's own record to say whether the PC or the game made it).
+# can be read against what else the PC did in that second (a frame of 157
+# ms in render prepare cannot tell by itself whether the PC or the game made
+# it).
 #
 #   pc-load.ps1 -Out <path> -StopFile <path> [-Seconds N] [-Ours name,name]
 #
@@ -44,7 +44,7 @@ foreach ($o in $Ours) {
 }
 # The machine's hard faults (pages read from disk) and transition faults
 # (pages taken back from the standby and modified lists after a trim): no
-# process counter gives hard faults without elevation (2026-11-24).
+# process counter gives hard faults without elevation.
 $counters += '\Memory\Page Reads/sec'
 $counters += '\Memory\Transition Faults/sec'
 $writer = [System.IO.StreamWriter]::new($Out, $false)

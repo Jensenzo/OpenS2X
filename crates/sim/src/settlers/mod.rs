@@ -16,6 +16,7 @@
 
 use crate::grid::direction::FLAG_DIRECTION;
 use crate::grid::Point;
+use crate::map::state;
 use crate::movement::{self, Walker};
 use crate::{PlayerId, Target, World};
 
@@ -24,6 +25,7 @@ mod helper;
 mod home;
 mod jobs;
 mod released;
+pub(crate) use released::RELEASED_STAND_TICKS;
 
 /// TRN-CARRY-7.1: a settler that cannot reach a warehouse dies after this
 /// many ticks (the settler dying time).
@@ -40,6 +42,11 @@ const BACK_LEG_HOLD: u64 = u64::MAX;
 /// in T itself, the tick he is sent home in: he counts as a settler standing
 /// when sent home, so the step counts from the tick after the arrival.
 const BACK_LEG_HOLD_STANDING: u64 = u64::MAX - 1;
+/// TRN-FREE T82 (TRN-FREE-6.4b): the start tick of a removed site's builder's
+/// leaving step while the approach's out leg ends in T itself, the tick he is
+/// sent home in: he stands on the far point in T, and the walk back starts at
+/// progress 0 in T + 1.
+const OUT_LEG_ENDS_IN_T: u64 = u64::MAX - 2;
 /// TRN-FREE-6.4 step 4: the failure count above which a homeless settler
 /// gives up at the end of its wander step (52 searches and 52 steps).
 pub(crate) const HOME_FAILURES: u8 = 50;
@@ -81,6 +88,11 @@ pub enum SettlerJob {
         target: Target,
         /// His health.
         health: u32,
+        /// He has just taken the building or joined it and walks in from its
+        /// flag as a soldier returning to his building, so he counts in the
+        /// taking condition; one sent to it is only on his way in
+        /// (MIL-CON-1.1).
+        returning: bool,
     },
     /// MIL-SOL-2.4: inside the building on its door field; heals
     /// (MIL-SOL-1.2).
@@ -164,7 +176,7 @@ pub enum SettlerJob {
     /// TRN-FREE-6.4a: sent home, before its home search: the step and the
     /// tick it began in (each acts in a later tick), and the height sample
     /// it stands on or walks back from when that is not its field's point
-    /// (a builder on his construction position, T24).
+    /// (a builder on his construction position, TRN-FREE T24).
     Leaving {
         /// What he does before the home search.
         step: LeavingStep,
@@ -187,6 +199,34 @@ pub enum SettlerJob {
         /// How far he has got.
         step: ReleasedStep,
     },
+    /// CAM-1.3: put into its building by a mission script as a settler
+    /// arriving there: he first walks out to its flag and back in, then takes
+    /// up his place as one arriving does. A soldier is on the building's list
+    /// from the start.
+    Placed {
+        /// The building.
+        target: Target,
+        /// A soldier's health; none for the building's worker.
+        health: Option<u32>,
+        /// How far he has got.
+        step: PlacedStep,
+    },
+}
+
+/// Where a settler a mission script put into a building is on his walk out to
+/// its flag and back in (CAM-1.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlacedStep {
+    /// Made, his walk to the flag not yet ordered (a soldier, in his first
+    /// update).
+    Ready,
+    /// Walking to the flag.
+    Out,
+    /// Standing on the flag in the tick he reached it; the walk back is
+    /// ordered in his next update.
+    Flag,
+    /// Walking back onto the building's field.
+    Back,
 }
 
 /// The steps of going home before the home search (TRN-FREE-6.4a).
@@ -237,6 +277,14 @@ pub enum LeavingStep {
     Retry {
         /// The home searches that have failed.
         tries: u8,
+    },
+    /// TRN-FREE-6.4b (T77): an outdoor worker sent home on his fine walk back
+    /// walks it on to its end, his field's point; that walk is going home's
+    /// own, so (b) has nothing left to walk: he stands in the arrival tick and
+    /// the next, and searches home in the tick after.
+    Back {
+        /// The walk back he is on.
+        walk: movement::LatticeWalk,
     },
 }
 
@@ -360,7 +408,7 @@ pub struct Settler {
 /// his); none for other jobs.
 pub(crate) fn carried_health(job: &SettlerJob) -> Option<u32> {
     match *job {
-        SettlerJob::Leaving { health, .. } => health,
+        SettlerJob::Leaving { health, .. } | SettlerJob::Placed { health, .. } => health,
         SettlerJob::Attack { health, .. }
         | SettlerJob::Defend { health, .. }
         | SettlerJob::Garrison { health, .. }
@@ -544,7 +592,10 @@ impl World {
     /// of the player's flags before its destination searches its route
     /// there again (`route` from that flag to the destination, 6.1), over
     /// the roads as they are now; without a route it ends there (e). On the
-    /// destination the road walk is done.
+    /// destination the road walk is done. (h): it goes on only while the
+    /// field reached still carries the road mark; otherwise it ends there,
+    /// the step begun before the road went finished. The end of a walk of its
+    /// own before it (the door step, ECO-WORK-3.8b) is no road walk's field.
     pub(crate) fn road_walk_arrived(
         &self,
         player: PlayerId,
@@ -556,6 +607,12 @@ impl World {
         };
         if walker.at == to {
             walker.road_to = None;
+        } else if walker.path.contains(&to)
+            && walker.pauses.first() != Some(&walker.at)
+            && !self.terrain.has(walker.at, state::STREET)
+        {
+            walker.path.clear();
+            walker.held = true;
         } else if self.flag_at(walker.at) == Some(player) {
             walker.reroute(route(walker.at, to));
         }
@@ -630,7 +687,11 @@ impl World {
             } if !self.admitted(&settler) => Some(self.flag_of(target.at)),
             _ => None,
         };
-        if !stands {
+        if matches!(settler.job, SettlerJob::Placed { .. }) {
+            // CAM-1.3: the walk out and back goes at the level rate whatever
+            // the rise.
+            settler.walker.advance_level(&self.terrain, speed);
+        } else if !stands {
             settler.walker.advance_with(
                 &self.terrain,
                 speed,

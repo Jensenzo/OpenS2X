@@ -40,7 +40,7 @@ fn upgrade(world: &mut World, at: Point) -> Result<(), Rejection> {
     apply(world, Command::UpgradeBuilding { player: P0, at })
 }
 
-// T1: the order costs nothing, the soldiers stay, the type changes at the
+// MIL-UPG T1: the order costs nothing, the soldiers stay, the type changes at the
 // end and the claim runs again with the new range.
 // spec: MIL-UPG-1.3, MIL-UPG-2.1, MIL-UPG-2.4, MIL-UPG-3.1, TER-2.3 (T1)
 #[test]
@@ -123,7 +123,7 @@ fn prom_t15_an_upgrade_drops_its_open_coin_orders() {
     let mut before = Vec::new();
     for _ in 0..4000 {
         // Two coin orders, never served, as (86, 33)'s, up to the builder's
-        // last step (T16).
+        // last step (MIL-PROM T16).
         if world.site(at).is_some() {
             while coin_orders(&world).len() < 2 {
                 world.order(at, COIN);
@@ -239,7 +239,7 @@ fn the_upgrade_start_sets_the_site_height() {
     assert_eq!(world.terrain().height_at(at), base + 100);
 }
 
-// T2: not finished, no next type, no room.
+// MIL-UPG T2: not finished, no next type, no room.
 // spec: MIL-UPG-1.2 (MIL-UPG T2)
 #[test]
 fn upgrades_that_are_refused() {
@@ -305,7 +305,7 @@ fn levelling_first() {
 
 // MIL-UPG T9, T10 (MIL-UPG-2.2a): an upgrade's update does one part per
 // tick: on level ground its first update after the order marks the
-// levelling complete and files the material orders (T10, the orders'
+// levelling complete and files the material orders (MIL-UPG T10, the orders'
 // tick); the builder request comes in the next.
 // spec: MIL-UPG-2.2a (MIL-UPG T9, MIL-UPG T10)
 #[test]
@@ -533,4 +533,36 @@ fn an_upgrade_skips_the_military_clearance() {
     assert!(world.military_near(at));
     assert_eq!(upgrade(&mut world, at), Ok(()));
     assert_eq!(world.upgrading(at), Some(GUARD));
+}
+
+// An upgrading building's order for a ware its upgrade still needs is served
+// as "construction" in the distribution tables, like a site's.
+// spec: ECO-DIST-2.1, ECO-DIST-2.3a
+#[test]
+fn an_upgrades_ware_is_ordered_as_construction() {
+    const CONSTRUCTION: u32 = 300;
+    let mut rules = upgrade_rules();
+    rules.construction = Some(CONSTRUCTION);
+    let setup = GameSetup {
+        players: vec![(P0, (20, 20))],
+        local_player: P0,
+        ..Default::default()
+    };
+    let mut world = World::new_game(5, flat(80, 50), rules, &setup);
+    let at = (27, 20);
+    occupied(&mut world, P0, BARRACKS, at);
+    let order = |world: &World, good| crate::Order {
+        player: P0,
+        good,
+        target: world.target_of(at).unwrap(),
+        stamp: 0,
+        made: 0,
+        harbour: None,
+    };
+    assert_eq!(world.order_key(&order(&world, PLANK)), Some(BARRACKS));
+    assert_eq!(upgrade(&mut world, at), Ok(()));
+    assert_eq!(world.building_at(at).unwrap().building_type, BARRACKS);
+    for good in [PLANK, STONE] {
+        assert_eq!(world.order_key(&order(&world, good)), Some(CONSTRUCTION));
+    }
 }

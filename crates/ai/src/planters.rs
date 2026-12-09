@@ -87,7 +87,7 @@ impl AiPlayer {
                 }
             }
             None => {
-                // T66: a plank producer of the cell is a placed one.
+                // AI-CON T66: a plank producer of the cell is a placed one.
                 if trees < limit && self.plan.placed_producers_in(cell, n.plank) > 0 {
                     let order = Order {
                         slot: Slot::Forester,
@@ -242,7 +242,7 @@ impl AiPlayer {
     /// AI-CON-7.6 (every 19 ticks): while the crowded source's own slot is
     /// empty, the crowded cell with the largest (now - marker time) x
     /// weight, above 0, sets one; of equal values the first in the cell
-    /// list (creation order, T96).
+    /// list (creation order, AI-CON T96).
     pub(crate) fn crowded_cells(&mut self, ctx: &mut Ctx) {
         if self.expansion.is_pending(Source::Crowded) {
             return;

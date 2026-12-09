@@ -4,6 +4,9 @@
 
 use std::collections::HashMap;
 
+use crate::animation::anim;
+use crate::extend::MusicSlot;
+use crate::world::scene3d::MoverId;
 use s2_rules::model::{SoundType, Tribe};
 
 /// SND-2.3: a positioned sound is heard within this many times its 3D
@@ -29,7 +32,7 @@ pub const MUSIC_PRIORITY: i64 = 256;
 pub const LISTENER_OFFSET: f32 = 0.8;
 /// A footstep every 0.5 s divided by the global animation speed (0.278 s) of
 /// logic time (SND-2.2, GFX-ANIM-3.6).
-pub const STEP_PERIOD: f32 = 0.5 / crate::animation::anim::GLOBAL_SPEED;
+pub const STEP_PERIOD: f32 = 0.5 / anim::GLOBAL_SPEED;
 /// GFX-ANIM-3.6: the visibility counter: +5 per frame near the camera (to
 /// 100), -3 per frame away; "near" is a squared distance of at most this (7.07
 /// world units).
@@ -674,7 +677,7 @@ pub fn music_slot(
     source: MusicSource,
     command: &MusicCommand,
     tribe: impl Fn(&str) -> Option<u8>,
-) -> Option<crate::extend::MusicSlot> {
+) -> Option<MusicSlot> {
     use crate::extend::MusicSlot;
     match (source, command) {
         (MusicSource::Menu, MusicCommand::Play { .. }) => Some(MusicSlot::Menu),
@@ -900,7 +903,7 @@ pub enum SoundRequest {
     At {
         name: String,
         at: [f32; 3],
-        source: Option<crate::world::scene3d::MoverId>,
+        source: Option<MoverId>,
     },
     Gui(String),
 }
@@ -1029,7 +1032,7 @@ mod tests {
                 },
                 |_| None
             ),
-            Some(crate::extend::MusicSlot::Jingle(true)),
+            Some(MusicSlot::Jingle(true)),
         );
     }
 
@@ -1057,8 +1060,8 @@ mod tests {
         }
     }
 
-    /// SND T1, T2, T3: 30 x 20 = 600 reaches 500 (g = 20 / 1940), not 700;
-    /// the zoom gates nothing (the test takes no zoom).
+    /// A sound of reach 30 x 20 = 600 is heard at 500 (g = 20 / 1940) and not
+    /// at 700; the zoom gates nothing, so the test takes none (SND T1, T2, T3).
     // spec: SND-2.3
     #[test]
     fn audibility() {
@@ -1552,7 +1555,7 @@ mod tests {
 
     /// SND-2.2, GFX-ANIM-3.6: steps every 0.278 s of logic time, the first
     /// on the first moving tick; none while the visibility counter is 0;
-    /// each a random file of the set (T4).
+    /// each a random file of the set (SND T4).
     #[test]
     fn footsteps() {
         let mut clock = StepClock::default();
@@ -1779,5 +1782,99 @@ mod tests {
                 looping: false
             })
         );
+    }
+
+    /// The install's sound definitions; `None` without `S2_GAME_DIR`.
+    fn installed_bank() -> Option<SoundBank> {
+        let dir = match s2_assets::GameDir::from_env() {
+            Ok(dir) => dir,
+            Err(_) => {
+                s2_assets::skip_test!("S2_GAME_DIR is not set");
+                return None;
+            }
+        };
+        let (rules, _) = s2_rules::load(&dir).expect("the rules");
+        Some(SoundBank::new(&rules))
+    }
+
+    /// With the install: every named sound of `sounds.lua` is found by the id
+    /// the scripts gave it and by its display name, with its type, looping
+    /// and priority as written and a volume of 255 where none is given.
+    // spec: SND-1.1, SND-2.1
+    #[test]
+    fn every_sound_is_found_by_its_id() {
+        let Ok(dir) = s2_assets::GameDir::from_env() else {
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
+            return;
+        };
+        let (rules, _) = s2_rules::load(&dir).expect("the rules");
+        let bank = SoundBank::new(&rules);
+        let mut named = 0;
+        for s in rules.sounds.iter() {
+            let Some(name) = &s.name else { continue };
+            named += 1;
+            let def = bank.by_id(s.id).expect("found by its id");
+            assert_eq!(&def.name, name);
+            assert_eq!(bank.get(&name.to_ascii_uppercase()), Some(def));
+            assert_eq!(def.kind, s.sound_type.unwrap_or(SoundType::Effect));
+            assert_eq!(def.looping, s.looping.unwrap_or(false));
+            assert_eq!(def.priority, s.priority.unwrap_or(0));
+            let volume = s.volume.unwrap_or(255) as f32 / 255.0;
+            assert_eq!(def.volume, volume, "{name}");
+        }
+        assert!(named > 100, "{named}");
+    }
+
+    /// SND-6.1, with the install: the thirteen ambients are looping 2D
+    /// sounds of priority 100, 2D distance 50 and volume 64 (lava 32).
+    // spec: SND-6.1
+    #[test]
+    fn the_thirteen_ambients() {
+        let Some(bank) = installed_bank() else { return };
+        let ambients: Vec<&SoundDef> = bank
+            .by_name
+            .values()
+            .filter(|d| d.kind == SoundType::Ambient)
+            .collect();
+        assert_eq!(
+            ambients.len(),
+            13,
+            "{:?}",
+            ambients.iter().map(|d| &d.name).collect::<Vec<_>>()
+        );
+        for d in ambients {
+            assert!(d.looping, "{}", d.name);
+            assert_eq!(d.priority, 100, "{}", d.name);
+            assert_eq!(d.distance_2d, 50.0, "{}", d.name);
+            let volume = if d.name.to_ascii_lowercase().contains("lava") {
+                32.0
+            } else {
+                64.0
+            };
+            assert_eq!(d.volume, volume / 255.0, "{}", d.name);
+        }
+    }
+
+    /// SND-8.4, with the install: footsteps are an ordinary 3D sound of
+    /// minimum distance 3, quieter the farther the settler walks from the
+    /// listener; an ambient's level takes no distance.
+    // spec: SND-8.4
+    #[test]
+    fn footsteps_fade_with_distance_and_ambients_do_not() {
+        let Some(bank) = installed_bank() else { return };
+        let steps = bank.get(STEPS).expect("the footsteps");
+        assert_eq!(steps.kind, SoundType::Effect);
+        assert_eq!(steps.min_distance, 3.0);
+        let volumes = Volumes::from_settings([1.0; 4]);
+        let near = steps.voice().level(volumes, Some(1.0));
+        let far = steps.voice().level(volumes, Some(12.0));
+        assert!(far < near, "{far} < {near}");
+        let ambient = bank
+            .by_name
+            .values()
+            .find(|d| d.kind == SoundType::Ambient)
+            .expect("an ambient");
+        let level = ambient.voice().level(volumes, None);
+        assert_eq!(level, (ambient.volume * 255.0).floor() as u8);
     }
 }

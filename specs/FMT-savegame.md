@@ -146,7 +146,7 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
   11. `Order Container` (v0): the building's open orders (`Village Order`
       objects, see below); `bool` (not identified);
   12. `Village Military` (v2, military types): `VillageSoldiers` = ids of the
-      soldiers inside, `Village Attackers` = ids, `u32` (1000, or none), `f32`
+      building's soldiers, inside or on their way in (3.5a (b2)), `Village Attackers` = ids, `u32` (1000, or none), `f32`
       (0 .. 0.06), `bool` (coin supply, medium), `u32` 0, one `u32` per rank,
       `Village Interceptors` = ids, `bool` (send soldiers out, medium);
   13. `Village CarrierRefresh` `u32` (0 .. 100); `VillageGoodFlags` (the
@@ -366,6 +366,15 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
       he stays in 38 and **tries to start it again in each update**; no state object runs and no
       animation. The Fight autosave's two are indoor workers standing at their building's field.
       Restore him idle at his place, retrying his job each tick.
+  - (b2) **A listed soldier on his way in (2026-12-03, E-sav-025: save data, recording, experiment
+    build; high for the measured case).** A soldier on a military building's soldier list
+    (`VillageSoldiers`) is inside only in state 12. In state 4 he is still on his way to it, like a
+    named worker in state 4: restore him walking from his saved field (his step under way to the
+    second rough cursor, at its saved progress, FMT-SAV-6.17), then over the roads to his
+    building's flag (the fourth rough cursor), then in. He stays on the list while he walks, so the
+    building asks for no soldier for him, but he is not present: a sending count (MIL-ATK-1.3)
+    leaves him out until he has stepped in. Seating him inside at the load gives the building one
+    soldier too many to send; dropping him from the list makes it ask for one. Test T29.
   - (c) **Every settler that no building, street or soldier list names is in state 3**, going
     home: 2023 sample 142 workers, 218 of 219 such carriers (one in 23), 21 constructors, 7
     bulldozers, 16 specialists, 44 soldiers; Fight autosave 1 worker, 1 carrier, 2 constructors.
@@ -670,8 +679,14 @@ the value `0xFFFFFFFFFFFFFFFF` is "none". Class names and versions are listed in
 - **FMT-SAV-3.9** `Net System` (v1): `bool`; `u32` total flag count, then per flag (`u32` owner,
   `Flag`); `u32` total street count, then per street (`u32` owner, `u32` street type id, `NetStreet`);
   then for each of the 8 players three tables, each `u32 n` nodes of (`ref` key, `u32 m`, m x (`ref`,
-  `u32`)) (routing tables; empty for players without a net; may be written empty and are rebuilt on
-  load, medium). `Flag` (v1): `ref` id; `ref`; field cursor; `u32 n`, n x `Net FlagLink` (v0: `ref`
+  `u32`)) (routing tables; empty for players without a net). **They are the players' stored route
+  costs and are loaded as such (corrected 2026-12-06 points4, E-sav-027: code reading; high):**
+  table k of player p is the store of network kind k (`TRN-carriers-transport.md` TRN-CARRY-5.3a:
+  0 all roads, 1 ware network, 2 land network); each node is the flag a cost was first asked from,
+  each entry the other flag and its cost (`0xfffffffe`: no route). The flags are named by their
+  network id, the second `ref` of each `Flag` record below (not its first). The loader fills the
+  stores with them, so a cost asked before the save is not searched again after the load (a
+  `Net System` of version 0 has no tables and starts with empty stores). Test T32. `Flag` (v1): `ref` id; `ref`; field cursor; `u32 n`, n x `Net FlagLink` (v0: `ref`
   street, `ref` flag); 3 x `ref`; `Package Container`; `Net Specialist` (v0: a `Settlers
   Container`); `Order Container`; `i32`. `NetStreet` (v1): `ref` id; cursor list (the fields of the
   road); `u32`; 4 x `ref` (end flags and carriers); `Net Street Map Updater` (v0: no fields); `Order
@@ -1257,6 +1272,23 @@ the same numbers as the original for the first 387 ticks after the load (counter
   door step at p 0.432, r 0.027 in 36 080, all as recorded. Started from 0 they come 9 to 18
   ticks late. Confidence: high for the measured
   kinds (one sample compared each, E-sav-023), medium for the others.
+- **FMT-SAV-6.17a Carriers saved at or next to a flag (2026-12-03, E-sav-026: save data,
+  recording, experiment build; high for the measured cases).**
+  (a) A carrier saved **standing on the flag he carries his ware to**, putting it down (carrier
+  state 31, the put-down animation running), stands on that flag after the load, not on his idle
+  field: his put-down goes on, the ware lies at the flag from the tick it ends, and its next flag
+  is searched then, with the carriers as they are in that tick (some of them carrying, so their
+  roads cost 3L, `TRN-carriers-transport.md` TRN-CARRY-5.3). Test T30.
+  (b) An **idle** carrier (state 27) saved on a step **from a field off his road onto one of his
+  road's two flags** (still on his way to the road) goes on with that step at its saved progress
+  (6.17) and, on that flag, looks for work there first, as a carrier who arrives from a warehouse
+  (TRN-CARRY-2.2, T37 there); only then does he walk to his idle field. Test T31.
+  (c) An idle carrier saved in state 28 on a step **between two fields of his own road** (walking
+  back to his idle field) goes on with that step at its saved progress (6.17) and then walks on
+  along the road to his idle field; he is not put on the idle field (added 2026-12-06 points4,
+  E-sav-027: save data, recording, experiment build; high for the measured case). Test T33.
+  Not settled: a carrier saved on a step onto a flag that is **not** on his road, and an idle
+  carrier saved in state 28 on a step **off** his road; Q-1123.
 - **FMT-SAV-6.18 A ware being fetched keeps its carrier.** A package lying at a flag whose
   carrier `ref` names a carrier or donkey of a road of that flag (FMT-SAV-3.6) is claimed by that
   one: it goes on with its walk to fetch it (with 6.17's progress), picks it up and carries it as
@@ -1331,6 +1363,11 @@ the same numbers as the original for the first 387 ticks after the load (counter
 | T26 | FMT-SAV-6.15, 6.16 (added 2026-12-01, E-sav-023): the Fight autosave of 2026-11-01 (counter 36 058) | counters 36 059 .. 36 500 | computer player 1 places no site before counter 36 500 (none of any player before 37 328); the woodcutter of the hut on (53, 60) (search counter 54) walks out in counter 36 445 to the tree on (56, 66) |
 | T27 | FMT-SAV-6.17 (same save) | counters 36 059 .. 36 090 | carrier 16425 (carrying, p 0.278, r 0.027, from (53, 56) to the flag (53, 57)) arrives in counter 36 085; the baker of the bakery on (55, 41) (job state 4, p 0.405, r 0.045, (52, 55) -> (53, 55)) reaches (53, 55) in 36 072 and the bakery in 36 495, its first water leaving the castle in 36 498; the worker of the building on (55, 55) (job state 36, p 0.432) steps in in counter 36 080 |
 | T28 | FMT-SAV-6.18, 6.19 (same save) | counters 36 059 .. 36 120 | the donkey of the road (53, 57) - (52, 55) (p 0.945, walking to fetch) picks up the water on (53, 57) in counter 36 061 and leaves with it in 36 069; the carrier of that road is not refused at (53, 57), puts down in 36 086 and is back on its idle field (53, 56) in 36 118 |
+| T29 | FMT-SAV-3.5a (b2) (E-sav-025): the Fight autosave (counter 36 058), soldier 24816 (player 3, private) on the list of player 3's building (44, 14), saved in state 4 on (28, 17) stepping to (29, 16) at progress 0.02, his walk's target the building's flag (44, 13) | counters 36 059 .. 36 710 | he walks: (29, 16) in 36 080, (29, 15) in 36 102, ..., the step into (44, 14) ends in 36 709 and he is inside from 36 710. Until then (44, 14) has 2 soldiers inside, so player 3's attack run of 36 520 does not attack the castle (52, 24) (one sendable there, two needed) but sends one soldier each from (44, 14) and (36, 18) to (51, 17). Experiment build: the loaded game's generator equal to 36 667 (was 36 547) |
+| T30 | FMT-SAV-6.17a (a) (E-sav-026): the Fight autosave (counter 36 058), carrier 15339 of the road (23, 24) - (23, 25) - (24, 26), saved on the flag (24, 26) in state 31 putting ware 24664 down (animation: put-down, 3.3 ticks left) | counters 36 059 .. 36 090 | the ware lies at (24, 26) from counter 36 062 with next flag (22, 27). Walking him from his idle field to the flag first puts it down at 36 086 with next flag (26, 26) |
+| T31 | FMT-SAV-6.17a (b) (E-sav-026): the same save, idle carrier 15562 of the road (24, 26) - (26, 26), saved on the step (23, 27) -> (24, 26) at progress 0.99; sword 24824 lies at (24, 26) for that road | counters 36 059 .. 36 080 | he is on the flag in 36 061, picks the sword up there at once and walks with it from 36 068; so at 36 079 his road costs 3L and the beer put down at (22, 27) is sent via (23, 24) (the castle (26, 24) recruits at 36 763, not 36 662). Standing him on his idle field fetches the sword only at 36 079. With (a) and (b) the loaded game's generator is equal to 36 730 (was 36 667) |
+| T32 | FMT-SAV-3.9 (the stores; E-sav-027): the Fight autosave (counter 36 058) | the load | 75 stored pairs are taken into the stores: player 1's ware network 48 (21 first flags), its land network 13, player 2's 8 and 3, player 3's land network 3. Among them player 1's ware-network pair of the flags (59, 47) and (52, 55) with cost 34: the matching of counter 36 575 reads it without a search |
+| T33 | FMT-SAV-6.17a (c) (E-sav-027): the same save; the idle carriers saved in state 28 on a step along their road: 14240 ((25, 21) -> (26, 22), p 0.54), 14302 ((53, 53) -> (54, 54), p 0.54), 14605 ((22, 27) -> (23, 26), p 0.90), 15338, 15688, 17204, 24341 | counters 36 058 .. 36 400 | each goes on with his step from its saved progress and then walks along his road to his idle field; on the recorded fields up to counter 36 400 at least. Put on the idle field at the load they are one or two fields off from counter 36 058 |
 
 ## Evidence
 
@@ -1362,6 +1399,8 @@ the same numbers as the original for the first 387 ticks after the load (counter
 | E-sav-020, E-trace-047 | save reading, recording, experiment build | (session 2026-12-02 rec): the save's `AI StreetConstruction`, `AI StreetOptimizer`, `AI StreetRouteOptimizer` records and E-trace-047's AI street and route tables, counters 36 058 .. 36 080 | 3.10c the road parts' fields (T20) |
 | E-sav-021, E-trace-047 | code reading, save data, recording | (session inv-2026-12-02-points): the plant state's countdown and step, the spot search; the two waiting farmers of the Fight autosave | FMT-SAV-6.2, T21 (Q-1106) |
 | E-sav-022, E-trace-047 | save data, recording, experiment build | (session inv-2026-12-02-points): the loaded Fight autosave's first 40 ticks: tick numbering, door fields, storehouse flags, workshop wares, the fine walk back, the building timer | FMT-SAV-6.1 .. 6.8, T21 .. T23 |
+| E-sav-026, E-trace-047 | save data, recording, experiment build | (session 2026-12-04 points, second start): the chain behind the loaded game's 36 667 (a castle's recruit, its beer's route, two roads' carriers); carriers 15339, 15562, 17044, 18368, 24229, 24621 and their rows after the load | 6.17a (T30, T31), Q-1123 |
+| E-sav-025, E-trace-047 | save data, recording, experiment build | (session 2026-12-04 points, second start): soldier 24816's saved record and his rows from the load to 36 710; player 3's attack run of 36 520 | 3.5a (b2) (T29), Q-1116 |
 | E-sav-024 | code reading, shipped script | (2026-12-02): one rest function and its end test, `gp_setRestTime` per profession | 3.5b, 6.13, Q-1117 |
 | E-sav-023, E-trace-047 | save data, recording, experiment build | (session inv-2026-12-02-points, late): the loaded Fight autosave's next 100 ticks: statistics entries, search counters, step progress and rate of carriers and workers, fetch claims, flag lists and the flag's closing value, against the recording's settler, ware and generator tables | FMT-SAV-6.15 .. 6.19, T26 .. T28 (Q-1115 answered, Q-1116) |
 

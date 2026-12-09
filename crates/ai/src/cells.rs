@@ -170,7 +170,7 @@ pub struct Cells {
     cursor: u32,
     /// SIM-START-4.4 b, h: the cells made so far, each an object that
     /// takes a number from the simulation's counter: for a building, or by
-    /// the scan (T10: (8, 2) at counter 149, (9, 2) at 154).
+    /// the scan (SIM-START T10: (8, 2) at counter 149, (9, 2) at 154).
     made: u32,
 }
 

@@ -137,10 +137,39 @@ impl Heights for Terrain {
     }
 }
 
-/// GFX-VIEW-1.4: the ground height at a world point: the plane of the
-/// lattice triangle around the nearest sample that contains the point.
-/// Away from the grid the nearest sample's height.
+/// The ground height at a world point: the plane of the lattice triangle
+/// around the nearest sample that contains the point. Away from the grid
+/// the nearest sample's height (GFX-VIEW-1.4).
 pub fn ground_height(heights: &impl Heights, x: f32, z: f32) -> f32 {
+    match lattice_triangle(heights, x, z) {
+        Ok([p, a, b]) => plane_height(p, a, b, x, z),
+        Err(hp) => hp,
+    }
+}
+
+/// The unit normal (game frame, facing up) of the lattice triangle
+/// [`ground_height`] takes at a world point; straight up away from the
+/// grid (GFX-VIEW-1.4, GFX-OBJ-6.2c).
+pub fn ground_normal(heights: &impl Heights, x: f32, z: f32) -> [f32; 3] {
+    let Ok([p, a, b]) = lattice_triangle(heights, x, z) else {
+        return [0.0, 1.0, 0.0];
+    };
+    let u = [a[0] - p[0], a[1] - p[1], a[2] - p[2]];
+    let v = [b[0] - p[0], b[1] - p[1], b[2] - p[2]];
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let n = if n[1] < 0.0 { n.map(|k| -k) } else { n };
+    normalize(n)
+}
+
+/// The lattice triangle that holds a world point: the nearest sample P and
+/// the first pair of its neighbours A, B (in turn order) between whose edges
+/// P-A and P-B the point lies, as (x, height, z). Without one, the height of
+/// the nearest sample.
+fn lattice_triangle(heights: &impl Heights, x: f32, z: f32) -> Result<[[f32; 3]; 3], f32> {
     let frame = heights.frame();
     let (c, r) = frame.nearest_sample(x, z);
     let (c, r) = (
@@ -167,51 +196,9 @@ pub fn ground_height(heights: &impl Heights, x: f32, z: f32) -> f32 {
             continue;
         }
         let (ha, hb) = (heights.world(ac, ar), heights.world(bc, br));
-        return plane_height([p[0], hp, p[1]], [a[0], ha, a[1]], [b[0], hb, b[1]], x, z);
+        return Ok([[p[0], hp, p[1]], [a[0], ha, a[1]], [b[0], hb, b[1]]]);
     }
-    hp
-}
-
-/// GFX-VIEW-1.4, GFX-OBJ-6.2c: the unit normal (game frame, facing up) of
-/// the lattice triangle [`ground_height`] takes at a world point; straight
-/// up away from the grid.
-pub fn ground_normal(heights: &impl Heights, x: f32, z: f32) -> [f32; 3] {
-    let frame = heights.frame();
-    let (c, r) = frame.nearest_sample(x, z);
-    let (c, r) = (
-        c.clamp(0, i64::from(frame.columns) - 1),
-        r.clamp(0, i64::from(frame.rows) - 1),
-    );
-    let p = frame.sample_xz(c, r);
-    let hp = heights.world(c, r);
-    let offsets = neighbour_offsets(r);
-    let cross = |a: [f32; 2], b: [f32; 2], q: [f32; 2]| {
-        (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
-    };
-    for i in 0..6 {
-        let (ac, ar) = (c + offsets[i].0, r + offsets[i].1);
-        let (bc, br) = (c + offsets[(i + 1) % 6].0, r + offsets[(i + 1) % 6].1);
-        if !frame.contains_sample(ac, ar) || !frame.contains_sample(bc, br) {
-            continue;
-        }
-        let (a, b) = (frame.sample_xz(ac, ar), frame.sample_xz(bc, br));
-        let (s1, s2) = (cross(p, a, [x, z]), cross(p, b, [x, z]));
-        let turn = cross(p, a, b);
-        if s1 * turn < -1e-6 || s2 * turn > 1e-6 {
-            continue;
-        }
-        let (ha, hb) = (heights.world(ac, ar), heights.world(bc, br));
-        let u = [a[0] - p[0], ha - hp, a[1] - p[1]];
-        let v = [b[0] - p[0], hb - hp, b[1] - p[1]];
-        let n = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        let n = if n[1] < 0.0 { n.map(|k| -k) } else { n };
-        return normalize(n);
-    }
-    [0.0, 1.0, 0.0]
+    Err(hp)
 }
 
 /// Height of the plane through three points at `(x, z)`.

@@ -23,9 +23,12 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 
+use crate::render::models3d;
 use crate::render::models3d::{Family, ModelLibrary, ObjectMaterial, ObjectParams};
+use crate::render::view3d::{Daylight, View3d};
 use crate::render::view3d::{MapCamera3d, MAP_LAYER};
 use crate::render::world3d;
+use crate::ui::game::GameUi;
 
 /// The texels drawn: the greys of GFX-VIEW T20, T21 (40, 128, 220), two
 /// more, and two colours.
@@ -60,10 +63,10 @@ const ROWS: [Row; 7] = [
 /// GFX-VIEW T25, T26: the grass texel under the blended rows, lit flat:
 /// the stored ground pixel d = (105, 131, 48).
 pub const GRASS: [u8; 3] = [80, 110, 40];
-/// T25: the road's centre texel at the strip's centre, near its edge and
+/// GFX-VIEW T25: the road's centre texel at the strip's centre, near its edge and
 /// outside it (alpha 153, 51, 0).
 pub const ROAD_OVER: [[u8; 4]; 3] = [[86, 71, 49, 153], [86, 71, 49, 51], [86, 71, 49, 0]];
-/// T26: the woodcutter decal's front border from z = -2.50 to -3.35.
+/// GFX-VIEW T26: the woodcutter decal's front border from z = -2.50 to -3.35.
 pub const DECAL_OVER: [[u8; 4]; 6] = [
     [88, 77, 45, 255],
     [105, 91, 47, 204],
@@ -98,7 +101,7 @@ enum Row {
     /// GFX-VIEW-2.6 c1, T25: a road texel (normal map straight up) blended
     /// over lit grass.
     RoadOver,
-    /// T26: a decal border texel blended over lit grass.
+    /// GFX-VIEW T26: a decal border texel blended over lit grass.
     DecalOver,
     /// GFX-VIEW-2.7, GFX-VIEW T27: a decal texel over a road texel over lit
     /// grass, the decal lying between the two (farther from the camera than the
@@ -161,7 +164,7 @@ pub fn interface_over(colour: [u8; 4], under: [u8; 3]) -> [u8; 3] {
 /// One quad's texel, light and where its centre is on screen.
 struct Quad {
     texel: [u8; 4],
-    /// The road texel under it (T27).
+    /// The road texel under it (GFX-VIEW T27).
     under: Option<[u8; 4]>,
     /// The interface colour over it (GFX-VIEW-2.6 c).
     interface: Option<[u8; 4]>,
@@ -246,15 +249,15 @@ fn row_light(row: Row, light: &world3d::DayLight) -> [f32; 3] {
 pub fn drive(
     mut commands: Commands,
     mut probe: ResMut<ColourProbe>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     library: Res<ModelLibrary>,
     camera: Single<(Entity, &Camera, &GlobalTransform), With<MapCamera3d>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<ObjectMaterial>>,
     mut lights: Query<&mut RenderLayers, With<DirectionalLight>>,
-    daylight: Res<crate::render::view3d::Daylight>,
-    ui: Option<ResMut<crate::ui::game::GameUi>>,
+    daylight: Res<Daylight>,
+    ui: Option<ResMut<GameUi>>,
 ) {
     // The quads' top row lies where the messages window stands from the
     // game's start (UI-GAME-11.3a): the probe measures the colour pipeline,
@@ -356,7 +359,7 @@ fn place(
     let size = 1.0;
     let half = size / 2.0;
     let quad = |indices: Vec<u32>| {
-        crate::render::models3d::flat_object_mesh(
+        models3d::flat_object_mesh(
             vec![
                 [-half, 0.0, -half],
                 [half, 0.0, -half],
@@ -439,7 +442,7 @@ fn place(
             } else {
                 Vec3::ZERO
             };
-            // T27: the road 0.02 over the grass, the decal half as high:
+            // GFX-VIEW T27: the road 0.02 over the grass, the decal half as high:
             // sorted by distance alone the road would be mixed last.
             let under = (row == Row::DecalOverRoad).then(|| DECAL_OVER_ROAD[i].0);
             if let Some(road) = under {
@@ -596,7 +599,7 @@ mod tests {
         let grey = expected([128; 3], d);
         assert_eq!(grey, [169, 152, 153]);
         assert_eq!(interface_over(INTERFACE_OVER[0].1, grey), [60, 54, 54]);
-        // T46: 255 -> 90, 200 -> 71, 100 -> 35, 10 -> 4.
+        // UI-GAME T46: 255 -> 90, 200 -> 71, 100 -> 35, 10 -> 4.
         let layer = INTERFACE_OVER[0].1;
         assert_eq!(interface_over(layer, [255, 200, 100]), [90, 71, 35]);
         assert_eq!(interface_over(layer, [10, 0, 0])[0], 4);

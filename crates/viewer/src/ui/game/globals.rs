@@ -1,7 +1,19 @@
 //! The global dialogs: tools, military, distribution, transport,
 //! statistics family, inventory, fleet (UI-GAME-6 to 8).
 
-use super::*;
+use super::{
+    building_icon, frame, global_origin, good_icon, ship_name, tab_button, tab_enabled, title_of,
+    Catalog, Ctx, DEPOT_LONG_DIALOG,
+};
+use crate::render::models3d;
+use crate::ui::game::BuildingEntry;
+use crate::ui::widgets::{
+    Action, Atlas, Font, Global, Hover, Panel, PanelId, SliderKind, Widget, HEADING, WHITE,
+};
+use crate::ui::{economy, widgets};
+use crate::world::ships;
+use s2_sim::{Command, PlayerId, World};
+use std::collections::HashMap;
 
 /// UI-GAME-6: the economy dialogs open centred on the screen on the frame
 /// `uiDepot_long` (8, 8, 368 x 503), every page at the same place; the
@@ -62,7 +74,7 @@ pub fn tools_dialog(ctx: &Ctx) -> Panel {
         // UI-GAME-6.1, 6.5: the economy slider, its top-left on the row.
         p.widgets.push(Widget::Slider {
             at: row,
-            width: crate::ui::widgets::ECONOMY_SLIDER,
+            width: widgets::ECONOMY_SLIDER,
             value: priorities.weight(i),
             kind: SliderKind::Tool(i as u8),
             enabled: true,
@@ -113,7 +125,7 @@ pub fn military_dialog(ctx: &Ctx) -> Panel {
         // UI-GAME-6.2, 6.5: the economy slider at (+60, +20).
         p.widgets.push(Widget::Slider {
             at: [at[0] + 60.0, at[1] + 20.0],
-            width: crate::ui::widgets::ECONOMY_SLIDER,
+            width: widgets::ECONOMY_SLIDER,
             value,
             kind,
             enabled: true,
@@ -214,7 +226,7 @@ pub fn distribution_dialog(ctx: &Ctx, table: u8) -> Panel {
             // UI-GAME-6.3, 6.5: the economy slider.
             p.widgets.push(Widget::Slider {
                 at,
-                width: crate::ui::widgets::ECONOMY_SLIDER,
+                width: widgets::ECONOMY_SLIDER,
                 value: entry.weight(),
                 kind: SliderKind::Distribution {
                     table,
@@ -285,7 +297,7 @@ pub(crate) fn family_frame(p: &mut Panel, ctx: &Ctx, title: &str, shift: f32) {
         title.to_uppercase(),
         Font::Big,
         [w / 2.0 - shift, 14.0],
-        crate::ui::widgets::TITLE,
+        widgets::TITLE,
     );
     p.button(
         Atlas::Elements3,
@@ -317,7 +329,7 @@ fn option_group(
     chosen: usize,
     list: u8,
 ) {
-    let bar = crate::ui::widgets::SLOT_BAR;
+    let bar = widgets::SLOT_BAR;
     p.widgets.push(Widget::BarButton {
         text: options
             .get(chosen)
@@ -350,16 +362,18 @@ fn option_group(
     }
 }
 
-/// UI-GAME-8.5a (`dialog25_0`): the player statistics page, titled
-/// `!Statistics`: the graph image `uiElements1` (176, 232, 328 x 271) at
-/// (18, 129); a cell per present player from (30, 45), 50 px apart, with
-/// the tribe's first portrait (the player's name as tooltip, enabled while
-/// the player is in the game) and its colour square 45 px lower; the graph
-/// canvas at (41, 153); the series options at (192, 412) and the span
-/// options at (18, 412); the separator `uiElements3` (0, 432, 336 x 8) at
-/// (15, 115); the family tabs. The canvas is drawn by the production page's
-/// routines (8.5f) with the chosen series of each player in the game.
+/// The player statistics page, titled `!Statistics`: a cell per present player,
+/// the graph of the chosen series and its options (UI-GAME-8.5a).
 pub fn statistics_dialog(ctx: &Ctx, chosen: u8) -> Panel {
+    // UI-GAME-8.5a (`dialog25_0`): the player statistics page, titled
+    // `!Statistics`: the graph image `uiElements1` (176, 232, 328 x 271) at
+    // (18, 129); a cell per present player from (30, 45), 50 px apart, with
+    // the tribe's first portrait (the player's name as tooltip, enabled while
+    // the player is in the game) and its colour square 45 px lower; the graph
+    // canvas at (41, 153); the series options at (192, 412) and the span
+    // options at (18, 412); the separator `uiElements3` (0, 432, 336 x 8) at
+    // (15, 115); the family tabs. The canvas is drawn by the production page's
+    // routines (8.5f) with the chosen series of each player in the game.
     let mut p = Panel::new(PanelId::Global, family_origin(ctx, 0.0));
     family_frame(&mut p, ctx, &ctx.t("!Statistics"), 0.0);
     family_tabs(&mut p, ctx, Global::Statistics(chosen), 0.0);
@@ -405,7 +419,7 @@ pub fn statistics_dialog(ctx: &Ctx, chosen: u8) -> Panel {
         // UI-GAME-8.5g (b): the player's colour index: the map's
         // (FMT-S2M-2.6, CAM-4.3a), else the player's slot (the setup's
         // colours are not kept by the game).
-        let c = u32::from(crate::render::models3d::colour_index(player));
+        let c = u32::from(models3d::colour_index(player));
         p.button(
             Atlas::Elements0,
             [520 + 24 * (c % 2), 216 + 24 * (c / 2), 24, 24],
@@ -450,7 +464,7 @@ pub fn statistics_dialog(ctx: &Ctx, chosen: u8) -> Panel {
             let samples = &ctx.world.statistics(player)?.series[index];
             Some(Curve {
                 index: usize::from(player.0),
-                rgb: crate::render::models3d::player_colour(player),
+                rgb: models3d::player_colour(player),
                 samples,
             })
         })
@@ -661,7 +675,7 @@ pub fn production_dialog(ctx: &Ctx) -> Panel {
         text: ctx.t("!Unmark all"),
         font: Font::Body,
         at: PRODUCTION_UNMARK,
-        bar: crate::ui::widgets::DIALOG_BAR,
+        bar: widgets::DIALOG_BAR,
         raise: 0.0,
         action: Action::ProductionUnmarkAll,
         enabled: true,
@@ -792,9 +806,9 @@ pub fn inventory_dialog(ctx: &Ctx, settlers: bool) -> Panel {
 /// (small, medium, large, mine, harbour) and within a class by their
 /// `bp_setSort` number (the catalog's order); of two with the same pair the
 /// later in id order takes the cell. At most the page's 35 cells.
-pub fn buildings_page_types(catalog: &Catalog) -> Vec<&crate::ui::game::BuildingEntry> {
+pub fn buildings_page_types(catalog: &Catalog) -> Vec<&BuildingEntry> {
     use s2_sim::BuildingSize as S;
-    let class = |e: &crate::ui::game::BuildingEntry| match e.size {
+    let class = |e: &BuildingEntry| match e.size {
         S::Small => 0,
         S::Medium => 1,
         S::Large => 2,
@@ -803,7 +817,7 @@ pub fn buildings_page_types(catalog: &Catalog) -> Vec<&crate::ui::game::Building
     };
     let mut types: Vec<_> = catalog.buildings.iter().filter(|e| e.has_cost).collect();
     types.sort_by_key(|e| (class(e), e.sort));
-    let mut cells: Vec<&crate::ui::game::BuildingEntry> = Vec::new();
+    let mut cells: Vec<&BuildingEntry> = Vec::new();
     for e in types {
         match cells.last_mut() {
             Some(last) if (class(last), last.sort) == (class(e), e.sort) => {
@@ -839,16 +853,19 @@ pub fn building_counts(world: &World, player: PlayerId) -> HashMap<u32, [u32; 4]
     counts
 }
 
-/// UI-GAME-8.5d (`dialog29_0`): the buildings page, titled `!Buildings`,
-/// placed as the family's pages and moved 10 px right: a cell per type of
-/// [`buildings_page_types`] in a grid from (23, 62) of 79 x 77 cells, six
-/// per row: the `uiElements3` (0, 0, 80 x 80) button with the type's
-/// picture and its name as tooltip; at (+6, +10) `finished-under
-/// construction` from the tallies (recomputed every 22 ticks); for a
-/// production type (a first product) at (+70, +64), right-aligned, the
-/// mean productivity `N%` (`-%` before the first tally), grey (150, 150,
-/// 150) at 0; the family's frame (`family_frame`).
+/// The buildings page, titled `!Buildings`: a cell per building type with its
+/// finished and building counts and, for a production type, its mean
+/// productivity (UI-GAME-8.5d).
 pub fn buildings_dialog(ctx: &Ctx) -> Panel {
+    // UI-GAME-8.5d (`dialog29_0`): the buildings page, titled `!Buildings`,
+    // placed as the family's pages and moved 10 px right: a cell per type of
+    // `buildings_page_types` in a grid from (23, 62) of 79 x 77 cells, six
+    // per row: the `uiElements3` (0, 0, 80 x 80) button with the type's
+    // picture and its name as tooltip; at (+6, +10) `finished-under
+    // construction` from the tallies (recomputed every 22 ticks); for a
+    // production type (a first product) at (+70, +64), right-aligned, the
+    // mean productivity `N%` (`-%` before the first tally), grey (150, 150,
+    // 150) at 0; the family's frame (`family_frame`).
     let mut p = Panel::new(PanelId::Global, family_origin(ctx, BUILDINGS_SHIFT));
     family_frame(&mut p, ctx, &ctx.t("!Buildings"), BUILDINGS_SHIFT);
     family_tabs(&mut p, ctx, Global::Buildings, BUILDINGS_SHIFT);
@@ -921,7 +938,7 @@ pub fn fleet_dialog(ctx: &Ctx) -> Panel {
     family_frame(&mut p, ctx, &ctx.t("!Fleet"), 0.0);
     family_tabs(&mut p, ctx, Global::Fleet, 0.0);
     p.sprite(Atlas::Game, [136, 440, 344, 184], [6.0, 255.0]);
-    for (row, &i) in crate::world::ships::fleet(ctx.world, ctx.player)
+    for (row, &i) in ships::fleet(ctx.world, ctx.player)
         .iter()
         .take(FLEET_ROWS)
         .enumerate()
@@ -948,13 +965,13 @@ pub fn transport_dialog(ctx: &Ctx) -> Panel {
         Global::Transport,
         Action::Command(Command::PriorityReset { player }),
     );
-    let order = crate::ui::economy::rank_order(ctx.world, player);
+    let order = economy::rank_order(ctx.world, player);
     for (i, &good) in order.iter().enumerate().take(14) {
         let y = 58.0 + 25.0 * i as f32;
         good_icon(&mut p, ctx, good, [60.0, y], 24.0);
         p.text(ctx.good_name(good), Font::Body, [92.0, y + 4.0], WHITE);
         for (dx, up, arrow) in [(250.0, true, [40, 152]), (280.0, false, [136, 152])] {
-            let cmd = crate::ui::economy::priority_move(ctx.world, player, i, up);
+            let cmd = economy::priority_move(ctx.world, player, i, up);
             p.button(
                 Atlas::Elements0,
                 [arrow[0], arrow[1], 24, 24],

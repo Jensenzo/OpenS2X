@@ -92,8 +92,8 @@ impl World {
             }
         } else if idle {
             // (a) to its new road's idle field, by way of `full`: one walk,
-            // the step's excess carried over `full` (T44). Ordered now at
-            // progress 0, it takes it up in its own next update (T54): this
+            // the step's excess carried over `full` (TRN-CARRY T44). Ordered now at
+            // progress 0, it takes it up in its own next update (TRN-CARRY T54): this
             // tick's when it comes after this carrier in the list, else the
             // next tick's, so it advances a tick later.
             let idle1 = idle_field(&r1_path);

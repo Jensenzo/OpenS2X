@@ -3,16 +3,18 @@
 
 use super::Curve;
 
-/// GFX-GR2-7.5: a curve's value at `t` (animation seconds, within
-/// [0, last knot]), `rest` for an empty curve, the control for a one-knot
-/// curve. The knot index k = max(1, knots strictly before t); the window
-/// of 2d knots and controls k - d .. k + d - 1, clamped at the ends, or
-/// for a clip that can still wrap (GFX-GR2-7.6) taken from the
-/// neighbouring period; then the degree-0, -1 or -2 B-spline blend. An
-/// orientation's controls copied into the window by clamping or wrapping
-/// are negated when they point away from the window control before them,
-/// and the blend is renormalised to first order, (3 - |q|^2) / 2.
+/// A curve's value at `t` (animation seconds, within [0, last knot]): the
+/// B-spline blend of its knot window, `rest` for an empty curve (GFX-GR2-7.5).
 pub fn sample<const N: usize>(curve: &Curve, t: f32, rest: [f32; N], looping: bool) -> [f32; N] {
+    // GFX-GR2-7.5: a curve's value at `t` (animation seconds, within
+    // [0, last knot]), `rest` for an empty curve, the control for a one-knot
+    // curve. The knot index k = max(1, knots strictly before t); the window
+    // of 2d knots and controls k - d .. k + d - 1, clamped at the ends, or
+    // for a clip that can still wrap (GFX-GR2-7.6) taken from the
+    // neighbouring period; then the degree-0, -1 or -2 B-spline blend. An
+    // orientation's controls copied into the window by clamping or wrapping
+    // are negated when they point away from the window control before them,
+    // and the blend is renormalised to first order, (3 - |q|^2) / 2.
     let n = (curve.controls.len() / N).min(curve.knots.len());
     if n == 0 {
         return rest;

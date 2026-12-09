@@ -160,14 +160,13 @@ impl World {
 
     /// The walk out of a soldier on his building's field: one step to its own
     /// flag, as any settler leaving the building makes it (MIL-ATK-4.1a).
-    ///
-    /// It starts at progress 0 in the tick he leaves and ends on the flag's
-    /// point, the excess dropped; his next walk is planned from the flag. A
-    /// castle's soldier stands on its door field (MIL-SOL-6.5): his first step
-    /// goes to the castle's field, and the one to the flag follows there as a
-    /// walk of its own ([`World::on_to_own_flag`]). `None` when he stands
-    /// elsewhere or the building is gone.
     fn own_flag_step(&self, settler: &Settler, home: Target) -> Option<Point> {
+        // It starts at progress 0 in the tick he leaves and ends on the flag's
+        // point, the excess dropped; his next walk is planned from the flag. A
+        // castle's soldier stands on its door field (MIL-SOL-6.5): his first step
+        // goes to the castle's field, and the one to the flag follows there as a
+        // walk of its own (`World::on_to_own_flag`). `None` when he stands
+        // elsewhere or the building is gone.
         self.target_building(home)?;
         if settler.walker.at != home.at {
             return (self.warehouses.contains_key(&home.at)

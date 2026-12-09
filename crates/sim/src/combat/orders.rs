@@ -40,7 +40,7 @@ impl World {
 
     /// MIL-ATK-1.1 item 3: some soldier has the building on `at` as his attack
     /// target.
-    fn is_attack_target(&self, at: Point) -> bool {
+    pub(crate) fn is_attack_target(&self, at: Point) -> bool {
         self.attackers.iter().any(|r| r.target.at == at)
     }
 
@@ -67,14 +67,14 @@ impl World {
         if n == 0 {
             return 0;
         }
-        // Item 7 (T23): times the distance factor f(d) = min(36 - d, 24) / 24,
+        // Item 7 (MIL-ATK T23): times the distance factor f(d) = min(36 - d, 24) / 24,
         // a float32 made as min(36 - d, 24) times the float32 1/24; (n - 1) x
         // attackStrength x f(d) is then truncated, the product unrounded (exact
         // in f64 for these float32 factors and a soldier count).
         let factor = (36u32.saturating_sub(d)).min(24) as f32 * (1.0f32 / 24.0);
         let strength = self.military_settings(player).attack_strength();
         let k = ((n as f64 - 1.0) * f64::from(strength) * f64::from(factor)) as u32;
-        // Item 3 (T45): B is not itself attacked; its own interceptors out do
+        // Item 3 (MIL-ATK T45): B is not itself attacked; its own interceptors out do
         // not stop it.
         if k == 0 || self.is_attack_target(from) {
             return 0;

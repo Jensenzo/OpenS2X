@@ -204,75 +204,9 @@ pub struct AiConfig {
 impl AiConfig {
     /// Read the weights and profiles of `rules`; `sim` is
     /// `rules.sim_rules()`.
-    #[expect(clippy::too_many_lines)]
     pub fn new(rules: &RuleSet, sim: &Rules) -> Self {
-        let id = |name: &str| rules.id_named(name).unwrap_or(NONE);
-        let names = Names {
-            wood: id("wood"),
-            plank: id("plank"),
-            stone: id("stone"),
-            fish: id("fish"),
-            flesh: id("flesh"),
-            bread: id("bread"),
-            beer: id("beer"),
-            coal: id("coal"),
-            iron: id("iron"),
-            iron_ore: id("ironOre"),
-            gold: id("gold"),
-            sword: id("sword"),
-            shield: id("shield"),
-            coin: id("coin"),
-            boat: id("boat"),
-            ship: id("ship"),
-            corn: id("corn"),
-            water: id("water"),
-            donkey: id("donkey"),
-            donkey_settler: id("good_donkey"),
-            tools: id("tools"),
-            food: id("food"),
-            castle: id("castle"),
-            sawmill: id("sawMill"),
-            stone_pit: id("stonePit"),
-            woodcutter: id("woodCutter"),
-            forester: id("forester"),
-            hunter: id("hunter"),
-            fisher: id("fisher"),
-            slaughterhouse: id("slaughterHouse"),
-            depot: id("depot"),
-            harbor: id("harbor"),
-            shipyard: id("shipYard"),
-            smithy: id("smithy"),
-            brewery: id("brewery"),
-            mint: id("mint"),
-            farm: id("farm"),
-            locksmith: id("locksmithery"),
-            catapult: id("catapult"),
-            barracks: id("barracks"),
-            guard_house: id("guardHouse"),
-            tower: id("tower"),
-            fortress: id("fortress"),
-        };
-        let mut profiles = [DEFAULT_PROFILE; 3];
-        for (slot, profile) in profiles.iter_mut().enumerate() {
-            if let Some(p) = rules.ai_profiles.get(slot as u32 + 1) {
-                *profile = Profile {
-                    mode: match p.military_mode {
-                        Some(MilitaryMode::Safe) | None => Mode::Safe,
-                        Some(MilitaryMode::Normal) => Mode::Normal,
-                        Some(MilitaryMode::Aggressive) => Mode::Aggressive,
-                    },
-                    start_sawmills: p.start_sawmill_count.unwrap_or(1),
-                    max_smithies: p.maximum_smithies.unwrap_or(0),
-                    max_mints: p.maximum_mints.unwrap_or(0),
-                    attack_strength: p.attack_strength.unwrap_or(1.0) as f32,
-                    intercepting: p.intercepting_factor.unwrap_or(1.0) as f32,
-                    street_optimizing: p.street_optimizing.unwrap_or(false),
-                    route_optimizing: p.route_optimizing.unwrap_or(false),
-                    catapults: p.catapults.unwrap_or(false),
-                    coin_arrangement: p.coin_arrangement.unwrap_or(false),
-                };
-            }
-        }
+        let names = names_of(rules);
+        let profiles = profiles_of(rules);
         let weights = rules
             .buildings
             .iter()
@@ -296,25 +230,7 @@ impl AiConfig {
         let mut goods: Vec<u32> = rules.goods.iter().map(|g| g.id).collect();
         goods.sort_unstable();
         let mut config = Self::assemble(profiles, names, weights, priority, goods, sim);
-        // A project's types and alternatives (none in the original's
-        // rules, so the tables stay as assembled). Two types for one good:
-        // the lower type id's.
-        let mut alternatives = BTreeMap::new();
-        let mut declaring: Vec<_> = rules
-            .buildings
-            .iter()
-            .filter_map(|b| b.ai_alternative.map(|a| (b.id, a)))
-            .collect();
-        declaring.sort_by_key(|&(id, _)| id);
-        for (building, a) in declaring {
-            alternatives.entry(a.good).or_insert(AiAlternative {
-                building,
-                stock_below: a.stock_below,
-                input: a.input,
-                input_at_least: a.input_at_least,
-                most: a.most,
-            });
-        }
+        let alternatives = alternatives_of(rules);
         if !rules.project_buildings.is_empty() || !alternatives.is_empty() {
             config.set_project(rules.project_buildings.clone(), alternatives);
         }
@@ -497,6 +413,106 @@ impl AiConfig {
             .get(&building)
             .map_or_else(|| self.inputs(product), Vec::as_slice)
     }
+}
+
+/// The goods' and building types' ids the computer players name, from
+/// `rules` (`NONE` for a name it does not have).
+fn names_of(rules: &RuleSet) -> Names {
+    let id = |name: &str| rules.id_named(name).unwrap_or(NONE);
+    Names {
+        wood: id("wood"),
+        plank: id("plank"),
+        stone: id("stone"),
+        fish: id("fish"),
+        flesh: id("flesh"),
+        bread: id("bread"),
+        beer: id("beer"),
+        coal: id("coal"),
+        iron: id("iron"),
+        iron_ore: id("ironOre"),
+        gold: id("gold"),
+        sword: id("sword"),
+        shield: id("shield"),
+        coin: id("coin"),
+        boat: id("boat"),
+        ship: id("ship"),
+        corn: id("corn"),
+        water: id("water"),
+        donkey: id("donkey"),
+        donkey_settler: id("good_donkey"),
+        tools: id("tools"),
+        food: id("food"),
+        castle: id("castle"),
+        sawmill: id("sawMill"),
+        stone_pit: id("stonePit"),
+        woodcutter: id("woodCutter"),
+        forester: id("forester"),
+        hunter: id("hunter"),
+        fisher: id("fisher"),
+        slaughterhouse: id("slaughterHouse"),
+        depot: id("depot"),
+        harbor: id("harbor"),
+        shipyard: id("shipYard"),
+        smithy: id("smithy"),
+        brewery: id("brewery"),
+        mint: id("mint"),
+        farm: id("farm"),
+        locksmith: id("locksmithery"),
+        catapult: id("catapult"),
+        barracks: id("barracks"),
+        guard_house: id("guardHouse"),
+        tower: id("tower"),
+        fortress: id("fortress"),
+    }
+}
+
+/// The three computer player profiles of `rules`, the default where it
+/// has none.
+fn profiles_of(rules: &RuleSet) -> [Profile; 3] {
+    let mut profiles = [DEFAULT_PROFILE; 3];
+    for (slot, profile) in profiles.iter_mut().enumerate() {
+        if let Some(p) = rules.ai_profiles.get(slot as u32 + 1) {
+            *profile = Profile {
+                mode: match p.military_mode {
+                    Some(MilitaryMode::Safe) | None => Mode::Safe,
+                    Some(MilitaryMode::Normal) => Mode::Normal,
+                    Some(MilitaryMode::Aggressive) => Mode::Aggressive,
+                },
+                start_sawmills: p.start_sawmill_count.unwrap_or(1),
+                max_smithies: p.maximum_smithies.unwrap_or(0),
+                max_mints: p.maximum_mints.unwrap_or(0),
+                attack_strength: p.attack_strength.unwrap_or(1.0) as f32,
+                intercepting: p.intercepting_factor.unwrap_or(1.0) as f32,
+                street_optimizing: p.street_optimizing.unwrap_or(false),
+                route_optimizing: p.route_optimizing.unwrap_or(false),
+                catapults: p.catapults.unwrap_or(false),
+                coin_arrangement: p.coin_arrangement.unwrap_or(false),
+            };
+        }
+    }
+    profiles
+}
+
+/// A project's alternative producers, by the good they stand in for (none
+/// in the original's rules). Two types for one good: the lower type id's.
+fn alternatives_of(rules: &RuleSet) -> BTreeMap<u32, AiAlternative> {
+    let mut alternatives = BTreeMap::new();
+    let mut declaring: Vec<_> = rules
+        .buildings
+        .iter()
+        .filter_map(|b| b.ai_alternative.map(|a| (b.id, a)))
+        .collect();
+    declaring.sort_by_key(|&(id, _)| id);
+    for (building, a) in declaring {
+        alternatives.entry(a.good).or_insert(AiAlternative {
+            building,
+            stock_below: a.stock_below,
+            input: a.input,
+            input_at_least: a.input_at_least,
+            most: a.most,
+        });
+    }
+    alternatives
 }
 
 /// Used when the scripts define no profile at all.

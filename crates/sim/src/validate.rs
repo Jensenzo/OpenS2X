@@ -23,8 +23,48 @@ use crate::map::MAX_SIDE;
 /// How many players a game can hold (the territory's bits, ids 0 to 7).
 const PLAYERS: u8 = 8;
 
+fn check_player(p: PlayerId, what: &str) -> Result<(), SnapError> {
+    if p.0 < PLAYERS {
+        Ok(())
+    } else {
+        Err(broken(format!("{what} names player {}", p.0)))
+    }
+}
+
 fn broken(what: String) -> SnapError {
     SnapError(format!("the game does not hang together: {what}"))
+}
+
+/// The buildings a settler's job names: where it goes, works, lives or
+/// defends.
+fn job_targets(job: &crate::settlers::SettlerJob) -> Vec<crate::requests::Target> {
+    use crate::settlers::SettlerJob as J;
+    match *job {
+        J::ToSite { target, .. }
+        | J::ToBuilding { target }
+        | J::Worker { target, .. }
+        | J::Home { target }
+        | J::ToMilitary { target, .. }
+        | J::Garrison { target, .. } => vec![target],
+        J::Attack { home, .. } => vec![home],
+        J::Defend { home, defends, .. } => std::iter::once(home).chain(defends).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a worker at this step holds the ware he made: he waits with it
+/// inside, walks it to the flag or puts it down there, and his next steps
+/// take it from his hands.
+fn holds_his_ware(work: &crate::Work) -> bool {
+    use crate::Work as W;
+    matches!(
+        work,
+        W::WaitRoom { .. }
+            | W::Out { spot: None }
+            | W::AtFlag
+            | W::WaitFlag
+            | W::PutDown { second: false }
+    )
 }
 
 impl World {
@@ -70,29 +110,22 @@ impl World {
     }
 
     /// Players, fields and indices named anywhere point at something.
-    #[expect(clippy::too_many_lines)]
     pub(crate) fn validate_references(&self) -> Result<(), SnapError> {
-        let t = &self.terrain;
-        let player = |p: PlayerId, what: &str| {
-            if p.0 < PLAYERS {
-                Ok(())
-            } else {
-                Err(broken(format!("{what} names player {}", p.0)))
-            }
-        };
-        let field = |at: Point, what: &str| {
-            if t.contains(at) {
-                Ok(())
-            } else {
-                Err(broken(format!("{what} at {at:?}, off the map")))
-            }
-        };
-        player(self.local_player, "the local player")?;
+        self.validate_players()?;
+        self.validate_buildings()?;
+        self.validate_transport()?;
+        self.validate_settlers()?;
+        self.validate_keyed_maps()
+    }
+
+    /// Every player named, in the game's lists and its tables, is below 8.
+    fn validate_players(&self) -> Result<(), SnapError> {
+        check_player(self.local_player, "the local player")?;
         for &p in &self.players {
-            player(p, "the game's players")?;
+            check_player(p, "the game's players")?;
         }
         for p in self.owners.iter().chain(&self.flags).flatten() {
-            player(*p, "a field")?;
+            check_player(*p, "a field")?;
         }
         for p in self
             .ranks
@@ -107,13 +140,19 @@ impl World {
             .chain(self.routes.keys())
             .chain(self.statistics.keys())
         {
-            player(*p, "a player's table")?;
+            check_player(*p, "a player's table")?;
         }
-        // Buildings: each on its own field, the building list naming them.
+        Ok(())
+    }
+
+    /// Each building on its own field, of a known type; the upgrades and the
+    /// building list name buildings.
+    fn validate_buildings(&self) -> Result<(), SnapError> {
+        let t = &self.terrain;
         for (i, b) in self.buildings.iter().enumerate() {
             let Some(b) = b else { continue };
-            player(b.owner, "a building")?;
-            field(b.at, "a building")?;
+            check_player(b.owner, "a building")?;
+            self.check_field(b.at, "a building")?;
             if !self.building_types.contains_key(&b.building_type) {
                 return Err(broken(format!(
                     "the building at {:?} is of no known type",
@@ -142,15 +181,20 @@ impl World {
                 )));
             }
         }
-        // Roads, streets, carriers and wares.
+        Ok(())
+    }
+
+    /// Roads, streets, carriers and wares name each other and the map, and
+    /// a carrier carries to a flag.
+    fn validate_transport(&self) -> Result<(), SnapError> {
         for (id, road) in self.roads.iter().enumerate() {
             let Some(road) = road else { continue };
-            player(road.owner, "a road")?;
+            check_player(road.owner, "a road")?;
             if road.path.len() < 2 {
                 return Err(broken(format!("road {id} has {} fields", road.path.len())));
             }
             for &at in &road.path {
-                field(at, &format!("road {id}"))?;
+                self.check_field(at, &format!("road {id}"))?;
             }
             for c in road.carrier.iter().chain(&road.donkey) {
                 if *c >= self.carriers.len() {
@@ -165,38 +209,37 @@ impl World {
                 )));
             }
         }
-        let ware = |w: usize, what: &str| {
-            if w < self.wares.len() {
-                Ok(())
-            } else {
-                Err(broken(format!(
-                    "{what} names ware {w}, which does not exist"
-                )))
-            }
-        };
         for (c, carrier) in self.carriers.iter().enumerate() {
-            field(carrier.walker.at, &format!("carrier {c}"))?;
-            if let Some(next) = carrier.walker.next {
-                field(next, &format!("carrier {c}'s next step"))?;
-            }
+            self.check_walker(&carrier.walker, &format!("carrier {c}'s walk"))?;
             if carrier.road >= self.roads.len() {
                 return Err(broken(format!("carrier {c} works road {}", carrier.road)));
             }
             for w in carrier.ware.iter().chain(&carrier.bound) {
-                ware(*w, &format!("carrier {c}"))?;
+                self.check_ware(*w, &format!("carrier {c}"))?;
+            }
+            // A carrier carries to a flag: a removed flag takes its roads,
+            // and their carriers stop carrying.
+            if let crate::transport::CarrierTask::Carry { to, .. } = carrier.task {
+                if self.flag_at(to).is_none() {
+                    return Err(broken(format!(
+                        "carrier {c} carries to {to:?}, where no flag stands"
+                    )));
+                }
             }
         }
         for (id, w) in self.wares.iter().enumerate() {
             let Some(w) = w else { continue };
             match w.location {
-                crate::transport::WareLocation::Flag(at) => field(at, &format!("ware {id}"))?,
+                crate::transport::WareLocation::Flag(at) => {
+                    self.check_field(at, &format!("ware {id}"))?
+                }
                 crate::transport::WareLocation::Carried(c) if c >= self.carriers.len() => {
                     return Err(broken(format!("ware {id} is carried by carrier {c}")));
                 }
                 crate::transport::WareLocation::Carried(_) => {}
             }
             if let Some(at) = w.destination {
-                field(at, &format!("ware {id}'s destination"))?;
+                self.check_field(at, &format!("ware {id}'s destination"))?;
             }
             if let Some(c) = w.claimed_by {
                 if c >= self.carriers.len() {
@@ -205,27 +248,52 @@ impl World {
             }
         }
         for (&at, list) in &self.flag_wares {
-            field(at, "a flag's wares")?;
+            self.check_field(at, "a flag's wares")?;
             for &w in list {
-                ware(w, "a flag")?;
+                self.check_ware(w, "a flag")?;
             }
         }
-        // Settlers and animals stand on the map.
+        Ok(())
+    }
+
+    /// Settlers and animals stand on the map; a job's building has a field
+    /// for its flag; a worker bringing out his ware holds one; a military
+    /// building lists settlers that exist.
+    fn validate_settlers(&self) -> Result<(), SnapError> {
+        let t = &self.terrain;
         for (id, s) in self.settlers.iter().enumerate() {
             let Some(s) = s else { continue };
-            player(s.player, &format!("settler {id}"))?;
-            field(s.walker.at, &format!("settler {id}"))?;
-            if let Some(next) = s.walker.next {
-                field(next, &format!("settler {id}'s next step"))?;
+            check_player(s.player, &format!("settler {id}"))?;
+            self.check_walker(&s.walker, &format!("settler {id}'s walk"))?;
+            // The building a job names may be gone, but its field is one a
+            // building can stand on: on the map, with a field for its flag.
+            for target in job_targets(&s.job) {
+                let has_flag = self
+                    .terrain
+                    .neighbour(target.at, crate::grid::direction::FLAG_DIRECTION)
+                    .is_some();
+                if !t.contains(target.at) || !has_flag {
+                    return Err(broken(format!(
+                        "settler {id}'s job names a building at {:?}, which has no flag field",
+                        target.at
+                    )));
+                }
+            }
+            if let crate::settlers::SettlerJob::Worker { work, .. } = &s.job {
+                if holds_his_ware(work) && s.carrying.is_none() {
+                    return Err(broken(format!(
+                        "settler {id} brings out his ware ({work:?}) but holds none"
+                    )));
+                }
             }
         }
         for (id, a) in self.animals.iter().enumerate() {
             let Some(a) = a else { continue };
-            field(a.at, &format!("animal {id}"))?;
-            field(a.home, &format!("animal {id}'s home"))?;
+            self.check_field(a.at, &format!("animal {id}"))?;
+            self.check_field(a.home, &format!("animal {id}'s home"))?;
         }
         for (s, m) in &self.military {
-            field(*s, "a military building")?;
+            self.check_field(*s, "a military building")?;
             for &soldier in &m.soldiers {
                 if soldier >= self.settlers.len() {
                     return Err(broken(format!(
@@ -234,6 +302,12 @@ impl World {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Every map keyed by a field names a field of the map, and those of a
+    /// building name one that stands.
+    fn validate_keyed_maps(&self) -> Result<(), SnapError> {
         // Every map keyed by a field.
         let keyed: Vec<(&str, Vec<Point>)> = vec![
             (
@@ -294,13 +368,61 @@ impl World {
         ];
         for (what, fields) in keyed {
             for at in fields {
-                field(at, what)?;
+                self.check_field(at, what)?;
+            }
+        }
+        // A site, a warehouse and a military building's soldiers belong to
+        // the building on their field.
+        let building_keyed = [
+            ("a site", self.sites.keys().copied().collect::<Vec<_>>()),
+            ("a warehouse", self.warehouses.keys().copied().collect()),
+            (
+                "a military building",
+                self.military.keys().copied().collect(),
+            ),
+        ];
+        for (what, fields) in building_keyed {
+            for at in fields {
+                if self.building_at(at).is_none() {
+                    return Err(broken(format!("{what} at {at:?} has no building")));
+                }
             }
         }
         for (&at, &animal) in &self.hunted {
             if animal >= self.animals.len() {
                 return Err(broken(format!("the hunt at {at:?} names animal {animal}")));
             }
+        }
+        Ok(())
+    }
+
+    fn check_field(&self, at: Point, what: &str) -> Result<(), SnapError> {
+        if self.terrain.contains(at) {
+            Ok(())
+        } else {
+            Err(broken(format!("{what} at {at:?}, off the map")))
+        }
+    }
+
+    fn check_ware(&self, w: usize, what: &str) -> Result<(), SnapError> {
+        if w < self.wares.len() {
+            Ok(())
+        } else {
+            Err(broken(format!(
+                "{what} names ware {w}, which does not exist"
+            )))
+        }
+    }
+
+    /// A walker's whole walk: where it stands, its step and the fields still
+    /// to come, where it pauses and the flag its road walk goes to.
+    fn check_walker(&self, w: &crate::movement::Walker, what: &str) -> Result<(), SnapError> {
+        let fields = [Some(w.at), w.next, w.road_to].into_iter().flatten();
+        for at in fields
+            .chain(w.path.iter().copied())
+            .chain(w.pauses.iter().copied())
+        {
+            self.check_field(at, what)?;
         }
         Ok(())
     }

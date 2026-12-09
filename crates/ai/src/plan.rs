@@ -133,7 +133,7 @@ impl Plan {
 
     /// AI-CON-2.5: the need of `good` tied to the new building `consumer`:
     /// the first existing need of that good without a consumer, else a new
-    /// one; it joins the end of the building's need list (T51).
+    /// one; it joins the end of the building's need list (AI-CON T51).
     pub fn tie_need(&mut self, good: u32, consumer: Point, now: f32) -> NeedId {
         let tie = self.next_tie();
         match self
@@ -210,7 +210,7 @@ impl Plan {
             again: false,
             celled: 0,
         });
-        // T51: a need made for a consumer joins the end of its list.
+        // AI-CON T51: a need made for a consumer joins the end of its list.
         if consumer.is_some() {
             let tie = self.next_tie();
             if let Some(need) = self.needs.last_mut() {
@@ -311,6 +311,16 @@ impl Plan {
     /// Productions of any good in `cell`.
     pub fn productions_in(&self, cell: CellPos) -> usize {
         self.prods.iter().filter(|p| p.cell == cell).count()
+    }
+
+    /// The divisor of the soldier test for `good`: the needs of it that have
+    /// a cell, a site only planned for the cell included, not its productions
+    /// (AI-MIL-6.2, AI-MIL T42).
+    pub fn soldier_divisor(&self, good: u32) -> usize {
+        self.needs
+            .iter()
+            .filter(|n| n.good == good && n.cell.is_some())
+            .count()
     }
 
     /// Productions of `good` in all cells.

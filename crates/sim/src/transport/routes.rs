@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::{along, idle_field, Search, WareLocation, LENGTH_SCALE};
+use super::{along, idle_field, Search, WareLocation};
 use crate::grid::Point;
 use crate::movement::slope_factor_percent;
 use crate::{PlayerId, Road, World};
@@ -124,18 +124,18 @@ impl Routes {
 }
 
 impl World {
-    /// Road length, the sum over its steps of `1/f(A->B) + 1/f(B->A)` cut to a
-    /// whole number (TRN-CARRY-5.2).
+    /// Road length, the sum over its steps of `1/f(B->A) + 1/f(A->B)` cut to a
+    /// whole number (TRN-CARRY-5.2). The sum is kept in float32, step by step
+    /// in the road's order, with f the float32 of 0.8, 0.6 and 0.4, so 1/0.6
+    /// is not 5/3: three steps of height class 2 come to 7.9999995, cut to 7.
     pub fn road_length(&self, path: &[Point]) -> u32 {
-        let twelfths: u32 = path
-            .windows(2)
-            .map(|pair| {
-                let forth = slope_factor_percent(&self.terrain, pair[0], pair[1]);
-                let back = slope_factor_percent(&self.terrain, pair[1], pair[0]);
-                LENGTH_SCALE * 100 / forth + LENGTH_SCALE * 100 / back
-            })
-            .sum();
-        twelfths / LENGTH_SCALE
+        let factor = |percent: u32| percent as f32 / 100.0;
+        let sum = path.windows(2).fold(0.0f32, |sum, pair| {
+            let forth = factor(slope_factor_percent(&self.terrain, pair[0], pair[1]));
+            let back = factor(slope_factor_percent(&self.terrain, pair[1], pair[0]));
+            (1.0 / back + 1.0 / forth) + sum
+        });
+        sum as u32
     }
 
     /// TRN-CARRY-5.3: cost of using `road` towards its end `toward`. A place
@@ -286,7 +286,7 @@ impl World {
         if from == destination {
             return None;
         }
-        // T30: the route read out back from the destination; the next flag
+        // TRN-CARRY T30: the route read out back from the destination; the next flag
         // is the last one reached before the ware's own.
         let steps = self.cheapest(player, Search::Ware, from, Some(destination));
         let legs = self.route_read_out(&steps, Search::Ware, from, destination)?;
@@ -463,7 +463,7 @@ impl World {
             return Some(Vec::new());
         }
         let steps = self.cheapest(player, search, from, Some(to));
-        // T31: only the costs count; the route is read out back from `to`.
+        // TRN-FREE T31: only the costs count; the route is read out back from `to`.
         let legs = self.route_read_out(&steps, search, from, to)?;
         Some(self.leg_fields(&legs))
     }
@@ -625,10 +625,10 @@ impl World {
             Vec::new()
         } else {
             let steps = self.cheapest(player, search, at, Some(first));
-            // T41: on equal costs the road into A attached there first.
+            // TRN-FREE T41: on equal costs the road into A attached there first.
             self.route_read_out(&steps, search, at, first)?
         };
-        // T42: into A from B, the walk ends at B.
+        // TRN-FREE T42: into A from B, the walk ends at B.
         if legs
             .last()
             .is_some_and(|&(previous, _, _)| previous == other)

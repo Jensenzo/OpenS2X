@@ -42,6 +42,9 @@ pub struct Start {
     /// The players' tribes by slot (`--tribes 0,1`: slot 0 romans, slot 1
     /// africans), empty for the map's own (SIM-START-1.1).
     pub tribes: Vec<i8>,
+    /// The free game's fog of war set to Off (`--fow off`): every player
+    /// has the whole map explored from the start (ECO-HQ-3.6, UI-SETUP-1.8).
+    pub fog_off: bool,
 }
 
 impl Start {
@@ -53,12 +56,13 @@ impl Start {
             slots: None,
             closed: Vec::new(),
             tribes: Vec::new(),
+            fog_off: false,
         }
     }
 
     /// Read the options every game command shares: `--seed S`,
-    /// `--resources R`, `--ai 0=2,1=3`, `--closed 1,2`, `--tribes 0,1`. Unknown arguments
-    /// are returned.
+    /// `--resources R`, `--ai 0=2,1=3`, `--closed 1,2`, `--tribes 0,1`,
+    /// `--fow off`. Unknown arguments are returned.
     pub fn options(&mut self, args: &[String]) -> Result<Vec<String>, String> {
         let mut rest = Vec::new();
         let mut it = args.iter();
@@ -70,6 +74,7 @@ impl Start {
                 "--ai" => self.slots = Some(slots(value()?)?),
                 "--closed" => self.closed = closed(value()?)?,
                 "--tribes" => self.tribes = tribes(value()?)?,
+                "--fow" => self.fog_off = fog_off(value()?)?,
                 _ => rest.push(arg.clone()),
             }
         }
@@ -108,6 +113,7 @@ impl Start {
                 .enumerate()
                 .map(|(i, &t)| (PlayerId(i as u8), t))
                 .collect();
+            setup.fog_of_war_off = self.fog_off;
             let sim = rules.sim_rules()?;
             let world = World::new_game(self.seed, map.terrain(), sim.clone(), &setup);
             let config = AiConfig::new(&rules, &sim);
@@ -143,8 +149,9 @@ impl Start {
         } else {
             format!("tribes {}\n", self.tribes_text())
         };
+        let fow = if self.fog_off { "fow off\n" } else { "" };
         format!(
-            "s2-replay 1\nmap {}\nseed {}\nresources {}\nai {}\n{closed}{tribes}tick {tick}\n",
+            "s2-replay 1\nmap {}\nseed {}\nresources {}\nai {}\n{closed}{tribes}{fow}tick {tick}\n",
             self.map,
             self.seed,
             self.resources,
@@ -198,6 +205,7 @@ impl Start {
                 "ai" => start.slots = Some(slots(value)?),
                 "closed" => start.closed = closed(value)?,
                 "tribes" => start.tribes = tribes(value)?,
+                "fow" => start.fog_off = fog_off(value)?,
                 "tick" => tick = Some(number(value)?),
                 "" => {}
                 other => return Err(format!("unknown replay line {other}")),
@@ -299,6 +307,9 @@ fn read_start(r: &mut Reader) -> Result<Start, String> {
         slots: r.get().map_err(error)?,
         closed: r.get().map_err(error)?,
         tribes: r.get().map_err(error)?,
+        // Only the start's exploring reads it; the snapshot holds the world
+        // explored as it is.
+        fog_off: false,
     })
 }
 
@@ -307,7 +318,12 @@ fn read_start(r: &mut Reader) -> Result<Start, String> {
 /// the install (`S2_GAME_DIR`, for the rules of its computer players).
 pub fn load_save(file: &str) -> Result<(Start, Runner), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let mut r = Reader::new(&bytes);
+    load_save_bytes(&bytes, file)
+}
+
+/// [`load_save`] of a save's bytes; `file` names it in errors.
+pub fn load_save_bytes(bytes: &[u8], file: &str) -> Result<(Start, Runner), String> {
+    let mut r = Reader::new(bytes);
     let header = s2_ai::save::read_header(&mut r).map_err(|e| format!("{file}: {e}"))?;
     // A fixture is loaded as the program that wrote it; a player's save as
     // s2-reborn, which refuses a project's.
@@ -334,7 +350,7 @@ pub fn load_save(file: &str) -> Result<(Start, Runner), String> {
             (AiConfig::new(&rules, &sim), names)
         }
     };
-    let loaded = s2_ai::save::read_as(&bytes, &mark, &config.sim, |world| {
+    let loaded = s2_ai::save::read_as(bytes, &mark, &config.sim, |world| {
         Some(AiSystem::new(config.clone(), world))
     })
     .map_err(|e| format!("{file}: {e}"))?;
@@ -414,6 +430,15 @@ fn closed(text: &str) -> Result<Vec<PlayerId>, String> {
         .collect()
 }
 
+/// `--fow off` or `on`: whether the fog of war is set to Off.
+fn fog_off(text: &str) -> Result<bool, String> {
+    match text {
+        "off" => Ok(true),
+        "on" => Ok(false),
+        other => Err(format!("--fow {other}: off or on")),
+    }
+}
+
 fn tribes(text: &str) -> Result<Vec<i8>, String> {
     text.split(',')
         .map(|s| match number(s)? {
@@ -445,7 +470,45 @@ mod tests {
         start.closed = vec![PlayerId(1), PlayerId(3)];
         let text = start.replay_text(5);
         assert!(text.contains("closed 1,3\n"), "{text}");
+        assert_eq!(Start::parse_replay(&text), Ok((start.clone(), 5)));
+        assert!(!text.contains("fow"), "{text}");
+        start.fog_off = true;
+        let text = start.replay_text(5);
+        assert!(text.contains("fow off\n"), "{text}");
         assert_eq!(Start::parse_replay(&text), Ok((start, 5)));
+    }
+
+    // `--fow off`: the free game's fog of war set to Off, so every player has
+    // the whole map explored from the start; `--fow on` is the default.
+    // spec: ECO-HQ-3.6, UI-SETUP-1.8
+    #[test]
+    fn the_fog_of_war_is_an_option() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut start = Start::new("fixture:flat2", 1);
+        assert_eq!(
+            start.options(&args(&["--fow", "off", "x"])),
+            Ok(args(&["x"]))
+        );
+        assert!(start.fog_off);
+        assert_eq!(start.options(&args(&["--fow", "on"])), Ok(Vec::new()));
+        assert!(!start.fog_off);
+        assert!(start.options(&args(&["--fow", "maybe"])).is_err());
+        if std::env::var_os("S2_GAME_DIR").is_none() {
+            s2_assets::skip_test!("S2_GAME_DIR is not set");
+            return;
+        }
+        let explored = |fog_off: bool| {
+            let mut start = Start::new("MP_2P_Storm_Coast", u64::from(s2_sim::rng::SIM_SEED));
+            start.fog_off = fog_off;
+            let runner = start.begin().expect("the game");
+            let world = &runner.world;
+            world
+                .terrain()
+                .fields()
+                .filter(|&f| world.is_explored(PlayerId(0), f))
+                .count()
+        };
+        assert!(explored(true) > 4 * explored(false));
     }
 
     // A closed slot has no player; the open ones keep their slots and start

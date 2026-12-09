@@ -245,8 +245,10 @@ offsets, graphics).
     come from the map's own records (CAM-4.3a, corrected 2026-11-04, Q-1007). Only the
     add-on's kind (101), which ships no maps here, would use the entries. Start resources
     setting 1, start positions not shuffled. Confidence: high.
-  - **Tutorial** (map `Tutorial0N`): start resources setting 2; sets only the kinds (entry 0
-    human, the others computer); tribes are not written, so they keep the start
+  - **Tutorial** (map `Tutorial0N`): start resources setting 2; sets only the kinds, and only of
+    **entries 0 and 1** (entry 0 human, entry 1 computer; corrected 2026-12-05, E-cam-022, E-trace-053,
+    E-trace-054: the earlier "the others computer" was wrong; the other entries keep their reset kind, so a
+    lesson has two players). Player 1 gets a Weak computer player, but a lesson switches computer players off (CAM-5.1, Q-1131); tribes are not written, so they keep the start
     settings' values, which are tribe 0 for every entry after the settings are
     reset (UI-SETUP-2.3; the settings are reset when created and when a game
     is left). In effect tribe 0. Neither are teams nor strengths: in effect no

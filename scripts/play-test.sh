@@ -29,8 +29,8 @@ export S2_PLAY_EXE="$PWD/$copy"
 # of the install (install-local.sh --data) when it holds the same files as
 # S2_GAME_DIR (names and sizes), else S2_GAME_DIR. Read over \\wsl.localhost,
 # a first read of a sound, a model or an animation stalls its frame by 30 to
-# 150 ms, which panning_stays_smooth counts as the program's (the same build,
-# 2026-11-10: p99 35 to 38 ms over \\wsl, 23 from the copy; docs/test-coverage.md).
+# 150 ms, which panning_stays_smooth counts as the program's (one build:
+# p99 35 to 38 ms over \\wsl, 23 from the copy; docs/test-coverage.md).
 if [[ -z "${S2_PLAY_GAME_DIR:-}" ]]; then
   profile_w="$(powershell.exe -NoProfile -Command '[Environment]::GetFolderPath("UserProfile")' | tr -d '\r')"
   local_copy="$(wslpath -u "$profile_w")/Games/S2-data"

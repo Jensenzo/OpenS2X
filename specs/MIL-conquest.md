@@ -28,6 +28,14 @@ one soldier and a building with no soldier left burns down.
      being sent, MIL-SOL-4.7). Soldiers of the target out fighting, waiting
      outside or intercepting **do** count, so every one of them must be dead
      or gone;
+     **The taker walking in counts (added 2026-12-05 points3, E-mil-062: code reading, the
+     four-player recording and an experiment build; high).** The soldier who has just taken the
+     building, or joined it (2.3, 3.1), walks in from its flag in the state of a soldier returning
+     to his building, not in one of the "on its way in" states: while he walks in, the building has
+     a linked soldier who counts, and another enemy attacker reaching the flag cannot take it; he
+     goes to a waiting field (MIL-ATK-4.3) as at any building he cannot take. (An implementation
+     that gives the walking-in taker the job of a soldier sent from a warehouse lets the next
+     attacker take the building from him.) Test T35;
   2. no opponent is available (MIL-ATK-5.1).
   Confidence: high.
   **Condition 2 measured (2026-11-23 b, E-mil-043: the war recording and an experiment build; high):**
@@ -99,7 +107,12 @@ one soldier and a building with no soldier left burns down.
   5. the attacker gets "Military Building conquered." at the new building's
      field;
   6. all other attackers of the old building are re-linked to the new one as
-     their target (MIL-CON-3.2).
+     their target (MIL-CON-3.2), in the order of the old building's attacker list. **The re-link
+     is a new attack link (added 2026-12-05 points3, E-mil-063: code reading, the four-player and
+     the catapult recordings and an experiment build; high):** for each re-linked attacker whose
+     player is not the new owner, a new fight record is made, with its round counter drawn anew
+     (`draw mod 2`, `MIL-attack-combat.md` MIL-ATK-6.2): one draw per such attacker, at the
+     take-over. Attackers of the new owner's own player are re-linked without a draw. Test T36.
   Confidence: high for the order and messages; medium for "settings at
   defaults" (follows from a fresh building).
 - **MIL-CON-2.3 The taking soldier** then enters the new building if there is
@@ -126,6 +139,20 @@ one soldier and a building with no soldier left burns down.
   4.2 `S`, `R`). Joining: it leaves its old home building's list and becomes a
   soldier of the new building. Without room it walks back to its old home.
   Confidence: high.
+- **MIL-CON-3.1a A refused joiner leaves one update later (Q-1125, answered 2026-12-06 points4;
+  E-mil-065: code reading, the four-player recording and an experiment build; high).** The
+  admission of 3.1 runs in the attacker's capture update (the update after his walk to the
+  building's flag ends, as 1.2 for a taker). Without room nothing is done for him there except
+  that his attack errand ends (his link to the building is cleared) and his "back to my building"
+  step starts, which walks him to his home building's flag only if he still has a home building.
+  So:
+  1. With a home building he starts walking back to it in that same update (as before).
+  2. With **no** home building (it is gone or was taken from him), nothing moves in that update.
+     In his **next** update he has no link left (no home, no attack target, no opponent, no
+     building to defend) and is sent home as every such soldier is: that update is the T of
+     `TRN-free-walk.md` TRN-FREE-6.4a (he shows the going-home state from it), its warehouse
+     search comes in T + 3.
+  Test T37.
 - **MIL-CON-3.2** Since the new building's enemy distance is -1 until its
   first distance update, `wanted` is its full soldier limit then (MIL-SOL-3.2),
   so in practice the first attackers up to the limit move in. Confidence:
@@ -297,6 +324,16 @@ one soldier and a building with no soldier left burns down.
      operator is idle and the next idle check decides.
   4. The update in which the shot reports its end sets the operator idle and does nothing else;
      the idle check runs from the next update on.
+- **MIL-CON-5.2b Where in the tick (2026-12-06, Q-1124 answered; E-mil-068: code reading, heap pictures, a
+  recording and an experiment build; high).** The catapult's whole cycle (idle check, search step, target
+  search, aim, turn, flight, impact, turn back) runs in its **operator's own update**, in the settlers' update
+  order, not in the building's update. So the aim's draws (5.4 (1)) come after the draws of every settler
+  updated before the operator in that tick and before those of every settler after him. While the catapult has
+  no operator inside, nothing of it runs. Example: in the catapult game at counter 40 352 a worker updated
+  before the operator draws 7 numbers for his walk; the catapult's two draws are the 8th and 9th of that tick,
+  its shot misses to the field (59, 26) of the aim (58, 27) (distance 11, flight 121 ticks, recorded), not to
+  (59, 28) (distance 10, 110 ticks) as with the catapult drawing first; the operator is idle 11 ticks later and
+  every later search comes 11 ticks later (T38).
 - **MIL-CON-5.3 Target.** Among all military buildings of players that are
   enemies of the catapult's owner (world list order): not a headquarters;
   occupied (territory applied); not **under attack** (some soldier, whoever's, has it
@@ -403,7 +440,11 @@ Confidence: high for texts and recipients.
 | T31 | 2.2 step 4 (a conquered upgrade; E-mil-059): E-trace-044 (four players), player 2's tower 19567 on (40, 19), being made a fortress since about 24 000, taken in counter 28 439 as 22606 by player 3 | its size; walks beside it | 22606 blocks as a medium building (memory picture of 31 000); soldiers 21944 and 22440 walk over (40, 20), (41, 20) from 31 589. Keeping the fortress's size sends them round: settlers differ from 31 470 instead of 32 690 |
 | T32 | 5.3 (E-mil-060): E-trace-038 (catapult game), counter 36 758: player 4's catapult 18235 (55, 17), 4 stones, its 301 updates over; player 3's building 35960 (58, 27) is attacked by player 4's soldiers 25176 and 33144, one soldier (34092) is present, another stands ready to step out | the search | no target: no shot and neither of its two draws in that counter; searched again 302 updates later. Shooting there differs from 36 759 instead of 37 748 |
 | T33 | 4.1a (the last tick; E-mil-061): E-trace-044 (four players), the castle's ruin 24094 on (52, 24) ends in counter 35 307; homeless settlers 24066 on (50, 24) and 24078 on (50, 23) draw a wander step in that counter | their steps | to (50, 23) and (51, 24): (51, 24), in the ruin's footprint, counts as walkable. Freed after the settlers: to (49, 23) and (51, 23), the game differs from 35 310 |
+| T35 | 1.1 (the taker walking in; E-mil-062): E-trace-044 (the four-player game, players 1 and 2 of profile 2, player 3 of profile 3), player 1's soldier 23670 takes the building on flag (58, 28) from player 2 in counter 41 876 and walks in from 41 877; player 3's attacker 23645 reaches that flag in 41 881 | 23645's state from 41 881 | he goes to a waiting field (moving-to-wait state), he does not take the building |
+| T36 | 2.2 step 6 (the re-link's draws; E-mil-063): E-trace-044, the same take-over in counter 41 876: player 3's attackers 24859 and 23645 of the old building are re-linked, player 1's own attacker 24331 too | the generator in counter 41 876 | two draws more than without the re-link (one per attacker of player 3, none for 24331); likewise E-trace-038 (catapult game), the take-over in counter 37 747 with one attacker of another player re-linked: one draw |
+| T37 | 3.1a (the refused joiner without a home; E-mil-065): E-trace-044 (the four-player game), player 3's attacker 22996, no home building, arriving at the flag (58, 28) of the building on (57, 27) his side has just taken, which has no room for him | counters 42 097 .. 42 102 | his walk ends in 42 097; the capture update 42 098 refuses him and moves nothing; 42 099 shows him going home (state of the going-home sequence); his warehouse search draws in 42 102. Sending him home in the refusal update puts the search in 42 101 |
 | T34 | 4.1a (a ruin of lost land; E-mil-061): E-trace-044, the ruins 24255 .. 24282 made by lost land in counter 35 308, 24275 on (49, 15) among them | homeless settler 19202 on (49, 14), wander step of counter 35 641 | to (49, 15), free since 35 640; with 333 ticks for it he goes to (50, 14) |
+| T38 | 5.2b (2026-12-06, E-mil-068): the catapult game (MP_6P_the_others, computer players 3 on players 1 to 5, E-trace-038 and E-trace-060), player 4's catapult (66, 34) aiming at player 5's guard house (58, 27) at counter 40 352, its operator (settler 28975) updated after the worker 26201 whose walk draws 7 numbers in that tick | its shot and the next | the catapult's draws are the tick's 8th and 9th: 10 mod 19 (a miss) and direction 1, landing (59, 26), flight 121 ticks (operator rows: turn 22, flight 121, turn back 66, idle from about 40 562); the next search ends at about 40 863 and finds (58, 27) again (landing (58, 26)); the heap picture at 40 850 .. 40 856 shows its search counter at 294. With the catapult in the building's update (drawing first) the landing is (59, 28), the flight 110 and the next search 11 ticks early: the game's generator first differs at 40 853, settlers at 40 860; with the rule 42 884 and 42 010 |
 
 ## Evidence
 
@@ -436,6 +477,9 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-mil-059, E-trace-044 | code reading, memory picture, experiment build | (session 2026-12-04 points): the taken building's making and its blocked fields; picture of 31 000; soldiers 21944 and 22440 | 2.2 step 4 (T31) |
 | E-mil-060, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the catapult's target search (the building's attacker list, the one AI-MIL-5.5 reads); generator and soldiers at 36 749 .. 36 769 | 5.3 (T32) |
 | E-mil-061, E-trace-044 | code reading, recording, experiment build | (session 2026-12-04 points): the buildings' pass with the ruins' countdown after it; settlers 24066, 24078 at 35 299 .. 35 309 and 19202 at 35 639 .. 35 649 | 4.1a (T33, T34), ECO-REQ-0.2 |
+| E-mil-062, E-trace-044 | code reading, recording, experiment build | (session 2026-12-05 points3): the taker's walk-in state and the taking condition; 23670 and 23645 at (58, 28), counters 41 876 .. 41 881 | 1.1 the taker walking in counts (T35) |
+| E-mil-063, E-trace-044, E-trace-038 | code reading, recording, experiment build | (session 2026-12-05 points3): the take-over's re-link through the attack link, the fight record made for another player's attacker; counters 41 876 (four players) and 37 747 (catapult game) | 2.2 step 6 the re-link draws (T36) |
+| E-mil-068, E-trace-060 | code reading, heap pictures, recording, experiment build | (session 2026-12-06 points5) the operator's states, the aim's step direction and distance, the heap pictures at 40 851, 40 858, 40 925, the draws of counter 40 352 | 5.2b, T38 (Q-1124) |
 | data | script | `buildings.lua` (catapult), `config.lua` | radius, stock, time factors |
 
 ## Open questions

@@ -213,7 +213,12 @@ flag stand in up to six stacks around it.
     the plan's fields), **also when the plan is refused for its length** (the planned fields count as
     covered for the test): a refused plan leaves no road but takes its doodads.
   - **A route tried by the street optimizer:** the fields it adds.
-  - Removing a road, a flag or a building rechecks nothing.
+  - Removing a road, a flag or a building rechecks nothing. **This includes the ruin (2026-12-08, Q-1139 answered;
+    E-gfx-084: a recording and an experiment build; high):** a building that goes leaves its footprint
+    MovementBlocked while it burns, and that makes no recheck either; test (ii) applies only inside a recheck that a
+    later change of the list above makes. So a skeleton laid on a building's own field while the building stood (a
+    soldier who dies inside it) stays when the building goes, and a later death on that sample lays none (TRN-CARRY-7.1
+    T69). Test T55.
   Skeletons are tested like the map's own doodads. Tests T52 .. T54.
 - **GFX-OBJ-1.5 Flags and border.** The road flag is the landscape element
   `z_flag_00` = `map/objects/flag.gr2` with `flag_shader.fx`, type flag, fixed
@@ -1603,6 +1608,7 @@ lightColour`, pixel `D = ambient + L x shadow` (shadow = 4-tap shadow map,
 | T52 | 1.4a (the boxes; E-gfx-083): E-trace-044 (four players) and E-trace-038 (catapult game), the map's own doodads gone | to counter 31 000; to 33 000 | all 152 and all 1129, each within its recorded interval, none too many |
 | T53 | 1.4a (a refused plan): E-trace-044, player 1's plan of counter 22 490 over (56, 63) (57, 64) (57, 65) (58, 65) (59, 65) (60, 64) (60, 63) (60, 62) (59, 61) (59, 60) (58, 60), refused as too long | doodads | ten within lattice (226 .. 235, 255 .. 262) go between 22 399 and 22 499 though no road is made; the plan of 9 392 takes (237, 205) and (233, 209) the same way |
 | T54 | 1.4a (a building's box): E-trace-038, a hut placed on (77, 40) in counter 11 404, its flag up-right of it | the doodads beside it | those of sample column 308 and beyond go, those of 306 and 307 stay. A tower on (57, 96) placed at 128 leaves the doodads one and two samples left of its field until 6 100 |
+| T55 | 1.4a (a ruin; E-gfx-084): E-trace-038 (the catapult game). A military building stands on (66, 24) from about counter 35 870. Soldier 29458, inside it, starts dying between counters 37 629 and 37 639, and his skeleton is laid on the field's own sample (264, 96) in 37 652. The building goes at about 39 680, and soldier 33062, also inside it, dies there | the skeleton; the object numbers | the skeleton stays on (264, 96) after the building goes and to the recording's end (50 000). The death due in counter 39 696 takes no number (the next number stays the same from 39 690 to 39 697). A build that removes the field's doodads when the ruin's footprint becomes MovementBlocked lays a second skeleton there in 39 696, and its numbers run one ahead from then on |
 
 ## Evidence
 
@@ -1655,6 +1661,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-gfx-040 | code reading | (session 2026-11-07; also filed as E-sav-010, E-ui-020) | GFX-OBJ-1.4 (Q-1027) |
 | E-gfx-039 | code reading | (session 2026-11-06): `house_shader.fx` | GFX-OBJ-1.4, 2.1 |
 | E-gfx-083, E-trace-038, E-trace-044 | code reading, recordings, experiment build | (session 2026-12-04 points): the collecting of a change's fields, the box and the doodad test, and their callers; the objects tables' doodads | 1.4a (T52, T53, T54), Q-1120 |
+| E-gfx-084, E-trace-038 | recording, experiment build | (session 2026-12-08 recplan3): the catapult game's objects, settlers, buildings and generator rows around the field (66, 24); a build without the ruin's recheck | 1.4a (T55), Q-1139 |
 | data | tables | `settings/terrain_static_data.xml` (LandscapeElements), `buildings.xml`, `items.xml`, `animals.xml`, `ships.xml`, `character/settler_config.xml`, `character/color_slots.xml`, `scripts/menu.cfg` | |
 | data | shaders | `gfx/fx_20/house_shader.fx`, `house_decal.fx`, `house_flag.fx`, `flag_shader.fx`, `border_shader.fx`, `tree_shader.fx`, `doodads_shader.fx`, `rock_shader.fx`, `signs_shader.fx`, `stone_shader.fx`, `weed_shader.fx`, `item_shader.fx`, `skin_color_mesh.fx`, `animals.fx`, `donkey.fx`, `ships.fx`, `street_shader.fx`, `shared.inc` | |
 | data | models | `character/models/settler_model.GR2`, `animals/deer_model.GR2` (skeleton rest poses, read on the investigation side) | facing |

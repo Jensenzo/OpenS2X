@@ -317,6 +317,11 @@ TRN-MOVE-1 and 2.
     he goes home at once (6.4, from where he stands). So a worker never works from a far flag. A worker
     whose building is gone goes home (6.4). The building keeps him linked while he walks home and asks
     for a new worker only after his object goes (6.3a, Worker).
+    **"At once" exactly (2026-12-03, E-trn-084 (b): recording and experiment build; high for the
+    measured case):** he goes home by the steps of 6.4a with T = A, A the tick his walk ended: he
+    shows the going-home state from A, stands in A + 1 (no fine walk when he stands on his field's
+    point), and the home search orders the walk home at progress 0 in A + 3. He does not search
+    home in A. Test T79. A builder or leveller whose walk ended short has not been recorded.
   - **Carrier** on its way to its road (TRN-CARRY-1.4): the walk to the idle field
     belongs to its idle step, and that step does retry: once the walk is done,
     wherever it ended, the next check finds the carrier off its idle field, looks for
@@ -330,6 +335,8 @@ TRN-MOVE-1 and 2.
     road walk to its flag, as from his idle field. So a carrier who cannot reach his road gives up
     in the first update after his walk ended short: he is sent home in A + 1 and walks at progress
     0 in A + 4 (6.4a with T = A + 1). The road keeps him as its carrier until his object goes (6.3a).
+    Only the claimed ware is tested: a ware waiting at his road's flags (the usual choice of work,
+    TRN-CARRY-2) is not looked at here, so he does not start a fetch he cannot walk (T80).
     Test T56 (corrected), T76. E-trn-012 (idle step: states 0x14 check and 0x15 walking;
     its walk: the road walk to a position).
   - **Geologist and scout** (to the order's flag): when the walk is done he checks that he stands
@@ -380,7 +387,12 @@ TRN-MOVE-1 and 2.
     removed while he walks, its removal unlinks him then (MIL-CON-4.2), and he walks on home.
   - **Road (2026-12-03, E-trn-078; high):** a carrier who goes home from a road he could not
     reach (6.3) stays the road's carrier until his object goes; the road asks for a new one only
-    then (T76).
+    then (T76). **Letting him go renumbers (added 2026-12-05 points3, E-sim-016: the catapult
+    recording's object numbers and an experiment build; high):** when his object goes and the road
+    lets him go, a road left without a carrier and without a donkey has the ware network of each of
+    its two ends renumbered (two new numbers, first end first, as a road losing its carrier in a
+    swap, `SIM-game-start.md` SIM-START-4.3 (d)); its carrier request (and its number) comes after
+    them. Test T81.
 
   Confidence: high (code reading of the soldier's, builder's, leveller's and worker's removal
   and its unlink, the allocation, the site checks and the worker request); no recording shows
@@ -595,6 +607,13 @@ TRN-MOVE-1 and 2.
   arrival on the flag's point. Nothing is cut and no fine walk is added. Confidence:
   high for this case (measured, T33); medium that any other walk under way (such as the
   walk to the site) is likewise finished first (added 2026-10-27 night).
+  **When the out leg ends in T itself (2026-12-07, E-trn-088: the Keyhole recording and an experiment
+  build; high for the measured case):** T being the tick he is sent home in (the tick after a
+  computer player's tear-down, 6.4a), if his out leg's last step completes in T's movement he does
+  not turn at once as in the waiting walk: he stands on the far point in T, the walk back starts
+  there at progress 0 in **T + 1** and he moves from T + 2, as the work walk ending in T (T68) and
+  the back leg ending in T (T65). The rest follows as above (on the flag's point at the walk's
+  end, the home search in the tick after). Test T82.
   **An outdoor worker on his fine approach is alike (2026-12-02, E-trn-074: the four-player recording and an
   experiment build; high for the case):** sent home while he walks to his object over the lattice, he walks the
   approach to its end, then back to his field's point, each walk starting at progress 0, and the walk
@@ -905,6 +924,10 @@ produce over all six starting draws (TRN-FREE-3.2a).
 | T76 | 6.3 carrier, 2.8 the mark, 6.3a (E-trn-078): E-trace-038 (catapult game), player 4's carrier 33856 of the road 36755 "40,35 39,35 39,34", his way cut while he walks (45, 31) -> (44, 31) | his rows; the draws; the road | he arrives in counter 32 456 and his walk home is at progress 0 in 32 460; it goes (45, 30) (45, 29) (46, 28) (46, 27) (46, 26) or (47, 26) (47, 25) (48, 24), straight over building 27176 on (47, 25) (every field passable), 2 of that counter's 6 draws being its own. The road asks for a carrier only when his object is gone (requests about 37 565 and 37 925) |
 | T77 | 6.4b, an outdoor worker on his fine walk back (E-trn-082): E-trace-044 (four players), worker 23085, on (170, 69) -> (171, 70) of his way back to the point (172, 72) of (43, 18) when his hut goes with the land (counter 35 307) | his rows | he walks on over (171, 70), (171, 71) to (172, 72) without a break (0.07 in 35 309, 0.87 in 35 329), arrives in 35 331; home (43, 18) -> (42, 19) at progress 0 in 35 333 (0.27 in 35 339) |
 | T78 | 6.5 (h), a walk home over a replaced road (E-trn-083): E-trace-041 (Paradise Island), player 4's leveller 483824 walking home (107, 51) -> (108, 52) -> (109, 52); in counter 35 707 the computer player replaces that road by (107, 53) (108, 52) (109, 52) | his walk | he walks on over (108, 52) with the excess (0.035 in 35 709). Cut at the removal: progress 0 there; with the rule Paradise Island is equal in every column over 40 000 ticks |
+| T79 | 6.3 worker, 6.4a (E-trn-084 b): E-trace-038 (catapult game), worker 36726 walking to his building over roads that go with player 4's land at the take-over of (54, 16) (counters 37 740 .. 37 749) | his rows | he arrives on (53, 20), no road mark any more, in 37 768 (A); stands there in 37 769 (going-home state); his walk home (53, 20) -> (53, 21) is at progress 0 in 37 771 (0.36 in 37 779). A home search in A walks on at once, westwards |
+| T80 | 6.3 carrier, only the claimed ware (E-trn-084 a): the same take-over, carrier 36766 on his road walk to his road (36, 15) - (38, 18), over the road (56, 20) - (55, 19) - (54, 19) that goes with the land | his rows | he reaches (55, 19) in 37 761 (A), shows going home and walks home at progress 0 in 37 765 (A + 4), (55, 19) -> (56, 19) at 0.18 in 37 769. Testing the wares at his road's flags starts a fetch there and he stands still. Experiment build: catapult game buildings 37 960 -> 38 750 |
+| T81 | 6.3a road (the renumbering; E-sim-016): E-trace-038 (catapult game), road 36755 of T76, its carrier's object gone at about counter 37 925 | the objects made in counters 37 920 .. 37 929 | a ware network id 37 013 (replacing 36 955 on the flags of that network) after 37 012, then the carrier request 37 014 for road 36 755; the road's next carrier, 37 031, starts his fetch from the idle field at counter 38 289 (grid of TRN-CARRY-2.1 with his number) |
+| T82 | 6.4b, the approach's out leg ending in T (E-trn-088): Keyhole (MP_4P_Fight, players 1 to 3 Hard, start resources Low; E-trace-056), the builder 21010 of a computer player's site on (19, 49) waiting for material, on his walk out from the flag field's sample (80 000, 192 000) to (81 000, 195 000); the computer player tears the site down in counter 27 987; his out leg's last step completes in counter 27 988 (T) | his walk back | standing on (81 000, 195 000) in T (trace tick 27 989) and T + 1 (recorded at trace tick 27 990); the walk back at progress 0 in T + 1, moving from T + 2: (81 000, 194 099) at trace tick 28 000 (recorded). Turning at once, as in the waiting walk, puts him 90 units ahead from trace tick 27 990 (Keyhole's settlers first differ there); with the rule the pair is equal to 30 000 |
 
 ## Evidence
 
@@ -970,6 +993,9 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trn-078, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the carrier's job after its idle step (the claimed ware tested, not the road; corrects E-trn-049); the mark of a failed start, its clearing and its save; the settlers and counter tables, carrier 33856 at 32 450 .. 32 470 | 6.3 carrier (T56, T76), 2.8, 6.3a |
 | E-trn-082, E-trace-044 | recording, experiment build | (session 2026-12-04 points): settler 23085 at 35 209 .. 35 339 | 6.4b, an outdoor worker on his fine walk back (T77) |
 | E-trn-083, E-trace-041 | recording, experiment build | (session 2026-12-04 points): settler 483824 at 35 649 .. 35 760; the streets table at 35 689 and 35 709 | 6.5 (h), a walk home (T78) |
+| E-trn-084, E-trace-038 | recording, experiment build | (session 2026-12-04 points, second start): carrier 36766 at 37 759 .. 37 769, worker 36726 at 37 759 .. 37 779 | 6.3 worker and 6.4a (T79), 6.3 carrier (T80) |
+| E-trn-088, E-trace-056 | recording and experiment build | (session 2026-12-07 points6): builder 21010's rows 27 980 .. 28 000, the site (19, 49) | 6.4b out leg ending in T (T82) |
+| E-sim-016, E-trace-038 | recording, experiment build | (session 2026-12-05 points3): the objects of counters 37 920 .. 37 929 and the carrier 37 031's grid | 6.3a the road letting its gone carrier go renumbers (T81) |
 
 ## Open questions
 

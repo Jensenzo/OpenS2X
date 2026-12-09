@@ -16,9 +16,16 @@ use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 
+use crate::extend;
+use crate::game::Viewer;
+use crate::render::models3d::{self, ModelLibrary};
 use crate::render::ship_view;
+use crate::render::stored::StoredColours;
+use crate::render::view3d::{self, MapCamera3d, Placements, View3d};
 use crate::render::world3d;
 use crate::ui::game::{Context, GameUi};
+use crate::ui::render::UiAssets;
+use crate::world::scene3d::Kind;
 
 /// The picture's size in pixels (drawn 80 x 80).
 pub const PIXELS: u32 = ship_view::PIXELS;
@@ -48,7 +55,7 @@ pub fn setup(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     mut portrait: ResMut<BuildingPortrait>,
-    mut assets: ResMut<crate::ui::render::UiAssets>,
+    mut assets: ResMut<UiAssets>,
 ) {
     let image = images.add(Image::new_target_texture(
         PIXELS,
@@ -58,7 +65,7 @@ pub fn setup(
     ));
     portrait.image = image.clone();
     assets.building_view = Some(image.clone());
-    let render = crate::extend::render();
+    let render = extend::render();
     commands.spawn((
         PortraitCamera,
         Camera3d::default(),
@@ -74,7 +81,7 @@ pub fn setup(
         },
         RenderTarget::from(image),
         bevy::camera::Hdr,
-        crate::render::stored::StoredColours,
+        StoredColours,
         Projection::Perspective(PerspectiveProjection {
             aspect_ratio: 1.0,
             near: ship_view::NEAR,
@@ -84,7 +91,7 @@ pub fn setup(
         Tonemapping::None,
         bevy::render::view::DebandDither::Disabled,
         render.shadow_filter.method(),
-        RenderLayers::layer(crate::render::view3d::MAP_LAYER),
+        RenderLayers::layer(view3d::MAP_LAYER),
         Transform::IDENTITY,
     ));
 }
@@ -94,10 +101,7 @@ type MainCamera<'w, 's> = Query<
     'w,
     's,
     (&'static Transform, &'static Projection),
-    (
-        With<crate::render::view3d::MapCamera3d>,
-        Without<PortraitCamera>,
-    ),
+    (With<MapCamera3d>, Without<PortraitCamera>),
 >;
 
 /// The building a window shows the portrait of: the production, site and
@@ -119,21 +123,15 @@ fn portrait_building(ui: &GameUi, world: &s2_sim::World) -> Option<s2_sim::grid:
 /// keeps that view. Closing the window keeps the picture (it is shared).
 #[expect(clippy::too_many_arguments)]
 pub fn aim(
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     ui: Res<GameUi>,
-    view3d: Res<crate::render::view3d::View3d>,
-    placements: Res<crate::render::view3d::Placements>,
+    view3d: Res<View3d>,
+    placements: Res<Placements>,
     mut portrait: ResMut<BuildingPortrait>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    placed: Query<
-        &Transform,
-        (
-            Without<PortraitCamera>,
-            Without<crate::render::view3d::MapCamera3d>,
-        ),
-    >,
+    placed: Query<&Transform, (Without<PortraitCamera>, Without<MapCamera3d>)>,
     main: MainCamera,
     camera: Single<(&mut Camera, &mut Transform, &mut Projection), With<PortraitCamera>>,
 ) {
@@ -161,9 +159,7 @@ pub fn aim(
     let Some(place) = placements
         .placed
         .iter()
-        .find(|((kind, field, _), _)| {
-            *kind == crate::world::scene3d::Kind::Building && *field == at
-        })
+        .find(|((kind, field, _), _)| *kind == Kind::Building && *field == at)
         .and_then(|(_, (entity, _))| placed.get(*entity).ok())
         .map(|t| t.translation)
     else {
@@ -177,17 +173,10 @@ pub fn aim(
         .lookup
         .buildings
         .get(&b.building_type)
-        .map(|gfx| crate::render::models3d::building_entry(world.tribe(b.owner), gfx))
+        .map(|gfx| models3d::building_entry(world.tribe(b.owner), gfx))
         .and_then(|name| library.tables.building(&name).cloned())
         .and_then(|entry| entry.mesh)
-        .and_then(|mesh| {
-            library.model(
-                &mesh,
-                crate::render::models3d::DEFAULT_SCALE,
-                &mut meshes,
-                &mut images,
-            )
-        })
+        .and_then(|mesh| library.model(&mesh, models3d::DEFAULT_SCALE, &mut meshes, &mut images))
         .map(|m| m.bounds);
     let (centre, side) = match bounds {
         Some(b) => (

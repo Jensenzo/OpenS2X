@@ -1,6 +1,10 @@
 //! The command-line options and the usage text.
 
+use crate::extend::ModelReplacement;
 use crate::game::START_RESOURCES;
+use crate::menus::campaign::{self, EndScreen};
+use crate::render::world3d;
+use crate::tools::play;
 use crate::tools::shots::SHOT_SETTLE_FRAMES;
 use bevy::prelude::*;
 use s2_sim::PlayerId;
@@ -32,13 +36,15 @@ pub(crate) const USAGE: &str =
                           The targets, each by its rules name:
                           building:Spring, tree:BirchA,
                           object:bush01 (a stone pile's state, the grain
-                          field, a decoration, a sign), figure:Carrier; or a
-                          model file of the install,
+                          field, a decoration, a sign), figure:Carrier,
+                          animal:Deer, ship:Ship (as a figure, holding
+                          nothing); or a model file of the install,
                           file:data/map/objects/flag.GR2.
                           Options: keep-image-size; a building's
                           site=<graphics name>, smoke=<effect>; a tree's and
                           a figure's far=<file>, far-below=<share of the
-                          view's height>; a tree's growth=root; a figure's
+                          view's height>; a tree's growth=root,
+                          felled=<file>, stump=<file>; a figure's
                           clip=<the engine's>:<the file's>, hand=<node>,
                           load=<item>:<file>, own-load, out-of-step
   --rules-overlay <file>  a Lua file run after the property scripts
@@ -236,7 +242,7 @@ pub(crate) struct Options {
     /// `--rules-overlay`: Lua run after the property scripts.
     pub(crate) rules_overlays: Vec<PathBuf>,
     /// `--replace-model`: models of the game drawn from a project's files.
-    pub(crate) models: Vec<crate::extend::ModelReplacement>,
+    pub(crate) models: Vec<ModelReplacement>,
     pub(crate) screenshot_dir: PathBuf,
     pub(crate) shot: Option<PathBuf>,
     /// `--shot-after`: frames on screen before the shot.
@@ -246,30 +252,16 @@ pub(crate) struct Options {
     /// `--profile-dir`: the settings and the profile file live here, not in
     /// the player's folders (the harness's own, `docs/test-coverage.md`).
     pub(crate) profile_dir: Option<PathBuf>,
-    /// `--bench`, `--bench-report`: the frame-time benchmark.
-    pub(crate) bench: Option<u32>,
+    /// The frame-time benchmark (`--bench` and the `--bench-*` options).
+    pub(crate) bench: BenchOptions,
     /// `--camera`: the look comparison's camera file (TRACE-8).
     pub(crate) camera: Option<PathBuf>,
-    pub(crate) bench_report: Option<PathBuf>,
-    /// `--bench-vsync`: the benchmark's frames held to the refresh.
-    pub(crate) bench_vsync: bool,
-    /// `--bench-pan`: the benchmark holds the arrow keys.
-    pub(crate) bench_pan: bool,
-    /// `--bench-seconds`: the benchmark's length in seconds.
-    pub(crate) bench_seconds: Option<u32>,
-    /// `--bench-log`: the running log of a long benchmark.
-    pub(crate) bench_log: Option<PathBuf>,
     /// `--probe-window <log>`: only the probe window (tools/probe_window.rs).
     pub(crate) probe_window: Option<PathBuf>,
     /// `--probe-at X,Y`: where the probe window opens.
     pub(crate) probe_at: Option<(i32, i32)>,
-    /// `--bench-invariants`: the soak's invariants after every tick.
-    pub(crate) bench_invariants: bool,
     /// `--mute`: all volumes 0 for this run.
     pub(crate) mute: bool,
-    /// `--bench-drag`: the benchmark drags the camera with the middle button,
-    /// this many pixels a frame.
-    pub(crate) bench_drag: Option<f32>,
     pub(crate) overlay: bool,
     pub(crate) model: Option<String>,
     /// `--model-shots <dir>`: a picture of every model, then quit.
@@ -320,21 +312,9 @@ pub(crate) struct Options {
     /// `--watch`: the 3D camera follows the worker of the player's first
     /// building of this type.
     pub(crate) watch: Option<String>,
-    /// `--until-work`: `--run` goes on until the watched worker is in this
-    /// step.
-    pub(crate) until_work: Option<String>,
-    /// `--until-felled`: `--run` goes on until a tree of the player's was
-    /// felled this many ticks ago; the 3D camera follows it.
-    pub(crate) until_felled: Option<u64>,
-    /// `--until-falling`: on until a tree of the player's began to be
-    /// felled (its woodcutter's work began) that many ticks ago.
-    pub(crate) until_falling: Option<u64>,
-    /// `--until-door`: `--run` goes on until a settler holds the door of the
-    /// player's first building of this type open.
-    pub(crate) until_door: Option<String>,
-    /// `--until-built`: `--run` goes on until the scene's construction site
-    /// has done this percentage of its work.
-    pub(crate) until_built: Option<u32>,
+    /// `--until-work`, `--until-felled`, `--until-falling`, `--until-door`,
+    /// `--until-built`: where `--run` stops.
+    pub(crate) until: Until,
     /// `--scene geologist | waterway | barracks | woodcutter-site | ship |
     /// ship-shore | building:<type> | military:<type>:<n> |
     /// pair:<type>:<type>`: a set-up for screenshots.
@@ -354,7 +334,7 @@ pub(crate) struct Options {
     pub(crate) tutorial_step: Option<u8>,
     /// `--end-screen victory|defeat`: the game shown as just ended
     /// (CAM-3.6: screenshots of the end and defeat screens).
-    pub(crate) end_screen: Option<crate::menus::campaign::EndScreen>,
+    pub(crate) end_screen: Option<EndScreen>,
     /// `--play <script>`: the play harness's script (`play`).
     pub(crate) play: Option<String>,
     /// `--play-report <file>`: where the harness writes its report.
@@ -367,382 +347,154 @@ pub(crate) struct Options {
     pub(crate) intro: bool,
 }
 
+/// Where `--run` (and `--until-built`) stops playing ahead: the first of
+/// these to come true.
+#[derive(Clone, Default)]
+pub(crate) struct Until {
+    /// `--until-work`: the watched worker is in this step.
+    pub(crate) work: Option<String>,
+    /// `--until-felled`: a tree of the player's was felled this many ticks
+    /// ago; the 3D camera follows it.
+    pub(crate) felled: Option<u64>,
+    /// `--until-falling`: a tree of the player's began to be felled (its
+    /// woodcutter's work began) that many ticks ago.
+    pub(crate) falling: Option<u64>,
+    /// `--until-door`: a settler holds the door of the player's first
+    /// building of this type open.
+    pub(crate) door: Option<String>,
+    /// `--until-built`: the scene's site has done this share of its work, in
+    /// per cent.
+    pub(crate) built: Option<u32>,
+}
+
+/// The frame-time benchmark's options (docs/test-coverage.md).
+#[derive(Default)]
+pub(crate) struct BenchOptions {
+    /// `--bench`: the frames to time (`--bench-seconds` alone: no limit).
+    pub(crate) frames: Option<u32>,
+    /// `--bench-report`: where the times go.
+    pub(crate) report: Option<PathBuf>,
+    /// `--bench-vsync`: the frames held to the refresh.
+    pub(crate) vsync: bool,
+    /// `--bench-pan`: the arrow keys held.
+    pub(crate) pan: bool,
+    /// `--bench-seconds`: the length in seconds.
+    pub(crate) seconds: Option<u32>,
+    /// `--bench-log`: the running log of a long run.
+    pub(crate) log: Option<PathBuf>,
+    /// `--bench-invariants`: the soak's invariants after every tick.
+    pub(crate) invariants: bool,
+    /// `--bench-drag`: the camera dragged with the middle button, this many
+    /// pixels a frame.
+    pub(crate) drag: Option<f32>,
+}
+
+impl Default for Options {
+    /// No option given: the 2D map view, no game folder.
+    fn default() -> Self {
+        Options {
+            version: false,
+            map: None,
+            save: None,
+            save_dir: None,
+            autosave: None,
+            compare: false,
+            still: false,
+            no_fog: false,
+            pause_layer: false,
+            map_name: None,
+            game_dir: None,
+            asset_folders: Vec::new(),
+            content: None,
+            write_test_set: None,
+            rules_overlays: Vec::new(),
+            models: Vec::new(),
+            screenshot_dir: PathBuf::from("screens"),
+            shot: None,
+            shot_after: SHOT_SETTLE_FRAMES,
+            shot_frames: 1,
+            profile_dir: None,
+            bench: BenchOptions::default(),
+            probe_window: None,
+            probe_at: None,
+            mute: false,
+            camera: None,
+            overlay: false,
+            model: None,
+            model_shots: None,
+            model_list: None,
+            scenario: None,
+            ai: Vec::new(),
+            start_resources: START_RESOURCES,
+            focus: None,
+            military_panel: false,
+            attack: None,
+            paused: false,
+            compact: false,
+            debug: false,
+            menu: false,
+            menu_screen: None,
+            free_game: None,
+            mission: None,
+            size: None,
+            tutorial_step: None,
+            end_screen: None,
+            open: None,
+            open_tab: None,
+            open_global: Vec::new(),
+            open_building: false,
+            building_type: None,
+            context_at: None,
+            watch: None,
+            until: Until::default(),
+            scene: None,
+            three_d: false,
+            zoom: None,
+            run: 0,
+            speed: 1,
+            hour: None,
+            play: None,
+            colour_probe: None,
+            log_builders: false,
+            intro: false,
+            play_report: None,
+        }
+    }
+}
+
+/// A number option's value, or `bad <what> <text>`.
+fn number<T: std::str::FromStr>(text: &str, what: &str) -> Result<T, String> {
+    text.parse().map_err(|_| format!("bad {what} {text}"))
+}
+
 pub(crate) fn parse_args(game: bool) -> Result<Options, String> {
     parse_from(game, std::env::args().skip(1))
 }
 
-#[expect(clippy::too_many_lines)]
+/// The options from the command line, each handed to its group.
 pub(crate) fn parse_from(
     game: bool,
     args: impl IntoIterator<Item = String>,
 ) -> Result<Options, String> {
     let mut options = Options {
-        version: false,
-        map: None,
-        save: None,
-        save_dir: None,
-        autosave: None,
-        compare: false,
-        still: false,
-        no_fog: false,
-        pause_layer: false,
-        map_name: None,
         game_dir: std::env::var_os("S2_GAME_DIR").map(PathBuf::from),
-        asset_folders: Vec::new(),
-        content: None,
-        write_test_set: None,
-        rules_overlays: Vec::new(),
-        models: Vec::new(),
-        screenshot_dir: PathBuf::from("screens"),
-        shot: None,
-        shot_after: SHOT_SETTLE_FRAMES,
-        shot_frames: 1,
-        profile_dir: None,
-        bench: None,
-        bench_pan: false,
-        bench_seconds: None,
-        bench_log: None,
-        probe_window: None,
-        probe_at: None,
-        bench_invariants: false,
-        mute: false,
-        bench_drag: None,
-        bench_report: None,
-        bench_vsync: false,
-        camera: None,
-        overlay: false,
-        model: None,
-        model_shots: None,
-        model_list: None,
-        scenario: None,
-        ai: Vec::new(),
-        start_resources: START_RESOURCES,
-        focus: None,
-        military_panel: false,
-        attack: None,
-        paused: false,
-        compact: false,
-        debug: false,
-        menu: false,
-        menu_screen: None,
-        free_game: None,
-        mission: None,
-        size: None,
-        tutorial_step: None,
-        end_screen: None,
-        open: None,
-        open_tab: None,
-        open_global: Vec::new(),
-        open_building: false,
-        building_type: None,
-        context_at: None,
-        watch: None,
-        until_work: None,
-        until_felled: None,
-        until_falling: None,
-        until_door: None,
-        until_built: None,
-        scene: None,
         three_d: game,
-        zoom: None,
-        run: 0,
-        speed: 1,
-        hour: None,
-        play: None,
-        colour_probe: None,
-        log_builders: false,
-        intro: false,
-        play_report: None,
+        ..Options::default()
     };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
+        let known = files_option(&mut options, &arg, &mut value)?
+            || picture_option(&mut options, &arg, &mut value)?
+            || bench_option(&mut options, &arg, &mut value)?
+            || view_option(&mut options, &arg, &mut value)?
+            || opening_option(&mut options, &arg, &mut value)?
+            || until_option(&mut options, &arg, &mut value)?
+            || setup_option(&mut options, &arg, &mut value)?;
+        if known {
+            continue;
+        }
         match arg.as_str() {
-            "--map" => options.map = Some(value()?.into()),
-            "--map-name" => options.map_name = Some(value()?),
-            "--save" => options.save = Some(value()?.into()),
-            // docs/compare.md: the save as the original continues it
-            // (GFX-VIEW-3.6: the camera made afresh at the HQ), the game
-            // standing still, the 3D view without the interface.
-            // The same still shot of a new game on a map (an .s2m file or
-            // a map name): the golden images (docs/test-coverage.md).
-            "--compare" => {
-                let what = value()?;
-                if what.to_ascii_lowercase().ends_with(".sav") {
-                    options.save = Some(what.into());
-                } else if what.to_ascii_lowercase().ends_with(".s2m") {
-                    options.map = Some(what.into());
-                } else {
-                    options.map_name = Some(what);
-                }
-                options.compare = true;
-                options.still = true;
-                options.three_d = true;
-                options.paused = true;
-            }
-            // The golden images: a picture that is the same in every run.
-            "--still" => {
-                options.still = true;
-                options.paused = true;
-            }
-            "--no-fog" => options.no_fog = true,
-            "--pause-layer" => options.pause_layer = true,
-            "--game-dir" => options.game_dir = Some(value()?.into()),
-            "--assets" => options.asset_folders.push(value()?.into()),
-            "--content" => options.content = Some(value()?.into()),
-            "--write-test-set" => options.write_test_set = Some(value()?.into()),
-            "--rules-overlay" => options.rules_overlays.push(value()?.into()),
-            "--replace-model" => options.models.push(replaced_model(&value()?)?),
-            "--screenshot-dir" => options.screenshot_dir = value()?.into(),
-            "--save-dir" => options.save_dir = Some(value()?.into()),
-            "--profile-dir" => options.profile_dir = Some(value()?.into()),
-            "--autosave" => {
-                options.autosave = Some(value()?.parse().map_err(|e| format!("--autosave: {e}"))?)
-            }
-            "--shot" => options.shot = Some(value()?.into()),
-            "--shot-frames" => {
-                let frames = value()?;
-                options.shot_frames = frames
-                    .parse()
-                    .ok()
-                    .filter(|&n| (1..=600).contains(&n))
-                    .ok_or_else(|| format!("bad frame count {frames}, want 1 to 600"))?;
-            }
-            "--shot-after" => {
-                let frames = value()?;
-                options.shot_after = frames
-                    .parse()
-                    .map_err(|_| format!("bad frame count {frames}"))?;
-            }
-            "--bench" => {
-                let frames = value()?;
-                options.bench = Some(
-                    frames
-                        .parse()
-                        .map_err(|_| format!("bad frame count {frames}"))?,
-                );
-            }
-            "--bench-report" => options.bench_report = Some(value()?.into()),
-            "--bench-vsync" => options.bench_vsync = true,
-            "--bench-pan" => options.bench_pan = true,
-            "--bench-seconds" => {
-                let seconds = value()?;
-                options.bench_seconds = Some(
-                    seconds
-                        .parse()
-                        .map_err(|_| format!("bad number of seconds {seconds}"))?,
-                );
-                options.bench.get_or_insert(u32::MAX);
-            }
-            "--bench-log" => options.bench_log = Some(value()?.into()),
-            "--probe-window" => options.probe_window = Some(value()?.into()),
-            "--probe-at" => {
-                let at = value()?;
-                let (x, y) = at
-                    .split_once(',')
-                    .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)))
-                    .ok_or_else(|| format!("bad window place {at} (X,Y)"))?;
-                options.probe_at = Some((x, y));
-            }
-            "--bench-invariants" => options.bench_invariants = true,
-            "--mute" => options.mute = true,
-            "--bench-drag" => {
-                let pixels = value()?;
-                options.bench_drag = Some(
-                    pixels
-                        .parse()
-                        .map_err(|_| format!("bad pixel count {pixels}"))?,
-                );
-            }
-            "--camera" => options.camera = Some(value()?.into()),
-            "--overlay" => options.overlay = true,
-            "--model" => options.model = Some(value()?),
-            "--model-shots" => options.model_shots = Some(value()?.into()),
-            "--model-list" => options.model_list = Some(value()?.into()),
-            "--expand" => {
-                let ticks = value()?;
-                options.scenario = Some(
-                    ticks
-                        .parse()
-                        .map_err(|_| format!("bad tick count {ticks}"))?,
-                );
-            }
-            "--ai" => {
-                let text = value()?;
-                let bad = || format!("bad --ai {text}, want <slot>=<profile> with profile 1 to 3");
-                let (slot, profile) = text.split_once('=').ok_or_else(bad)?;
-                let slot: u8 = slot.parse().map_err(|_| bad())?;
-                let profile: u8 = profile.parse().map_err(|_| bad())?;
-                if slot >= 8 || !(1..=3).contains(&profile) {
-                    return Err(bad());
-                }
-                options.ai.push((PlayerId(slot), profile));
-            }
-            "--focus" => {
-                let text = value()?;
-                let bad = || format!("bad focus {text}, want x,y,scale");
-                let parts: Vec<&str> = text.split(',').collect();
-                let [x, y, scale] = parts[..] else {
-                    return Err(bad());
-                };
-                options.focus = Some((
-                    x.parse().map_err(|_| bad())?,
-                    y.parse().map_err(|_| bad())?,
-                    scale.parse().map_err(|_| bad())?,
-                ));
-            }
-            "--military-panel" => options.military_panel = true,
-            "--paused" => options.paused = true,
-            "--compact" => options.compact = true,
-            "--debug" => options.debug = true,
-            "--menu" => options.menu = true,
-            "--free-game" => {
-                options.menu = true;
-                options.free_game = Some(value()?);
-            }
-            "--mission" => {
-                options.menu = true;
-                options.mission = Some(value()?);
-            }
-            "--menu-screen" => {
-                options.menu = true;
-                options.menu_screen = Some(value()?);
-            }
-            "--open" => {
-                let text = value()?;
-                let (x, y) = text
-                    .split_once(',')
-                    .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))
-                    .ok_or_else(|| format!("bad field {text}, want x,y"))?;
-                options.open = Some((x, y));
-            }
-            "--open-tab" => {
-                options.open_tab = Some(
-                    value()?
-                        .parse()
-                        .map_err(|_| "--open-tab takes a tab number".to_owned())?,
-                )
-            }
-            "--open-global" => options.open_global.push(value()?),
-            "--open-building" => options.open_building = true,
-            "--building-type" => options.building_type = Some(value()?),
-            "--context-at" => {
-                let text = value()?;
-                let point = text
-                    .split_once(',')
-                    .and_then(|(x, y)| Some([x.parse().ok()?, y.parse().ok()?]));
-                options.context_at =
-                    Some(point.ok_or_else(|| format!("bad point {text}, want x,y"))?);
-            }
-            "--watch" => options.watch = Some(value()?),
-            "--until-work" => options.until_work = Some(value()?),
-            "--until-door" => options.until_door = Some(value()?),
-            "--until-felled" => {
-                options.until_felled = Some(
-                    value()?
-                        .parse()
-                        .map_err(|_| "--until-felled takes a tick count".to_owned())?,
-                )
-            }
-            "--until-falling" => {
-                options.until_falling = Some(
-                    value()?
-                        .parse()
-                        .map_err(|_| "--until-falling takes a tick count".to_owned())?,
-                )
-            }
-            "--until-built" => {
-                options.until_built = Some(
-                    value()?
-                        .parse()
-                        .map_err(|_| "--until-built takes a percentage".to_owned())?,
-                )
-            }
-            "--scene" => options.scene = Some(value()?),
-            "--3d" => options.three_d = true,
-            "--speed" => {
-                let speed = value()?;
-                options.speed = speed
-                    .parse()
-                    .ok()
-                    .filter(|s| (1..=3).contains(s))
-                    .ok_or_else(|| format!("bad speed {speed}, want 1 to 3"))?;
-            }
-            "--hour" => {
-                let hour = value()?;
-                options.hour = Some(
-                    hour.parse()
-                        .ok()
-                        .filter(|h: &f32| h.is_finite())
-                        .ok_or_else(|| format!("bad hour {hour}"))?,
-                );
-            }
-            "--run" => {
-                let ticks = value()?;
-                options.run = ticks
-                    .parse()
-                    .map_err(|_| format!("bad tick count {ticks}"))?;
-            }
-            "--end-screen" => {
-                options.end_screen = match value()?.as_str() {
-                    "victory" => Some(crate::menus::campaign::EndScreen::Victory(1)),
-                    "defeat" => Some(crate::menus::campaign::EndScreen::Defeat),
-                    other => return Err(format!("bad end screen {other}, want victory or defeat")),
-                };
-            }
-            "--tutorial-step" => {
-                let text = value()?;
-                let step = match text.strip_prefix("0x") {
-                    Some(hex) => u8::from_str_radix(hex, 16).ok(),
-                    None => text.parse().ok(),
-                };
-                match step {
-                    Some(n) if usize::from(n) < crate::menus::campaign::STEPS.len() => {
-                        options.tutorial_step = Some(n)
-                    }
-                    _ => return Err(format!("bad tutorial step {text}, want 0 to 0x50")),
-                }
-            }
-            "--play" => {
-                let name = value()?;
-                if crate::tools::play::script(&name).is_none() {
-                    return Err(format!("no play script named {name}"));
-                }
-                options.play = Some(name);
-            }
-            "--play-report" => options.play_report = Some(value()?.into()),
-            "--colour-probe" => options.colour_probe = Some(value()?.into()),
-            "--log-builders" => options.log_builders = true,
-            "--size" => {
-                let text = value()?;
-                let size = text
-                    .split_once('x')
-                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
-                match size {
-                    Some(s) => options.size = Some(s),
-                    None => return Err(format!("bad size {text}, want WxH")),
-                }
-            }
-            "--zoom" => {
-                let zoom = value()?;
-                match zoom.parse() {
-                    Ok(z) if z <= crate::render::world3d::MAX_ZOOM => options.zoom = Some(z),
-                    _ => return Err(format!("bad zoom {zoom}, want 0 to 4")),
-                }
-            }
-            "--attack" => {
-                options.attack = Some(match value()?.as_str() {
-                    "fight" => s2_rules::scenario::AttackStop::Fight,
-                    "conquest" => s2_rules::scenario::AttackStop::Conquest,
-                    other => return Err(format!("--attack wants fight or conquest, not {other}")),
-                });
-            }
-            "--start-resources" => {
-                let setting = value()?;
-                options.start_resources = setting
-                    .parse()
-                    .map_err(|_| format!("bad start resources {setting}"))?;
-            }
             "--version" | "-V" => options.version = true,
             "-h" | "--help" => return Err(String::new()),
             other => return Err(format!("unknown argument: {other}")),
@@ -751,13 +503,349 @@ pub(crate) fn parse_from(
     Ok(options)
 }
 
+/// The folders and files the program reads and writes: the game, extra
+/// content, rules overlays, model replacements, the map or save to start. False when `arg` is not one of them.
+fn files_option(
+    options: &mut Options,
+    arg: &str,
+    value: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<bool, String> {
+    match arg {
+        "--map" => options.map = Some(value()?.into()),
+        "--map-name" => options.map_name = Some(value()?),
+        "--save" => options.save = Some(value()?.into()),
+        "--game-dir" => options.game_dir = Some(value()?.into()),
+        "--assets" => options.asset_folders.push(value()?.into()),
+        "--content" => options.content = Some(value()?.into()),
+        "--write-test-set" => options.write_test_set = Some(value()?.into()),
+        "--rules-overlay" => options.rules_overlays.push(value()?.into()),
+        "--replace-model" => options.models.push(replaced_model(&value()?)?),
+        "--screenshot-dir" => options.screenshot_dir = value()?.into(),
+        "--save-dir" => options.save_dir = Some(value()?.into()),
+        "--profile-dir" => options.profile_dir = Some(value()?.into()),
+        "--autosave" => {
+            options.autosave = Some(value()?.parse().map_err(|e| format!("--autosave: {e}"))?)
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Still pictures, comparison shots, probes and the play harness. False when `arg` is not one of them.
+fn picture_option(
+    options: &mut Options,
+    arg: &str,
+    value: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<bool, String> {
+    match arg {
+        // docs/compare.md: the save as the original continues it
+        // (GFX-VIEW-3.6: the camera made afresh at the HQ), the game
+        // standing still, the 3D view without the interface.
+        // The same still shot of a new game on a map (an .s2m file or
+        // a map name): the golden images (docs/test-coverage.md).
+        "--compare" => {
+            let what = value()?;
+            if what.to_ascii_lowercase().ends_with(".sav") {
+                options.save = Some(what.into());
+            } else if what.to_ascii_lowercase().ends_with(".s2m") {
+                options.map = Some(what.into());
+            } else {
+                options.map_name = Some(what);
+            }
+            options.compare = true;
+            options.still = true;
+            options.three_d = true;
+            options.paused = true;
+        }
+        // The golden images: a picture that is the same in every run.
+        "--still" => {
+            options.still = true;
+            options.paused = true;
+        }
+        "--shot" => options.shot = Some(value()?.into()),
+        "--shot-frames" => {
+            let frames = value()?;
+            options.shot_frames = frames
+                .parse()
+                .ok()
+                .filter(|&n| (1..=600).contains(&n))
+                .ok_or_else(|| format!("bad frame count {frames}, want 1 to 600"))?;
+        }
+        "--shot-after" => options.shot_after = number(&value()?, "frame count")?,
+        "--probe-window" => options.probe_window = Some(value()?.into()),
+        "--probe-at" => {
+            let at = value()?;
+            let (x, y) = at
+                .split_once(',')
+                .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)))
+                .ok_or_else(|| format!("bad window place {at} (X,Y)"))?;
+            options.probe_at = Some((x, y));
+        }
+        "--model" => options.model = Some(value()?),
+        "--model-shots" => options.model_shots = Some(value()?.into()),
+        "--model-list" => options.model_list = Some(value()?.into()),
+        "--watch" => options.watch = Some(value()?),
+        "--scene" => options.scene = Some(value()?),
+        "--play" => {
+            let name = value()?;
+            if play::script(&name).is_none() {
+                return Err(format!("no play script named {name}"));
+            }
+            options.play = Some(name);
+        }
+        "--play-report" => options.play_report = Some(value()?.into()),
+        "--colour-probe" => options.colour_probe = Some(value()?.into()),
+        "--log-builders" => options.log_builders = true,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// The frame-time bench (`scripts/frame-bench.sh`). False when `arg` is not one of them.
+fn bench_option(
+    options: &mut Options,
+    arg: &str,
+    value: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<bool, String> {
+    match arg {
+        "--bench" => options.bench.frames = Some(number(&value()?, "frame count")?),
+        "--bench-report" => options.bench.report = Some(value()?.into()),
+        "--bench-vsync" => options.bench.vsync = true,
+        "--bench-pan" => options.bench.pan = true,
+        "--bench-seconds" => {
+            options.bench.seconds = Some(number(&value()?, "number of seconds")?);
+            options.bench.frames.get_or_insert(u32::MAX);
+        }
+        "--bench-log" => options.bench.log = Some(value()?.into()),
+        "--bench-invariants" => options.bench.invariants = true,
+        "--bench-drag" => options.bench.drag = Some(number(&value()?, "pixel count")?),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// How the game is shown and run at the start: the view, the camera, the
+/// speed, the hour, the window's size, ticks played ahead. False when `arg` is not one of them.
+fn view_option(
+    options: &mut Options,
+    arg: &str,
+    value: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<bool, String> {
+    match arg {
+        "--no-fog" => options.no_fog = true,
+        "--pause-layer" => options.pause_layer = true,
+        "--mute" => options.mute = true,
+        "--camera" => options.camera = Some(value()?.into()),
+        "--overlay" => options.overlay = true,
+        "--expand" => options.scenario = Some(number(&value()?, "tick count")?),
+        "--focus" => {
+            let text = value()?;
+            let bad = || format!("bad focus {text}, want x,y,scale");
+            let parts: Vec<&str> = text.split(',').collect();
+            let [x, y, scale] = parts[..] else {
+                return Err(bad());
+            };
+            options.focus = Some((
+                x.parse().map_err(|_| bad())?,
+                y.parse().map_err(|_| bad())?,
+                scale.parse().map_err(|_| bad())?,
+            ));
+        }
+        "--military-panel" => options.military_panel = true,
+        "--paused" => options.paused = true,
+        "--compact" => options.compact = true,
+        "--debug" => options.debug = true,
+        "--3d" => options.three_d = true,
+        "--speed" => {
+            let speed = value()?;
+            options.speed = speed
+                .parse()
+                .ok()
+                .filter(|s| (1..=3).contains(s))
+                .ok_or_else(|| format!("bad speed {speed}, want 1 to 3"))?;
+        }
+        "--hour" => {
+            let hour = value()?;
+            options.hour = Some(
+                hour.parse()
+                    .ok()
+                    .filter(|h: &f32| h.is_finite())
+                    .ok_or_else(|| format!("bad hour {hour}"))?,
+            );
+        }
+        "--run" => options.run = number(&value()?, "tick count")?,
+        "--size" => {
+            let text = value()?;
+            let size = text
+                .split_once('x')
+                .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            match size {
+                Some(s) => options.size = Some(s),
+                None => return Err(format!("bad size {text}, want WxH")),
+            }
+        }
+        "--zoom" => {
+            let zoom = value()?;
+            match zoom.parse() {
+                Ok(z) if z <= world3d::MAX_ZOOM => options.zoom = Some(z),
+                _ => return Err(format!("bad zoom {zoom}, want 0 to 4")),
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// What opens at the start: a menu page, a mission, a window, a tutorial
+/// step or an end screen. False when `arg` is not one of them.
+fn opening_option(
+    options: &mut Options,
+    arg: &str,
+    value: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<bool, String> {
+    match arg {
+        "--menu" => options.menu = true,
+        "--free-game" => {
+            options.menu = true;
+            options.free_game = Some(value()?);
+        }
+        "--mission" => {
+            options.menu = true;
+            options.mission = Some(value()?);
+        }
+        "--menu-screen" => {
+            options.menu = true;
+            options.menu_screen = Some(value()?);
+        }
+        "--open" => {
+            let text = value()?;
+            let (x, y) = text
+                .split_once(',')
+                .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))
+                .ok_or_else(|| format!("bad field {text}, want x,y"))?;
+            options.open = Some((x, y));
+        }
+        "--open-tab" => {
+            options.open_tab = Some(
+                value()?
+                    .parse()
+                    .map_err(|_| "--open-tab takes a tab number".to_owned())?,
+            )
+        }
+        "--open-global" => options.open_global.push(value()?),
+        "--open-building" => options.open_building = true,
+        "--building-type" => options.building_type = Some(value()?),
+        "--context-at" => {
+            let text = value()?;
+            let point = text
+                .split_once(',')
+                .and_then(|(x, y)| Some([x.parse().ok()?, y.parse().ok()?]));
+            options.context_at = Some(point.ok_or_else(|| format!("bad point {text}, want x,y"))?);
+        }
+        "--end-screen" => {
+            options.end_screen = match value()?.as_str() {
+                "victory" => Some(EndScreen::Victory(1)),
+                "defeat" => Some(EndScreen::Defeat),
+                other => return Err(format!("bad end screen {other}, want victory or defeat")),
+            };
+        }
+        "--tutorial-step" => {
+            let text = value()?;
+            let step = match text.strip_prefix("0x") {
+                Some(hex) => u8::from_str_radix(hex, 16).ok(),
+                None => text.parse().ok(),
+            };
+            match step {
+                Some(n) if usize::from(n) < campaign::STEPS.len() => {
+                    options.tutorial_step = Some(n)
+                }
+                _ => return Err(format!("bad tutorial step {text}, want 0 to 0x50")),
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Play ahead until a moment a picture is taken at (`Until`). False when `arg` is not one of them.
+fn until_option(
+    options: &mut Options,
+    arg: &str,
+    value: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<bool, String> {
+    match arg {
+        "--until-work" => options.until.work = Some(value()?),
+        "--until-door" => options.until.door = Some(value()?),
+        "--until-felled" => {
+            options.until.felled = Some(
+                value()?
+                    .parse()
+                    .map_err(|_| "--until-felled takes a tick count".to_owned())?,
+            )
+        }
+        "--until-falling" => {
+            options.until.falling = Some(
+                value()?
+                    .parse()
+                    .map_err(|_| "--until-falling takes a tick count".to_owned())?,
+            )
+        }
+        "--until-built" => {
+            options.until.built = Some(
+                value()?
+                    .parse()
+                    .map_err(|_| "--until-built takes a percentage".to_owned())?,
+            )
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// The game's set-up: computer players, how an attack ends, start
+/// resources. False when `arg` is not one of them.
+fn setup_option(
+    options: &mut Options,
+    arg: &str,
+    value: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<bool, String> {
+    match arg {
+        "--ai" => {
+            let text = value()?;
+            let bad = || format!("bad --ai {text}, want <slot>=<profile> with profile 1 to 3");
+            let (slot, profile) = text.split_once('=').ok_or_else(bad)?;
+            let slot: u8 = slot.parse().map_err(|_| bad())?;
+            let profile: u8 = profile.parse().map_err(|_| bad())?;
+            if slot >= 8 || !(1..=3).contains(&profile) {
+                return Err(bad());
+            }
+            options.ai.push((PlayerId(slot), profile));
+        }
+        "--attack" => {
+            options.attack = Some(match value()?.as_str() {
+                "fight" => s2_rules::scenario::AttackStop::Fight,
+                "conquest" => s2_rules::scenario::AttackStop::Conquest,
+                other => return Err(format!("--attack wants fight or conquest, not {other}")),
+            });
+        }
+        "--start-resources" => {
+            let setting = value()?;
+            options.start_resources = setting
+                .parse()
+                .map_err(|_| format!("bad start resources {setting}"))?;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 /// `--replace-model <target>:<name>=<file>[,<option>...]`. A name may hold
 /// spaces and brackets (`Coal (few)`), not `=`.
-pub(crate) fn replaced_model(text: &str) -> Result<crate::extend::ModelReplacement, String> {
+pub(crate) fn replaced_model(text: &str) -> Result<ModelReplacement, String> {
     use crate::extend::{ModelReplacement, TreeGrowth};
     let bad = || {
         format!(
-            "--replace-model {text}: <building|tree|object|figure|file>:<name>=<file>[,<option>...]"
+            "--replace-model {text}: <building|tree|object|figure|animal|ship|file>:<name>=<file>[,<option>...]"
         )
     };
     let mut fields = text.split(',');
@@ -774,6 +862,9 @@ pub(crate) fn replaced_model(text: &str) -> Result<crate::extend::ModelReplaceme
         "tree" => ModelReplacement::tree(name, model),
         "object" => ModelReplacement::object(name, model),
         "figure" => ModelReplacement::figure(name, model),
+        "animal" => ModelReplacement::animal(name, model),
+        // The ships have one figure, named as its target.
+        "ship" if name == "Ship" => ModelReplacement::ship(model),
         "file" => ModelReplacement::file(name, model),
         _ => return Err(bad()),
     };
@@ -801,6 +892,8 @@ pub(crate) fn replaced_model(text: &str) -> Result<crate::extend::ModelReplaceme
             Some(("smoke", v)) if !v.is_empty() => o.smoke = Some(v.into()),
             Some(("growth", "root")) => o.growth = TreeGrowth::RootWidth,
             Some(("growth", "original")) => o.growth = TreeGrowth::Original,
+            Some(("felled", v)) if !v.is_empty() => o.felled = Some(v.into()),
+            Some(("stump", v)) if !v.is_empty() => o.stump = Some(v.into()),
             Some(("clip", v)) => o.clips.push(pair(v)?),
             Some(("hand", v)) if !v.is_empty() => o.hand = Some(v.into()),
             Some(("load", v)) => o.loads.push(pair(v)?),
@@ -864,10 +957,10 @@ mod tests {
     fn bench_options() {
         let args = ["--bench", "3600", "--bench-vsync"].map(String::from);
         let o = parse_from(false, args).expect("parses");
-        assert_eq!(o.bench, Some(3600));
-        assert!(o.bench_vsync);
+        assert_eq!(o.bench.frames, Some(3600));
+        assert!(o.bench.vsync);
         let plain = parse_from(false, ["--bench", "600"].map(String::from)).unwrap();
-        assert!(!plain.bench_vsync);
+        assert!(!plain.bench.vsync);
     }
 
     /// `--context-at x,y`: the screen point `--open-building`'s window is
@@ -884,6 +977,105 @@ mod tests {
         let plain = parse_from(false, ["--open-building".to_string()]).unwrap();
         assert_eq!(plain.context_at, None);
         assert!(parse_from(false, ["--context-at", "12"].map(String::from)).is_err());
+    }
+
+    /// Every option the program takes is known to one of the groups: given
+    /// alone, each parses, wants a value or refuses its value, and none is
+    /// an unknown argument.
+    // spec: none (the command line's options)
+    #[test]
+    fn every_option_is_known() {
+        let flags = [
+            "--map",
+            "--map-name",
+            "--save",
+            "--compare",
+            "--still",
+            "--no-fog",
+            "--pause-layer",
+            "--game-dir",
+            "--assets",
+            "--content",
+            "--write-test-set",
+            "--rules-overlay",
+            "--replace-model",
+            "--screenshot-dir",
+            "--save-dir",
+            "--profile-dir",
+            "--autosave",
+            "--shot",
+            "--shot-frames",
+            "--shot-after",
+            "--bench",
+            "--bench-report",
+            "--bench-vsync",
+            "--bench-pan",
+            "--bench-seconds",
+            "--bench-log",
+            "--probe-window",
+            "--probe-at",
+            "--bench-invariants",
+            "--mute",
+            "--bench-drag",
+            "--camera",
+            "--overlay",
+            "--model",
+            "--model-shots",
+            "--model-list",
+            "--expand",
+            "--ai",
+            "--focus",
+            "--military-panel",
+            "--paused",
+            "--compact",
+            "--debug",
+            "--menu",
+            "--free-game",
+            "--mission",
+            "--menu-screen",
+            "--open",
+            "--open-tab",
+            "--open-global",
+            "--open-building",
+            "--building-type",
+            "--context-at",
+            "--watch",
+            "--until-work",
+            "--until-door",
+            "--until-felled",
+            "--until-falling",
+            "--until-built",
+            "--scene",
+            "--3d",
+            "--speed",
+            "--hour",
+            "--run",
+            "--end-screen",
+            "--tutorial-step",
+            "--play",
+            "--play-report",
+            "--colour-probe",
+            "--log-builders",
+            "--size",
+            "--zoom",
+            "--attack",
+            "--start-resources",
+            "--version",
+            "-V",
+            "-h",
+            "--help",
+        ];
+        for flag in flags {
+            let result = parse_from(false, [flag.to_string()]);
+            if let Err(e) = result {
+                assert!(!e.starts_with("unknown argument"), "{flag}: {e}");
+            }
+        }
+        let unknown = parse_from(false, ["--no-such-option".to_string()]);
+        assert_eq!(
+            unknown.err().as_deref(),
+            Some("unknown argument: --no-such-option")
+        );
     }
 
     /// `--version` (or `-V`): the program prints its version line and

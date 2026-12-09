@@ -102,6 +102,9 @@ impl MissionGame {
         let ai = (!slots.is_empty()).then(|| {
             let mut ai = AiSystem::new(AiConfig::new(rules, &sim), &world);
             ai.activate_all(&mut world, &slots);
+            if mission::computer_players_switched_off(kind) {
+                ai.switch_off();
+            }
             ai
         });
         let mut goal = mission::mission_of(map);
@@ -217,21 +220,28 @@ impl MissionGame {
         })
         .map_err(|e| e.to_string())?;
         let map_file = PathBuf::from(&loaded.header.map);
+        let current = loaded.current_format();
+        let mut ai = loaded.ai;
+        if let Some(ai) = ai.as_mut() {
+            if mission::computer_players_switched_off(mission::map_kind(&map_file)) {
+                ai.switch_off();
+            }
+        }
         let script = mission::script_for(&map_file, rules).map_err(|e| e.to_string())?;
         if let Some(s) = &script {
             s.set_variables(&loaded.header.mission.script_variables)
                 .map_err(|e| e.to_string())?;
         }
-        if loaded.current_format() {
+        if current {
             let same = loaded.world.state_hash() == loaded.header.world_hash
-                && loaded.ai.as_ref().map(AiSystem::state_hash) == loaded.header.ai_hash;
+                && ai.as_ref().map(AiSystem::state_hash) == loaded.header.ai_hash;
             if !same {
                 return Err("the game loaded is not the game saved".into());
             }
         }
         Ok(Self {
             world: loaded.world,
-            ai: loaded.ai,
+            ai,
             script,
             slots: loaded.header.slots,
             map_file,

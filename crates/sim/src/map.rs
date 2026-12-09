@@ -131,3 +131,26 @@ impl Terrain {
         (0..height).flat_map(move |y| (0..width).map(move |x| (x, y)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::test_support::*;
+
+    // MAP-GRID-6.2: the mean height of an area counts each field once,
+    // raised to at least the floor value (-100), and only the fields on the
+    // map; deep water counts as -100.
+    // spec: MAP-GRID-6.2
+    #[test]
+    fn the_mean_height_raises_deep_water_to_the_floor() {
+        let mut terrain = flat(10, 10);
+        set_height(&mut terrain, (5, 5), 300);
+        set_height(&mut terrain, (6, 5), -5000);
+        // Seven fields: (300 - 100) / 7, truncated.
+        assert_eq!(terrain.mean_height((5, 5), 1), 28);
+        // At the corner three fields of the seven are on the map.
+        set_height(&mut terrain, (0, 0), 90);
+        let corner = crate::grid::area((0, 0), 1, 10, 10).len();
+        assert_eq!(corner, 3);
+        assert_eq!(terrain.mean_height((0, 0), 1), 30);
+    }
+}

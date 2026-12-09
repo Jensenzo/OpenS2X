@@ -143,7 +143,7 @@ impl World {
                 missing -= take;
             }
             // The orders of the good are made to equal what is still
-            // missing. T14: all its orders count, the served ones not yet
+            // missing. SHIP T14: all its orders count, the served ones not yet
             // delivered too (a helper's ware included); only open ones are
             // cancelled.
             let open = self.open_orders(at, good);
@@ -384,10 +384,13 @@ impl World {
         let aboard = std::mem::take(&mut self.ships[i].vessel.aboard);
         // The site first, then its claim (TER-2.4).
         let new_flag = self.new_flag_of(spot);
-        let mut touched = self.put_building_numbered(player, kind.0, kind.1, spot, true, records);
+        let (mut touched, halves) =
+            self.put_building_halves(player, kind.0, kind.1, spot, true, records);
         // ECO-HQ-4.8a: the site's field takes the mean height around it;
-        // 4.8b: then a new flag's height ring.
+        // 4.8b: then the halves of a road its flag split, then a new flag's
+        // height ring.
         touched.extend(self.level_site_height(spot));
+        self.even_halves(&halves);
         if let Some(flag) = new_flag {
             touched.extend(self.flag_height_ring(flag));
         }
@@ -405,7 +408,7 @@ impl World {
         // SHIP-7.2: its ground is levelled with it, after the flag's ring: each
         // of the six neighbours takes the site's height as one levelling step
         // (ECO-HQ-4.8), in the levelling order of ECO-HQ-4.3. (The site's need
-        // of levelling, for T22's decorations, is read on the ground before.)
+        // of levelling, for SHIP T22's decorations, is read on the ground before.)
         let height = self.terrain.height_at(spot);
         for direction in [2, 3, 4, 5, 0, 1] {
             if let Some(neighbour) = self.terrain.neighbour(spot, direction) {
@@ -472,7 +475,7 @@ impl World {
             });
         }
         self.changed(&touched);
-        // T20: only the expedition changes; the ship keeps its state (waiting)
+        // SHIP T20: only the expedition changes; the ship keeps its state (waiting)
         // and turns to returning in its next update.
         let v = &mut self.ships[i].vessel;
         v.expedition = false;

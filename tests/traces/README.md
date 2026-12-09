@@ -4,8 +4,8 @@ Our own traces (`docs/trace-format.md`), for comparing with the
 original's recordings (TOOL-trace TRACE-4.6). They are **not committed**
 (since 2026-10-27): the program is deterministic, so the code makes them
 again, the same bytes every time. `s2-app fidelity` makes all of them from
-the game data (`S2_GAME_DIR`) before it compares (about 30 s in a release
-build) and leaves them in `target/traces/`; the pairs are in
+the game data (`S2_GAME_DIR`) before it compares (up to about three minutes
+in a release build, one thread per trace) and leaves them in `target/traces/`; the pairs are in
 `docs/fidelity.md`. Only the original's recordings are kept, in
 `specs/traces/` (in the working repository only: the public copy leaves
 them out, `docs/releasing.md` "The public copy").
@@ -24,6 +24,13 @@ them out, `docs/releasing.md` "The public copy").
 | `MP_4P_Fight-nnh-100000.csv.gz` | the four-player game (players 1 and 2 of profile 2, Normal, player 3 of profile 3, Strong, E-trace-044), trace ticks 0 to 100 000: generator rows every tick, settler and building rows every 10th trace tick | `cargo run --release -p s2-app -- trace MP_4P_Fight 100000 --ai 1=2,2=2,3=3 --from 0 --rows-every 10 --out target/traces/MP_4P_Fight-nnh-100000.csv.gz` |
 | `campaign01-15000.csv.gz` | campaign mission 1 as the campaign menu starts it, its script running (E-trace-045), every row of trace ticks 0 to 15 000 | `cargo run --release -p s2-app -- trace --mission 1 15000 --from 0 --out target/traces/campaign01-15000.csv.gz` |
 | `tutorial01-10000.csv.gz` | tutorial lesson 1 as the tutorial menu starts it (E-trace-048), every row of trace ticks 0 to 10 000 | `cargo run --release -p s2-app -- trace --lesson 1 10000 --from 0 --out target/traces/tutorial01-10000.csv.gz` |
+| `tutorial03-20000.csv.gz`, `tutorial04-20000.csv.gz` | tutorial lessons 3 and 4 as the tutorial menu starts them (E-trace-053, 054), every row of trace ticks 0 to 20 000 | `cargo run --release -p s2-app -- trace --lesson 3 20000 --from 0 --out target/traces/tutorial03-20000.csv.gz` (and `--lesson 4`) |
+| `campaign05-30000.csv.gz` | campaign mission 5 as the campaign menu starts it (E-trace-055), every row of trace ticks 0 to 30 000 | `cargo run --release -p s2-app -- trace --mission 5 30000 --from 0 --out target/traces/campaign05-30000.csv.gz` |
+| `MP_4P_Fight-hhh-low-30000.csv.gz` | MP_4P_Fight, players 1 to 3 of profile 3, the start resources Low (E-trace-056), every row of trace ticks 0 to 30 000 | `cargo run --release -p s2-app -- trace MP_4P_Fight 30000 --ai 1=3,2=3,3=3 --resources 0 --from 0 --out target/traces/MP_4P_Fight-hhh-low-30000.csv.gz` |
+| `MP_4P_Close_Frontier-hhn-high-30000.csv.gz` | MP_4P_Close_Frontier, player 1 of profile 3 and the africans, player 2 of profile 3 and the chinese, player 3 of profile 2, the start resources High (E-trace-057), every row of trace ticks 0 to 30 000 | `cargo run --release -p s2-app -- trace MP_4P_Close_Frontier 30000 --ai 1=3,2=3,3=2 --tribes 0,1,2,0 --resources 2 --from 0 --out target/traces/MP_4P_Close_Frontier-hhn-high-30000.csv.gz` |
+| `MP_2P_Storm_Coast-default-tables-6003.csv.gz` | the default game, object counter, wares at flags and warehouse stores (`O`, `F`, `W` rows) of trace ticks 0 to 6003, for the side tables of the dense recording to 6000 | `cargo run --release -p s2-app -- trace MP_2P_Storm_Coast 6003 --ai 1=1 --from 0 --kinds OFW --out target/traces/MP_2P_Storm_Coast-default-tables-6003.csv.gz` |
+| `MP_2P_Storm_Coast-default-tables-20000.csv.gz` | the default game, object counter and wares at flags (`O`, `F`) to 20 000, for the side tables of the dense recording to 20 000 | `cargo run --release -p s2-app -- trace MP_2P_Storm_Coast 20000 --ai 1=1 --from 0 --kinds OF --out target/traces/MP_2P_Storm_Coast-default-tables-20000.csv.gz` |
+| `MP_2P_Storm_Coast-hard-tables-20000.csv.gz` | the same of the Hard game | `cargo run --release -p s2-app -- trace MP_2P_Storm_Coast 20000 --ai 1=3 --from 0 --kinds OF --out target/traces/MP_2P_Storm_Coast-hard-tables-20000.csv.gz` |
 
 The file names and arguments are `fidelity::ALL_OURS` in
 `crates/app/src/fidelity.rs`. Comparing with the original's recording

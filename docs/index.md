@@ -27,6 +27,7 @@ Every document of the repository, by what you want to do.
 | Document | What |
 |---|---|
 | [`test-coverage.md`](test-coverage.md) | the safety net: hashes, golden images, soak, fuzzing, the play harness; how to bless an intended change |
+| [`scripts/README.md`](../scripts/README.md) | the scripts by group: checks of the code, runs on the PC's screen and their guards, releases, test data |
 | [`trace-format.md`](trace-format.md) | the per-tick trace of settlers, buildings and the random generator, for comparison with the original |
 | [`fidelity.md`](fidelity.md) | how close our game is to the original's recording: the first differing tick and the matching generator ticks, the record the maintainer's CI checks; what runs where |
 | [`snapshot.md`](snapshot.md) | our own snapshot of the whole game state: save at any tick, load, continue; in soak and trace |

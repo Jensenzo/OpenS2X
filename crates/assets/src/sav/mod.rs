@@ -25,7 +25,7 @@ pub use settlers::{
     state, step, LivePoints, SavedAnimation, SavedHunt, SavedMovement, SavedSettler, SavedSoldier,
     SETTLER_LISTS,
 };
-pub use transport::{SavedFlag, SavedOrder, SavedPackage, SavedStreet};
+pub use transport::{SavedFlag, SavedOrder, SavedPackage, SavedRoutes, SavedStreet, NO_ROUTE};
 
 use buildings::villages;
 use computer::ai;
@@ -102,8 +102,9 @@ pub struct SaveGame {
     pub saved_ships: Vec<SavedShip>,
     pub flags: Vec<SavedFlag>,
     pub streets: Vec<SavedStreet>,
-    /// Each player's three routing tables' node counts (FMT-SAV-3.9).
-    pub routing: Vec<[usize; 3]>,
+    /// Each player's three routing tables, the stores of network kinds 0, 1
+    /// and 2 (FMT-SAV-3.9).
+    pub routing: Vec<[Vec<SavedRoutes>; 3]>,
     pub ai_think: Option<u32>,
     pub ai_enabled: Option<bool>,
     /// The active computer players: slot, profile (3 for "Hard") and home field
@@ -650,6 +651,103 @@ mod tests {
                  `VillageBuilding` at offset {building_at}; read on from SettlersSystem"
             )
         );
+    }
+
+    fn string(out: &mut Vec<u8>, text: &str) {
+        words(out, &[text.len() as u32]);
+        out.extend(text.as_bytes());
+    }
+
+    fn floats(out: &mut Vec<u8>, values: &[f32]) {
+        for v in values {
+            out.extend(v.to_le_bytes());
+        }
+    }
+
+    /// A `Stock` (FMT-SAV-3.3a): `bool`, `i32`, then the (good, amount) list.
+    fn stock_of(out: &mut Vec<u8>, goods: &[(u32, u32)]) {
+        marker(out, "Stock", 0);
+        words(out, &[1, 0, goods.len() as u32]);
+        for &(good, amount) in goods {
+            words(out, &[good, amount]);
+        }
+    }
+
+    /// A `PlayerObject` (v5) up to its stocks: no priorities, no
+    /// arrangement groups, no messages.
+    fn player_object(out: &mut Vec<u8>, active: bool, name: &str, index: u32) {
+        marker(out, "PlayerObject", 5);
+        words(out, &[u32::from(active)]);
+        string(out, name);
+        words(out, &[index, 0, 0, 0]);
+        marker(out, "PlayerLocksmith", 1);
+        floats(out, &[1.0; 24]);
+        words(out, &[0]);
+        marker(out, "Good Priorities", 0);
+        words(out, &[0]);
+        marker(out, "Good Arrangement", 0);
+        words(out, &[1, 0]);
+        marker(out, "Player Military", 0);
+        floats(out, &[0.5, 0.1, 0.3, 1.0, 0.75]);
+        words(out, &[2]);
+        floats(out, &[0.25]);
+        marker(out, "Messages", 0);
+        words(out, &[0]);
+    }
+
+    // FMT-SAV-3.3: of the eight slots of a `PlayerSystem`, -1 is an empty
+    // slot with nothing after it; a used slot holds a `PlayerObject`, whose
+    // two global stocks (3.3a) follow only while the player is active.
+    // spec: FMT-SAV-3.3, FMT-SAV-3.3a
+    #[test]
+    fn the_player_system_reads_its_used_slots() {
+        let mut data = Vec::new();
+        marker(&mut data, "PlayerSystem", 0);
+        words(&mut data, &[1]);
+        for slot in 0..8u32 {
+            match slot {
+                0 => {
+                    words(&mut data, &[0]);
+                    player_object(&mut data, true, "default", 0);
+                    stock_of(&mut data, &[(0x8198_bf23, 12), (7, 3)]);
+                    words(&mut data, &[0]);
+                    marker(&mut data, "Player ShipNames", 0);
+                    words(&mut data, &[4, 0]);
+                    words(&mut data, &[0; 16]);
+                    stock_of(&mut data, &[]);
+                }
+                3 => {
+                    words(&mut data, &[3]);
+                    player_object(&mut data, false, "AI", 3);
+                }
+                _ => data.extend((-1i32).to_le_bytes()),
+            }
+        }
+        let mut r = Reader {
+            data: &data,
+            pos: 0,
+            fields: Some((4, 4)),
+        };
+        let read = players(&mut r).expect("the player system");
+        assert_eq!(r.pos, data.len(), "read to its end");
+        let rows: Vec<_> = read
+            .iter()
+            .map(|p| (p.index, p.active, p.name.as_str(), p.stocks.clone()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    0,
+                    true,
+                    "default",
+                    vec![vec![(0x8198_bf23, 12), (7, 3)], vec![]]
+                ),
+                (3, false, "AI", vec![]),
+            ]
+        );
+        assert_eq!(read[0].military.defense_type, 2);
+        assert_eq!(read[0].military.intercepting, 0.25);
     }
 
     /// A `logic UniqueId` (FMT-S2M-1.5).

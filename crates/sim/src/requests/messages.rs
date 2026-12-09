@@ -20,7 +20,7 @@ impl World {
     /// ECO-REQ-3.8, UI-GAME-11.1: a message; for the kinds kept single,
     /// not while the player has one with the same text for the same field
     /// shown still: that one's timer is reset to 600 units instead (not
-    /// for "Lost Territory.", which stays as it is; T36b).
+    /// for "Lost Territory.", which stays as it is; UI-GAME T36b).
     pub(crate) fn message(&mut self, player: PlayerId, at: Point, text: &'static str) {
         let now = self.tick;
         let building = self.building_at(at).map(|b| b.building_type);

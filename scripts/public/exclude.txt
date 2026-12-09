@@ -8,9 +8,11 @@
 #                                 leaves SOURCE out
 #
 # Left out
-specs/traces/ | recordings of the original program running (its runtime state read from its memory, 71 MB); the fidelity measure on the PC compares against them, the public copy's tests skip without them
+specs/traces/ | recordings of the original program running (its runtime state read from its memory, about 240 MB); the fidelity measure on the PC compares against them, the public copy's tests skip without them
 CLAUDE.md | the maintainer's working notes for this PC and its tools; a contributor reads README.md, CONTRIBUTING.md and docs/
 PROGRESS-LOG.md | the maintainer's log of every finished task, generated from the maintainer's notes (scripts/progress-log.py); the public changelog is the hand-written CHANGELOG.md
+.github/workflows/fidelity.yml | the daily comparison of every pair with the recordings, which the public copy leaves out, on the self-hosted runner on the PC with its game data (CI_RUNNER, S2_FIDELITY_GAME_DIR)
+.github/workflows/nightly.yml | the daily harder checks (saves at random ticks with more seeds, short fuzz runs), on the runner the working repository's CI picks (CI_RUNNER); the public copy leaves it out
 docs/maintaining.md | the maintainer's own procedure (making a release on the maintainer's PC, its guards, the self-hosted CI); what a user of the crates needs is docs/releasing.md
 #
 # Swapped

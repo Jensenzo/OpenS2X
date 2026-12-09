@@ -47,7 +47,7 @@ impl World {
     /// (always entered) over walkable fields within the radius, neighbours in the
     /// ring order of MAP-GRID-3.2; the first entered field that is a Coast field on
     /// the shipyard's continent with a neighbour in the map that is Water, not
-    /// DoodadBlocked and no ship lies on (T61, T70); those tested in MAP-GRID
+    /// DoodadBlocked and no ship lies on (ECO-FOOD T61, T70); those tested in MAP-GRID
     /// directions 3, 4, 5, 0, 1, 2 (the original's 4, 5, 0, 1, 2, 3), the last that
     /// passes the water field. (The building field, the water field.)
     pub(crate) fn ship_site(&self, at: Point, radius: u32) -> Option<(Point, Point)> {
@@ -57,7 +57,7 @@ impl World {
                 .into_iter()
                 .filter_map(|d| self.terrain.neighbour(f, d))
                 .filter(|&n| {
-                    // T61, T70: a ship of any player holds the field it lies
+                    // ECO-FOOD T61, T70: a ship of any player holds the field it lies
                     // on: under construction its water field, launched the one
                     // it is on now.
                     self.terrain.has(n, state::WATER)

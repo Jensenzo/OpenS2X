@@ -8,6 +8,250 @@ the working name s2-reborn. The public repository starts with its first
 public release; the sections before it describe releases made in the
 maintainer's working repository, which have no tag or download there.
 
+## OpenS2X 0.18.0 (2026-12-08)
+
+A release of closer play again: carriers, workers, soldiers taking a
+building, harbours, catapults and the computer players behave as the
+original's in many more small cases, and tutorial lessons 3 and 4 and the
+first 50 minutes of campaign mission 5 now play out tick for tick as in the
+original. For projects: a project can draw parts of the original's
+interface itself, and read where each settler holds his ware. It breaks
+projects only in small ways ("For projects built on OpenS2X: breaking
+changes", below). Saves of 0.17.0 load in this version; saves of this
+version do not load in 0.17.0.
+
+### What is new
+
+- **Carriers** look for work wherever they stand on their road, not only at
+  its middle, and a carrier walking to a ware whose road is split under him
+  gives it up and looks again, as the original's do. A flag counts the wares
+  already on their way to it when it decides whether there is room. New
+  roads get their carriers in the order they were built.
+- **Settlers on a road that is taken away** finish the step they began and
+  stop where the road ends under them; settlers walking home keep walking
+  when a road is only replaced by another over the same fields.
+- **Harbours** keep a transfer order until the island that asked no longer
+  needs the goods, counting what the ships already carry, so a colony gets
+  the stones it asked for and no more.
+- **Catapults** spare a building that is under attack while fewer than two of
+  its soldiers are at home.
+- **Computer players** start their expedition at their home harbour when an
+  idle ship lies anywhere on its sea, wait while anyone's soldiers attack
+  their last target, leave their military settings alone once they have no
+  castle or storehouse, and build fewer weapons when several smithies are
+  already planned.
+- **Farmers and foresters** keep one spot each: a new planting spot frees the
+  one they had reserved.
+- **Taking a building:** the soldier who takes it holds it while he walks in,
+  so the next enemy at the flag can no longer take it from under him, and the
+  other attackers fight on against the new owner as new attacks. A soldier
+  who reaches a building his side has just taken and finds no room stands a
+  moment at its flag and then walks home over the land, as in the original.
+- **Harbours** let a called ship go when nothing is ready for it, even while
+  it is still sailing there, and call the nearest free ship once goods are
+  ready, so a harbour no longer waits on one ship while another lies idle.
+- **Computer players** that lose their last food production ask for it
+  again at once, even while their mines wait for land.
+- **Soldiers left without a home:** one who is turned away at a full
+  building of his side, or a defender whose building fell while he fought
+  outside, now waits a moment before he sets off for a warehouse, as in the
+  original.
+- **Loading a game of the original** keeps the routes it had already worked
+  out for its wares and its settlers, and a carrier who was walking back along
+  his road goes on walking instead of appearing at the middle of it.
+- **Tutorial lessons** have two players, as in the original: you and one
+  opponent who never moves. Lesson 4 no longer has three opponents, and the
+  opponent in lesson 3 no longer builds against you.
+- **Deer and other animals** that a map shows in mid-step finish that step at
+  the pace the map gives them, so the lessons' deer roam as in the original.
+- **Carriers:** a carrier already let in at the flag he carries to keeps his
+  place when a new flag cuts his road ahead of him, and walks on to the new
+  flag without stopping. When several sites lose the wares on their way to
+  them at once, the one that ordered last is served first again.
+- **A new building whose flag cuts a road** levels the ground under the road
+  as the original does, so walkers there take as long as in the original.
+- **Settlers sent out of a warehouse** (the "take out" setting) come out of
+  its door and stand on its flag a moment before they walk to the other
+  warehouse.
+- **Computer players** no longer count a woodcutter or quarry they build for
+  one need towards it once something else already supplies it; the new one
+  waits for the next building that needs its goods.
+- **A carrier cut off from his road** (no road leads back to it any more)
+  walks home to a warehouse, and his road keeps him as its carrier until he
+  is gone, as in the original; a carrier who could not find his way crosses
+  anything on his next free walk.
+- **Workers:** one whose walk to his building ends short of it stands a
+  moment before he sets off home, and one walking back to his hut when it is
+  torn down finishes that walk first.
+- **A building taken while it was being upgraded** keeps the size it had,
+  so the land and the building places around it stay as in the original.
+- **Wares** with no way to their destination no longer take the last place
+  at a flag where a carrier could have put down a ware that can go on.
+- **Ruins** burn down in the same part of the game's tick as in the original,
+  so the ground under them is free a tick earlier for the settlers.
+- **Loading a game of the original:** a soldier who was still walking to his
+  building walks on and steps in, instead of appearing inside; a carrier who
+  was putting a ware down at a flag finishes there, and one who was stepping
+  onto his road's flag picks up the ware waiting there first.
+- **Tutorial lessons:** the soldiers and the worker a lesson puts into its
+  buildings first walk out to the flag and back in, three soldiers to each
+  military building, as in the original; a barracks sends the one it has no
+  room for home. Lessons 3 and 4 now play out exactly as in the original.
+- **A new military building** knows how far the enemy is from the moment it
+  is finished, so a computer player that wants its soldiers moved out to the
+  border does so at once.
+- **Carriers:** one taking a ware into the building at his flag no longer
+  stops when a new flag cuts his road ahead of him; he walks on to it and
+  puts the ware down there.
+- **Catapults** aim in their operator's turn, so their shots land and come
+  as often as in the original.
+- **Game speed:** the game no longer drops ticks after a slow frame; it
+  catches up as the original does, and a new or loaded game starts its
+  first tick at the same moment as the original's.
+- **The small map** shows the colours of the original, and a button you
+  point at no longer looks pressed when it is not.
+- **Computer players** choose between equally good building places in the
+  original's order (a storehouse and military buildings before woodcutters),
+  and weigh an attack with the original's rounding, so an attack that is
+  just too weak is no longer made.
+- **Carriers:** a ware a carrier means to take on his way back stays his
+  when a new flag cuts his road, until he reaches that flag; a carrier
+  standing still on his road when it goes counts as standing, and walks home
+  at the original's moment.
+- **Soldiers:** a defender whose home is gone while he waits takes one more
+  moment before he goes home, and the builder of a site that is torn down
+  turns a moment later on his way off it, as in the original.
+- **Ships:** a new ship starts on its own water field, and the walk to the
+  docks tries the field next to the harbour first.
+- **Military sites** know how far the enemy is while they are still being
+  built, and the finished building keeps that until the next check.
+- **The map's own decorations** (grass, ferns, small stones) are now part of
+  the game: a settler who dies on one leaves no skeleton, and a computer
+  player's road plan that it gives up for its length still clears the
+  decorations along it, as in the original.
+- **The settings pages:** each caption sits on its control's line again
+  (it was drawn half a line too high), and the map names in Select Map are
+  centred on their bars.
+- **Starting a game from the menus** (a free game, a mission, a lesson,
+  CONTINUE or a save) now shows the start screen's parchment with
+  "Preparing to start game..." while the game is read, and the game appears
+  once its view is drawn whole, with the clock starting then. Before, the
+  window showed an empty pale blue view for a few seconds, and a second game
+  in the same run left the menu standing still, which looked like a freeze.
+- **Damaged saves:** two more kinds are refused with "SAVE NOT LOADED"
+  when they are read, instead of stopping the game a few ticks after the
+  load: a worker bringing a ware out of his building with none in his
+  hands, and a carrier carrying to a field that has no flag. No save of a
+  played game is refused.
+
+### Equal to the original, tick for tick
+
+Measured on `MP_2P_Storm_Coast` unless named ([`docs/fidelity.md`](docs/fidelity.md)):
+the tick of the first difference (0.17.0's, in brackets).
+
+- Two players, the Strong computer player: the generator 62,497, settlers
+  62,500, buildings 64,100 (59,889, 59,900, 61,800).
+- Two players, the Weak computer player: the generator 67,873 (65,990).
+- The catapult game (`MP_6P_the_others`, five Strong computer players): the
+  generator 41,840, buildings 41,450, settlers 40,220 (31,361, 31,430,
+  31,340).
+- Paradise Island (`MP_6P_Paradise_Island`, ships and expeditions): the
+  generator 47,794, settlers and buildings 50,300 (14,414, 14,210, 14,740).
+- `MP_4P_Fight` with two Normal and one Strong computer player: the
+  generator 39,957, buildings 39,140, settlers 33,400 (31,931, 32,950,
+  31,190).
+- New, equal in every compared tick: tutorial lessons 3 and 4 (to 20,000),
+  campaign mission 5 (to 30,000), and two more four-player games:
+  `MP_4P_Fight` with Low start goods and three Hard computer players, and
+  `MP_4P_Close_Frontier` with High start goods and three computer players
+  of three tribes (to 30,000).
+- Unchanged, equal in every compared tick: the war of three Strong computer
+  players on `MP_4P_Fight` (to 40,000), the one-player game, the Weak game's
+  settlers and buildings, the africans and chinese games, mission 1 and
+  lesson 1.
+
+### For projects built on OpenS2X
+
+- **The interface:** a project can draw parts of the original's interface
+  itself (the main menu, the settings, save and load, the bar, the speed
+  sign, the messages, the small map, the build menu, a building's window,
+  the stock, the distribution, the transport order, the statistics, the
+  military settings) while the engine keeps what they do; it reads the
+  screen the player is on and the parts open, claims boxes on the screen
+  whose clicks and wheel stay off the map, sends the interface's actions
+  from its own buttons, and shows the small map's picture
+  (`Extensions::interface`, `InterfaceState`, `InterfaceClaims`,
+  `InterfaceCommand`, `MinimapPicture`; docs/extending.md "The interface").
+  Unused, the interface is the original's.
+- **The build help, the build menu and the flag's window:** a project can
+  draw the construction view's marks itself (`InterfacePart::BuildHelp`),
+  reading which fields take what and where they lie on the ground
+  (`MapFrame::build_places`, `build_class`, `field_place`). It can also
+  draw an own flag's window (`InterfacePart::FlagWindow`) and start a road
+  or a waterway from it (`InterfaceCommand::StartRoad`). `InterfaceState`
+  now says whether the construction view is on, which field is under the
+  pointer, and the fields of the open build menu and flag window. Unused,
+  the engine draws them as before.
+- **The game menu and the leave dialog** are parts a project can draw
+  (`InterfacePart::GameMenu`, `Leave`). The menus' entries are commands
+  (`InterfaceCommand::Menu(MenuCommand)`): the main menu's, the game
+  menu's, the leave dialog's, and save under a name, choose, load and
+  delete on the save and load screens, whose rows `InterfaceState::saves`
+  lists. Each works only on the screen that has its button.
+- **Shadows of a project's own vertex shader:** `Extensions::surface_prepass`
+  puts a project's word in the shadow map's and the prepasses' pipelines,
+  so what its vertex shader moves (a waving cloth) casts its shadow where
+  it is drawn. `RenderOptions::smooth_day_light` draws the day's light anew
+  at every change, so a low sun's shadows move smoothly. Unused, both are
+  the game's.
+- **What is on the map:** `MapThings::hands` gives, for each settler drawn,
+  the point where he holds a ware and his heading, for a light, a mark or a
+  tool drawn at his hand (`MapThings::hand`). `MapThings::positions` and
+  `under_pointer` now leave out a settler the view hides, and his ware, as
+  their documentation said.
+- **The build-help icons** keep one material each instead of getting a new
+  one every tick; a project with other crate versions saw them blink.
+- **The loading picture:** `InterfaceState::screen` is the new
+  `InterfaceScreen::Loading` while a game started from the menus is read; the
+  game screen (`Game`) follows when its view is ready, so a project's game
+  panels stay off the loading picture.
+
+### For projects built on OpenS2X: breaking changes
+
+- `Extensions` has a new field, `interface`: an `Extensions { .. }` written
+  out field by field needs it (`interface: Vec::new()`); one ending in
+  `..Default::default()` does not.
+- `InterfaceState`, `InterfaceClaims` and `MinimapPicture` are
+  `#[non_exhaustive]`: fields will be added to them. A project builds one
+  from `Default::default()` and sets its fields, not with a struct literal.
+- `Extensions` has a new field, `surface_prepass`, and `RenderOptions` one,
+  `smooth_day_light`: written out field by field they need them
+  (`surface_prepass: None`, `smooth_day_light: false`).
+- `MapThings` has a new field, `hands`: a `MapThings { .. }` written out
+  field by field needs it (`hands: HashMap::new()`).
+
+### For developers
+
+- The viewer's start, map load, debug keys and menu actions are split into
+  named steps; the order of its systems is in `app/systems.rs`; the play
+  scripts and the campaign's interface are in files by part; the bar's
+  buttons have names. The interface's panels (by widget kind and by
+  gesture), the sound, the command line (by group of options), the debug
+  text and the production, ship and action code are split the same way, and
+  the viewer's modules name what they import instead of `use super::*`.
+  `scripts/style-check.py` also holds the number of functions allowed past
+  the size limits. Nothing the program does changed.
+- `s2-app trace` (and `hash`, `soak`) take `--fow off`: the fog of war set to
+  Off at the start. The recordings of five more games of the original
+  (lessons 3 and 4, mission 5, MP_4P_Fight with Low and MP_4P_Close_Frontier
+  with High start goods) are fidelity pairs on CI: the lessons on every push,
+  the others daily.
+- Saves are format 116 (among others a carrier's place over a road split,
+  a script's settlers on their walk in, a military site's enemy distance and
+  the map's own doodads); every older save loads.
+- `mission_9_is_won` is its own ignored test with its reason, so the weekly
+  data tests run the rest of the campaign.
+
 ## OpenS2X 0.17.0 (2026-12-04)
 
 A release of closer play: a game saved by the original goes on where it

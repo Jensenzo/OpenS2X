@@ -51,14 +51,27 @@ pub struct MapThings {
     /// [`CameraFollow`](super::CameraFollow)): a settler's or animal's
     /// feet, a lying ware at its stack place, a carried ware where it is
     /// held. A thing inside a building, used up, dead or not drawn is not
-    /// here.
+    /// here, nor a settler the view hides by its seen mark (GFX-VIEW-5.4)
+    /// with the ware he carries.
     pub positions: HashMap<MapThing, Vec3>,
+    /// Where each settler in `positions` holds a ware, whether or not he
+    /// holds one: the point a carried ware hangs at (GFX-OBJ-7.2: the
+    /// hand's bone as the frame poses it, a figure's `attach_hand`, a
+    /// donkey's load), turned as the settler is turned (his heading). In
+    /// the coordinates of `positions`. A settler whose model has no such
+    /// point is not here.
+    pub hands: HashMap<MapThing, Transform>,
 }
 
 impl MapThings {
     /// Where `thing` is drawn this frame.
     pub fn position(&self, thing: MapThing) -> Option<Vec3> {
         self.positions.get(&thing).copied()
+    }
+
+    /// Where settler `thing` holds a ware this frame, turned as he is.
+    pub fn hand(&self, thing: MapThing) -> Option<Transform> {
+        self.hands.get(&thing).copied()
     }
 }
 
@@ -77,6 +90,8 @@ pub(crate) struct Drawn {
     pub(crate) at: Vec3,
     pub(crate) half: Vec3,
     pub(crate) carrying: Option<usize>,
+    /// A settler's hand, turned as he is (world coordinates).
+    pub(crate) hand: Option<Transform>,
 }
 
 impl Drawn {
@@ -86,6 +101,7 @@ impl Drawn {
             at,
             half,
             carrying: None,
+            hand: None,
         }
     }
 
@@ -95,9 +111,18 @@ impl Drawn {
     }
 }
 
-/// A mover as drawn: its id, its transform, the local transform of what it
-/// holds, its model's size.
-pub(crate) type ShownMover = (MoverId, Transform, Option<Transform>, Option<[f32; 3]>);
+/// A mover the frame draws.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ShownMover {
+    pub(crate) id: MoverId,
+    pub(crate) transform: Transform,
+    /// The local transform of what it holds.
+    pub(crate) held: Option<Transform>,
+    /// Where it holds a ware, in its own frame.
+    pub(crate) hand: Option<Mat4>,
+    /// Its model's size.
+    pub(crate) extent: Option<[f32; 3]>,
+}
 
 /// The road carriers' wares: carrier number to ware number.
 pub(crate) fn carried_wares(world: &s2_sim::World) -> HashMap<usize, usize> {
@@ -119,7 +144,14 @@ pub(crate) fn drawn(
     carried: &HashMap<usize, usize>,
 ) -> Vec<Drawn> {
     let mut out = Vec::new();
-    for (id, t, held, extent) in movers {
+    for ShownMover {
+        id,
+        transform: t,
+        held,
+        hand,
+        extent,
+    } in movers
+    {
         let at = t.translation;
         let who = match id {
             MoverId::Settler(n) => SettlerRef::Settler(n),
@@ -140,8 +172,14 @@ pub(crate) fn drawn(
             MoverId::Carrier(n) => carried.get(&n).copied(),
             _ => None,
         };
+        // The hand's point in the world, turned as the settler is.
+        let hand = hand.map(|h| {
+            let point = t.transform_point(h.w_axis.truncate());
+            Transform::from_translation(point).with_rotation(t.rotation)
+        });
         out.push(Drawn {
             carrying: ware,
+            hand,
             ..Drawn::standing(MapThing::Settler(who), at, SETTLER_HALF)
         });
         if let Some(ware) = ware {
@@ -168,6 +206,10 @@ pub(crate) fn things_of(
     seen: impl Fn(MapThing) -> bool,
 ) -> MapThings {
     let positions = drawn.iter().map(|d| (d.thing, d.at)).collect();
+    let hands = drawn
+        .iter()
+        .filter_map(|d| Some((d.thing, d.hand?)))
+        .collect();
     let mut under_pointer: Vec<MapHit> = pointer
         .into_iter()
         .flat_map(|(origin, direction)| {
@@ -192,7 +234,14 @@ pub(crate) fn things_of(
         over_map: pointer.is_some(),
         under_pointer,
         positions,
+        hands,
     }
+}
+
+/// An entity's transform if the frame draws it: not hidden (a settler by
+/// his seen mark, GFX-VIEW-5.4).
+fn drawn_transform(t: &Transform, shown: Option<&Visibility>) -> Option<Transform> {
+    (shown != Some(&Visibility::Hidden)).then_some(*t)
 }
 
 /// The field a thing is on, for the player's exploration.
@@ -224,7 +273,11 @@ pub(crate) fn keep_map_things(
     ),
     window: Single<&Window>,
     camera: Single<(&Camera, &Transform), With<crate::render::view3d::MapCamera3d>>,
-    transforms: Query<&Transform, Without<crate::render::view3d::MapCamera3d>>,
+    animator: Res<crate::animation::animate3d::Animator>,
+    transforms: Query<
+        (&Transform, Option<&Visibility>),
+        Without<crate::render::view3d::MapCamera3d>,
+    >,
     mut things: ResMut<MapThings>,
 ) {
     let world = viewer
@@ -238,18 +291,28 @@ pub(crate) fn keep_map_things(
         return;
     };
     let carried = carried_wares(world);
+    // Only what the frame draws: a settler hidden by his seen mark
+    // (GFX-VIEW-5.4) is left out, and his ware with him.
+    let drawn_at = |e: Entity| {
+        let (t, shown) = transforms.get(e).ok()?;
+        drawn_transform(t, shown)
+    };
     let shown = movers.states.iter().filter_map(|(id, s)| {
-        let t = *transforms.get(s.entity).ok()?;
-        let held = s
-            .carried
-            .as_ref()
-            .and_then(|(_, e)| transforms.get(*e).ok().copied());
-        Some((*id, t, held, s.model.as_ref().map(|m| m.extent)))
+        Some(ShownMover {
+            id: *id,
+            transform: drawn_at(s.entity)?,
+            held: s
+                .carried
+                .as_ref()
+                .and_then(|(_, e)| transforms.get(*e).ok().map(|(t, _)| *t)),
+            hand: crate::render::view3d::hand_matrix(s, &animator),
+            extent: s.model.as_ref().map(|m| m.extent),
+        })
     });
     let lying = wares
         .shown
         .iter()
-        .filter_map(|(id, (e, _))| Some((*id, *transforms.get(*e).ok()?)));
+        .filter_map(|(id, (e, _))| Some((*id, drawn_at(*e)?)));
     let drawn = drawn(shown, lying, &carried);
     let (events, frame) = ui;
     let pointer = window.cursor_position().filter(|c| {
@@ -306,24 +369,27 @@ mod tests {
         };
         drawn(
             [
-                (
-                    MoverId::Carrier(4),
-                    carrier,
-                    holding.then(|| Transform::from_translation(HAND)),
-                    Some([0.5, 1.8, 0.5]),
-                ),
-                (
-                    MoverId::Animal(2),
-                    Transform::from_xyz(20.0, 2.0, -10.0),
-                    None,
-                    Some([1.6, 1.4, 0.6]),
-                ),
-                (
-                    MoverId::Ship(0),
-                    Transform::from_xyz(40.0, 0.0, -10.0),
-                    None,
-                    None,
-                ),
+                ShownMover {
+                    id: MoverId::Carrier(4),
+                    transform: carrier,
+                    held: holding.then(|| Transform::from_translation(HAND)),
+                    hand: Some(Mat4::from_translation(HAND)),
+                    extent: Some([0.5, 1.8, 0.5]),
+                },
+                ShownMover {
+                    id: MoverId::Animal(2),
+                    transform: Transform::from_xyz(20.0, 2.0, -10.0),
+                    held: None,
+                    hand: None,
+                    extent: Some([1.6, 1.4, 0.6]),
+                },
+                ShownMover {
+                    id: MoverId::Ship(0),
+                    transform: Transform::from_xyz(40.0, 0.0, -10.0),
+                    held: None,
+                    hand: None,
+                    extent: None,
+                },
             ],
             [(9, Transform::from_xyz(15.0, 2.0, -10.0))],
             &carried,
@@ -429,12 +495,13 @@ mod tests {
     #[test]
     fn a_ware_without_its_model_is_at_its_carrier() {
         let drawn = drawn(
-            [(
-                MoverId::Carrier(1),
-                Transform::from_xyz(5.0, 0.0, 5.0),
-                None,
-                None,
-            )],
+            [ShownMover {
+                id: MoverId::Carrier(1),
+                transform: Transform::from_xyz(5.0, 0.0, 5.0),
+                held: None,
+                hand: None,
+                extent: None,
+            }],
             [],
             &HashMap::from([(1, 3)]),
         );
@@ -443,6 +510,51 @@ mod tests {
             things.position(MapThing::Ware(3)),
             Some(Vec3::new(5.0, 1.0, 5.0))
         );
+    }
+
+    /// The hand of a settler, carrying or not, turned as he is; none for
+    /// an animal; it walks with him.
+    // spec: none (the map things hook; the hand is GFX-OBJ-7.2's point)
+    #[test]
+    fn a_settlers_hand_carrying_or_not() {
+        for holding in [true, false] {
+            let things = things_of(&scene(10.0, holding), None, |_| true);
+            let hand = things.hand(CARRIER).expect("the carrier's hand");
+            assert_eq!(hand.translation, Vec3::new(10.0, 2.0, -10.0) + HAND);
+            assert_eq!(things.hand(DEER), None);
+            assert_eq!(things.hands.len(), 1, "the carrier's only");
+        }
+        // Turned a quarter: the hand turns with him, and so does its frame.
+        let turn = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let drawn = drawn(
+            [ShownMover {
+                id: MoverId::Settler(3),
+                transform: Transform::from_xyz(5.0, 0.0, 5.0).with_rotation(turn),
+                held: None,
+                hand: Some(Mat4::from_translation(Vec3::new(0.0, 1.0, 0.5))),
+                extent: None,
+            }],
+            [],
+            &HashMap::new(),
+        );
+        let things = things_of(&drawn, None, |_| true);
+        let hand = things
+            .hand(MapThing::Settler(SettlerRef::Settler(3)))
+            .unwrap();
+        assert!(hand.translation.abs_diff_eq(Vec3::new(5.5, 1.0, 5.0), 1e-5));
+        assert_eq!(hand.rotation, turn);
+    }
+
+    /// Only what is drawn: an entity hidden (a settler by his seen mark)
+    /// is not, one shown or inheriting is.
+    // spec: none (the map things hook; the hiding is GFX-VIEW-5.4's)
+    #[test]
+    fn a_hidden_settler_is_no_thing_on_the_map() {
+        let t = Transform::from_xyz(1.0, 2.0, 3.0);
+        assert_eq!(drawn_transform(&t, Some(&Visibility::Hidden)), None);
+        assert_eq!(drawn_transform(&t, Some(&Visibility::Inherited)), Some(t));
+        assert_eq!(drawn_transform(&t, Some(&Visibility::Visible)), Some(t));
+        assert_eq!(drawn_transform(&t, None), Some(t));
     }
 
     /// Off by default: no resource and no system; on, both.

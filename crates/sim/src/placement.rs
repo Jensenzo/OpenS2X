@@ -292,7 +292,6 @@ impl World {
 
     /// `ignore`: a building's own field, whose Blocked bit, building and
     /// General-site bits are not held against it (MIL-UPG-1.2).
-    #[expect(clippy::too_many_lines)]
     fn check_building_in(
         &self,
         player: PlayerId,
@@ -305,11 +304,67 @@ impl World {
         if !terrain.contains(at) {
             return Err(Rejection::OutsideMap);
         }
-        // 3.1
+        // The building's own field is the player's (ECO-PLACE-3.1).
         if !self.owns_in(player, at, free_ok) {
             return Err(Rejection::NotOwned);
         }
-        // 3.2
+        // Its flag field has the right ground and a flag of the player's or
+        // room for one (ECO-PLACE-3.2).
+        self.check_flag_field(player, at, size, free_ok)?;
+        // Neither the field nor a neighbour is blocked: no building stands
+        // next to another; fields outside the map are ignored (ECO-PLACE-3.3).
+        let near = std::iter::once(Some(at)).chain(terrain.neighbours(at));
+        if near
+            .flatten()
+            .any(|f| Some(f) != ignore && terrain.has(f, state::BLOCKED))
+        {
+            return Err(Rejection::TooCloseToBuilding);
+        }
+        // A small building or mine: its neighbours are not too steep against
+        // the mean height around it (ECO-PLACE-3.4).
+        if matches!(size, BuildingSize::Small | BuildingSize::Mine) {
+            let radius = if size == BuildingSize::Small { 2 } else { 1 };
+            let mean = terrain.mean_height(at, radius);
+            let steep = terrain
+                .neighbours(at)
+                .into_iter()
+                .flatten()
+                .any(|f| !terrain.has(f, state::WATER) && !self.gentle(f, mean));
+            if steep {
+                return Err(Rejection::TooSteep);
+            }
+        }
+        // A mine needs mining ground on a general site, and nothing more
+        // (ECO-PLACE-3.5).
+        if size == BuildingSize::Mine {
+            let mining = self.general_site_in(player, at, free_ok)
+                && !terrain.has(at, state::STREET)
+                && terrain.has(at, state::FOR_MINING);
+            return if mining {
+                Ok(())
+            } else {
+                Err(Rejection::NotMiningGround)
+            };
+        }
+        // Every field of the footprint is usable (ECO-PLACE-3.6).
+        self.check_footprint(player, at, size, free_ok, ignore)?;
+        // A small building needs nothing more (ECO-PLACE-3.7).
+        if size == BuildingSize::Small {
+            return Ok(());
+        }
+        self.check_room_and_slope(at, size, ignore)
+    }
+
+    /// The building's flag field: of a ground for the size, with the
+    /// player's flag or room for one (ECO-PLACE-3.2).
+    fn check_flag_field(
+        &self,
+        player: PlayerId,
+        at: Point,
+        size: BuildingSize,
+        free_ok: bool,
+    ) -> Result<(), Rejection> {
+        let terrain = &self.terrain;
         let flag = terrain
             .neighbour(at, FLAG_DIRECTION)
             .ok_or(Rejection::FlagFieldUnusable)?;
@@ -328,39 +383,20 @@ impl World {
                 .check_flag_in(player, flag, free_ok)
                 .map_err(|_| Rejection::FlagFieldUnusable)?,
         }
-        // 3.3: fields outside the map are ignored.
-        let near = std::iter::once(Some(at)).chain(terrain.neighbours(at));
-        if near
-            .flatten()
-            .any(|f| Some(f) != ignore && terrain.has(f, state::BLOCKED))
-        {
-            return Err(Rejection::TooCloseToBuilding);
-        }
-        // 3.4
-        if matches!(size, BuildingSize::Small | BuildingSize::Mine) {
-            let radius = if size == BuildingSize::Small { 2 } else { 1 };
-            let mean = terrain.mean_height(at, radius);
-            let steep = terrain
-                .neighbours(at)
-                .into_iter()
-                .flatten()
-                .any(|f| !terrain.has(f, state::WATER) && !self.gentle(f, mean));
-            if steep {
-                return Err(Rejection::TooSteep);
-            }
-        }
-        // 3.5
-        if size == BuildingSize::Mine {
-            let mining = self.general_site_in(player, at, free_ok)
-                && !terrain.has(at, state::STREET)
-                && terrain.has(at, state::FOR_MINING);
-            return if mining {
-                Ok(())
-            } else {
-                Err(Rejection::NotMiningGround)
-            };
-        }
-        // 3.6
+        Ok(())
+    }
+
+    /// Every field of the building's footprint is the player's, free and of
+    /// building ground (ECO-PLACE-3.6).
+    fn check_footprint(
+        &self,
+        player: PlayerId,
+        at: Point,
+        size: BuildingSize,
+        free_ok: bool,
+        ignore: Option<Point>,
+    ) -> Result<(), Rejection> {
+        let terrain = &self.terrain;
         for field in self.footprint(at, size) {
             let usable = field.is_some_and(|f| {
                 self.flag_at(f).is_none()
@@ -380,11 +416,20 @@ impl World {
                 return Err(Rejection::FootprintUnusable);
             }
         }
-        // 3.7
-        if size == BuildingSize::Small {
-            return Ok(());
-        }
-        // 3.8
+        Ok(())
+    }
+
+    /// A harbour's water, a large building's room and the gentle ground
+    /// within two fields of a middle or larger building (ECO-PLACE-3.8 to
+    /// 3.10).
+    fn check_room_and_slope(
+        &self,
+        at: Point,
+        size: BuildingSize,
+        ignore: Option<Point>,
+    ) -> Result<(), Rejection> {
+        let terrain = &self.terrain;
+        // A harbour needs open water three fields away (ECO-PLACE-3.8).
         if size == BuildingSize::Harbor {
             let open_water = grid::ring(at, HARBOR_WATER_DISTANCE, terrain.width, terrain.height)
                 .into_iter()
@@ -398,7 +443,8 @@ impl World {
             }
         }
         let radius_2 = grid::area(at, 2, terrain.width, terrain.height);
-        // 3.9
+        // A large building or harbour has no other building within two
+        // fields (ECO-PLACE-3.9).
         if matches!(size, BuildingSize::Large | BuildingSize::Harbor) {
             let room = radius_2.len() == RADIUS_2_FIELDS
                 && radius_2
@@ -408,7 +454,8 @@ impl World {
                 return Err(Rejection::NoRoomForLargeBuilding);
             }
         }
-        // 3.10
+        // The ground within two fields is gentle, and on the map
+        // (ECO-PLACE-3.10).
         if radius_2.len() != RADIUS_2_FIELDS {
             return Err(Rejection::TooCloseToEdge);
         }
@@ -470,8 +517,16 @@ impl World {
     }
 
     /// Put a flag on a field already checked; on a road it splits the road
-    /// (TRN-ROAD-4.2).
+    /// (TRN-ROAD-4.2), whose halves even the ground at once (TRN-ROAD-3.3).
     pub(crate) fn put_flag(&mut self, player: PlayerId, field: Point) {
+        let halves = self.put_flag_halves(player, field);
+        self.even_halves(&halves);
+    }
+
+    /// [`World::put_flag`] that leaves the split road's evening to the
+    /// caller: gives the halves to even.
+    #[must_use]
+    pub(crate) fn put_flag_halves(&mut self, player: PlayerId, field: Point) -> Vec<Vec<Point>> {
         let index = self.terrain.index(field);
         // SIM-START-4.4 j: on a road, the road is removed first.
         let split = self.streets[index].and_then(|id| self.take_split_road(id));
@@ -484,8 +539,9 @@ impl World {
         self.flag_order.push(field);
         // GFX-OBJ-1.4a (iv): a flag on the field removes its doodads.
         self.remove_doodads(field, crate::DOODADS_ALL);
-        if let Some((id, road)) = split {
-            self.split_road(id, road, field);
+        match split {
+            Some((id, road)) => self.split_road(id, road, field),
+            None => Vec::new(),
         }
     }
 
@@ -531,11 +587,13 @@ impl World {
         }
         self.check_building(player, at, size)?;
         let new_flag = self.new_flag_of(at);
-        let mut touched =
-            self.put_building_numbered(player, building_type, size, at, true, records);
+        let (mut touched, halves) =
+            self.put_building_halves(player, building_type, size, at, true, records);
         // ECO-HQ-4.8a: the site's field takes the mean height around it;
-        // 4.8b: then a new flag's height ring.
+        // 4.8b: then the halves of a road its flag split even the ground
+        // again (T-level-11), then a new flag's height ring.
         touched.extend(self.level_site_height(at));
+        self.even_halves(&halves);
         if let Some(flag) = new_flag {
             touched.extend(self.flag_height_ring(flag));
         }
@@ -570,6 +628,24 @@ impl World {
         under_construction: bool,
         records: u32,
     ) -> Vec<Point> {
+        let (touched, halves) =
+            self.put_building_halves(player, building_type, size, at, under_construction, records);
+        self.even_halves(&halves);
+        touched
+    }
+
+    /// [`World::put_building_numbered`] that leaves the evening of a road its
+    /// flag splits to the caller (ECO-HQ-4.8b): the fields whose state
+    /// changed and the halves to even.
+    pub(crate) fn put_building_halves(
+        &mut self,
+        player: PlayerId,
+        building_type: u32,
+        size: BuildingSize,
+        at: Point,
+        under_construction: bool,
+        records: u32,
+    ) -> (Vec<Point>, Vec<Vec<Point>>) {
         let footprint: Vec<Point> = self.footprint(at, size).into_iter().flatten().collect();
         self.set_bits(at, state::BLOCKED, true);
         // GFX-OBJ-1.4a (iv): the building on its field removes its doodads.
@@ -626,25 +702,25 @@ impl World {
             }
         }
         let mut touched = footprint;
+        let mut halves = Vec::new();
         if let Some(flag) = self.terrain.neighbour(at, FLAG_DIRECTION) {
             if self.flag_at(flag).is_none() {
-                self.put_flag(player, flag);
+                halves = self.put_flag_halves(player, flag);
             }
             touched.push(flag);
         }
-        touched
+        (touched, halves)
     }
 
     /// The player demolishes the building on `at`, or a computer player tears
     /// his down (AI-CON-9.3); the two are the same.
-    ///
-    /// The field is no longer Blocked or MovementBlocked. Blocked returns to the
-    /// terrain's value, which was clear, since a building can only be placed on
-    /// a field that is not Blocked (ECO-PLACE-3.3, 5.1). The building leaves
-    /// remains: its material on the flag (MIL-CON-4.4) and, if it was finished,
-    /// a ruin that marks the field while it burns (MIL-CON-4.1a, 4.1b). The flag
-    /// stays.
     pub(crate) fn remove_building(&mut self, player: PlayerId, at: Point) -> Result<(), Rejection> {
+        // The field is no longer Blocked or MovementBlocked. Blocked returns to the
+        // terrain's value, which was clear, since a building can only be placed on
+        // a field that is not Blocked (ECO-PLACE-3.3, 5.1). The building leaves
+        // remains: its material on the flag (MIL-CON-4.4) and, if it was finished,
+        // a ruin that marks the field while it burns (MIL-CON-4.1a, 4.1b). The flag
+        // stays.
         self.building_at(at)
             .filter(|b| b.owner == player)
             .ok_or(Rejection::NoBuilding)?;
@@ -699,9 +775,11 @@ impl World {
         self.builder_links.remove(&at);
         self.warehouses.remove(&at);
         // ECO-REQ-5.5 'the order on the free-ware list': the wares lying at a
-        // flag for it join the free-ware list now, at the removal (they are
-        // freed of their destination at the next transport step, T42); one in a
-        // carrier's hands joins only when he puts it down, after them.
+        // flag for it join the free-ware list now, at the removal, and lose
+        // their destination and next flag now (ECO-REQ T51: a carrier whose put-down
+        // ends later in this tick does not find them ready); their target and
+        // order go at the next transport step (ECO-REQ T42). One in a carrier's hands
+        // joins only when he puts it down, after them.
         let lying: Vec<usize> = self
             .wares()
             .filter(|(_, w)| {
@@ -713,6 +791,9 @@ impl World {
             .collect();
         for id in lying {
             self.join_free_list(id);
+            let w = self.wares[id].as_mut().expect("live ware");
+            w.destination = None;
+            w.next = None;
         }
         // ECO-REQ-5.5 'a ware in a carrier's hand' (T49): the removal takes its
         // destination too; put down, it lies without destination and next flag,
@@ -887,7 +968,9 @@ mod tests {
         assert_eq!(world.check_flag(P0, beside), Ok(()));
     }
 
-    // ECO-PLACE-5.1
+    // ECO-PLACE-5.1; the object bits of ECO-PLACE-1.5 come and go with the
+    // building.
+    // spec: ECO-PLACE-5.1, ECO-PLACE-1.5
     #[test]
     fn placing_and_removing_a_large_building() {
         let mut world = world(flat(14, 14));
@@ -974,7 +1057,39 @@ mod tests {
         }
     }
 
-    // ECO-PLACE-3.8: a harbour needs harbour ground and water at distance 3.
+    // A small building is done once its footprint fits: the slope of the
+    // ring at distance 2 and the room to the map's edge, which a medium
+    // building also needs, do not stop it.
+    // spec: ECO-PLACE-3.7, ECO-PLACE-3.10
+    #[test]
+    fn a_small_building_needs_no_room_or_gentle_ring() {
+        let at = (5, 6);
+        let mut terrain = flat(12, 12);
+        let far = terrain
+            .fields()
+            .find(|&f| crate::grid::distance(at, f) == 2)
+            .expect("a field two away");
+        set_height(&mut terrain, far, 6000);
+        let world = world(terrain);
+        assert_eq!(world.check_building(P0, at, BuildingSize::Small), Ok(()));
+        assert_eq!(
+            world.check_building(P0, at, BuildingSize::Medium),
+            Err(Rejection::TooSteep)
+        );
+        let world = world_with(flat(12, 12));
+        assert_eq!(
+            world.check_building(P0, (1, 5), BuildingSize::Small),
+            Ok(())
+        );
+        assert_eq!(
+            world.check_building(P0, (1, 5), BuildingSize::Medium),
+            Err(Rejection::TooCloseToEdge)
+        );
+    }
+
+    // ECO-PLACE-3.8: a harbour needs harbour ground and water at distance 3;
+    // SHIP-1.1: it is placed exactly where the help says harbour.
+    // spec: ECO-PLACE-3.8, SHIP-1.1
     #[test]
     fn harbor_needs_water_at_distance_three() {
         let mut terrain = flat(16, 16);
@@ -992,9 +1107,17 @@ mod tests {
             set(&mut terrain, field, state::WATER);
             set_height(&mut terrain, field, -500);
         }
+        let mut paved = terrain.clone();
         let world = world(terrain);
         assert_eq!(world.check_building(P0, at, BuildingSize::Harbor), Ok(()));
         assert_eq!(class(&world, at), Placement::Harbor);
+        // Without the harbour pavement the same site is no harbour site.
+        for field in crate::grid::area(at, 1, 16, 16) {
+            set(&mut paved, field, state::FOR_BUILDING);
+        }
+        let world = crate::test_support::world(paved);
+        assert!(world.check_building(P0, at, BuildingSize::Harbor).is_err());
+        assert_ne!(class(&world, at), Placement::Harbor);
     }
 
     /// The incrementally kept classes always equal a full recomputation

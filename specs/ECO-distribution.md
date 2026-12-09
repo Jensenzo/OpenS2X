@@ -133,6 +133,17 @@ wares) and uses its terms: order, free ware, warehouse with stock, route cost.
   E-trace-006, 1.7c; no take-out happened in E-trace-006, no record had "out" set);
   medium for "goes home" (the carrier case is traced, ECO-FOOD-6.3; the worker and
   soldier cases are assumed to behave alike).
+  **Measured for a soldier (2026-12-06, E-eco-083, T27):** taken out in counter k, the soldier
+  appears on the warehouse's door field and first moves in counter k + 2 (one update later than
+  a settler sent for a request, which moves from k + 1). The door step onto the building's field
+  and the step on to its flag are walks of their own, each from progress 0 (ECO-WORK-3.8a, 3.8b),
+  at the settler speed. On the flag he stands, and his road walk home (to another warehouse)
+  starts from progress 0 three ticks after the arrival tick, as the donkey's walk home does
+  (TRN-FREE-6.4a). Starting him on the building's field with the road walk at once (no door
+  step, no stand at the flag) puts him 24 ticks ahead of the game. Confidence: high for the door
+  walk and the stand (the recording, reproduced row for row in an experiment build that orders
+  the donkey's walk out in the soldier's first update); medium for k + 2 itself (the take-out
+  tick inferred from its 7-tick period and the object number, both equal in that build).
 - **ECO-DIST-1.7d A ware taken out blocks the door too (Q-265, 2026-10-24).** The
   ware branch of step 4 sends through the warehouse's helper sending, the same one the
   order matching uses for a ware (ECO-REQ-5.3 (b)) and the requests use for a carrier
@@ -389,6 +400,7 @@ wares) and uses its terms: order, free ware, warehouse with stock, route cost.
 | T24 | 3.3a (list 0 by the plain rule for a good with a table): E-trace-013 (R3, the Hard game), player 1, the harbour 90366 (144, 47) files 4 plank and 6 stone orders before the matching of counter 46541 (finished, list 0); planks have a distribution table; free planks lie in its network, among them 96630 on (141, 45) | the harbour's plank orders | 46541: 96630 (storage-bound for 94359) gets the harbour as destination (recorded), and at 46552 96624 on (140, 46) as well. Choosing the harbour's orders by the plank table (the harbour is no consumer in it) chooses none, so no plank is matched to it: the donkey 92756 of the road (140, 46) - (145, 46) stays idle at 46565 and the Hard game against R3 differs from settlers 46566; with the plain rule for list 0 (experiment build, with T23) from 46751, buildings 46985 -> 48034 (the Hard 150 000 pair: settlers 46600 -> 46800, buildings 47000 -> 48200). In the Weak game the rule makes the castle send planks to the harbour 90351 at 50820 and 50853 as recorded (it sent stones there before), and so uncovers a later point: our harbour has a fifth plank order at 50985 where R5 sends a stone (Q-385); the Weak 150 000 generator's first difference moves 51472 -> 51297 from that, and with that point settled (`SHIP-ships-expeditions.md` T14) to 51724. Every other pair unchanged |
 | T25 | 1.7e (one warehouse list for all players): E-trace-019 (R6, the war), counter 20475, a take-out tick; the doors of 14158 (52, 56) and 14164 (52, 24) wait; player 3's headquarters 14170 (26, 24) has 11 flag records with "out" set on a8483903 (5 in stock), 1eebcf03 (5) and 58647da3 (0) since counter 20434; the four draws of the tick mod 11 are 1, 6, 10, 4 | which warehouse sends what | in the one list 14170 draws first: r = 1, at a8483903 r becomes 0 with stock, so one a8483903 is carried out (helper 20996 at the door in 20475, the ware put down on (26, 23) from 20523; the door then waits 30, so in counter 20482 the job draws only for 17198 and 17612: 2 take-out draws, as recorded). Player by player 14170 draws third (r = 10, nothing sent) and 20482 has 3 take-out draws: the war's generator first differs at trace tick 20483, the settlers at 20480 (the helper missing); with the one list the generator at 23710, the settlers at 23690, the buildings at 24130 (experiment build on top of the fifty-one rules and T54's) |
 | T26 | 2.3a: player 0's planks table at its defaults with all accumulators 0 (construction 1.0, metalworks 0.4, shipyard 0.2); in one network the only open plank order is a list-1 order whose building type has no entry (a test-only type), a free plank lies in the network | the choice point of the matching run, then the table | no order chosen, no plank moves, the order's stamp unchanged; accumulators construction 0, metalworks 1.2 (0.4 + 0.4 + 0.4 in float32: 1.2000000477), shipyard 0.6 (0.6000000238). Add a site's plank order in the same network: the next run chooses the site's order on the first try (construction 1.0 + 0 = 1.0 against metalworks 1.6, shipyard 0.8: metalworks and shipyard are absent, so construction wins and is reset) and the keyless order still waits |
+| T27 | 1.7a (a soldier taken out), E-trace-057 (MP_4P_Close_Frontier, start resources High), player 3's headquarters on (46, 44) (door field (45, 45), flag (46, 43)), take-out of a soldier in counter 17 990 (t mod 7 = 0; the soldier is object 515 209); its storehouse on (54, 38) accepts soldiers | the soldier's rows | counter 17 999: on the door field (45, 45), 0.36 into the step to (46, 44) (0.045 per tick, first move in 17 992); 18 009: 0.81; 18 019: on (46, 44), 0.225 into the step to the flag (that step began at progress 0 in 18 014); arrival on the flag (46, 43) in 18 037; 18 039: standing (progress -1); the road walk to (46, 42) begins at progress 0 in 18 040 (18 049: 0.405), on to (54, 38) by roads. Experiment builds: no door walk (ours as built), the soldier is 24 ticks ahead and the game's settlers differ from 18 000 on (buildings and generator equal to 30 000); the donkey's walk out of the door (door step, flag step, stand, home) ordered in the take-out tick gives every row one tick early; the same walk ordered in the soldier's first update gives every row as recorded, and the game's settlers are equal to 20 170 (every other pair unchanged) |
 
 ## Evidence
 
@@ -415,6 +427,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-013 | code reading | | new order stamp |
 | E-eco-013 | code reading | | settler sent out by kind, no job |
 | E-eco-056 | code reading | | ECO-DIST-2.3a: a key without an entry is never marked; the pick retried once per table entry, then no order (Q-137) |
+| E-eco-083, E-trace-057 | recording and experiment builds | (session 2026-12-06 pairs): player 3's taken-out soldier 515 209 of the Close Frontier recording, rows from counter 17 999 to 18 339 | ECO-DIST-1.7a (a soldier taken out), T27 |
 
 ## Open questions
 

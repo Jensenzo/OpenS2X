@@ -1,9 +1,18 @@
 //! Who asks for a settler and the queue that answers (ECO-REQ-1 to 3).
 
-use super::{Request, Requester, SEND_COOLDOWN};
+use super::{Request, Requester, Target, SEND_COOLDOWN};
 use crate::grid::{self, Point};
 use crate::transport::{CarrierTask, Search};
 use crate::{PlayerId, Settler, SettlerJob, World};
+
+/// Who a warehouse sends: the player, the warehouse and the new settler's
+/// object number.
+#[derive(Clone, Copy)]
+struct Leaving {
+    player: PlayerId,
+    from: Point,
+    number: u32,
+}
 
 /// Requests tried per tick over the one queue (ECO-REQ-2.2).
 const REQUESTS_PER_TICK: usize = 4;
@@ -149,12 +158,16 @@ impl World {
         self.remove_lost_flags();
         self.update_traffic();
         // ECO-REQ-1.1 "the roads' order": player by player, each player's
-        // roads by number (the sort keeps the order within a player).
-        let mut order: Vec<(PlayerId, usize)> = (0..self.roads.len())
-            .filter_map(|id| Some((self.roads[id].as_ref()?.owner, id)))
+        // roads in the order they were made, by their object numbers (ECO-REQ T50: a
+        // road in a place an older road left is not asked earlier).
+        let mut order: Vec<(PlayerId, u32, usize)> = (0..self.roads.len())
+            .filter_map(|id| {
+                let road = self.roads[id].as_ref()?;
+                Some((road.owner, road.number, id))
+            })
             .collect();
-        order.sort_by_key(|&(player, _)| player);
-        for (player, id) in order {
+        order.sort_by_key(|&(player, number, _)| (player, number));
+        for (player, _, id) in order {
             let Some(road) = self.roads[id].as_ref() else {
                 continue;
             };
@@ -182,7 +195,7 @@ impl World {
         }
     }
 
-    /// The one queue of all players (T39), 4 tries a tick whatever players the
+    /// The one queue of all players (ECO-REQ T39), 4 tries a tick whatever players the
     /// requests belong to (ECO-REQ-2.2 to 2.5).
     pub(super) fn process_requests(&mut self) {
         let tries = self.queue.len().min(REQUESTS_PER_TICK);
@@ -211,7 +224,7 @@ impl World {
             if self.serve(request.player, request, index) {
                 let served = self.queue.remove(index);
                 self.detach_request(&served);
-                // T36: a success does not clear the failed key.
+                // ECO-REQ T36: a success does not clear the failed key.
                 continue;
             }
             last_failed = Some(request);
@@ -226,7 +239,7 @@ impl World {
     /// ECO-REQ-2.5: whether `request` has the key of the request that failed
     /// before it in the tick: the same profession and its requester's flag in
     /// the same network, the land road network (the boat network for a boat
-    /// carrier). T47: a military building's soldier request too, by its
+    /// carrier). ECO-REQ T47: a military building's soldier request too, by its
     /// building's flag; only a geologist's or scout's order is keyed by its own
     /// flag's network.
     pub(super) fn same_request_key(&self, failed: &Request, request: &Request) -> bool {
@@ -422,7 +435,6 @@ impl World {
     /// ECO-WORK-3.8a), walks out to its flag and over the roads to its
     /// requester (TRN-CARRY-1.4), a road walk to the requester's flag
     /// (ECO-REQ-3.6, TRN-FREE-6.5).
-    #[expect(clippy::too_many_lines)]
     fn send_settler(&mut self, player: PlayerId, from: Point, request: Request, flag: Point) {
         // SIM-START-4.2: the settler sent is made now and takes its number.
         let number = self.new_number();
@@ -436,66 +448,14 @@ impl World {
             self.road_walk(player, out, flag)
         };
         walk.extend(way.expect("a warehouse of the destination's network"));
+        let leaving = Leaving {
+            player,
+            from,
+            number,
+        };
         match request.requester {
-            Requester::Road(id) => {
-                // TRN-CARRY-1.3, 1.4: the first of its road's flags it
-                // reaches, the road's last flag too.
-                let path = &self.roads[id].as_ref().expect("live road").path;
-                let ends = [path[0], path[path.len() - 1]];
-                let arrival = walk
-                    .iter()
-                    .position(|f| ends.contains(f))
-                    .expect("the way ends at the road's first flag");
-                let flag = walk[arrival];
-                // ECO-WORK-3.8d, TRN-CARRY-1.4: out to the warehouse's flag,
-                // where it stands one tick whether or not that flag is on its
-                // road; its walk on is ordered there (`CarrierTask::Arrive`).
-                let walker = self.walker_leaving(from, vec![out]);
-                // A waterway's boat carrier takes the carrier's place.
-                let donkey = Some(request.profession) != self.roles.helper
-                    && Some(request.profession) != self.roles.boat_carrier;
-                // SIM-START-4.3 b: a road getting its carrier joins the
-                // donkey networks of its two ends.
-                if !donkey {
-                    self.renumber_carried(id);
-                }
-                let carrier = self.place_carrier(
-                    id,
-                    donkey,
-                    walker,
-                    CarrierTask::Arrive { flag, stand: true },
-                    number,
-                );
-                self.carriers[carrier].fresh = true;
-            }
-            Requester::Site(target) => {
-                let builder = Some(request.profession) != self.roles.leveller;
-                // The walk ends on the site's flag (ECO-WORK-3.8c; the
-                // leveller's ECO-HQ-4.3a): the builder's approach starts
-                // there after a standing tick.
-                let mut walker = self.walker_leaving(from, walk);
-                walker.road_to = Some(flag);
-                let site = self.sites.get_mut(&target.at).expect("a site");
-                if builder {
-                    site.builder_on_way = true;
-                } else {
-                    site.leveller_on_way = true;
-                }
-                self.add_settler(Settler {
-                    number,
-                    player,
-                    profession: request.profession,
-                    list: if builder {
-                        crate::SettlerList::Constructors
-                    } else {
-                        crate::SettlerList::Levellers
-                    },
-                    walker,
-                    job: SettlerJob::ToSite { target, builder },
-                    timer: 0,
-                    carrying: None,
-                });
-            }
+            Requester::Road(id) => self.send_carrier(id, leaving, out, walk, request),
+            Requester::Site(target) => self.send_to_site(target, leaving, walk, flag, request),
             Requester::Military(_) => unreachable!("served by serve_soldier"),
             Requester::Unlinked => unreachable!("deleted on its turn (ECO-REQ-2.3a)"),
             Requester::Harbour(target) if Some(request.profession) == self.roles.builder => {
@@ -518,33 +478,7 @@ impl World {
                     carrying: None,
                 });
             }
-            Requester::Harbour(target) => {
-                // MIL-SOL-4.7a: it leaves as a released settler (MIL-SOL-4.5):
-                // out of the door to the warehouse's own flag only, where it is
-                // sent home on arriving (T), its home the harbour
-                // (`World::settler_job`, as SHIP-5.2's builder); it stands in T
-                // .. T + 2 and walks to the harbour from T + 3. A soldier
-                // stands in its creation tick first; a worker moves in it.
-                let walker = self.walker_leaving(from, vec![out]);
-                let soldier = self.soldier_rank(request.profession).is_some();
-                self.add_settler(Settler {
-                    number,
-                    player,
-                    profession: request.profession,
-                    list: self.list_of(request.profession),
-                    walker,
-                    job: SettlerJob::ToSite {
-                        target,
-                        builder: false,
-                    },
-                    timer: if soldier {
-                        crate::military::SOLDIER_FIRST_STAND
-                    } else {
-                        0
-                    },
-                    carrying: None,
-                });
-            }
+            Requester::Harbour(target) => self.send_to_harbour(target, leaving, out, request),
             Requester::Specialist { flag, .. } => {
                 // ECO-SPC-2.1: over the roads to the flag.
                 let mut walker = self.walker_leaving(from, walk);
@@ -564,37 +498,171 @@ impl World {
                     carrying: None,
                 });
             }
-            Requester::Building(target) => {
-                walk.push(target.at);
-                // ECO-WORK-3.8 (T-door-4): a door field other than the
-                // building's own is reached by a step of its own from the
-                // building's field, from progress 0.
-                let door = self.door_field(target.at);
-                if door != target.at {
-                    walk.push(door);
-                }
-                let mut walker = self.walker_leaving(from, walk);
-                walker.road_to = Some(flag);
-                // ECO-WORK-3.8c (T-door-3): the road walk ends exactly on
-                // the building's flag and the walk to its field starts there
-                // at progress 0 in the arrival tick.
-                walker.pauses.push(flag);
-                if door != target.at {
-                    walker.pauses.push(target.at);
-                }
-                let index = self.terrain.index(target.at);
-                self.buildings[index].as_mut().expect("a building").workers += 1;
-                self.add_settler(Settler {
-                    number,
-                    player,
-                    profession: request.profession,
-                    list: crate::SettlerList::Workers,
-                    walker,
-                    job: SettlerJob::ToBuilding { target },
-                    timer: 0,
-                    carrying: None,
-                });
-            }
+            Requester::Building(target) => self.send_worker(target, leaving, walk, flag, request),
         }
+    }
+
+    /// A road's carrier or donkey, out to the warehouse's flag and on to the
+    /// first of its road's flags it reaches (TRN-CARRY-1.3, 1.4).
+    fn send_carrier(
+        &mut self,
+        id: usize,
+        leaving: Leaving,
+        out: Point,
+        walk: Vec<Point>,
+        request: Request,
+    ) {
+        let Leaving { from, number, .. } = leaving;
+        // TRN-CARRY-1.3, 1.4: the first of its road's flags it
+        // reaches, the road's last flag too.
+        let path = &self.roads[id].as_ref().expect("live road").path;
+        let ends = [path[0], path[path.len() - 1]];
+        let arrival = walk
+            .iter()
+            .position(|f| ends.contains(f))
+            .expect("the way ends at the road's first flag");
+        let flag = walk[arrival];
+        // ECO-WORK-3.8d, TRN-CARRY-1.4: out to the warehouse's flag,
+        // where it stands one tick whether or not that flag is on its
+        // road; its walk on is ordered there (`CarrierTask::Arrive`).
+        let walker = self.walker_leaving(from, vec![out]);
+        // A waterway's boat carrier takes the carrier's place.
+        let donkey = Some(request.profession) != self.roles.helper
+            && Some(request.profession) != self.roles.boat_carrier;
+        // SIM-START-4.3 b: a road getting its carrier joins the
+        // donkey networks of its two ends.
+        if !donkey {
+            self.renumber_carried(id);
+        }
+        let carrier = self.place_carrier(
+            id,
+            donkey,
+            walker,
+            CarrierTask::Arrive { flag, stand: true },
+            number,
+        );
+        self.carriers[carrier].fresh = true;
+    }
+
+    /// A builder or leveller, over the roads to its site's flag.
+    fn send_to_site(
+        &mut self,
+        target: Target,
+        leaving: Leaving,
+        walk: Vec<Point>,
+        flag: Point,
+        request: Request,
+    ) {
+        let Leaving {
+            player,
+            from,
+            number,
+        } = leaving;
+        let builder = Some(request.profession) != self.roles.leveller;
+        // The walk ends on the site's flag (ECO-WORK-3.8c; the
+        // leveller's ECO-HQ-4.3a): the builder's approach starts
+        // there after a standing tick.
+        let mut walker = self.walker_leaving(from, walk);
+        walker.road_to = Some(flag);
+        let site = self.sites.get_mut(&target.at).expect("a site");
+        if builder {
+            site.builder_on_way = true;
+        } else {
+            site.leveller_on_way = true;
+        }
+        self.add_settler(Settler {
+            number,
+            player,
+            profession: request.profession,
+            list: if builder {
+                crate::SettlerList::Constructors
+            } else {
+                crate::SettlerList::Levellers
+            },
+            walker,
+            job: SettlerJob::ToSite { target, builder },
+            timer: 0,
+            carrying: None,
+        });
+    }
+
+    /// A settler for a harbour's expedition other than its builder, sent
+    /// home to the harbour from the warehouse's flag (MIL-SOL-4.7a).
+    fn send_to_harbour(&mut self, target: Target, leaving: Leaving, out: Point, request: Request) {
+        let Leaving {
+            player,
+            from,
+            number,
+        } = leaving;
+        // MIL-SOL-4.7a: it leaves as a released settler (MIL-SOL-4.5):
+        // out of the door to the warehouse's own flag only, where it is
+        // sent home on arriving (T), its home the harbour
+        // (`World::settler_job`, as SHIP-5.2's builder); it stands in T
+        // .. T + 2 and walks to the harbour from T + 3. A soldier
+        // stands in its creation tick first; a worker moves in it.
+        let walker = self.walker_leaving(from, vec![out]);
+        let soldier = self.soldier_rank(request.profession).is_some();
+        self.add_settler(Settler {
+            number,
+            player,
+            profession: request.profession,
+            list: self.list_of(request.profession),
+            walker,
+            job: SettlerJob::ToSite {
+                target,
+                builder: false,
+            },
+            timer: if soldier {
+                crate::military::SOLDIER_FIRST_STAND
+            } else {
+                0
+            },
+            carrying: None,
+        });
+    }
+
+    /// A building's worker, over the roads to its flag and in at its door.
+    fn send_worker(
+        &mut self,
+        target: Target,
+        leaving: Leaving,
+        mut walk: Vec<Point>,
+        flag: Point,
+        request: Request,
+    ) {
+        let Leaving {
+            player,
+            from,
+            number,
+        } = leaving;
+        walk.push(target.at);
+        // ECO-WORK-3.8 (T-door-4): a door field other than the
+        // building's own is reached by a step of its own from the
+        // building's field, from progress 0.
+        let door = self.door_field(target.at);
+        if door != target.at {
+            walk.push(door);
+        }
+        let mut walker = self.walker_leaving(from, walk);
+        walker.road_to = Some(flag);
+        // ECO-WORK-3.8c (T-door-3): the road walk ends exactly on
+        // the building's flag and the walk to its field starts there
+        // at progress 0 in the arrival tick.
+        walker.pauses.push(flag);
+        if door != target.at {
+            walker.pauses.push(target.at);
+        }
+        let index = self.terrain.index(target.at);
+        self.buildings[index].as_mut().expect("a building").workers += 1;
+        self.add_settler(Settler {
+            number,
+            player,
+            profession: request.profession,
+            list: crate::SettlerList::Workers,
+            walker,
+            job: SettlerJob::ToBuilding { target },
+            timer: 0,
+            carrying: None,
+        });
     }
 }

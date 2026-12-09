@@ -15,8 +15,14 @@ use bevy::render::render_resource::{AsBindGroup, TextureFormat};
 use bevy::shader::{Shader, ShaderRef};
 use bevy::ui_render::prelude::{UiMaterial, UiMaterialPlugin};
 
+use crate::game::Viewer;
+use crate::render::models3d::{self, Family, Look, ModelLibrary, ObjectMaterial};
+use crate::render::stored::StoredColours;
+use crate::render::view3d::{MapCamera3d, View3d};
 use crate::render::world3d;
 use crate::ui::game::{Context, GameUi};
+use crate::ui::render::UiAssets;
+use crate::ui::widgets::Atlas;
 
 /// The picture's size in pixels (drawn 150 x 150 through the mask).
 pub const PIXELS: u32 = 128;
@@ -109,7 +115,7 @@ pub fn setup(
         },
         RenderTarget::from(image),
         bevy::camera::Hdr,
-        crate::render::stored::StoredColours,
+        StoredColours,
         Projection::Perspective(PerspectiveProjection {
             aspect_ratio: 1.0,
             near: NEAR,
@@ -126,18 +132,14 @@ pub fn setup(
 /// The material, once the mask (`uiShipMask.dds`) is loaded; the
 /// interface draws it (`UiAssets::ship_view`).
 pub fn make_material(
-    mut assets: ResMut<crate::ui::render::UiAssets>,
+    mut assets: ResMut<UiAssets>,
     mut view: ResMut<ShipView>,
     mut materials: ResMut<Assets<ShipViewMaterial>>,
 ) {
     if view.material.is_some() {
         return;
     }
-    let Some(Some(mask)) = assets
-        .atlases
-        .get(&crate::ui::widgets::Atlas::ShipMask)
-        .cloned()
-    else {
+    let Some(Some(mask)) = assets.atlases.get(&Atlas::ShipMask).cloned() else {
         return;
     };
     let material = materials.add(ShipViewMaterial {
@@ -153,10 +155,7 @@ type MainCamera<'w, 's> = Query<
     'w,
     's,
     (&'static Transform, &'static Projection),
-    (
-        With<crate::render::view3d::MapCamera3d>,
-        Without<ShipCamera>,
-    ),
+    (With<MapCamera3d>, Without<ShipCamera>),
 >;
 
 /// UI-GAME-4.5 (a), 4.3: the portrait camera's distance from the centre
@@ -177,14 +176,14 @@ pub fn distance(side: f32, fov: f32) -> f32 {
 #[expect(clippy::too_many_arguments)]
 pub fn aim(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     ui: Res<GameUi>,
-    view3d: Res<crate::render::view3d::View3d>,
+    view3d: Res<View3d>,
     mut view: ResMut<ShipView>,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<crate::render::models3d::ObjectMaterial>>,
+    mut materials: ResMut<Assets<ObjectMaterial>>,
     main: MainCamera,
     camera: Single<(&mut Camera, &mut Transform, &mut Projection), With<ShipCamera>>,
 ) {
@@ -211,7 +210,7 @@ pub fn aim(
         return;
     };
     let ship = &world.ships()[i];
-    let tribe = crate::render::models3d::TRIBE_NAMES[usize::from(world.tribe(ship.owner)).min(2)];
+    let tribe = models3d::TRIBE_NAMES[usize::from(world.tribe(ship.owner)).min(2)];
     let Some(entry) = library
         .tables
         .ships
@@ -224,10 +223,7 @@ pub fn aim(
     let Some(model) = library.model(&entry.mesh, entry.scale, &mut meshes, &mut images) else {
         return;
     };
-    let mut look = crate::render::models3d::Look::family(
-        crate::render::models3d::Family::Ship,
-        crate::render::models3d::player_colour(ship.owner),
-    );
+    let mut look = Look::family(Family::Ship, models3d::player_colour(ship.owner));
     // GFX-OBJ-2.8a: each part's weight is its part number (`Look::part_extra`).
     look.extra[0] = 1.0;
     let parts: Vec<_> = (0..model.parts.len())

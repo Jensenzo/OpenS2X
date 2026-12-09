@@ -210,16 +210,18 @@ impl World {
         })
     }
 
-    /// ECO-DIST-1.6 (ticks with `t mod 3 = 0`): every ware lying at a flag
-    /// with a destination checks that the next flag it keeps is still valid
-    /// (it exists, is in its flag's ware network, a road joins the two, the
-    /// destination accepts the good) and its counter is below 200, the counter
-    /// rises; if not, its next flag is computed again (every 603 ticks at
-    /// the latest), which leaves it stranded when there is none (ECO-REQ-5.7 then
-    /// takes its destination). A cost change alone (TRN-CARRY-5.3) does not
-    /// make it compute again. A ware a carrier has claimed (walking to fetch
-    /// it) is not re-checked (ECO-REQ-5.3e).
+    /// Every third tick each ware lying at a flag with a destination checks its
+    /// next flag, and computes it again when it is no longer valid (ECO-DIST-1.6).
     pub(crate) fn recheck_wares(&mut self) {
+        // ECO-DIST-1.6 (ticks with `t mod 3 = 0`): every ware lying at a flag
+        // with a destination checks that the next flag it keeps is still valid
+        // (it exists, is in its flag's ware network, a road joins the two, the
+        // destination accepts the good) and its counter is below 200, the counter
+        // rises; if not, its next flag is computed again (every 603 ticks at
+        // the latest), which leaves it stranded when there is none (ECO-REQ-5.7 then
+        // takes its destination). A cost change alone (TRN-CARRY-5.3) does not
+        // make it compute again. A ware a carrier has claimed (walking to fetch
+        // it) is not re-checked (ECO-REQ-5.3e).
         let ids: Vec<usize> = self
             .wares()
             .filter(|(_, w)| {
@@ -302,19 +304,27 @@ impl World {
             // ECO-DIST-1.7a: sent like a settler for a request, so the door
             // waits 30 ticks (ECO-REQ-3.6).
             warehouse.cooldown = crate::requests::SEND_COOLDOWN;
-            // SIM-START-4.2: a settler made.
-            let mut who = Settler {
+            // SIM-START-4.2: a settler made, on the door field with no job.
+            // ECO-DIST-1.7a (T27): his first update orders the donkey's walk
+            // out (door step, flag step); he stands on the flag and goes home
+            // from there (TRN-FREE-6.4a), to a warehouse that accepts him,
+            // which this one, its good marked "out", does not.
+            let who = Settler {
                 number: self.new_number(),
                 player,
                 profession: good,
                 // ECO-REQ-0.2a (2): by the profession.
                 list: self.door_list_of(good),
-                walker: crate::movement::Walker::new(at),
-                job: SettlerJob::Dying { stand: None },
-                timer: 0,
+                walker: crate::movement::Walker::new(self.door_field(at)),
+                job: SettlerJob::Leaving {
+                    step: crate::LeavingStep::StepOut,
+                    at: self.tick,
+                    stand: None,
+                    health: None,
+                },
+                timer: crate::conquest::STOCK_DONKEY,
                 carrying: None,
             };
-            self.plan_home_excluding(&mut who, Some(at));
             self.add_settler(who);
             return;
         }

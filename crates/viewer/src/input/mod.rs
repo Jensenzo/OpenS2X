@@ -5,6 +5,8 @@ mod edit;
 pub(crate) use edit::*;
 
 use crate::game::Viewer;
+use crate::render::terrain;
+use crate::render::view3d::View3d;
 use bevy::app::AppExit;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
@@ -17,10 +19,7 @@ pub(crate) const CLICK_SLOP: f32 = 5.0;
 /// Buildings offered per page of the building list (keys 1-9).
 pub(crate) const PAGE_SIZE: usize = 9;
 /// F11 switches between the 2D and the 3D map view.
-pub(crate) fn toggle_3d(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut view: ResMut<crate::render::view3d::View3d>,
-) {
+pub(crate) fn toggle_3d(keys: Res<ButtonInput<KeyCode>>, mut view: ResMut<View3d>) {
     if keys.just_pressed(KeyCode::F11) {
         view.active = !view.active;
     }
@@ -34,7 +33,7 @@ pub(crate) struct Hover(pub(crate) Option<FieldPos>);
 /// The field under the cursor in the 2D view.
 pub(crate) fn hover_2d(
     viewer: Res<Viewer>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     mut hover: ResMut<Hover>,
@@ -58,14 +57,14 @@ pub(crate) fn hovered_field(
     let (camera, camera_transform) = camera;
     let cursor = window.cursor_position()?;
     let at = camera.viewport_to_world_2d(camera_transform, cursor).ok()?;
-    crate::render::terrain::nearest_field(at.x, at.y, width, height)
+    terrain::nearest_field(at.x, at.y, width, height)
 }
 
 /// WASD / arrows and mouse drag pan; the wheel zooms around the cursor.
 #[expect(clippy::too_many_arguments)]
 pub(crate) fn camera_controls(
     viewer: Res<Viewer>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,

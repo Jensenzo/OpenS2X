@@ -84,7 +84,7 @@ impl SiteEnv<'_> {
     /// Whether game animals live within `radius` of `at`.
     pub fn animals_near(&self, at: Point, radius: u32) -> bool {
         // AI-CON-6.3: the hunter's own search's animals (ECO-FOOD-5.2): one no
-        // hut has reserved, explored at its walk's end (T50).
+        // hut has reserved, explored at its walk's end (ECO-FOOD T50).
         self.world.animals().any(|(_, a)| {
             a.hunted_by.is_none()
                 && dist(at, a.at) <= radius
@@ -409,10 +409,18 @@ impl Area {
                     .flat_map(|y| (x0..x0 + CELL).map(move |x| (x, y)))
                     .collect()
             }
-            Area::Point { at, radius } => grid::area(at, radius, terrain.width, terrain.height),
+            // AI-CON T121: the spiral's positions outside the map stay in it, each
+            // failing the in-map test and using one of a step's tests.
+            Area::Point { at, radius } => (0..=radius)
+                .flat_map(|k| grid::ring_positions(at, k))
+                .map(|p| grid::inside(p, terrain.width, terrain.height).unwrap_or(OUTSIDE))
+                .collect(),
         }
     }
 }
+
+/// A position of a point mode's spiral outside the map (AI-CON-5.4).
+const OUTSIDE: Point = (u32::MAX, u32::MAX);
 
 /// AI-CON-5.4, 5.4b: the length in steps of the route from `start` to
 /// `to`, a free-walk path (TRN-FREE-2, 3): 0 for the start itself, 1 for a

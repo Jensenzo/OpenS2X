@@ -45,6 +45,9 @@ pub struct SavedOrder {
 pub struct SavedFlag {
     pub owner: u32,
     pub id: u64,
+    /// Its network id, the record's second ref: the name the routing tables
+    /// give it (FMT-SAV-3.9).
+    pub net: u64,
     pub field: FieldPos,
     pub links: usize,
     /// The flag's `Package Container`, the ids of the packages (`Transport
@@ -66,6 +69,18 @@ pub struct SavedStreet {
     pub flags: [u64; 2],
     pub carriers: [u64; 2],
 }
+
+/// A node of a routing table: the flag a cost was first asked from and each
+/// other flag with its cost, the flags by their network ids; a cost of
+/// [`NO_ROUTE`] means no route (FMT-SAV-3.9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedRoutes {
+    pub from: u64,
+    pub costs: Vec<(u64, u32)>,
+}
+
+/// A stored cost meaning "no route" (FMT-SAV-3.9).
+pub const NO_ROUTE: u32 = 0xffff_fffe;
 
 /// `Transport System` (FMT-SAV-3.6).
 pub(super) fn transport(r: &mut Reader, save: &mut SaveGame) -> Result<(), Failed> {
@@ -146,7 +161,7 @@ pub(super) fn net(r: &mut Reader, save: &mut SaveGame) -> Result<(), Failed> {
         let owner = r.u32()?;
         r.marker("Flag", 1)?;
         let own = id(r)?;
-        id(r)?;
+        let net = id(r)?;
         let offset = r.pos;
         let field = cursor(r)?.ok_or(S2mError::OutOfRange {
             offset,
@@ -175,6 +190,7 @@ pub(super) fn net(r: &mut Reader, save: &mut SaveGame) -> Result<(), Failed> {
         Ok(SavedFlag {
             owner,
             id: own,
+            net,
             field,
             links,
             packages,
@@ -208,16 +224,13 @@ pub(super) fn net(r: &mut Reader, save: &mut SaveGame) -> Result<(), Failed> {
         })
     })?;
     for _ in 0..8 {
-        let mut tables = [0; 3];
+        let mut tables: [Vec<SavedRoutes>; 3] = Default::default();
         for table in tables.iter_mut() {
             *table = count_of(r, |r| {
-                id(r)?;
-                count_of(r, |r| {
-                    id(r)?;
-                    r.u32()
-                })
-            })?
-            .len();
+                let from = id(r)?;
+                let costs = count_of(r, |r| Ok((id(r)?, r.u32()?)))?;
+                Ok(SavedRoutes { from, costs })
+            })?;
         }
         save.routing.push(tables);
     }

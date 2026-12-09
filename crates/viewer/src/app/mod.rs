@@ -2,24 +2,18 @@
 //! folder.
 
 pub(crate) mod options;
+mod systems;
 pub(crate) use options::*;
 pub(crate) mod version;
 
-use crate::game::{
-    advance_world, building_list, building_names, cycle_maps, find_maps, good_names, load_map,
-    load_rules, map_name, ware_list, warehouse_goods, GameClock, InfoText, Panel, SpeedText,
-    Viewer,
-};
-use crate::input::{camera_controls, edit_world, hover_2d, quit_on_escape, toggle_3d, Hover};
-use crate::render::view2d::{draw_deposits, draw_moving, draw_world};
+use crate::game::{find_maps, load_rules, map_name, GameClock, InfoText, SpeedText, Viewer};
+use crate::input::Hover;
 use crate::tools::model::ViewMode;
-use crate::tools::shots::{automatic_shot, screenshot_key};
-use crate::ui::info::{hover_info, speed_hud};
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use s2_assets::GameDir;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::OnceLock;
 
 /// The game folder of the settings, or one the player picks (first run);
@@ -188,24 +182,48 @@ fn log_plugin() -> bevy::log::LogPlugin {
 /// Run the program: the viewer, or with `game` the game: it opens at the
 /// main menu in the 3D view (unless a map is named) and finds the game
 /// folder by `--game-dir`, `S2_GAME_DIR`, the settings, or by asking.
-pub fn run(game: bool) -> std::process::ExitCode {
+pub fn run(game: bool) -> ExitCode {
     run_with(game, crate::extend::Extensions::default())
 }
 
 /// [`run`] with a project's extensions (`docs/extending.md`); with
 /// `Extensions::default()` it is [`run`]. `--assets` and `--rules-overlay`
 /// add to them from the command line.
-#[expect(clippy::too_many_lines)]
-pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::process::ExitCode {
+pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> ExitCode {
+    let mut app = match build_app(game, extensions) {
+        Ok(app) => app,
+        Err(code) => return code,
+    };
+    // Opening its window can move Windows' input clock, which a guard reads
+    // as a person's input: the shared record says so first
+    // (tools/own_input.rs).
+    crate::tools::own_input::note(
+        "the viewer's window opens (its opening can move the input clock)",
+        15,
+    );
+    let exit = app.run();
+    // The play harness ends with an error exit when a step failed.
+    match exit {
+        AppExit::Success => ExitCode::SUCCESS,
+        AppExit::Error(code) => ExitCode::from(code.get()),
+    }
+}
+
+/// The app with its plugins, resources and systems, from the command line
+/// and the project's extensions; `Err` is the exit code when the program
+/// ends before a window opens.
+fn build_app(game: bool, extensions: crate::extend::Extensions) -> Result<App, ExitCode> {
     let program = std::env::current_exe().ok();
     let crate::extend::Extensions {
         mut rules_overlays,
         mut asset_folders,
         render,
         surface_pipeline,
+        surface_prepass,
         day_light,
         plugins,
         menu: menu_entries,
+        interface,
         captions,
         skip_launch_films,
         music_external,
@@ -217,488 +235,99 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
         screenshot_dir: project_shots,
         save_dir: project_saves,
         project_name,
-        mut models,
+        models,
         content: project_content,
     } = extensions;
-    crate::extend::drawing::install(surface_pipeline, day_light);
+    crate::extend::drawing::install(surface_pipeline, surface_prepass, day_light);
     crate::extend::install_program(window_title, settings, on_settings_change);
     let (entries, pages) = crate::extend::menu::split(menu_entries);
-    let options = match parse_args(game) {
-        Ok(mut options) => {
-            if options.version {
-                version::use_parent_console();
-                println!("{}", version::line(crate::extend::window_title()));
-                return std::process::ExitCode::SUCCESS;
-            }
-            // `--write-test-set`: the test set of our own, nothing else.
-            if let Some(dir) = options.write_test_set.clone() {
-                version::use_parent_console();
-                return match crate::content::write_test_set(&dir) {
-                    Ok(()) => {
-                        println!("test set written to {}", dir.display());
-                        std::process::ExitCode::SUCCESS
-                    }
-                    Err(e) => {
-                        eprintln!("{}: {e}", dir.display());
-                        std::process::ExitCode::FAILURE
-                    }
-                };
-            }
-            // `--probe-window`: the probe beside a timed run, nothing else.
-            if let Some(log) = options.probe_window.clone() {
-                return crate::tools::probe_window::run(
-                    log,
-                    options.bench_seconds,
-                    options.probe_at,
-                );
-            }
-            // The investigation build's span log (tools/span_log.rs).
-            #[cfg(feature = "frame-trace")]
-            if let Some(log) = &options.bench_log {
-                crate::tools::span_log::open(log);
-            }
-            // `--profile-dir` before anything reads the settings: the first
-            // run's look for the game folder (and the folder question's
-            // answer) uses that folder's settings, not the player's.
-            if let Some(dir) = &options.profile_dir {
-                crate::menus::settings::keep_files_in(dir.clone());
-            }
-            if game {
-                // The game's log, beside its settings, starts with the
-                // version line (as the console's output does).
-                let line = version::line(crate::extend::window_title());
-                eprintln!("{line}");
-                let log = crate::menus::settings::path().and_then(|p| version::log_path(&p));
-                if let Some(path) = log {
-                    if let Err(e) = version::start_log(&path, &line) {
-                        eprintln!("no log file {}: {e}", path.display());
-                    }
-                }
-                if options.map.is_none() && options.map_name.is_none() && options.save.is_none() {
-                    options.intro = !options.menu && options.menu_screen.is_none();
-                    options.menu = true;
-                }
-                // A content set of the project's own: no picker; an install
-                // is used only when one is named or kept in the settings.
-                if options.game_dir.is_none() {
-                    options.game_dir = if content_set(
-                        &project_content,
-                        &options.content,
-                        project_name.is_some(),
-                        program.as_deref(),
-                    )
-                    .is_some()
-                    {
-                        saved_game_dir()
-                    } else {
-                        find_game_dir()
-                    };
-                }
-            }
-            options
-        }
-        Err(message) => {
-            if !message.is_empty() {
-                eprintln!("{message}");
-            }
-            eprintln!("{USAGE}");
-            return std::process::ExitCode::from(2);
-        }
-    };
-    // `--camera`: the look comparison's camera (TRACE-8).
-    let fixed_eye = match &options.camera {
-        None => None,
-        Some(path) => {
-            let read = std::fs::read_to_string(path)
-                .map_err(|e| e.to_string())
-                .and_then(|text| crate::tools::camera_file::CameraFile::parse(&text));
-            match read {
-                Ok(c) => c.eye.zip(c.dir),
-                Err(e) => {
-                    eprintln!("--camera {}: {e}", path.display());
-                    return std::process::ExitCode::from(2);
-                }
-            }
-        }
-    };
-
-    let install = options
-        .game_dir
-        .as_ref()
-        .and_then(|dir| match GameDir::new(dir) {
-            Ok(dir) => Some(dir),
-            Err(e) => {
-                eprintln!("{e}");
-                None
-            }
-        });
-    let content = content_set(
+    let options = start_options(
+        game,
         &project_content,
-        &options.content,
         project_name.is_some(),
         program.as_deref(),
-    );
-    if let Some(set) = &content {
-        eprintln!(
-            "content set {}{}",
-            set.display(),
-            if install.is_some() {
-                ", over the install"
-            } else {
-                ", no install"
-            }
-        );
-    }
-    let game_dir = GameDir::of(install, content.as_deref());
-    keep_game_dir(game_dir.as_ref().map(GameDir::root));
-    // Models, animations, sounds and textures read ahead off the main
-    // thread (`files`), so a game's first reads do not wait for the disk.
-    if let Some(dir) = game_dir.as_ref() {
-        crate::files::start(dir.root());
-    }
-    asset_folders.extend(options.asset_folders.iter().cloned());
-    // The content set over an install is the first of the asset folders
-    // (every file lookup goes through them, `extend::find`).
-    let first_overlays = game_dir.as_ref().map_or(0, |dir| dir.overlays().len());
-    if let Some(dir) = &game_dir {
-        asset_folders.splice(0..0, dir.overlays().iter().cloned());
-    }
-    for file in &options.rules_overlays {
-        match std::fs::read(file) {
-            Ok(code) => rules_overlays.push(s2_rules::Overlay {
-                name: file.display().to_string(),
-                code,
-            }),
-            Err(e) => {
-                eprintln!("{}: {e}", file.display());
-                return std::process::ExitCode::FAILURE;
-            }
-        }
-    }
-    let game_dir = game_dir.map(|dir| {
-        asset_folders
-            .iter()
-            .skip(first_overlays)
-            .fold(dir, |dir, folder| dir.with_overlay(folder))
-    });
-    let clear_color = render.clear_color;
-    // `--replace-model` adds to the project's (a later one of a target wins).
-    // A file that cannot be drawn stops the start with its name, not a hole
-    // in the map.
-    models.extend(options.models.iter().cloned());
-    let models = crate::extend::Replacements::new(models).and_then(|models| {
-        if let Some(dir) = &game_dir {
-            models.unusable(&asset_folders, dir.root())?;
-        }
-        Ok(models)
-    });
-    let models = match models {
-        Ok(models) => models,
-        Err(e) => {
-            eprintln!("{e}");
-            return std::process::ExitCode::FAILURE;
-        }
-    };
-    crate::extend::install(asset_folders, render, music_external, models);
-    let mut maps = game_dir.as_ref().map(all_maps).unwrap_or_default();
-    crate::menus::menu::set_project_maps(
-        game_dir
-            .as_ref()
-            .map(project_map_folders)
-            .unwrap_or_default(),
-    );
-
-    let current = if let Some(file) = options.map {
-        // Show the given file; keep it in the list so N / P still cycle.
-        match maps.iter().position(|path| *path == file) {
-            Some(index) => index,
-            None => {
-                maps.insert(0, file);
-                0
-            }
-        }
-    } else if let Some(name) = options.map_name {
-        let wanted = name.trim_end_matches(".s2m");
-        match maps
-            .iter()
-            .position(|path| map_name(path).eq_ignore_ascii_case(wanted))
-        {
-            Some(index) => index,
-            None => {
-                eprintln!("no map named {name} under data/maps of the install");
-                return std::process::ExitCode::FAILURE;
-            }
-        }
-    } else {
-        0
-    };
-    if maps.is_empty() {
-        eprintln!("no map to show: give --map <file>, or --game-dir / S2_GAME_DIR\n{USAGE}");
-        return std::process::ExitCode::FAILURE;
-    }
-
-    let mut model_view = crate::tools::model::ModelView::new(
-        game_dir.as_ref().map(|d| d.root()),
-        options.model.as_deref(),
-    );
-    if let Some(dir) = options.model_shots.clone() {
-        if let Some(list) = &options.model_list {
-            match crate::tools::model::read_model_list(list, game_dir.as_ref().map(|d| d.root())) {
-                Ok(files) => model_view.files = files,
-                Err(e) => {
-                    eprintln!("{}: {e}", list.display());
-                    return std::process::ExitCode::FAILURE;
-                }
-            }
-            model_view.current = 0;
-        }
-        model_view.shots = Some(crate::tools::model::ModelShots::new(
-            dir,
-            options.zoom.unwrap_or(crate::render::world3d::START_ZOOM),
-        ));
-    }
-    let start_mode = if options.model.is_some() || options.model_shots.is_some() {
-        ViewMode::Model
-    } else {
-        ViewMode::Map
-    };
+    )?;
+    let fixed_eye = camera_eye(&options)?;
+    let game_dir = open_game_dir(
+        &options,
+        &project_content,
+        project_name.is_some(),
+        program.as_deref(),
+        &mut asset_folders,
+        &mut rules_overlays,
+    )?;
+    let models = replacement_models(models, &options, game_dir.as_ref(), &asset_folders)?;
+    crate::extend::install(asset_folders, render.clone(), music_external, models);
+    let (maps, current) = start_maps(&options, game_dir.as_ref())?;
+    let model_view = model_view(&options, game_dir.as_ref())?;
     let rules = load_rules(game_dir.as_ref(), &rules_overlays);
-    if let Some(dir) = &options.save_dir {
-        crate::menus::menu::set_save_folder(dir.clone());
-    }
-    if let Some(dir) = project_saves {
-        crate::menus::menu::set_project_save_folder(dir);
-    }
-    // The mark of this program's saves, which a save must have to load.
-    let save_mark = s2_ai::save::SaveMark::of(project_name.as_deref(), &rules_overlays);
-    let save_mark = match &game_dir {
-        Some(dir) => save_mark.with_scripts(dir),
-        None => save_mark,
-    };
-    let viewer = Viewer {
-        building_list: building_list(rules.as_ref()),
-        ware_list: ware_list(rules.as_ref()),
-        good_names: good_names(rules.as_ref()),
-        show_stock: false,
-        show_production: false,
-        show_tools: false,
-        tool_slot: 0,
-        panel: if options.military_panel {
-            Panel::Military
-        } else {
-            Panel::None
-        },
-        wh_good: 0,
-        dist_table: 0,
-        dist_entry: 0,
-        rank_sel: 0,
-        mil_sel: 0,
-        territory: true,
-        borders: true,
-        attack: None,
-        attack_strong: false,
-        attack_hover: false,
-        show_messages: true,
-        ship_choice: 0,
-        scenario: options.scenario,
-        ai_slots: options.ai.clone(),
-        ai: None,
-        attack_run: options.attack,
-        compact: options.compact,
-        start_resources: options.start_resources,
-        start_target: 0,
-        focus: options.focus,
-        warehouse_goods: warehouse_goods(rules.as_ref()),
-        building_names: building_names(rules.as_ref()),
-        tool_goods: rules
-            .as_ref()
-            .map(|r| {
-                s2_rules::TOOL_SLOTS
-                    .iter()
-                    .filter_map(|name| r.id_named(name))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        real_game: false,
-        saved_game: false,
-        own_save: false,
-        loaded_at: None,
-        ahead_marks: None,
-        ahead_slots: None,
-        ahead_fall_axes: Default::default(),
-        setup_terrain: None,
-        no_fog: options.no_fog,
-        start_fog_off: false,
-        pause_layer: options.pause_layer,
-        program_game: game,
-        patterns: HashMap::new(),
-        loads: 0,
-        tick_fraction: 0.0,
-        debug: options.debug,
-        refusal: None,
-        notice: None,
-        open: options.open,
-        open_tab: options.open_tab,
-        open_global: options.open_global.clone(),
-        open_building: options.open_building,
-        building_type: options.building_type.clone(),
-        context_at: options.context_at,
-        watch: options.watch.clone(),
-        until_work: options.until_work.clone(),
-        until_felled: options.until_felled,
-        until_falling: options.until_falling,
-        until_door: options.until_door.clone(),
-        until_built: options.until_built,
-        scene: options.scene.clone(),
-        focus_request: None,
-        jump_request: None,
-        setup: None,
-        tutorial_step: options.tutorial_step,
-        end_screen: options.end_screen,
-        run: options.run,
-        maps: maps.clone(),
-        current,
-        reload: !options.menu,
-        map: None,
-        error: None,
-        terrain_colors: rules
-            .as_ref()
-            .map(crate::render::palette::terrain_colors)
-            .unwrap_or_default(),
-        deposit_kinds: rules
-            .as_ref()
-            .map(crate::render::palette::deposit_kinds)
-            .unwrap_or_default(),
+    let save_mark = save_folders_and_mark(
+        &options,
+        project_saves,
+        project_name.as_deref(),
+        &rules_overlays,
+        game_dir.as_ref(),
+    );
+    let viewer = Viewer::new(
+        game,
+        &options,
         rules,
-        game_root: game_dir.as_ref().map(|d| d.root().to_path_buf()),
-        save_mark,
-        screenshot_dir: crate::tools::shots::shot_folder(project_shots, &options.screenshot_dir),
-        shot: options.shot,
-        shot_after: options.shot_after,
-        shot_frames: options.shot_frames,
-        frames_since_load: 0,
-        shot_taken_at: None,
-        world: None,
-        overlay: options.overlay,
-        page: 0,
-        selected: None,
-        road_start: None,
-        save_file: options.save.clone(),
-        map_file: None,
-        autosave: crate::game::save::AutosaveClock::default(),
-        autosave_interval: options.autosave,
-        status: String::new(),
-        world_changed: false,
-        moved: false,
-        paused: options.paused,
-        pause_key: false,
-        hide_interface: options.compare,
-        compare: options.compare,
-        log_builders: options.log_builders,
-        speed: options.speed,
-        ware_choice: 0,
-        drop_from: None,
-    };
-
-    let mut library = crate::render::models3d::ModelLibrary::new(
-        game_dir.as_ref().map(|d| d.root()),
-        model_view.textures.clone(),
+        crate::game::ViewerStart {
+            maps: maps.clone(),
+            current,
+            game_root: game_dir.as_ref().map(|d| d.root().to_path_buf()),
+            screenshot_dir: crate::tools::shots::shot_folder(
+                project_shots,
+                &options.screenshot_dir,
+            ),
+            save_mark,
+        },
     );
-    library.texture_copies = model_view.texture_copies.clone();
-    library.index_clip_sounds();
-    // The harness never writes the player's settings or profile file: with
-    // a folder of its own (`--profile-dir`) it writes there, else nothing.
-    if options.play.is_some() && options.profile_dir.is_none() {
-        crate::menus::settings::hold_files();
-    }
-    let play = options
-        .play
-        .as_deref()
-        .and_then(crate::tools::play::script)
-        .map(|steps| {
-            // The display is kept on for the run and woken first, before
-            // the window opens (tools/play/display.rs).
-            let display = crate::tools::play::display::hold();
-            crate::tools::play::Play::new(
-                steps,
-                options.play_report.clone(),
-                options.screenshot_dir.clone(),
-            )
-            .with_note(display.note())
-        });
+    let library = model_library(game_dir.as_ref(), &model_view);
+    let play = play_harness(&options);
     let mut app = App::new();
-    if let Some(play) = play {
-        app.insert_resource(play).add_systems(
-            First,
-            crate::tools::play::drive.run_if(in_state(ViewMode::Map)),
-        );
-    }
-    // `--still`: the window passes the pointer through (below), but the
-    // pointer's last place over it still came in; the interface forgets it
-    // every frame, so no hover or tooltip depends on where the desktop's
-    // pointer happens to be (the golden pictures' building windows did).
-    if options.still {
-        app.add_systems(First, crate::tools::shots::forget_pointer);
-    }
-    if let Some(report) = options.colour_probe.clone() {
-        app.insert_resource(crate::tools::colour_probe::ColourProbe::new(report))
-            .add_systems(
-                Update,
-                crate::tools::colour_probe::drive.run_if(in_state(ViewMode::Map)),
-            );
-    }
-    app.add_plugins(
-        DefaultPlugins
-            // The game's log file gets the console's messages too.
-            .set(log_plugin())
-            .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: if game {
-                        crate::extend::window_title()
-                    } else {
-                        "s2-viewer"
-                    }
-                    .into(),
-                    resolution: options.size.unwrap_or_else(|| window_size(game)).into(),
-                    mode: window_mode(game, options.size.is_some()),
-                    // `--bench`: frames as fast as they come, not held to
-                    // the screen's refresh, so the times are the work's
-                    // (`--bench-vsync`: held, as a player sees the game).
-                    present_mode: if options.bench.is_some() && !options.bench_vsync {
-                        bevy::window::PresentMode::AutoNoVsync
-                    } else {
-                        bevy::window::PresentMode::default()
-                    },
-                    ..default()
-                }),
-                // `--still`: the pointer passes through the window, so
-                // no hover marker or highlight depends on where the
-                // desktop's pointer happens to be.
-                primary_cursor_options: Some(bevy::window::CursorOptions {
-                    hit_test: !options.still,
-                    ..default()
-                }),
-                ..default()
-            })
-            // `--compare`: every pipeline ready in the frame that first
-            // needs it, so the shot one frame after the scene is built
-            // shows all of it.
-            .set(bevy::render::RenderPlugin {
-                synchronous_pipeline_compilation: options.compare,
-                ..default()
-            })
-            // The instance data built on the CPU (`render::instances`).
-            .set(crate::render::instances::pbr_plugin()),
+    add_base(&mut app, game, &options, play);
+    add_view(
+        &mut app,
+        &options,
+        viewer,
+        model_view,
+        library,
+        fixed_eye,
+        render.clear_color,
     );
-    app.add_plugins(crate::render::instances::CpuInstancesPlugin);
-    // The stand-ins' list after a start and a map's load, and at the exit.
-    app.add_systems(Update, crate::standin::report)
-        .add_systems(Last, crate::standin::report_at_exit);
-    if !game || options.size.is_some() {
-        app.insert_resource(crate::menus::display::FixedSize);
-    }
-    // SND-8.3: the positioned sounds' own source, with their pan.
-    crate::audio::output::register(&mut app);
+    app.insert_resource(start_menu(
+        &options,
+        &maps,
+        skip_launch_films,
+        entries.clone(),
+        captions,
+    ));
+    add_game(&mut app, &options, start_mode(&options));
+    add_project_parts(
+        &mut app,
+        (!entries.is_empty()).then_some(pages),
+        interface,
+        map_things,
+        effects,
+        plugins,
+    );
+    Ok(app)
+}
+
+/// The view's resources, plugins and messages, added in this order: the
+/// clear colour, the time strategy (`--still`), the game, the model view,
+/// the 3D view, the model library, then the hovers, the drawing plugins,
+/// the interface and the sound's queue and state.
+fn add_view(
+    app: &mut App,
+    options: &Options,
+    viewer: Viewer,
+    model_view: crate::tools::model::ModelView,
+    library: crate::render::models3d::ModelLibrary,
+    fixed_eye: Option<([f32; 3], [f32; 3])>,
+    clear_color: [f32; 3],
+) {
     app.insert_resource(ClearColor(Color::srgb(
         clear_color[0],
         clear_color[1],
@@ -736,321 +365,187 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
     .add_message::<crate::extend::MusicSlot>()
     .add_message::<crate::ui::game::StatsMenuOpened>()
     .init_resource::<crate::audio::SoundQueue>()
-    .init_resource::<crate::audio::AudioState>()
-    .insert_resource({
-        let mut menu = crate::menus::menu::MenuState::start(
-            options.menu,
-            options.menu_screen.as_deref(),
-            options.free_game.as_deref(),
-            options.mission.as_deref(),
-            &maps,
-            options.start_resources,
-        );
-        // UI-MENU-0.1: the game opens with the intro (the logo films
-        // are left out); `--menu` goes straight to the main menu.
-        if options.intro
-            && menu.screen == crate::menus::menu::Screen::Main
-            && menu.pending.is_empty()
-        {
-            menu.screen = crate::menus::menu::opening_screen(skip_launch_films);
-        }
-        menu.entries = entries.clone();
-        menu.captions = captions;
-        // `--mute`: nobody hears this run; the sounds run as ever.
-        if options.mute {
-            menu.settings.volumes = [0.0; 4];
-        }
-        menu
-    })
-    .init_resource::<crate::films::video::Films>()
-    // SET-5.2: the window follows the Graphics page (the game without a
-    // fixed `--size` only).
-    .add_systems(
-        Update,
-        (crate::menus::display::watch, crate::menus::display::apply).chain(),
-    )
-    .init_resource::<crate::menus::campaign::MissionUi>()
-    .insert_non_send(crate::menus::campaign::MissionScriptRes::default())
-    .insert_state(start_mode)
-    .insert_resource(crate::render::view3d::DayClock {
-        start: options.hour.unwrap_or(crate::render::world3d::START_HOUR),
-        ..Default::default()
-    })
-    .add_systems(
-        Startup,
-        (
-            setup,
-            crate::tools::model::setup_model_view,
-            crate::render::view3d::setup_3d,
-            crate::render::view3d::setup_mirror,
-            crate::render::ship_view::setup,
-            crate::render::portrait::setup,
-        ),
-    )
-    .add_systems(
-        Update,
-        (
-            cycle_maps,
-            load_map,
-            crate::render::view3d::build_scene,
-            camera_controls,
-            crate::render::view3d::camera_input,
-            (
-                crate::render::view3d::advance_day,
-                crate::render::view3d::place_camera,
-                crate::render::view3d::place_mirror,
-                crate::render::ship_view::aim,
-                crate::render::portrait::aim,
-            )
-                .chain(),
-            hover_2d,
-            crate::render::view3d::hover_3d,
-            (
-                crate::render::view3d::pick_map,
-                crate::render::view3d::pick_ship,
-            )
-                .chain(),
-            (
-                crate::ui::load_assets,
-                crate::render::ship_view::make_material,
-                crate::films::video::play_films,
-                crate::ui::update_minimap,
-                crate::ui::update_preview,
-                crate::ui::render::interact,
-                crate::ui::game_keys,
-                crate::ui::apply_actions,
-                crate::ui::message_sounds,
-                crate::ui::menu_hover,
-                crate::ui::map_click,
-                crate::ui::type_text,
-                // UI-GAME-1.10c: a dialog opened in this frame is built, the
-                // pointer moved onto its first button and its widgets made
-                // in this frame, so it takes clicks from the next one.
-                crate::ui::statistics_pages,
-                crate::ui::game_frame,
-                crate::ui::smart_cursor,
-                crate::ui::render::sync_panels,
-                crate::audio::world_events,
-                crate::audio::play,
-            )
-                .chain(),
-            edit_world,
-            (advance_world, crate::game::save::autosave).chain(),
-            crate::render::view3d::update_scene,
-            crate::render::view3d::sync_objects,
-            (
-                // The project trees' near or far versions.
-                crate::render::view3d::tree_versions,
-                crate::render::view3d::sync_movers,
-                // GFX-VIEW-5.4: which settlers this frame draws.
-                crate::render::view3d::seen_marks,
-                crate::render::view3d::animate_buildings,
-                crate::render::view3d::sync_wares,
-                crate::animation::animate3d::animate,
-                // The frame's palette writes in one buffer.
-                crate::render::models3d::flush_palettes,
-            )
-                .chain(),
-            draw_world,
-            draw_moving,
-            draw_deposits,
-            (
-                crate::render::view3d::draw_marks,
-                crate::render::view3d::status_icons,
-                crate::render::view3d::collapse_dust,
-                crate::render::view3d::clip_particles,
-                crate::render::view3d::building_effects,
-                crate::render::view3d::cursor_sprites,
-                crate::menus::campaign::pointer_sprite,
-            ),
-            hover_info,
+    .init_resource::<crate::audio::AudioState>();
+}
+
+/// The game's remaining resources and its systems: the films, the window
+/// following the Graphics page, the mission, the start mode and the day's
+/// clock, then the systems in their order and `--bench`'s marks.
+fn add_game(app: &mut App, options: &Options, start_mode: ViewMode) {
+    app.init_resource::<crate::films::video::Films>()
+        // SET-5.2: the window follows the Graphics page (the game without a
+        // fixed `--size` only).
+        .add_systems(
+            Update,
+            (crate::menus::display::watch, crate::menus::display::apply).chain(),
         )
-            .chain()
-            .run_if(in_state(ViewMode::Map)),
-    )
-    .add_systems(
-        Update,
-        (
-            crate::tools::model::cycle_models,
-            crate::tools::model::load_model,
-            crate::tools::model::orbit_camera,
-            crate::tools::model::game_camera,
-            crate::tools::model::model_info,
-            crate::tools::model::count_frames,
-            crate::tools::model::model_shots,
-        )
-            .chain()
-            .run_if(in_state(ViewMode::Model)),
-    )
-    .add_systems(
-        Update,
-        (
-            crate::tools::model::toggle_view,
-            toggle_3d,
-            crate::tools::model::switch_cameras,
-            speed_hud,
-            screenshot_key,
-            automatic_shot,
-            quit_on_escape,
-        )
-            .chain(),
-    );
+        .init_resource::<crate::menus::campaign::MissionUi>()
+        .insert_non_send(crate::menus::campaign::MissionScriptRes::default())
+        .insert_state(start_mode)
+        .insert_resource(crate::render::view3d::DayClock {
+            start: options.hour.unwrap_or(crate::render::world3d::START_HOUR),
+            ..Default::default()
+        });
+    systems::add_startup(app);
+    systems::add_map(app);
+    systems::add_model(app);
+    systems::add_always(app);
     // `--bench`: the frame-time benchmark's marks between the parts of the
     // map's update.
-    if let Some(frames) = options.bench {
-        use crate::tools::bench::{bench_frame, bench_pan, bench_post, mark, Bench};
-        // `--bench-invariants`: the soak's checks in the real program.
-        if options.bench_invariants {
-            app.init_resource::<crate::tools::bench::RunCheck>();
-        }
-        let render_times = crate::tools::bench::RenderTimes::default();
-        if let Some(render_app) = app.get_sub_app_mut(bevy::render::RenderApp) {
-            use crate::tools::bench::render_mark;
-            use bevy::render::{Render, RenderSystems as S};
-            render_app
-                .insert_resource(render_times.clone())
-                .add_systems(
-                    Render,
-                    (
-                        render_mark::<0>.before(S::ExtractCommands),
-                        render_mark::<1>
-                            .after(S::PrepareMeshes)
-                            .before(S::CreateViews),
-                        render_mark::<2>.after(S::PrepareViews).before(S::Queue),
-                        render_mark::<3>.after(S::QueueSweep).before(S::PhaseSort),
-                        render_mark::<4>.after(S::PhaseSort).before(S::Prepare),
-                        render_mark::<5>
-                            .after(S::PrepareBindGroups)
-                            .before(S::Render),
-                        render_mark::<6>.after(S::Render).before(S::Cleanup),
-                    ),
-                );
-            // The long play's render steps (tools/frame_steps.rs): mark N
-            // before step N, prepare's six sets apart, and the render
-            // system's graph, submit and present.
-            use crate::tools::bench::step_mark;
-            use bevy::render::renderer::{RenderGraph, RenderGraphSystems as G};
-            render_app
-                .add_systems(
-                    Render,
-                    (
-                        step_mark::<0>.before(S::ExtractCommands),
-                        step_mark::<1>
-                            .after(S::PrepareMeshes)
-                            .before(S::CreateViews),
-                        step_mark::<2>.after(S::PrepareViews).before(S::Queue),
-                        step_mark::<3>.after(S::PhaseSort).before(S::Prepare),
-                        step_mark::<4>
-                            .in_set(S::Prepare)
-                            .after(S::PrepareResources)
-                            .before(S::PrepareResourcesBatchPhases),
-                        step_mark::<5>
-                            .in_set(S::Prepare)
-                            .after(S::PrepareResourcesBatchPhases)
-                            .before(S::PrepareResourcesWritePhaseBuffers),
-                        step_mark::<6>
-                            .in_set(S::Prepare)
-                            .after(S::PrepareResourcesWritePhaseBuffers)
-                            .before(S::PrepareResourcesCollectPhaseBuffers),
-                        step_mark::<7>
-                            .in_set(S::Prepare)
-                            .after(S::PrepareResourcesCollectPhaseBuffers)
-                            .before(S::PrepareResourcesFlush),
-                        step_mark::<8>
-                            .in_set(S::Prepare)
-                            .after(S::PrepareResourcesFlush)
-                            .before(S::PrepareBindGroups),
-                        step_mark::<9>.after(S::PrepareBindGroups).before(S::Render),
-                        step_mark::<13>.after(S::Render).before(S::Cleanup),
-                        step_mark::<14>.after(S::PostCleanup),
-                    ),
-                )
-                .add_systems(
-                    RenderGraph,
-                    (
-                        step_mark::<10>.before(G::Begin),
-                        step_mark::<11>.after(G::Render).before(G::Submit),
-                        step_mark::<12>.after(G::Submit).before(G::Finish),
-                    ),
-                );
-        }
-        app.insert_resource(render_times)
-            .add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin)
-            .init_resource::<crate::audio::SoundStats>()
-            .insert_resource(Bench::new(
-                frames,
-                options.bench_report.clone(),
-                options.bench_pan,
-                options.bench_drag,
-                options.bench_seconds,
-                options.bench_log.clone(),
-            ))
-            .init_resource::<crate::tools::bench::FrameSpans>()
-            .add_systems(First, (bench_frame, bench_pan).chain())
-            .add_systems(Last, bench_post)
-            .add_systems(
-                Update,
-                (
-                    mark::<0>.before(cycle_maps),
-                    mark::<1>
-                        .after(crate::render::view3d::pick_map)
-                        .before(crate::ui::load_assets),
-                    mark::<2>.after(crate::audio::play).before(edit_world),
-                    mark::<3>
-                        .after(advance_world)
-                        .before(crate::render::view3d::update_scene),
-                    mark::<4>
-                        .after(crate::render::view3d::sync_objects)
-                        .before(crate::render::view3d::sync_movers),
-                    mark::<5>
-                        .after(crate::animation::animate3d::animate)
-                        .before(draw_world),
-                    mark::<6>.after(hover_info),
-                ),
-            )
-            .init_resource::<crate::tools::bench::StepClock>()
-            .add_systems(Update, {
-                use crate::render::view3d as v;
-                use crate::tools::bench::step_span as s;
-                use crate::ui;
-                (
-                    (
-                        s::<0>.after(v::pick_map).before(ui::load_assets),
-                        s::<1>
-                            .after(crate::films::video::play_films)
-                            .before(ui::update_minimap),
-                        s::<2>
-                            .after(ui::update_preview)
-                            .before(ui::render::interact),
-                        s::<3>.after(ui::type_text).before(ui::statistics_pages),
-                        s::<4>
-                            .after(ui::render::sync_panels)
-                            .before(crate::audio::world_events),
-                        s::<5>
-                            .after(crate::audio::world_events)
-                            .before(crate::audio::play),
-                        s::<6>.after(crate::audio::play).before(edit_world),
-                    ),
-                    (
-                        s::<7>.after(advance_world).before(v::update_scene),
-                        s::<8>.after(v::update_scene).before(v::sync_objects),
-                        s::<9>.after(v::sync_objects).before(v::tree_versions),
-                        s::<10>.after(v::sync_movers).before(v::seen_marks),
-                        s::<11>.after(v::seen_marks).before(v::animate_buildings),
-                        s::<12>.after(v::animate_buildings).before(v::sync_wares),
-                        s::<13>
-                            .after(v::sync_wares)
-                            .before(crate::animation::animate3d::animate),
-                        s::<14>
-                            .after(crate::animation::animate3d::animate)
-                            .before(crate::render::models3d::flush_palettes),
-                        s::<15>
-                            .after(crate::render::models3d::flush_palettes)
-                            .before(draw_world),
-                    ),
-                )
-            });
+    if let Some(frames) = options.bench.frames {
+        let bench = crate::tools::bench::Bench::new(
+            frames,
+            options.bench.report.clone(),
+            options.bench.pan,
+            options.bench.drag,
+            options.bench.seconds,
+            options.bench.log.clone(),
+        );
+        systems::add_bench(app, bench, options.bench.invariants);
     }
+}
+
+/// The maps to page through, the project's map folders set for the menus,
+/// and the one to show first.
+fn start_maps(
+    options: &Options,
+    game_dir: Option<&GameDir>,
+) -> Result<(Vec<PathBuf>, usize), ExitCode> {
+    let mut maps = game_dir.map(all_maps).unwrap_or_default();
+    crate::menus::menu::set_project_maps(game_dir.map(project_map_folders).unwrap_or_default());
+    let current = first_map(&mut maps, options.map.clone(), options.map_name.clone())?;
+    Ok((maps, current))
+}
+
+/// The model view when a model is named (`--model`, `--model-shots`), else
+/// the map.
+fn start_mode(options: &Options) -> ViewMode {
+    if options.model.is_some() || options.model_shots.is_some() {
+        ViewMode::Model
+    } else {
+        ViewMode::Map
+    }
+}
+
+/// The harness's tools, Bevy's plugins, the stand-ins' report, the fixed
+/// window size and the sound's output, added first.
+fn add_base(app: &mut App, game: bool, options: &Options, play: Option<crate::tools::play::Play>) {
+    add_harness_tools(app, options, play);
+    app.add_plugins(default_plugins(game, options));
+    app.add_plugins(crate::render::instances::CpuInstancesPlugin);
+    // The stand-ins' list after a start and a map's load, and at the exit.
+    app.add_systems(Update, crate::standin::report)
+        .add_systems(Last, crate::standin::report_at_exit);
+    if !game || options.size.is_some() {
+        app.insert_resource(crate::menus::display::FixedSize);
+    }
+    // SND-8.3: the positioned sounds' own source, with their pan.
+    crate::audio::output::register(app);
+}
+
+/// Set where saves go (`--save-dir`, the project's folder) and give the
+/// mark of this program's saves, which a save must have to load.
+fn save_folders_and_mark(
+    options: &Options,
+    project_saves: Option<PathBuf>,
+    project_name: Option<&str>,
+    rules_overlays: &[s2_rules::Overlay],
+    game_dir: Option<&GameDir>,
+) -> s2_ai::save::SaveMark {
+    if let Some(dir) = &options.save_dir {
+        crate::menus::menu::set_save_folder(dir.clone());
+    }
+    if let Some(dir) = project_saves {
+        crate::menus::menu::set_project_save_folder(dir);
+    }
+    let save_mark = s2_ai::save::SaveMark::of(project_name, rules_overlays);
+    match game_dir {
+        Some(dir) => save_mark.with_scripts(dir),
+        None => save_mark,
+    }
+}
+
+/// The 3D models' library, with the model view's textures and the sounds
+/// of the models' clips.
+fn model_library(
+    game_dir: Option<&GameDir>,
+    model_view: &crate::tools::model::ModelView,
+) -> crate::render::models3d::ModelLibrary {
+    let mut library = crate::render::models3d::ModelLibrary::new(
+        game_dir.map(|d| d.root()),
+        model_view.textures.clone(),
+    );
+    library.texture_copies = model_view.texture_copies.clone();
+    library.index_clip_sounds();
+    library
+}
+
+/// `--play`: the play harness's script, if one is named. The harness never
+/// writes the player's settings or profile file: with a folder of its own
+/// (`--profile-dir`) it writes there, else nothing.
+fn play_harness(options: &Options) -> Option<crate::tools::play::Play> {
+    if options.play.is_some() && options.profile_dir.is_none() {
+        crate::menus::settings::hold_files();
+    }
+    options
+        .play
+        .as_deref()
+        .and_then(crate::tools::play::script)
+        .map(|steps| {
+            // The display is kept on for the run and woken first, before
+            // the window opens (tools/play/display.rs).
+            let display = crate::tools::play::display::hold();
+            crate::tools::play::Play::new(
+                steps,
+                options.play_report.clone(),
+                options.screenshot_dir.clone(),
+            )
+            .with_note(display.note())
+        })
+}
+
+/// The menus' first state: the screen the options name, the intro first in
+/// the game, the project's menu entries and captions, and `--mute`.
+fn start_menu(
+    options: &Options,
+    maps: &[PathBuf],
+    skip_launch_films: bool,
+    entries: Vec<String>,
+    captions: crate::extend::Captions,
+) -> crate::menus::menu::MenuState {
+    let mut menu = crate::menus::menu::MenuState::start(
+        options.menu,
+        options.menu_screen.as_deref(),
+        options.free_game.as_deref(),
+        options.mission.as_deref(),
+        maps,
+        options.start_resources,
+    );
+    // UI-MENU-0.1: the game opens with the intro (the logo films
+    // are left out); `--menu` goes straight to the main menu.
+    if options.intro && menu.screen == crate::menus::menu::Screen::Main && menu.pending.is_empty() {
+        menu.screen = crate::menus::menu::opening_screen(skip_launch_films);
+    }
+    menu.entries = entries;
+    menu.captions = captions;
+    // `--mute`: nobody hears this run; the sounds run as ever.
+    if options.mute {
+        menu.settings.volumes = [0.0; 4];
+    }
+    menu
+}
+
+/// What a project adds to the app: the settings it reads, its menu pages,
+/// the interface parts it draws, the things on the map, its particle
+/// effects, its drawing systems and its own plugins (`docs/extending.md`).
+fn add_project_parts(
+    app: &mut App,
+    pages: Option<crate::extend::menu::Pages>,
+    interface: Vec<crate::extend::InterfacePart>,
+    map_things: bool,
+    effects: Vec<crate::extend::EffectRule>,
+    plugins: Vec<crate::extend::AppHook>,
+) {
     // The settings a project reads (`docs/extending.md`), kept as the
     // menu's.
     let settings = app
@@ -1065,7 +560,7 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
         );
     // A project's menu pages (`docs/extending.md`): their callbacks and
     // rows after the frame's menu actions.
-    if !entries.is_empty() {
+    if let Some(pages) = pages {
         app.insert_resource(pages).add_systems(
             Update,
             crate::extend::menu::run_page
@@ -1073,29 +568,360 @@ pub fn run_with(game: bool, extensions: crate::extend::Extensions) -> std::proce
                 .run_if(in_state(ViewMode::Map)),
         );
     }
+    // The interface's points, and the parts a project draws itself.
+    crate::extend::interface::add(app, interface);
     // The things on the map for a project, while it asks for them.
-    crate::extend::things::add(&mut app, map_things);
+    crate::extend::things::add(app, map_things);
     // A project's particle effects at settlers at work.
-    crate::render::view3d::add_effects(&mut app, effects);
+    crate::render::view3d::add_effects(app, effects);
     // Where a project's drawing systems go, and its shaders' values.
-    crate::extend::drawing::add(&mut app);
+    crate::extend::drawing::add(app);
     // A project's own systems and plugins (`docs/extending.md`).
     for plugin in plugins {
-        plugin(&mut app);
+        plugin(app);
     }
-    // Its window opening moves Windows' input clock (27 Nov 2026: a play
-    // test's window and the last input a guard read lay within 3 s): the
-    // shared record says so first (tools/own_input.rs).
-    crate::tools::own_input::note(
-        "the viewer's window opens (its opening can move the input clock)",
-        15,
+}
+
+/// The harness's tools of the command line: the play script (`--play`), the
+/// pointer forgotten (`--still`) and the colour probe (`--colour-probe`).
+fn add_harness_tools(app: &mut App, options: &Options, play: Option<crate::tools::play::Play>) {
+    if let Some(play) = play {
+        app.insert_resource(play).add_systems(
+            First,
+            crate::tools::play::drive.run_if(in_state(ViewMode::Map)),
+        );
+    }
+    // `--still`: the window passes the pointer through (`default_plugins`),
+    // but the pointer's last place over it still came in; the interface
+    // forgets it every frame, so no hover or tooltip depends on where the
+    // desktop's pointer happens to be (the golden pictures' building windows
+    // did).
+    if options.still {
+        app.add_systems(First, crate::tools::shots::forget_pointer);
+    }
+    if let Some(report) = options.colour_probe.clone() {
+        app.insert_resource(crate::tools::colour_probe::ColourProbe::new(report))
+            .add_systems(
+                Update,
+                crate::tools::colour_probe::drive.run_if(in_state(ViewMode::Map)),
+            );
+    }
+}
+
+/// Bevy's plugins with the window, the renderer and the log set for this
+/// program and its options.
+fn default_plugins(game: bool, options: &Options) -> bevy::app::PluginGroupBuilder {
+    DefaultPlugins
+        // The game's log file gets the console's messages too.
+        .set(log_plugin())
+        .set(WindowPlugin {
+            primary_window: Some(Window {
+                title: if game {
+                    crate::extend::window_title()
+                } else {
+                    "s2-viewer"
+                }
+                .into(),
+                resolution: options.size.unwrap_or_else(|| window_size(game)).into(),
+                mode: window_mode(game, options.size.is_some()),
+                // `--bench`: frames as fast as they come, not held to
+                // the screen's refresh, so the times are the work's
+                // (`--bench-vsync`: held, as a player sees the game).
+                present_mode: if options.bench.frames.is_some() && !options.bench.vsync {
+                    bevy::window::PresentMode::AutoNoVsync
+                } else {
+                    bevy::window::PresentMode::default()
+                },
+                ..default()
+            }),
+            // `--still`: the pointer passes through the window, so
+            // no hover marker or highlight depends on where the
+            // desktop's pointer happens to be.
+            primary_cursor_options: Some(bevy::window::CursorOptions {
+                hit_test: !options.still,
+                ..default()
+            }),
+            ..default()
+        })
+        // `--compare`: every pipeline ready in the frame that first
+        // needs it, so the shot one frame after the scene is built
+        // shows all of it.
+        .set(bevy::render::RenderPlugin {
+            synchronous_pipeline_compilation: options.compare,
+            ..default()
+        })
+        // The instance data built on the CPU (`render::instances`).
+        .set(crate::render::instances::pbr_plugin())
+}
+
+/// The command line read, with what a game's start adds to it; `Err` is the
+/// exit code when the program ends here (`--version`, `--write-test-set`,
+/// `--probe-window`, a wrong option).
+fn start_options(
+    game: bool,
+    project_content: &Option<PathBuf>,
+    has_project_name: bool,
+    program: Option<&Path>,
+) -> Result<Options, ExitCode> {
+    match parse_args(game) {
+        Ok(mut options) => {
+            if options.version {
+                version::use_parent_console();
+                println!("{}", version::line(crate::extend::window_title()));
+                return Err(ExitCode::SUCCESS);
+            }
+            // `--write-test-set`: the test set of our own, nothing else.
+            if let Some(dir) = options.write_test_set.clone() {
+                version::use_parent_console();
+                return Err(match crate::content::write_test_set(&dir) {
+                    Ok(()) => {
+                        println!("test set written to {}", dir.display());
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("{}: {e}", dir.display());
+                        ExitCode::FAILURE
+                    }
+                });
+            }
+            // `--probe-window`: the probe beside a timed run, nothing else.
+            if let Some(log) = options.probe_window.clone() {
+                return Err(crate::tools::probe_window::run(
+                    log,
+                    options.bench.seconds,
+                    options.probe_at,
+                ));
+            }
+            // The investigation build's span log (tools/span_log.rs).
+            #[cfg(feature = "frame-trace")]
+            if let Some(log) = &options.bench.log {
+                crate::tools::span_log::open(log);
+            }
+            // `--profile-dir` before anything reads the settings: the first
+            // run's look for the game folder (and the folder question's
+            // answer) uses that folder's settings, not the player's.
+            if let Some(dir) = &options.profile_dir {
+                crate::menus::settings::keep_files_in(dir.clone());
+            }
+            if game {
+                // The game's log, beside its settings, starts with the
+                // version line (as the console's output does).
+                let line = version::line(crate::extend::window_title());
+                eprintln!("{line}");
+                let log = crate::menus::settings::path().and_then(|p| version::log_path(&p));
+                if let Some(path) = log {
+                    if let Err(e) = version::start_log(&path, &line) {
+                        eprintln!("no log file {}: {e}", path.display());
+                    }
+                }
+                if options.map.is_none() && options.map_name.is_none() && options.save.is_none() {
+                    options.intro = !options.menu && options.menu_screen.is_none();
+                    options.menu = true;
+                }
+                // A content set of the project's own: no picker; an install
+                // is used only when one is named or kept in the settings.
+                if options.game_dir.is_none() {
+                    options.game_dir = if content_set(
+                        project_content,
+                        &options.content,
+                        has_project_name,
+                        program,
+                    )
+                    .is_some()
+                    {
+                        saved_game_dir()
+                    } else {
+                        find_game_dir()
+                    };
+                }
+            }
+            Ok(options)
+        }
+        Err(message) => {
+            if !message.is_empty() {
+                eprintln!("{message}");
+            }
+            eprintln!("{USAGE}");
+            Err(ExitCode::from(2))
+        }
+    }
+}
+
+/// A camera's eye and the direction it looks in.
+type Eye = ([f32; 3], [f32; 3]);
+
+/// `--camera`: the look comparison's camera (TRACE-8).
+fn camera_eye(options: &Options) -> Result<Option<Eye>, ExitCode> {
+    match &options.camera {
+        None => Ok(None),
+        Some(path) => {
+            let read = std::fs::read_to_string(path)
+                .map_err(|e| e.to_string())
+                .and_then(|text| crate::tools::camera_file::CameraFile::parse(&text));
+            match read {
+                Ok(c) => Ok(c.eye.zip(c.dir)),
+                Err(e) => {
+                    eprintln!("--camera {}: {e}", path.display());
+                    Err(ExitCode::from(2))
+                }
+            }
+        }
+    }
+}
+
+/// The game folder: the install, the content set over it and the asset
+/// folders over both; the rules overlays of `--rules-overlay` read.
+fn open_game_dir(
+    options: &Options,
+    project_content: &Option<PathBuf>,
+    has_project_name: bool,
+    program: Option<&Path>,
+    asset_folders: &mut Vec<PathBuf>,
+    rules_overlays: &mut Vec<s2_rules::Overlay>,
+) -> Result<Option<GameDir>, ExitCode> {
+    let install = options
+        .game_dir
+        .as_ref()
+        .and_then(|dir| match GameDir::new(dir) {
+            Ok(dir) => Some(dir),
+            Err(e) => {
+                eprintln!("{e}");
+                None
+            }
+        });
+    let content = content_set(project_content, &options.content, has_project_name, program);
+    if let Some(set) = &content {
+        eprintln!(
+            "content set {}{}",
+            set.display(),
+            if install.is_some() {
+                ", over the install"
+            } else {
+                ", no install"
+            }
+        );
+    }
+    let game_dir = GameDir::of(install, content.as_deref());
+    keep_game_dir(game_dir.as_ref().map(GameDir::root));
+    // Models, animations, sounds and textures read ahead off the main
+    // thread (`files`), so a game's first reads do not wait for the disk.
+    if let Some(dir) = game_dir.as_ref() {
+        crate::files::start(dir.root());
+    }
+    asset_folders.extend(options.asset_folders.iter().cloned());
+    // The content set over an install is the first of the asset folders
+    // (every file lookup goes through them, `extend::find`).
+    let first_overlays = game_dir.as_ref().map_or(0, |dir| dir.overlays().len());
+    if let Some(dir) = &game_dir {
+        asset_folders.splice(0..0, dir.overlays().iter().cloned());
+    }
+    for file in &options.rules_overlays {
+        match std::fs::read(file) {
+            Ok(code) => rules_overlays.push(s2_rules::Overlay {
+                name: file.display().to_string(),
+                code,
+            }),
+            Err(e) => {
+                eprintln!("{}: {e}", file.display());
+                return Err(ExitCode::FAILURE);
+            }
+        }
+    }
+    Ok(game_dir.map(|dir| {
+        asset_folders
+            .iter()
+            .skip(first_overlays)
+            .fold(dir, |dir, folder| dir.with_overlay(folder))
+    }))
+}
+
+/// The project's model replacements with those of `--replace-model`.
+fn replacement_models(
+    mut models: Vec<crate::extend::ModelReplacement>,
+    options: &Options,
+    game_dir: Option<&GameDir>,
+    asset_folders: &[PathBuf],
+) -> Result<crate::extend::Replacements, ExitCode> {
+    // `--replace-model` adds to the project's (a later one of a target wins).
+    // A file that cannot be drawn stops the start with its name, not a hole
+    // in the map.
+    models.extend(options.models.iter().cloned());
+    let models = crate::extend::Replacements::new(models).and_then(|models| {
+        if let Some(dir) = game_dir {
+            models.unusable(asset_folders, dir.root())?;
+        }
+        Ok(models)
+    });
+    models.map_err(|e| {
+        eprintln!("{e}");
+        ExitCode::FAILURE
+    })
+}
+
+/// The index of the map shown first: `--map`'s file (added to the list when
+/// it is not in it), `--map-name`'s, or the first.
+fn first_map(
+    maps: &mut Vec<PathBuf>,
+    map: Option<PathBuf>,
+    named: Option<String>,
+) -> Result<usize, ExitCode> {
+    let current = if let Some(file) = map {
+        // Show the given file; keep it in the list so N / P still cycle.
+        match maps.iter().position(|path| *path == file) {
+            Some(index) => index,
+            None => {
+                maps.insert(0, file);
+                0
+            }
+        }
+    } else if let Some(name) = named {
+        let wanted = name.trim_end_matches(".s2m");
+        match maps
+            .iter()
+            .position(|path| map_name(path).eq_ignore_ascii_case(wanted))
+        {
+            Some(index) => index,
+            None => {
+                eprintln!("no map named {name} under data/maps of the install");
+                return Err(ExitCode::FAILURE);
+            }
+        }
+    } else {
+        0
+    };
+    if maps.is_empty() {
+        eprintln!("no map to show: give --map <file>, or --game-dir / S2_GAME_DIR\n{USAGE}");
+        return Err(ExitCode::FAILURE);
+    }
+    Ok(current)
+}
+
+/// The model view of `--model` and `--model-shots`.
+fn model_view(
+    options: &Options,
+    game_dir: Option<&GameDir>,
+) -> Result<crate::tools::model::ModelView, ExitCode> {
+    let mut model_view = crate::tools::model::ModelView::new(
+        game_dir.as_ref().map(|d| d.root()),
+        options.model.as_deref(),
     );
-    let exit = app.run();
-    // The play harness ends with an error exit when a step failed.
-    match exit {
-        AppExit::Success => std::process::ExitCode::SUCCESS,
-        AppExit::Error(code) => std::process::ExitCode::from(code.get()),
+    if let Some(dir) = options.model_shots.clone() {
+        if let Some(list) = &options.model_list {
+            match crate::tools::model::read_model_list(list, game_dir.as_ref().map(|d| d.root())) {
+                Ok(files) => model_view.files = files,
+                Err(e) => {
+                    eprintln!("{}: {e}", list.display());
+                    return Err(ExitCode::FAILURE);
+                }
+            }
+            model_view.current = 0;
+        }
+        model_view.shots = Some(crate::tools::model::ModelShots::new(
+            dir,
+            options.zoom.unwrap_or(crate::render::world3d::START_ZOOM),
+        ));
     }
+    Ok(model_view)
 }
 
 pub(crate) fn setup(mut commands: Commands) {

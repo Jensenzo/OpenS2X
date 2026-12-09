@@ -507,7 +507,9 @@ fn door_offsets_of_the_africans() {
 }
 
 // ECO-CAT-3.x / T2 / T3 / T4 / T5 / T8 and the inputs of every building
-// (ECO-CAT-1.3, ECO-PROD-2.1).
+// (ECO-CAT-1.3, ECO-PROD-2.1); the tool of each profession, one tool
+// serving several.
+// spec: ECO-CAT-1.4, ECO-PROF-2.3
 #[test]
 fn inputs_are_the_cost_lists_of_the_products() {
     let Some(rules) = rules() else { return };
@@ -792,4 +794,461 @@ fn distribution_tables_resolve() {
     // with construction.
     assert_eq!(sim.distribution[4].goods.len(), 3);
     assert_eq!(sim.distribution[3].entries[0].0, sim.construction.unwrap());
+}
+
+/// The global names of a cost list, sorted.
+fn cost_names(rules: &RuleSet, list: &[s2_rules::model::Amount]) -> Vec<(String, u32)> {
+    let mut out: Vec<(String, u32)> = list
+        .iter()
+        .map(|a| {
+            let name = rules
+                .names
+                .iter()
+                .find(|(_, &id)| id == a.good)
+                .map(|(n, _)| n.clone())
+                .unwrap();
+            (name, a.count)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn named(list: &[(&str, u32)]) -> Vec<(String, u32)> {
+    let mut out: Vec<(String, u32)> = list.iter().map(|&(n, c)| (n.to_string(), c)).collect();
+    out.sort();
+    out
+}
+
+// ECO-CAT-1.2: the woodcutter's radius is set to 5 and then 6 and keeps 6;
+// the cost setters append, so the catapult costs a plank and two stones.
+// spec: ECO-CAT-1.2, ECO-OUT-1.1
+#[test]
+fn a_second_setter_call_wins_and_costs_append() {
+    let Some(rules) = rules() else { return };
+    assert_eq!(building(&rules, "woodCutter").working_radius, Some(6));
+    let catapult = building(&rules, "catapult");
+    assert_eq!(
+        cost_names(&rules, &catapult.costs),
+        named(&[("plank", 1), ("stone", 2)])
+    );
+}
+
+// ECO-CAT-1.5: what a building type gets for a value its script leaves
+// unset: worker limit 1, no stock limit, radius 4, no second product, not
+// switchable; and every type that leaves out a construction time is
+// still built (only the sign of the time matters).
+// spec: ECO-CAT-1.5, ECO-OUT-1.1
+#[test]
+fn unset_building_values_take_their_defaults() {
+    let Some(rules) = rules() else { return };
+    let sim = rules.sim_rules().unwrap();
+    for b in rules.buildings.iter().filter(|b| b.size.is_some()) {
+        let kind = sim.building_types.iter().find(|t| t.id == b.id).unwrap();
+        let name = format!("{:08X}", b.id);
+        if b.worker_limit.is_none() {
+            assert_eq!(kind.worker_limit, 1, "{name}");
+        }
+        if b.stock_limit.is_none() {
+            assert_eq!(kind.stock_limit, None, "{name}");
+        }
+        if b.working_radius.is_none() {
+            assert_eq!(kind.working_radius, 4, "{name}");
+        }
+        if b.second_goods.is_none() {
+            assert_eq!(kind.second_product, None, "{name}");
+        }
+        if b.switchable_production.is_none() {
+            assert!(!kind.switchable, "{name}");
+        }
+        if b.construction_time.is_none() {
+            assert!(sim.construction_work_ticks(b.id).is_some(), "{name}");
+        }
+    }
+    // The three outdoor workers' buildings (ECO-OUT-1.1).
+    for (g, radius, time) in [
+        ("woodCutter", 6, 55),
+        ("stonePit", 8, 55),
+        ("forester", 6, 55),
+    ] {
+        let kind = sim
+            .building_types
+            .iter()
+            .find(|t| t.id == rules.id_named(g).unwrap())
+            .unwrap();
+        assert_eq!(kind.working_radius, radius, "{g}");
+        assert_eq!(kind.production_ticks, time, "{g}");
+    }
+    assert_eq!(building(&rules, "forester").goods, None);
+}
+
+// ECO-CAT-1.7: every building that makes something makes one per cycle.
+// spec: ECO-CAT-1.7
+#[test]
+fn every_product_amount_is_one() {
+    let Some(rules) = rules() else { return };
+    let mut makers = 0;
+    for b in rules.buildings.iter() {
+        if let Some(goods) = b.goods {
+            assert_eq!(goods.count, 1, "{:08X}", b.id);
+            makers += 1;
+        }
+        if let Some(second) = b.second_goods {
+            assert_eq!(second.count, 1, "{:08X}", b.id);
+        }
+    }
+    assert!(makers > 20, "{makers}");
+}
+
+// ECO-CAT-6.1, MIL-PROM-1.1: the five ranks, their professions in order and
+// their health 3 to 7; the upgrade chain of the military buildings.
+// spec: ECO-CAT-6.1, MIL-PROM-1.1
+#[test]
+fn soldier_ranks_health_and_the_upgrade_chain() {
+    let Some(rules) = rules() else { return };
+    let m = &rules.military;
+    let ids = [0x15E86843, 0xBA0E7F83, 0x466C6C23, 0x906014F3, 0x559DDEA3];
+    for (rank, &id) in ids.iter().enumerate() {
+        assert_eq!(m.soldiers[rank], Some(id), "rank {rank}");
+        assert_eq!(rules.id_named(&format!("good_soldier{rank}")), Some(id));
+    }
+    assert_eq!(m.soldier_max_health, [3, 4, 5, 6, 7].map(Some));
+    let id = |g: &str| rules.id_named(g).unwrap();
+    let mut chain = vec![id("barracks")];
+    while let Some(&(_, to)) = m
+        .building_upgrades
+        .iter()
+        .find(|&&(from, _)| from == *chain.last().unwrap())
+    {
+        chain.push(to);
+    }
+    assert_eq!(
+        chain,
+        [
+            id("barracks"),
+            id("guardHouse"),
+            id("tower"),
+            id("fortress")
+        ]
+    );
+}
+
+// ECO-CAT-6.2: the helper's own cost list names the helper.
+// spec: ECO-CAT-6.2
+#[test]
+fn the_helpers_cost_list_names_the_helper() {
+    let Some(rules) = rules() else { return };
+    let helper = rules.goods.get(good(&rules, "good_helper")).unwrap();
+    assert_eq!(
+        cost_names(&rules, &helper.costs),
+        named(&[("good_helper", 1)])
+    );
+}
+
+// ECO-CAT-7: the production chains, each step as a building's product and
+// the product's cost list.
+// spec: ECO-FOOD-5.5, ECO-PROD-5.3, ECO-CAT-7.2, ECO-CAT-7.3, ECO-CAT-7.4, ECO-CAT-7.5, ECO-CAT-7.6, ECO-CAT-7.7
+#[test]
+fn the_production_chains() {
+    let Some(rules) = rules() else { return };
+    let product = |b: &str| {
+        let goods = building(&rules, b).goods.unwrap_or_else(|| panic!("{b}"));
+        cost_names(
+            &rules,
+            &[s2_rules::model::Amount {
+                good: goods.good,
+                count: goods.count,
+            }],
+        )[0]
+        .0
+        .clone()
+    };
+    let cost = |g: &str| cost_names(&rules, &rules.goods.get(good(&rules, g)).unwrap().costs);
+    // (building, product, the product's inputs)
+    for (b, p, inputs) in [
+        // 7.2 stone
+        ("stonePit", "stone", &[][..]),
+        ("stoneMine", "stone", &[]),
+        // 7.3 grain
+        ("farm", "corn", &[]),
+        ("mill", "flour", &[("corn", 1)]),
+        ("brewery", "beer", &[("corn", 1), ("water", 1)]),
+        ("piggery", "pig", &[("corn", 1), ("water", 1)]),
+        ("slaughterHouse", "flesh", &[("pig", 1)]),
+        ("donkeyBreeding", "donkey", &[("corn", 1), ("water", 1)]),
+        ("bakery", "bread", &[("flour", 1), ("water", 1)]),
+        // 7.4 food
+        ("fisher", "fish", &[]),
+        // 7.5 metal
+        ("smeltery", "iron", &[("coal", 1), ("ironOre", 1)]),
+        ("smithy", "sword", &[("coal", 1), ("iron", 1)]),
+        ("mint", "coin", &[("coal", 1), ("gold", 1)]),
+        // 7.7 ships
+        ("shipYard", "boat", &[("plank", 1)]),
+    ] {
+        assert_eq!(product(b), p, "{b}");
+        assert_eq!(cost(p), named(inputs), "{p}");
+    }
+    // 7.4: the hunter's ham is the slaughterhouse's good, but his own cycle
+    // takes no pig (ECO-FOOD-5.5).
+    assert_eq!(product("hunter"), "flesh");
+    let sim = rules.sim_rules().unwrap();
+    let hunter = rules.id_named("hunter").unwrap();
+    let kind = sim.building_types.iter().find(|t| t.id == hunter).unwrap();
+    assert_eq!(kind.cycle, C::Hunter);
+    assert_eq!(kind.stock_limit, None);
+    // ECO-PROD-5.3: both of the shipyard's slots are the boat.
+    let yard = building(&rules, "shipYard");
+    assert_eq!(
+        yard.second_goods.map(|a| a.good),
+        Some(good(&rules, "boat"))
+    );
+    // 7.5: the smithy's second product, and the metalworks makes one tool.
+    let smithy = building(&rules, "smithy");
+    assert_eq!(
+        smithy.second_goods.map(|a| a.good),
+        Some(good(&rules, "shield"))
+    );
+    assert_eq!(cost("shield"), named(&[("coal", 1), ("iron", 1)]));
+    assert_eq!(cost("tools"), named(&[("iron", 1), ("plank", 1)]));
+    let tools = rules.goods.get(good(&rules, "tools")).unwrap();
+    assert_eq!(tools.good_type, Some(GoodType::Group));
+    // 7.4: fish, ham and bread form the food group, which the three
+    // ore-and-coal mines eat.
+    for f in ["fish", "flesh", "bread"] {
+        assert_eq!(
+            rules.goods.get(good(&rules, f)).unwrap().group,
+            Some(good(&rules, "food")),
+            "{f}"
+        );
+    }
+    for (mine, ore) in [
+        ("ironMine", "ironOre"),
+        ("goldMine", "gold"),
+        ("coalMine", "coal"),
+    ] {
+        assert_eq!(product(mine), ore);
+        // The mine's food is its ore's cost list.
+        assert_eq!(cost(ore), named(&[("food", 1)]), "{ore}");
+    }
+    let id = |g: &str| good(&rules, g);
+    assert_eq!(
+        sim.production.mine_food,
+        [id("fish"), id("bread"), id("flesh")]
+    );
+    // 7.6 military: a private from a helper and sword, shield and beer; each
+    // rank above from the one below and a coin.
+    assert_eq!(
+        cost("good_soldier0"),
+        named(&[("beer", 1), ("good_helper", 1), ("shield", 1), ("sword", 1)])
+    );
+    for rank in 1..5 {
+        let below = format!("good_soldier{}", rank - 1);
+        assert_eq!(
+            cost(&format!("good_soldier{rank}")),
+            named(&[(below.as_str(), 1), ("coin", 1)]),
+            "rank {rank}"
+        );
+    }
+}
+
+// MIL-SOL-2.3: the most soldiers each military building asks for.
+// spec: MIL-SOL-2.3
+#[test]
+fn the_soldier_limits() {
+    let Some(rules) = rules() else { return };
+    let sim = rules.sim_rules().unwrap();
+    for (g, limit) in [
+        ("barracks", 2),
+        ("guardHouse", 3),
+        ("tower", 6),
+        ("fortress", 9),
+    ] {
+        let kind = sim
+            .building_types
+            .iter()
+            .find(|t| t.id == rules.id_named(g).unwrap())
+            .unwrap();
+        assert_eq!(kind.soldier_limit, limit, "{g}");
+    }
+}
+
+// MIL-CON-5.1: the catapult is medium, worked by a helper, radius 12, holds
+// four stones; SHIP-1.4: the harbour is a large warehouse that makes
+// helpers, built from 4 planks and 6 stones.
+// spec: MIL-CON-5.1, SHIP-1.4
+#[test]
+fn the_catapult_and_the_harbour() {
+    let Some(rules) = rules() else { return };
+    let sim = rules.sim_rules().unwrap();
+    let kind = |g: &str| {
+        sim.building_types
+            .iter()
+            .find(|t| t.id == rules.id_named(g).unwrap())
+            .unwrap()
+    };
+    let catapult = kind("catapult");
+    assert_eq!(catapult.size, s2_sim::BuildingSize::Medium);
+    assert_eq!(catapult.worker, rules.id_named("good_helper"));
+    assert_eq!(catapult.working_radius, 12);
+    assert_eq!(catapult.stock_limit, Some(4));
+    assert!(catapult.catapult);
+    let harbour = kind("harbor");
+    // A large building's footprint, placed only where the help says harbour.
+    assert_eq!(harbour.size, s2_sim::BuildingSize::Harbor);
+    assert!(harbour.warehouse && harbour.spawn);
+    let b = building(&rules, "harbor");
+    assert_eq!(cost_names(&rules, &b.frame_costs), named(&[("plank", 4)]));
+    assert_eq!(cost_names(&rules, &b.costs), named(&[("stone", 6)]));
+}
+
+// ECO-OUT-1.2: the three outdoor professions rest 222, so a rest lasts 223
+// ticks.
+// spec: ECO-OUT-1.2
+#[test]
+fn the_outdoor_workers_rest_222() {
+    let Some(rules) = rules() else { return };
+    let sim = rules.sim_rules().unwrap();
+    for job in ["good_woodcutter", "good_stonecutter", "good_forester"] {
+        let id = good(&rules, job);
+        assert_eq!(rules.goods.get(id).unwrap().rest_time, Some(222.0), "{job}");
+        assert_eq!(sim.goods[&id].rest_ticks, 223, "{job}");
+    }
+}
+
+// ECO-OUT-1.4, 1.5: the scripts set no growth or lifetime for trees and
+// stones, so each takes the defaults: start size 0.1 and speed 0.0009 (1001
+// ticks to ripen) and no lifetime; trees keep the random offset, stone piles
+// switch it off and block, trees do not block.
+// spec: ECO-OUT-1.4, ECO-OUT-1.5, TRN-FREE-5.4
+#[test]
+fn trees_and_stones_take_the_deposit_defaults() {
+    let Some(rules) = rules() else { return };
+    let sim = rules.sim_rules().unwrap();
+    let (wood, stone) = (good(&rules, "wood"), good(&rules, "stone"));
+    let (mut trees, mut stones) = (0, 0);
+    for d in rules.deposits.iter() {
+        let is_tree = d.good == Some(wood);
+        if !is_tree && d.good != Some(stone) {
+            continue;
+        }
+        let name = d.name.clone().unwrap_or_default();
+        assert_eq!(d.growing_start_size, None, "{name}");
+        assert_eq!(d.growing_speed, None, "{name}");
+        assert_eq!(d.life_time, None, "{name}");
+        let kind = sim.deposit_kinds.iter().find(|k| k.id == d.id).unwrap();
+        assert_eq!(kind.grow_ticks, 1001, "{name}");
+        assert_eq!(kind.life_time, None, "{name}");
+        // The offset is the default for trees; stone piles switch it off
+        // (TRN-FREE-5.4).
+        assert_eq!(kind.random_offset, is_tree, "{name}");
+        assert_eq!(kind.blocking, !is_tree, "{name}");
+        if is_tree {
+            trees += 1;
+        } else {
+            stones += 1;
+        }
+    }
+    assert!(trees > 0 && stones > 0);
+}
+
+// ECO-FOOD-1.1, ECO-WORK-1.1, 1.2: which cycle a building's worker runs once
+// inside. The four mines run the workshop cycle with a mine's own checks
+// (ECO-PROD-3.1, 3.3); the lookout tower and the catapult have cycles of
+// their own, outside these.
+// spec: ECO-FOOD-1.1, ECO-WORK-1.1, ECO-WORK-1.2
+#[test]
+fn each_building_runs_its_workers_cycle() {
+    let Some(rules) = rules() else { return };
+    let sim = rules.sim_rules().unwrap();
+    let cycle = |g: &str| {
+        let id = rules.id_named(g).unwrap();
+        sim.building_types
+            .iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .cycle
+    };
+    for g in ["woodCutter", "stonePit"] {
+        assert_eq!(cycle(g), C::Gatherer, "{g}");
+    }
+    assert_eq!(cycle("forester"), C::Forester);
+    assert_eq!(cycle("farm"), C::Farm);
+    assert_eq!(cycle("fisher"), C::Fisher);
+    assert_eq!(cycle("hunter"), C::Hunter);
+    assert_eq!(cycle("donkeyBreeding"), C::DonkeyFarm);
+    assert_eq!(cycle("shipYard"), C::Shipyard);
+    for g in ["watchTower", "catapult"] {
+        assert_eq!(cycle(g), C::None, "{g}");
+    }
+    for g in ["ironMine", "goldMine", "coalMine", "stoneMine"] {
+        assert_eq!(cycle(g), C::Mine, "{g}");
+    }
+    for g in [
+        "sawMill",
+        "mill",
+        "bakery",
+        "brewery",
+        "slaughterHouse",
+        "piggery",
+        "spring",
+        "smeltery",
+        "smithy",
+        "locksmithery",
+        "mint",
+    ] {
+        assert_eq!(cycle(g), C::Workshop, "{g}");
+    }
+}
+
+// AI-CON-1.5: the goods gathered from deposits are wood, stone and corn; the
+// goods of fields stone, fish, coal, iron ore and gold.
+// spec: AI-CON-1.5
+#[test]
+fn the_deposit_and_field_goods() {
+    let Some(rules) = rules() else { return };
+    let mut deposits = Vec::new();
+    let mut fields = Vec::new();
+    for g in rules.goods.iter() {
+        let name = cost_names(
+            &rules,
+            &[s2_rules::model::Amount {
+                good: g.id,
+                count: 1,
+            }],
+        )[0]
+        .0
+        .clone();
+        if g.deposits_enabled.is_some_and(|v| v != 0) {
+            deposits.push(name.clone());
+        }
+        if g.fields_enabled.is_some_and(|v| v != 0) {
+            fields.push(name);
+        }
+    }
+    deposits.sort();
+    fields.sort();
+    assert_eq!(deposits, ["corn", "stone", "wood"]);
+    assert_eq!(fields, ["coal", "fish", "gold", "ironOre", "stone"]);
+}
+
+// ECO-TIME-3.2, 3.3, 3.4: the scripts' times are ticks and may be
+// fractional (pick-up and drop 3.3, a duel round 16.7); speeds are per tick
+// (a settler 0.045 of a step, 22.2 ticks a field); the grain field grows
+// 0.00075 a tick, 1333 ticks from 0 to 1.
+// spec: ECO-TIME-3.2, ECO-TIME-3.3, ECO-TIME-3.4
+#[test]
+fn script_times_are_ticks_and_speeds_per_tick() {
+    let Some(rules) = rules() else { return };
+    let s = &rules.settings;
+    assert_eq!(s.game_speed.unwrap_or(0.1), 0.1);
+    assert_eq!((s.pickup_time, s.drop_time), (Some(3.3), Some(3.3)));
+    assert_eq!(rules.military.fighting_time, Some(16.7));
+    assert_eq!(s.settler_speed, Some(0.045));
+    let grain = rules
+        .deposits
+        .iter()
+        .find(|d| d.good == Some(good(&rules, "corn")))
+        .expect("the grain field");
+    assert_eq!(grain.growing_speed, Some(0.00075));
 }

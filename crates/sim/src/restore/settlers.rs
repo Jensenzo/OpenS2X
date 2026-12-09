@@ -4,12 +4,26 @@
 
 use std::collections::BTreeMap;
 
-use super::{Restore, RestoreReport, RestoredFineWalk, RestoredRequester, RestoredStep};
+use super::{
+    Restore, RestoreReport, RestoredFineWalk, RestoredRequester, RestoredSoldier, RestoredStep,
+};
 use crate::grid::Point;
 use crate::movement::Walker;
 use crate::{PlayerId, World};
 
 /// A named worker on his way to his building (FMT-SAV-3.5a b).
+/// FMT-SAV-3.5a (b2): a listed soldier saved on his way in, made in his place on
+/// the list; his walk is found once the roads are there.
+pub(super) struct SoldierOnWay {
+    pub player: PlayerId,
+    pub building: Point,
+    pub settler: usize,
+    pub healing: u32,
+    /// Where he stands, and the goal of his step in progress.
+    pub field: Point,
+    pub next: Option<Point>,
+}
+
 pub(super) struct OnWay {
     pub player: PlayerId,
     pub profession: u32,
@@ -266,6 +280,103 @@ impl World {
         next: Option<Point>,
     ) -> Option<usize> {
         let target = self.target_of(at)?;
+        let door = Some(self.door_field(at)).filter(|&d| d != at);
+        let walker = self.walker_on_way(player, at, (field, next), door)?;
+        let index = self.terrain.index(at);
+        self.buildings[index].as_mut()?.workers += 1;
+        // SIM-START-4.2: a settler made.
+        let number = self.new_number();
+        Some(self.add_settler(crate::Settler {
+            number,
+            player,
+            profession,
+            list: crate::SettlerList::Workers,
+            walker,
+            job: crate::SettlerJob::ToBuilding { target },
+            timer: 0,
+            carrying: None,
+        }))
+    }
+
+    /// FMT-SAV-3.5a (b2): a soldier the military building on `at` lists, saved
+    /// on his way in (state 4), is made in his place on its list, on his way to
+    /// it: he is not present until he has stepped in (MIL-ATK-1.3). His walk
+    /// follows once the roads are there ([`Self::restore_soldiers_on_way`]).
+    pub(crate) fn place_soldier_on_way(
+        &mut self,
+        player: PlayerId,
+        soldier: RestoredSoldier,
+        at: Point,
+        field: Point,
+    ) -> Option<usize> {
+        let profession = soldier.profession;
+        let rank = self.soldier_rank(profession)?;
+        let target = self.target_of(at)?;
+        if !self.military.contains_key(&at) {
+            return None;
+        }
+        let health = soldier
+            .health
+            .clamp(1, self.soldier_max_health(rank).max(1));
+        // SIM-START-4.2: a settler made.
+        let number = self.new_number();
+        let id = self.add_settler(crate::Settler {
+            number,
+            player,
+            profession,
+            list: crate::SettlerList::Soldiers,
+            walker: Walker::new(field),
+            job: crate::SettlerJob::ToMilitary {
+                target,
+                health,
+                returning: false,
+            },
+            timer: 0,
+            carrying: None,
+        });
+        if let Some(m) = self.military.get_mut(&at) {
+            m.soldiers.push(id);
+        }
+        Some(id)
+    }
+
+    /// The listed soldiers on their way in walk on from their step over the
+    /// roads to their building's flag and in. One with no road walk from his
+    /// field is seated inside, in his place on the list (FMT-SAV-3.5a b2).
+    pub(super) fn restore_soldiers_on_way(&mut self, on_way: Vec<SoldierOnWay>) {
+        for w in on_way {
+            let walker = self.walker_on_way(w.player, w.building, (w.field, w.next), None);
+            let target = self.target_of(w.building);
+            let Some(settler) = self.settlers.get_mut(w.settler).and_then(Option::as_mut) else {
+                continue;
+            };
+            match (walker, target) {
+                (Some(walker), _) => settler.walker = walker,
+                (None, Some(target)) => {
+                    let health = crate::settlers::carried_health(&settler.job).unwrap_or(1);
+                    settler.walker = Walker::new(w.building);
+                    settler.job = crate::SettlerJob::Garrison {
+                        target,
+                        health,
+                        heal: w.healing,
+                    };
+                }
+                (None, None) => {}
+            }
+        }
+    }
+
+    /// The walk of a settler saved on his way to the building on `at`: the
+    /// step he was saved in first, then over the roads to the building's flag
+    /// and onto its field, and on to its door field if he has one
+    /// (FMT-SAV-3.5a b, 6.17).
+    fn walker_on_way(
+        &self,
+        player: PlayerId,
+        at: Point,
+        (field, next): (Point, Option<Point>),
+        door: Option<Point>,
+    ) -> Option<Walker> {
         let flag = self.flag_of(at);
         let from = |start: Point| -> Option<Vec<Point>> {
             if start == flag {
@@ -291,33 +402,17 @@ impl World {
                 walk
             }
         };
-        let door = self.door_field(at);
-        if door != at {
-            walk.push(door);
-        }
+        walk.extend(door);
         let mut walker = Walker::new(field);
         walker.walk(walk);
         walker.road_to = Some(flag);
         if walker.path.contains(&flag) {
             walker.pauses.push(flag);
         }
-        if door != at {
+        if door.is_some() {
             walker.pauses.push(at);
         }
-        let index = self.terrain.index(at);
-        self.buildings[index].as_mut()?.workers += 1;
-        // SIM-START-4.2: a settler made.
-        let number = self.new_number();
-        Some(self.add_settler(crate::Settler {
-            number,
-            player,
-            profession,
-            list: crate::SettlerList::Workers,
-            walker,
-            job: crate::SettlerJob::ToBuilding { target },
-            timer: 0,
-            carrying: None,
-        }))
+        Some(walker)
     }
 
     /// FMT-SAV-3.5a (b): the worker seated in the building on `at`, which works

@@ -80,6 +80,22 @@ tick (SIM-RNG; TOOL-trace TRACE-4.6 records the same in the original's
 From the original's `generator.csv`: `tick` = `trace_tick`, `state` = the
 end-of-tick state, `progress` = the draw index.
 
+## Side-table rows (`kind` = `O`, `F`, `W`)
+
+Our traces can hold three more kinds of row, for the side tables of the
+original's dense recordings (`specs/traces/README.md`), which are CSV tables
+of their own, not traces. `s2-app fidelity` compares them (`docs/fidelity.md`,
+"The ratchet"); `trace-diff` leaves them out.
+
+| Kind | One row | `id` | `type` | `state` |
+|---|---|---|---|---|
+| `O` | per tick | `objects` | empty | the object counter after the tick (the `counter` table's `next_id`) |
+| `F` | per player and good with wares lying at its flags | the player | the good's id | the number of those wares (the `wares` table's rows with `lying` 1) |
+| `W` | per player and good in its warehouses | the player | the good's id | the sum of its warehouses' stores of that good, the settlers kept there counted as goods (the `stocks` table's building `stock_b` rows) |
+
+Their other columns are empty. They follow the settler and building rows of
+the tick, before its generator row.
+
 ## Matching and comparing (`s2-app trace-diff A B`)
 
 Within each tick, rows of the two traces are matched by key:
@@ -132,13 +148,14 @@ the column that differs most often. Exit code 0 when the traces are the same,
 
 ## s2-reborn's side
 
-`s2-app trace MAP TICKS [--seed S] [--ai ...] [--from T] [--kinds SBG]
+`s2-app trace MAP TICKS [--seed S] [--ai ...] [--from T] [--kinds SBGOFW]
 [--rows-every N] [--out FILE]` plays a game of computer players (as `hash` and `soak` do;
 `--ai 1=1` makes only player 1 one, player 0 giving no command) and writes
 the rows of ticks `T` to `TICKS` (default from 1; `--from 0` adds tick 0,
 the world as set up, TOOL-trace TRACE-4.5). The seed is the game's,
 0x5432ACE0 (SIM-RNG-2.1), unless `--seed` says otherwise. `--kinds G`
-writes only the generator rows (any letters of `S`, `B`, `G`);
+writes only the generator rows (any letters of `S`, `B`, `G`, `O`, `F`,
+`W`; the default `SBG`);
 `--rows-every N` writes the settler and building rows of every Nth trace
 tick only and the generator's of every tick, as the original's long
 recordings hold them (`clip_time` then counts from the rows written); an `--out`
@@ -154,8 +171,8 @@ every tick, CAM-1.2), the human giving no command, as the viewer's game.
 
 `trace-diff` reads gzip files as they are (`specs/traces/*.gz`). `--from T`
 leaves out the ticks before `T`. `s2-app fidelity` makes our traces
-(`tests/traces/README.md`) and runs it on them against the original's and compares the result with the record in
-`docs/fidelity.md`. `s2-app rng MAP TICKS` prints the draws per
+(`tests/traces/README.md`) and runs it on them against the original's and checks the result against the ratchet
+(`docs/fidelity.md`). `s2-app rng MAP TICKS` prints the draws per
 tick with the places that drew (`docs/rng-diff.md`). The rows come from
 `s2_sim::trace` (`World::trace_settlers`, `World::trace_buildings`); the
 animation is the simulation's own answer to GFX-ANIM-3.1, the same one the

@@ -535,8 +535,8 @@ mod tests {
         assert_eq!(icon(true, idle), Some(StatusIcon::Sleep));
         assert!(!timer.update(0.3, 0.1) && timer.seconds == 0.0);
         assert_eq!(icon(false, false), Some(StatusIcon::ProductionOff));
-        // Play test 11 (T28): at 0.25 exactly and before the first product
-        // (-1) it idles too; the first product (0.5) ends it.
+        // At 0.25 exactly and before the first product (-1) it idles too; the
+        // first product (0.5) ends it (GFX-OBJ T28).
         for productivity in [0.25, -1.0] {
             let mut timer = IdleTimer::default();
             for _ in 0..99 {

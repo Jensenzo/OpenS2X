@@ -9,24 +9,21 @@ pub mod project;
 
 pub(crate) use library::*;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
-    TextureDimension, TextureFormat, VertexFormat,
+    AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, VertexFormat,
 };
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use s2_assets::anim_tables::SettlerAnimations;
-use s2_assets::gr2::{self, Gr2};
+use s2_assets::gr2::Gr2;
 use s2_assets::model_tables::ModelTables;
 
 use crate::animation::anim;
@@ -147,20 +144,22 @@ pub fn colour_index(player: s2_sim::PlayerId) -> u8 {
     COLOUR_OF[usize::from(player.0) % COLOUR_OF.len()].load(Ordering::Relaxed)
 }
 
-/// The eight player colours of `scripts/menu.cfg`, which flags, border markers,
-/// ships and settlers take (GFX-OBJ-2.11).
+/// The eight player colours of `scripts/menu.cfg` by colour index, which
+/// flags, border markers, ships and settlers take (GFX-OBJ-2.11).
+pub const PLAYER_COLOURS: [[f32; 3]; 8] = [
+    [0.01, 0.10, 0.60],
+    [0.60, 0.0, 0.0],
+    [0.20, 0.50, 0.0],
+    [0.75, 0.46, 0.05],
+    [0.50, 0.50, 0.50],
+    [0.09, 0.09, 0.09],
+    [0.45, 0.0, 0.35],
+    [0.20, 0.60, 0.60],
+];
+
+/// A player's colour in the game being played (GFX-OBJ-2.11).
 pub fn player_colour(player: s2_sim::PlayerId) -> [f32; 3] {
-    const COLOURS: [[f32; 3]; 8] = [
-        [0.01, 0.10, 0.60],
-        [0.60, 0.0, 0.0],
-        [0.20, 0.50, 0.0],
-        [0.75, 0.46, 0.05],
-        [0.50, 0.50, 0.50],
-        [0.09, 0.09, 0.09],
-        [0.45, 0.0, 0.35],
-        [0.20, 0.60, 0.60],
-    ];
-    COLOURS[usize::from(colour_index(player)) % COLOURS.len()]
+    PLAYER_COLOURS[usize::from(colour_index(player)) % PLAYER_COLOURS.len()]
 }
 
 /// Kinds without a scale setting (buildings, items, trees) are drawn at 1 unit
@@ -873,6 +872,7 @@ mod tests;
 #[cfg(test)]
 mod install_tests {
     use super::*;
+    use s2_assets::gr2;
 
     fn load(rel: &str) -> Option<Gr2> {
         let Ok(dir) = std::env::var("S2_GAME_DIR") else {

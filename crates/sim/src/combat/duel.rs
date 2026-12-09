@@ -11,6 +11,7 @@ pub(super) fn health_of(settler: &Settler) -> Option<u32> {
         | SettlerJob::Defend { health, .. }
         | SettlerJob::Garrison { health, .. }
         | SettlerJob::ToMilitary { health, .. } => Some(health),
+        SettlerJob::Placed { health, .. } => health,
         _ => None,
     }
 }

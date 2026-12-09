@@ -94,9 +94,9 @@ pub fn write(args: &[String]) -> Result<(), String> {
                 from = Some(v.parse().map_err(|_| format!("not a number: {v}"))?);
             }
             "--kinds" => {
-                kinds = it.next().ok_or("--kinds wants letters (SBG)")?.clone();
-                if kinds.is_empty() || !kinds.chars().all(|c| "SBG".contains(c)) {
-                    return Err(format!("--kinds {kinds}: letters of S, B and G"));
+                kinds = it.next().ok_or("--kinds wants letters (SBGOFW)")?.clone();
+                if kinds.is_empty() || !kinds.chars().all(|c| "SBGOFW".contains(c)) {
+                    return Err(format!("--kinds {kinds}: letters of S, B, G, O, F and W"));
                 }
             }
             "--rows-every" => {
@@ -166,9 +166,10 @@ pub fn write(args: &[String]) -> Result<(), String> {
     } else {
         format!(" tribes {}", start.tribes_text())
     };
+    let fow = if start.fog_off { " fow off" } else { "" };
     writeln!(
         out,
-        "# s2-reborn {} seed {} resources {} ai {ai}{closed}{tribes}",
+        "# s2-reborn {} seed {} resources {} ai {ai}{closed}{tribes}{fow}",
         start.map, start.seed, start.resources,
     )
     .map_err(io)?;
@@ -307,6 +308,45 @@ fn write_tick(
             b.state,
             b.progress
         )?;
+    }
+    // The object counter after the tick, as the recording's counter table
+    // holds it (TOOL-trace TRACE-4.3).
+    if kinds.contains('O') {
+        writeln!(out, "O,{tick},objects,,,,,,,,,{},", world.next_object())?;
+    }
+    // The wares lying at flags, counted per owner and good, as the
+    // recording's ware table holds them (TOOL-trace TRACE-3.7, TRACE-4.7):
+    // the recording names a flag by its object number, which our world does
+    // not keep, so they are compared by owner and good, not by place.
+    if kinds.contains('F') {
+        let mut lying: BTreeMap<(u8, u32), u64> = BTreeMap::new();
+        for (_, ware) in world.wares() {
+            if let s2_sim::WareLocation::Flag(at) = ware.location {
+                if let Some(owner) = world.flag_at(at) {
+                    *lying.entry((owner.0, ware.good)).or_default() += 1;
+                }
+            }
+        }
+        for ((player, good), count) in lying {
+            writeln!(out, "F,{tick},{player},{},,,,,,,,{count},", name(good))?;
+        }
+    }
+    // Each warehouse's store summed per owner and good (the settlers kept
+    // there count as goods), as the recording's stock table holds the
+    // buildings' stores (TOOL-trace TRACE-3.7, TRACE-4.7).
+    if kinds.contains('W') {
+        let mut stock: BTreeMap<(u8, u32), u64> = BTreeMap::new();
+        for (at, goods) in world.warehouses() {
+            let Some(owner) = world.building_at(at).map(|b| b.owner.0) else {
+                continue;
+            };
+            for &(good, count) in goods {
+                *stock.entry((owner, good)).or_default() += u64::from(count);
+            }
+        }
+        for ((player, good), count) in stock.into_iter().filter(|&(_, c)| c > 0) {
+            writeln!(out, "W,{tick},{player},{},,,,,,,,{count},", name(good))?;
+        }
     }
     // SIM-RNG, TOOL-trace TRACE-4.6: the generator at the end of the tick,
     // its state and the draws since the seed.
@@ -466,7 +506,7 @@ impl<R: BufRead> Reader<R> {
             }
             let fields: Vec<String> = line.split(',').map(str::to_string).collect();
             if fields.len() != COLUMNS.len()
-                || !matches!(fields[0].as_str(), "S" | "B" | "G")
+                || !matches!(fields[0].as_str(), "S" | "B" | "G" | "O" | "F" | "W")
                 || fields[1].parse::<u64>().is_err()
             {
                 return Err(format!(
@@ -1150,6 +1190,25 @@ mod tests {
             ..DiffOptions::default()
         };
         let r = run(&full, &generator, &options);
+        assert_eq!(r.first, None);
+        assert_eq!(r.tallies["generator"].compared, 1);
+    }
+
+    // Our side-table rows (object counter, wares at flags, warehouse stores)
+    // have no counterpart in a recording's trace: trace-diff leaves them out.
+    // spec: TOOL-trace TRACE-4.3, TOOL-trace TRACE-4.7
+    #[test]
+    fn side_table_rows_are_left_out() {
+        let ours = trace(&[
+            S1,
+            B1,
+            "O,1,objects,,,,,,,,,90187,",
+            "F,1,1,c5c945a3,,,,,,,,2,",
+            "W,1,0,7bff15ce,,,,,,,,52,",
+            "G,1,rng,,,,,,,,,1412607200,0",
+        ]);
+        let theirs = trace(&[S1, B1, "G,1,rng,,,,,,,,,1412607200,0"]);
+        let r = run(&ours, &theirs, &DiffOptions::default());
         assert_eq!(r.first, None);
         assert_eq!(r.tallies["generator"].compared, 1);
     }

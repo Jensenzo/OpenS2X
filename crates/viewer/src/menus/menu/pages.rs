@@ -1,7 +1,20 @@
 //! The main menu and the setup pages: background, buttons, the single
 //! player and free play pages, Select Map (UI-MENU-1, 2, UI-SETUP-1.8).
 
-use super::*;
+use super::{
+    continue_save, setup_players, starts_distinct, MapSummary, MenuState, Notice, Slot, SlotKind,
+    MAP_INFO_STEP, MAP_ROWS, MAP_ROW_STEP,
+};
+use super::{AUTOSAVES, PRESET_NAMES};
+use crate::films::video;
+use crate::menus::display;
+use crate::ui::widgets::{self, Align, Picture, Rect};
+use crate::ui::widgets::{
+    Action, Atlas, Bar, Drop, Font, Hover, MenuAction, Panel, PanelId, Widget, WHITE,
+};
+use bevy::prelude::*;
+use s2_assets::lang::Texts;
+use std::path::{Path, PathBuf};
 
 /// The `data/maps` folders of the project's folders (`app::project_map_folders`),
 /// set once at the start.
@@ -87,9 +100,9 @@ pub const MAP_ROW_BAR: [u32; 4] = [8, 8, 248, 20];
 pub const MAP_ROW_BAR_HOVER: [u32; 2] = [8, 32];
 /// UI-MENU-2.1: the text's left edge in the bar ("about 9 px").
 pub const MAP_ROW_TEXT_X: f32 = 9.0;
-/// The text's line top in the bar: the bar's middle (10) less half of
-/// `light_system`'s 16 px line (UI-MENU-2.1, 1.8 b).
-pub const MAP_ROW_TEXT_DROP: f32 = 2.0;
+/// The text's y in the bar: the bar's middle, since a text's y is its
+/// line's middle (UI-MENU-2.1, 1.8 b).
+pub const MAP_ROW_TEXT_DROP: f32 = 10.0;
 
 pub(crate) fn stem(p: &Path) -> String {
     p.file_stem()
@@ -128,7 +141,7 @@ pub fn main_menu_background(screen: [f32; 2]) -> Panel {
     );
     // UI-MENU-1.1a: the town film, 616 x 665 at (56, 62), 1:1.
     p.sized(
-        Atlas::Film(crate::films::video::FILM_TITLE),
+        Atlas::Film(video::FILM_TITLE),
         [0, 0, 616, 665],
         [o[0] + 56.0, o[1] + 62.0],
         [616.0, 665.0],
@@ -173,7 +186,7 @@ pub(crate) fn text_button(
         text,
         font: Font::Big,
         at,
-        bar: crate::ui::widgets::MENU_BAR,
+        bar: widgets::MENU_BAR,
         raise: 0.003 * 768.0,
         action: Action::Menu(action),
         enabled,
@@ -193,7 +206,7 @@ pub(crate) fn dialog_button(
         text,
         font: Font::Body,
         at,
-        bar: crate::ui::widgets::DIALOG_BAR,
+        bar: widgets::DIALOG_BAR,
         raise: 0.0,
         action: Action::Menu(action),
         enabled,
@@ -240,7 +253,7 @@ pub fn main_menu(
                 text: texts.get(key).to_owned(),
                 font: Font::Big,
                 at,
-                bar: crate::ui::widgets::MENU_BAR,
+                bar: widgets::MENU_BAR,
                 raise: 0.003 * 768.0,
                 action: Action::None,
                 enabled,
@@ -283,7 +296,7 @@ pub(crate) fn menu_dialog_on(
     screen: [f32; 2],
     title: &str,
     atlas: Atlas,
-    rect: crate::ui::widgets::Rect,
+    rect: Rect,
 ) -> (Panel, [f32; 2]) {
     let mut p = desktop(screen);
     let size = MENU_DIALOG;
@@ -296,7 +309,7 @@ pub(crate) fn menu_dialog_on(
         title.to_uppercase(),
         Font::Big,
         [o[0] + size[0] / 2.0, o[1] + 14.0],
-        crate::ui::widgets::TITLE,
+        widgets::TITLE,
     );
     (p, o)
 }
@@ -500,12 +513,10 @@ pub fn drop_entries(menu: &MenuState, texts: &Texts, drop: Drop) -> Vec<String> 
         Drop::ShaderDetail => keys(&["!Low", "!High"]),
         // SET-5.2: the window's sizes as `<w> x <h>`; MODE value 1
         // Fullscreen, 0 Windowed, listed in that order.
-        Drop::Resolution => {
-            crate::menus::display::resolutions(&menu.display, menu.settings.fullscreen)
-                .into_iter()
-                .map(crate::menus::display::mode_text)
-                .collect()
-        }
+        Drop::Resolution => display::resolutions(&menu.display, menu.settings.fullscreen)
+            .into_iter()
+            .map(display::mode_text)
+            .collect(),
         Drop::DisplayMode => keys(&["!Fullscreen", "!Windowed"]),
         // SET-5.5: Inverted (value 0) / Not Inverted (1); Activated (shown
         // Enabled, 0) / Not Activated (1).
@@ -551,12 +562,10 @@ pub(crate) fn drop_value(menu: &MenuState, drop: Drop) -> usize {
         Drop::Preset => (menu.settings.cfg.scene.preset() as usize).min(PRESET_NAMES.len() - 1),
         Drop::ShaderDetail => usize::from(menu.settings.cfg.scene.shader_detail() == 3),
         // SET-5.2: the window's size (always in the list).
-        Drop::Resolution => {
-            crate::menus::display::resolutions(&menu.display, menu.settings.fullscreen)
-                .iter()
-                .position(|m| *m == menu.display.window)
-                .unwrap_or(0)
-        }
+        Drop::Resolution => display::resolutions(&menu.display, menu.settings.fullscreen)
+            .iter()
+            .position(|m| *m == menu.display.window)
+            .unwrap_or(0),
         Drop::DisplayMode => usize::from(!menu.settings.fullscreen),
         Drop::MouseScrolling => usize::from(!menu.settings.cfg.user.input_b),
         Drop::BorderScrolling => usize::from(!menu.settings.cfg.user.input_c),
@@ -603,7 +612,7 @@ pub(crate) fn drop_list(
     drop: Drop,
     below: [f32; 2],
 ) {
-    let bar = crate::ui::widgets::DIALOG_BAR;
+    let bar = widgets::DIALOG_BAR;
     for (n, text) in drop_entries(menu, texts, drop).into_iter().enumerate() {
         p.widgets.push(Widget::BarButton {
             text,
@@ -686,7 +695,7 @@ pub fn free_play(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
             .unwrap_or_default(),
         font: Font::Body,
         at: at(layout::MAP_BAR),
-        bar: crate::ui::widgets::DIALOG_BAR,
+        bar: widgets::DIALOG_BAR,
         raise: 0.0,
         action: Action::Menu(MenuAction::OpenSelectMap),
         enabled: true,
@@ -697,7 +706,7 @@ pub fn free_play(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
         at(layout::PREVIEW_FRAME),
     );
     p.widgets.push(Widget::Picture {
-        picture: crate::ui::widgets::Picture::MapPreview,
+        picture: Picture::MapPreview,
         at: at(layout::PREVIEW),
         size: 98.0,
     });
@@ -762,7 +771,7 @@ pub fn free_play(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
             texts,
             drop,
             at(option_at(n)),
-            crate::ui::widgets::DROP_BAR,
+            widgets::DROP_BAR,
         );
     }
     // A row per start position of the map.
@@ -845,14 +854,7 @@ pub fn free_play(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
             if slot.kind == SlotKind::Closed && drop != Drop::Kind(i) {
                 continue;
             }
-            drop_down(
-                &mut p,
-                menu,
-                texts,
-                drop,
-                bar_at,
-                crate::ui::widgets::SLOT_BAR,
-            );
+            drop_down(&mut p, menu, texts, drop, bar_at, widgets::SLOT_BAR);
             lists.push((drop, [bar_at[0], bar_at[1] + 20.0]));
         }
     }
@@ -900,19 +902,21 @@ pub const MAP_INFO: [f32; 2] = [120.0, 325.0];
 pub const MAP_INFO_COLOUR: [u8; 3] = [200, 160, 111];
 pub const MAP_PREVIEW: [f32; 2] = [195.0, 315.0];
 
-/// UI-MENU-2.1: Select Map (`!Select Map`): the list box at (50, 50) with
-/// 11 visible rows of the free game maps (by their language names); under
-/// it the size and players of the map under the pointer and its preview
-/// (blank over no row). No OK or Back: a row takes its map, the title
-/// bar's close button leaves. The list's rows are 21 px apart, its
-/// vertical scroll bar right of them ("The scroll bar"); a rule
-/// `uiElements3` (0, 432, 336 x 8) at (12, 300). The frame, title and close
-/// button of UI-MENU-1.9 ([`menu_dialog`]). "How the rows look" (T22): each
-/// row is the bar `uiElements0` (8, 8, 248 x 20) at its corner, (8, 32)
-/// under the pointer, with the map's shown name left about 9 px into it,
-/// centred on the bar's height, in its kind's colour; nothing else marks
-/// the chosen map.
+/// The Select Map dialog: the list of the free game maps, and the size, players
+/// and preview of the map under the pointer (UI-MENU-2.1).
 pub fn select_map(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
+    // UI-MENU-2.1: Select Map (`!Select Map`): the list box at (50, 50) with
+    // 11 visible rows of the free game maps (by their language names); under
+    // it the size and players of the map under the pointer and its preview
+    // (blank over no row). No OK or Back: a row takes its map, the title
+    // bar's close button leaves. The list's rows are 21 px apart, its
+    // vertical scroll bar right of them ("The scroll bar"); a rule
+    // `uiElements3` (0, 432, 336 x 8) at (12, 300). The frame, title and close
+    // button of UI-MENU-1.9 (`menu_dialog`). "How the rows look" (T22): each
+    // row is the bar `uiElements0` (8, 8, 248 x 20) at its corner, (8, 32)
+    // under the pointer, with the map's shown name left about 9 px into it,
+    // centred on the bar's height, in its kind's colour; nothing else marks
+    // the chosen map.
     let (mut p, o) = menu_dialog(screen, texts.get("!Select Map"));
     menu_close(&mut p, texts, o);
     let at = |x: f32, y: f32| [o[0] + x, o[1] + y];
@@ -947,7 +951,7 @@ pub fn select_map(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
             // UI-MENU-1.8 b: the line box (16 px) centred on the bar.
             at: [corner[0] + MAP_ROW_TEXT_X, corner[1] + MAP_ROW_TEXT_DROP],
             colour,
-            align: crate::ui::widgets::Align::TopLeft,
+            align: Align::TopLeft,
         });
     }
     map_scroll_bar(&mut p, menu, at(50.0, 50.0));
@@ -975,7 +979,7 @@ pub fn select_map(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
     );
     if shown.is_some() {
         p.widgets.push(Widget::Picture {
-            picture: crate::ui::widgets::Picture::MapPreview,
+            picture: Picture::MapPreview,
             at: at(MAP_PREVIEW[0], MAP_PREVIEW[1]),
             size: 98.0,
         });
@@ -986,19 +990,21 @@ pub fn select_map(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel {
     p
 }
 
-/// UI-MENU-2.1 "The scroll bar": the plain list box's vertical bar at
-/// (252, 18) from the list's corner `list`: the track `uiElements0` (456,
-/// 197) 24 x 194 with the 24 x 24 thumb (8, 104) on it; the up arrow (8,
-/// 128) at (0, -19) from the bar, the down arrow (104, 128) at its foot
-/// (0, 194), each with its looks 32 and 64 px to the right (highlighted,
-/// pressed: which is which is medium). The bar keeps its value v, the list
-/// follows it ([`bar_first`]), an arrow steps v by 1 / floor(N / 2)
-/// ([`bar_step`]), the thumb's top 170 v px down, in the middle while
-/// everything fits, the arrows off at the ends and both while it fits; an arrow
-/// held steps again every 0.05 s ([`super::bar_repeat`], the UI's press
-/// handling), and the pressed bar (track or thumb) pulls v toward the pointer
-/// ([`super::bar_chase`]).
+/// The plain list box's vertical scroll bar at (252, 18) from the list's corner
+/// `list` (UI-MENU-2.1, "The scroll bar").
 fn map_scroll_bar(p: &mut Panel, menu: &MenuState, list: [f32; 2]) {
+    // UI-MENU-2.1 "The scroll bar": the plain list box's vertical bar at
+    // (252, 18) from the list's corner `list`: the track `uiElements0` (456,
+    // 197) 24 x 194 with the 24 x 24 thumb (8, 104) on it; the up arrow (8,
+    // 128) at (0, -19) from the bar, the down arrow (104, 128) at its foot
+    // (0, 194), each with its looks 32 and 64 px to the right (highlighted,
+    // pressed: which is which is medium). The bar keeps its value v, the list
+    // follows it (`bar_first`), an arrow steps v by 1 / floor(N / 2)
+    // (`bar_step`), the thumb's top 170 v px down, in the middle while
+    // everything fits, the arrows off at the ends and both while it fits; an arrow
+    // held steps again every 0.05 s (`super::bar_repeat`, the UI's press
+    // handling), and the pressed bar (track or thumb) pulls v toward the pointer
+    // (`super::bar_chase`).
     list_scroll_bar(
         p,
         menu.maps.len(),
@@ -1078,7 +1084,7 @@ pub fn notice_box(notice: &Notice, screen: [f32; 2]) -> Panel {
         notice.title.clone(),
         Font::Big,
         [size[0] / 2.0, 14.0],
-        crate::ui::widgets::TITLE,
+        widgets::TITLE,
     );
     for (n, line) in notice.lines.iter().take(3).enumerate() {
         p.text(
@@ -1115,7 +1121,7 @@ fn invalid_map_box(p: &mut Panel, texts: &Texts, o: [f32; 2]) {
         texts.get("!INVALID_MAP").to_uppercase(),
         Font::Big,
         [b[0] + size[0] / 2.0, b[1] + 14.0],
-        crate::ui::widgets::TITLE,
+        widgets::TITLE,
     );
     p.text(
         texts.get("!INVALID_FILE"),

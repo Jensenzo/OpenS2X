@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use crate::render::world3d;
 use s2_sim::grid::Point;
 
 /// GFX-ANIM-6.1a b, TOOL-trace TRACE-5.3: DoorClose starts 0.6 s after the
@@ -123,19 +124,21 @@ pub fn bobbing(p: f32, moving: bool) -> (f32, f32, f32) {
     (pitch, roll, lift)
 }
 
-/// GFX-ANIM-7.2a: the turn of a ship of game heading `heading` (radians,
-/// GFX-VIEW-4.1) bobbing by `pitch` and `roll` (7.2's first and second
-/// values), in Bevy's frame. The ship model, converted as every model
-/// (GFX-VIEW-1.2), has its length on x with the bow at -x and its beam on z
-/// (the starboard side at +z of the game's axes). For column vectors the
-/// game's R = Ry(heading + 90 degrees) Rx(first) Rz(second): the second
-/// dips the bow (+x towards +y), then the first heels the ship to starboard
-/// (+z towards -y), then the yaw turns the bow to where a settler of the
-/// same heading faces (GFX-OBJ-1.8). The game's z is Bevy's -z, so a turn
-/// about x or y changes its sense there and one about z keeps it.
+/// The turn of a ship of game heading `heading` (radians) bobbing by `pitch`
+/// and `roll`, in Bevy's frame (GFX-ANIM-7.2a).
 pub fn ship_rotation(heading: f32, pitch: f32, roll: f32) -> bevy::math::Quat {
+    // GFX-ANIM-7.2a: the turn of a ship of game heading `heading` (radians,
+    // GFX-VIEW-4.1) bobbing by `pitch` and `roll` (7.2's first and second
+    // values), in Bevy's frame. The ship model, converted as every model
+    // (GFX-VIEW-1.2), has its length on x with the bow at -x and its beam on z
+    // (the starboard side at +z of the game's axes). For column vectors the
+    // game's R = Ry(heading + 90 degrees) Rx(first) Rz(second): the second
+    // dips the bow (+x towards +y), then the first heels the ship to starboard
+    // (+z towards -y), then the yaw turns the bow to where a settler of the
+    // same heading faces (GFX-OBJ-1.8). The game's z is Bevy's -z, so a turn
+    // about x or y changes its sense there and one about z keeps it.
     use bevy::math::Quat;
-    let yaw = crate::render::world3d::bevy_yaw(heading + std::f32::consts::FRAC_PI_2);
+    let yaw = world3d::bevy_yaw(heading + std::f32::consts::FRAC_PI_2);
     Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch) * Quat::from_rotation_z(roll)
 }
 
@@ -307,7 +310,7 @@ mod tests {
         let near = |a: Vec3, b: Vec3| (a - b).length() < 1e-5;
         // In the game's axes: the bow -x, the starboard side +z, up +y.
         let game = |v: Vec3| Vec3::from(from_bevy(v.to_array()));
-        let bevy = |v: Vec3| Vec3::from(crate::render::world3d::to_bevy(v.to_array()));
+        let bevy = |v: Vec3| Vec3::from(world3d::to_bevy(v.to_array()));
         let (bow, starboard) = (bevy(Vec3::NEG_X), bevy(Vec3::Z));
         // Heading -90 degrees: no yaw, the turn alone.
         let r = ship_rotation(-FRAC_PI_2, pitch, roll);
@@ -329,7 +332,7 @@ mod tests {
         // a settler of the same heading faces (his rest pose faces the
         // game's +z, GFX-OBJ-1.8), for every heading of GFX-VIEW-4.1.
         for d in 0..6 {
-            let h = crate::render::world3d::heading(d);
+            let h = world3d::heading(d);
             let settler = Quat::from_rotation_y(bevy_yaw(h)) * bevy(Vec3::Z);
             assert!(
                 near(ship_rotation(h, 0.0, 0.0) * bow, settler),
@@ -341,7 +344,58 @@ mod tests {
             ));
         }
         // Direction 0 (east, +x): the bow ahead.
-        let east = ship_rotation(crate::render::world3d::heading(0), 0.0, 0.0) * bow;
+        let east = ship_rotation(world3d::heading(0), 0.0, 0.0) * bow;
         assert!(near(game(east), Vec3::X), "{east}");
+    }
+
+    /// GFX-ANIM-6.1: a settler stepping from the door flag onto the building
+    /// opens the door once his step passes 0.3 (enterDistance): DoorOpen
+    /// starts once, more "open"s only push the close on, and DoorClose
+    /// starts 0.6 s (six ticks) after the last one. Leaving, the door opens
+    /// at the first progress of the step (leaveDistance 0).
+    // spec: GFX-ANIM-6.1
+    #[test]
+    fn the_door_opens_past_three_tenths_and_closes_six_tenths_of_a_second_later() {
+        let (house, flag) = ((5, 5), (6, 6));
+        let doors: HashMap<Point, Point> = [(house, flag)].into();
+        let walker = |at, next, progress| Stepper {
+            id: 1,
+            at,
+            next: Some(next),
+            progress,
+        };
+        let enter = |p| {
+            door_triggers(
+                &doors,
+                &[walker(flag, house, p)],
+                ENTER_DISTANCE,
+                LEAVE_DISTANCE,
+            )
+        };
+        assert!(enter(0.27).is_empty());
+        assert!(enter(0.3).is_empty());
+        assert_eq!(enter(0.315), [house]);
+        let leave = |p| {
+            door_triggers(
+                &doors,
+                &[walker(house, flag, p)],
+                ENTER_DISTANCE,
+                LEAVE_DISTANCE,
+            )
+        };
+        assert!(leave(0.0).is_empty());
+        assert_eq!(leave(0.045), [house]);
+
+        let mut door = Door::Closed;
+        assert!(door.open(10.0, 100), "DoorOpen and its sound");
+        assert!(!door.open(10.1, 101), "already open: nothing new");
+        for tick in 101..107 {
+            assert!(!door.update(10.0 + 0.1 * (tick - 100) as f32, tick));
+        }
+        assert!(
+            door.update(10.7, 107),
+            "DoorClose six ticks after the last open"
+        );
+        assert_eq!(door, Door::Closing { since: 10.7 });
     }
 }

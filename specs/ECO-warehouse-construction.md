@@ -399,6 +399,13 @@ timed actions as in `ECO-worker-cycle.md` ECO-WORK-2.1.
   the counter of the placement; each of those rings holds one sample of its site's ring 3,
   so the order holds in all 23, T-level-8 shows the hunter's); medium for a flag placed on
   its own (the same code, E-sim-009, no recording of one).
+  **A site's flag that splits a road** (added 2026-12-06, E-sim-017, T-level-11): the two
+  halves even the ground again (`TRN-roads-flags.md` TRN-ROAD-3.3, 4.2) **after** the site's
+  own height and its spread (4.8a), then comes the flag's ring. So the samples between the
+  halves' fields that the spread's ring 3 averaged take the halves' evened values again.
+  Confidence: high for the evening after the spread (measured: every one of the 725 samples
+  of the recorded window, T-level-11); medium for the flag's ring after the evening (the
+  measured order; the other order was not tried).
 
 ### ECO-HQ-5 Not specified here
 
@@ -471,6 +478,7 @@ timed actions as in `ECO-worker-cycle.md` ECO-WORK-2.1.
 | T-level-8 | ECO-HQ-4.8b, E-trace-007 (= E-trace-005, 006): the hunter site (140, 49), sample (562, 196), placed at counter 127 with its flag (141, 48), sample (564, 192), map height 5002; map heights of the flag's six samples (563, 192) 5365, (565, 192) 4614, (563, 191) 5104, (564, 191) 4714, (563, 193) 5284, (564, 193) 4925 | the samples after the placement | the six all 5002; (564, 192) stays 5002; the second ring unchanged ((562, 192) 5708, (565, 193) 4538); the site's ring 3 next to it (562, 193) 5317, (561, 193) 5656, (560, 193) 5978, while (563, 193), on both rings, is 5002; site samples within 2 at 5945. (563, 193) 5002 and (563, 194) 5945 also in the heap dumps of counters 523 and 1023. A builder from the flag sample to (563, 194) over (563, 193): level, then a 943 rise (class 2): rates 0.09 and 0.054 a tick (E-trace-005 constructor 90202, first work tick 873) |
 | T-level-9 | ECO-HQ-4.8 ring 3, E-trace-007 counter 127: the hunter site (140, 49), centre sample (562, 196), its radius 2 set to 5945 | the ring-3 sample (562, 193) (value before 5620) | the six samples read: (563, 193) 5001 (a ring-3 sample changed earlier in the pass), (564, 192) 5002, (563, 191) 5104, (562, 191) 5472, (562, 192) 5708, (562, 193) itself 5620; sum 31907, mean 5317 (recorded 5317). Likewise (561, 193) 5656 and (560, 193) 5978 as recorded; averaging P's own six neighbours would give 5712, 5928, 6190 |
 | T-level-10 | ECO-HQ-4.8, 4.8a (2026-11-08 b): E-trace-017 (the Weak game), player 1's farm site 90538 on (136, 58), placed at counter 3729 (site height 7366, map 6212), levelled in 4329, 4401, 4479, 4579, 4649, 4729 (directions 2, 3, 4, 5, 0, 1) | the heights after the last step, west of the site (the look comparison's darker ground, GFX-VIEW-2.4) | (538, 229) 7647, (539, 229) 7471, (539, 230) 7366, (538, 230) 7643, (537, 230) 7850, (538, 231) 7366, (539, 231) 7366, (540, 229) 7366: the recorded window of 4729 and the rules give the same. They hold until the computer player's road 90792 "132,58 133,58 134,58 134,57 135,57 136,57" (guard house 90785 on (131, 59)) is made between counters 5950 and 5959; its evening (TRN-ROAD-3.3) gives (538, 229) 7782, (539, 229) 7659, (538, 230) 7678, (537, 230) 7626, (540, 229) 7541 (E-trace-017's full height dump at 11100; nothing else touches them in between), so the picture at 5999 shows those (corrected 2026-11-08 b, Q-1030) |
+| T-level-11 | 4.8b (a site's flag that splits a road), E-trace-055 (mission 5), counter 15 027: the computer player's hunter site on (45, 72); its flag on (45, 71) splits the road "43,71 44,71 45,71 46,72 45,73" into "43,71 44,71 45,71" and "45,73 46,72 45,71" | the height samples of the window the recorder wrote for the site (725 samples) | all 725 as recorded when the halves are evened after the site's spread. Evened before it, 7 samples of the spread's ring 3 that lie between the road's fields differ: the game keeps their evened values (for example 4 748 and 5 288 at two samples between (46, 72) and (45, 73)), the other order averages them (3 966 and 4 404). With the halves evened after the spread, the game's settlers are equal to 23 260 (were 21 660: a forester walks over those samples at 21 660), its buildings to 23 930 (were 23 401) and its generator to 23 388 (were 21 793) (experiment build); every other pair unchanged |
 
 ## Evidence
 
@@ -506,6 +514,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-trace-002, 005, 006 (construction check) | live reads of the running game | `buildings.csv.gz` of the three recordings: the frame and main remainders of all 332 finished sites, checked by the investigation's construction check script | ECO-HQ-4.6 (amount rounding), 4.6a, 4.7; T-build-1 |
 | E-sav-012 | code reading and save sample | session 2026-11-09 c: the Fight autosave's four step-13 constructors | 4.6b step 2 check, T26 (Q-1037) |
 | E-eco-066, E-trace-040 | recording, experiment build | (session 2026-11-28 rec): E-trace-040 settlers and buildings tables, builder 90888 and site 90785 counters 8100 .. 9560; `buildings.lua` chinese construction positions | 4.6b step 2, walk out with no step (T28) |
+| E-sim-017, E-trace-055 | recording and experiment build | (session 2026-12-06 pairs): the height window written at the hunter site's placement in mission 5 and an experiment build that evens the split road's halves after the site's spread | ECO-HQ-4.8b (a site's flag that splits a road), T-level-11 |
 
 ## Open questions
 

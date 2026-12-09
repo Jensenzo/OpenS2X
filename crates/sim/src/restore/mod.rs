@@ -78,13 +78,16 @@ pub struct RestoredBuilding {
 
 /// A soldier of a save (FMT-SAV-3.5c): its rank's profession, its health on the
 /// rank's own scale and the counter that heals a point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RestoredSoldier {
     /// Its saved object number, kept (FMT-SAV-2.2, SIM-START-4.1).
     pub number: Option<u32>,
     pub profession: u32,
     pub health: u32,
     pub healing: u32,
+    /// FMT-SAV-3.5a (b2): saved on his way in (state 4), not inside: his
+    /// current field and the goal of his step in progress (3.5h).
+    pub on_way: Option<(Point, Option<Point>)>,
 }
 
 /// A saved road (FMT-SAV-3.9): its fields from end flag to end flag, and
@@ -103,6 +106,9 @@ pub struct RestoredRoad {
     /// field). One carrying a ware goes on from there when it lies on the
     /// road; the others stand on the idle field (Q-257 b to e).
     pub standing: [Option<Point>; 2],
+    /// FMT-SAV-6.17a (a): the ticks left of the put-down of one saved on the
+    /// flag he carried his ware to, putting it down.
+    pub putting_down: [Option<u32>; 2],
 }
 
 /// A saved package (FMT-SAV-3.6).
@@ -246,6 +252,20 @@ pub struct Restore {
     pub military_counters: Option<[u32; 4]>,
     /// The players' military settings (FMT-SAV-6.11, MIL-SOL-7.1).
     pub military_settings: Vec<(PlayerId, RestoredMilitarySettings)>,
+    /// The players' stored route costs (FMT-SAV-3.9).
+    pub route_costs: Vec<RestoredRouteCost>,
+}
+
+/// A stored route cost of a save (FMT-SAV-3.9): the player, the network kind
+/// (0 all roads, 1 the ware network, 2 the land network; TRN-CARRY-5.3a), the
+/// two flags and the cost (`None`: no route).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestoredRouteCost {
+    pub player: PlayerId,
+    pub kind: u8,
+    pub from: Point,
+    pub to: Point,
+    pub cost: Option<u32>,
 }
 
 /// FMT-SAV-6.8: an open request for a settler of `profession`; without a
@@ -288,6 +308,11 @@ pub struct RestoredStep {
     pub progress: f32,
     pub rate: f32,
     pub rest: Vec<Point>,
+    /// An idle carrier walking back along his road to his idle field
+    /// (FMT-SAV-6.17a c).
+    pub carrier_back: bool,
+    /// An idle carrier, on his road or on his way to it (FMT-SAV-6.17a b).
+    pub carrier_idle: bool,
 }
 
 /// FMT-SAV-3.7a, 3.5c: one fight of the save in progress (a `Military
@@ -365,12 +390,11 @@ pub struct RestoredOutdoor {
 /// The countdown stands in the harvest state when that is at step 7 (farmer,
 /// woodcutter, stonemason) and in the hunter state when that is at step 7 (the
 /// hunter's wait for an animal).
-///
-/// Both states keep their counters between uses. The building's cycle says
-/// which is running: the harvest state for the farm, the woodcutter and the
-/// quarry, the hunter state for the hunter's hut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RestoredWaiting {
+    // Both states keep their counters between uses. The building's cycle says
+    // which is running: the harvest state for the farm, the woodcutter and the
+    // quarry, the hunter state for the hunter's hut.
     pub at: Point,
     /// The field he stands on with no step under way: the building's own or its
     /// door field (FMT-SAV-6.3).
@@ -493,7 +517,7 @@ pub struct RestoreReport {
     /// Ships being built.
     pub ships: usize,
     /// FMT-SAV-3.5a: products in their workers' hands (T10), settlers sent
-    /// home (T11).
+    /// home (FMT-SAV T11).
     pub products: usize,
     pub homeward: usize,
     /// Finished ships on the water (FMT-SAV-3.8).
@@ -560,10 +584,11 @@ impl World {
         let roads = self.restore_roads(saved, &mut report);
         self.restore_land(saved);
         self.restore_clock(saved);
-        self.restore_wares(saved, &roads.carriers, &roads.standing, &mut report);
+        self.restore_wares(saved, &roads, &mut report);
         self.restore_finished_ships(saved, &mut report);
         self.restore_ships_being_built(saved, &mut report);
         self.restore_workers_on_way(buildings.on_way, &mut report);
+        self.restore_soldiers_on_way(buildings.soldiers_on_way);
         self.restore_products(saved, &mut report);
         self.restore_workers_inside(saved, &mut report);
         self.restore_workers_outdoors(saved, &mut report);
@@ -574,6 +599,17 @@ impl World {
         self.restore_requests(saved, &roads.numbers, &mut report);
         self.restore_steps(saved, &mut report);
         self.restore_statistics_and_counts(saved);
+        // The costs the save stored are not searched again; last, after every
+        // renumbering the rebuild made. A pair the save holds twice keeps its
+        // first cost (FMT-SAV-3.9).
+        let mut taken = std::collections::BTreeSet::new();
+        for c in &saved.route_costs {
+            let pair = (c.player, c.kind, c.from.min(c.to), c.from.max(c.to));
+            if self.players.contains(&c.player) && taken.insert(pair) {
+                self.route_store
+                    .preset(c.player, c.kind, c.from, c.to, c.cost);
+            }
+        }
         // The generator goes on where the save left it (FMT-SAV-3.2,
         // SIM-RNG-2.3).
         if let Some([state, seed]) = saved.random {
@@ -650,9 +686,17 @@ impl World {
 
     /// Whoever was saved on a step goes on with it, at its progress and rate,
     /// when his walk starts with that step (FMT-SAV-6.17). An idle carrier stands
-    /// on his idle field (his walk back was not measured).
+    /// on his idle field, unless he was walking back to it along his road.
     fn restore_steps(&mut self, saved: &Restore, report: &mut RestoreReport) {
         for step in &saved.steps {
+            if step.carrier_back && self.restore_walk_back(step) {
+                report.steps += 1;
+                continue;
+            }
+            if step.carrier_idle && self.restore_step_onto_road(step) {
+                report.steps += 1;
+                continue;
+            }
             let carrier = self
                 .carriers
                 .iter_mut()
@@ -669,6 +713,70 @@ impl World {
                 report.steps += 1;
             }
         }
+    }
+
+    /// FMT-SAV-6.17a (c): an idle carrier saved on a step between two fields of
+    /// his own road, walking back to his idle field, goes on with that step and
+    /// then along the road to the idle field. False, and nothing changed, for a
+    /// step that does not lead along his road towards the idle field.
+    fn restore_walk_back(&mut self, step: &RestoredStep) -> bool {
+        let Some(c) = self
+            .carriers
+            .iter()
+            .position(|c| c.number == step.number && c.task == CarrierTask::Idle)
+        else {
+            return false;
+        };
+        let Some(road) = self.roads[self.carriers[c].road].as_ref() else {
+            return false;
+        };
+        let idle = crate::transport::idle_field(&road.path);
+        if !road.path.contains(&step.from) || !road.path.contains(&step.to) || step.from == idle {
+            return false;
+        }
+        let mut walker = crate::movement::Walker::new(step.from);
+        walker.walk(crate::transport::along(&road.path, step.from, idle));
+        if !walker.resume_step(step.from, step.to, step.progress, step.rate) {
+            return false;
+        }
+        self.carriers[c].walker = walker;
+        true
+    }
+
+    /// FMT-SAV-6.17a (b): an idle carrier saved on a step from a field off his
+    /// road onto one of its two flags goes on with that step and, on the flag,
+    /// looks for work there first, as one out of a warehouse (TRN-CARRY-2.2,
+    /// TRN-CARRY T37); then he walks to his idle field. False, and nothing changed, for
+    /// any other step.
+    fn restore_step_onto_road(&mut self, step: &RestoredStep) -> bool {
+        let Some(c) = self
+            .carriers
+            .iter()
+            .position(|c| c.number == step.number && c.task == CarrierTask::Idle)
+        else {
+            return false;
+        };
+        let Some(road) = self.roads[self.carriers[c].road].as_ref() else {
+            return false;
+        };
+        let ends = [road.path[0], *road.path.last().expect("road ends")];
+        if !ends.contains(&step.to) || road.path.contains(&step.from) {
+            return false;
+        }
+        let mut walker = crate::movement::Walker::new(step.from);
+        walker.walk([step.to]);
+        if !walker.resume_step(step.from, step.to, step.progress, step.rate) {
+            return false;
+        }
+        let carrier = &mut self.carriers[c];
+        carrier.walker = walker;
+        // As one out of a warehouse, with its tick standing on the flag
+        // (ECO-WORK-3.8d).
+        carrier.task = CarrierTask::Arrive {
+            flag: step.to,
+            stand: true,
+        };
+        true
     }
 
     /// The players' statistics go on from the saved series, the coins and frags

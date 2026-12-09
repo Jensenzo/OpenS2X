@@ -1,5 +1,15 @@
 use super::*;
+use crate::animation::settler_anim::SettlerVisual;
+use crate::extend::{ReplacedFigure, ReplacedObject, ReplacedTree, TreeGrowth};
+use crate::game;
+use crate::render::models3d;
+use crate::render::world3d::WATER_LEVEL;
+use crate::render::world3d::{self, Frame, Heights};
+use crate::tools::scenes;
+use crate::world::decor;
+use s2_assets::model_tables::ModelTables;
 use s2_sim::map::Terrain;
+use s2_sim::DepositState;
 use std::collections::HashSet;
 
 fn flat_world(width: u32, height: u32) -> World {
@@ -144,7 +154,7 @@ fn evade_decays_per_tick() {
         },
     ];
     for _ in 0..4 {
-        let o = evade(&gone, 2.0, 0.5, 1.2, crate::game::TICK_SECONDS);
+        let o = evade(&gone, 2.0, 0.5, 1.2, game::TICK_SECONDS);
         gone[0].offset = o[0];
     }
     assert!((gone[0].offset - 0.7).abs() < 1e-5);
@@ -320,7 +330,7 @@ fn build_help_icons() {
     // GFX-VIEW T11: a camera looking 3/5 down and 4/5 toward -z: the
     // quad spans ICON_SIZE along its right vector and up its up vector,
     // its bottom edge centred on the field point moved 1 toward it.
-    let c = crate::render::world3d::to_bevy(all[0].0);
+    let c = world3d::to_bevy(all[0].0);
     let forward = [0.0, -0.6, -0.8];
     let up = [0.0, 0.8, -0.6];
     let (p, uv, idx) = billboards(&all[..1], [1.0, 0.0, 0.0], up, forward);
@@ -354,13 +364,13 @@ fn rising_house_plane() {
 #[test]
 fn site_stages() {
     let f = |frame, k| 1.0 - s2_sim::remaining_work(frame, 1, 221, 220, k).0;
-    // T3b: nothing at k = 0, 8 pieces at 25 %, all 16 from the frame's
+    // GFX-OBJ T3b: nothing at k = 0, 8 pieces at 25 %, all 16 from the frame's
     // end on.
     assert_eq!(site_stage(16, f(1, 0)), 0);
     assert_eq!(site_stage(16, f(1, 110)), 8);
     assert_eq!(site_stage(16, f(1, 221)), 16);
     assert_eq!(site_stage(16, f(1, 332)), 16);
-    // T3c: the decrement at which each stage first shows.
+    // GFX-OBJ T3c: the decrement at which each stage first shows.
     let first = |n: usize, frame: u32| -> Vec<u32> {
         (1..=n)
             .map(|stage| {
@@ -374,24 +384,24 @@ fn site_stages() {
         first(16, 1),
         [7, 20, 33, 46, 59, 72, 85, 98, 111, 123, 136, 149, 162, 175, 188, 201]
     );
-    // T3i: stage 4, the four earth mounds (pieces 0 to 3, two with plank stacks
+    // GFX-OBJ T3i: stage 4, the four earth mounds (pieces 0 to 3, two with plank stacks
     // and the shovel) and no posts, from decrement 46 to 58; no ware objects
     // are drawn at sites.
     for k in 46..=58 {
         assert_eq!(site_stage(16, f(1, k)), 4, "decrement {k}");
     }
-    // T3d.
+    // GFX-OBJ T3d.
     assert_eq!(first(4, 1), [23, 67, 111, 155]);
     assert_eq!(first(4, 2), [45, 133, 221, 309]);
 }
 
 // GFX-ANIM-4.1a: a logic jump of the target (4.5 or 1.5 units here) is
 // drawn over the next tick in six equal parts on a straight line, then he walks
-// normally. The woodcutter's walk home has no such jump (T16, T17: the
+// normally. The woodcutter's walk home has no such jump (GFX-ANIM T16, T17: the
 // simulation's `walk_home_table`).
 #[test]
 fn logic_jump_slides_over_one_tick() {
-    let frame = crate::render::world3d::Frame::new(32, 32);
+    let frame = Frame::new(32, 32);
     let y = 0.0;
     let sample = |c: i64, r: i64| {
         let [x, z] = frame.sample_xz(c, r);
@@ -494,7 +504,7 @@ fn removed_deposit_sinks() {
         let got = y(tick as f32 + 1.0);
         assert!((got - want).abs() < 2e-3, "after W + {tick}: {got}");
     }
-    // T11b and ECO-OUT-6.5: the same for every removal; a withered
+    // GFX-ANIM T11b and ECO-OUT-6.5: the same for every removal; a withered
     // field's counter starts at 1, so it sinks 0.05 h in its first tick.
     assert!((sink_fraction(100, 119, 101.0) - 0.05).abs() < 1e-6);
     assert!((sink_fraction(100, 119, 102.0) - 0.10).abs() < 1e-6);
@@ -683,7 +693,7 @@ fn the_first_road_at_a_flag_runs_to_it() {
     let near: Vec<[f32; 3]> = street
         .positions
         .iter()
-        .map(|p| crate::render::world3d::from_bevy(*p))
+        .map(|p| world3d::from_bevy(*p))
         .filter(|p| (p[2] - z6).abs() < 0.5)
         .collect();
     assert!(near.iter().any(|p| (p[0] - x6).abs() < 1e-3));
@@ -726,7 +736,7 @@ fn door_strip_from_flag_to_building() {
     let mut v_range = (f32::MAX, f32::MIN);
     let mut sides = std::collections::HashSet::new();
     for (p, uv) in strip.positions.iter().zip(&strip.uvs) {
-        let [x, _, z] = crate::render::world3d::from_bevy(*p);
+        let [x, _, z] = world3d::from_bevy(*p);
         let (dx, dz) = (x - p0[0], z - p0[1]);
         let along = dx * dir[0] + dz * dir[1];
         let across = dx * -dir[1] + dz * dir[0];
@@ -746,7 +756,7 @@ fn door_strip_from_flag_to_building() {
         .positions
         .iter()
         .map(|p| {
-            let [x, _, z] = crate::render::world3d::from_bevy(*p);
+            let [x, _, z] = world3d::from_bevy(*p);
             (x - p0[0]) * -dir[1] + (z - p0[1]) * dir[0]
         })
         .collect();
@@ -781,10 +791,7 @@ fn buildings_face_their_flag() {
     );
     let [x, z] = frame.field_xz(10, 10);
     assert_eq!(hq.at, [x, 5.0, z]);
-    assert_eq!(
-        hq.at,
-        crate::render::world3d::building_position(world.terrain(), 10, 10)
-    );
+    assert_eq!(hq.at, world3d::building_position(world.terrain(), 10, 10));
 }
 
 /// GFX-OBJ-2.2, 2.2a: each house draws with its own slot's colour column:
@@ -889,7 +896,7 @@ fn headquarters_soldier_flag() {
         .collect();
     assert_eq!(flags.len(), 1, "{flags:?}");
     let flag = flags[0];
-    assert_eq!(flag.file, crate::world::decor::SOLDIER_FLAG);
+    assert_eq!(flag.file, decor::SOLDIER_FLAG);
     assert_eq!(flag.pieces, Some(6));
     let want = [-235.258, 5.0, -207.454];
     assert!(
@@ -1079,16 +1086,16 @@ fn woodcutter_walks_home_without_a_jump() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let mut world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
-    let tables = crate::render::models3d::read_tables(dir.root());
+    let tables = models3d::read_tables(dir.root());
     let lookup = Lookup::new(&rules, &tables);
     let animations = s2_assets::anim_tables::SettlerAnimations::default();
-    let frame = crate::render::world3d::Heights::frame(world.terrain());
+    let frame = Heights::frame(world.terrain());
     let hut = rules
         .buildings
         .iter()
@@ -1096,7 +1103,7 @@ fn woodcutter_walks_home_without_a_jump() {
         .map(|b| b.id)
         .expect("WoodcutterHut");
     let player = s2_sim::PlayerId(0);
-    let at = crate::tools::scenes::building(&mut world, player, hut).expect("a hut");
+    let at = scenes::building(&mut world, player, hut).expect("a hut");
     // The hut's worker: the settler whose job is at the hut.
     let worker = |world: &World| {
         world.settlers().find_map(|(id, s)| match &s.job {
@@ -1135,7 +1142,7 @@ fn woodcutter_walks_home_without_a_jump() {
             pickup = Some(world.tick());
         }
         // On until 14 ticks after the pickup and 2 into the free walk
-        // home (T19e).
+        // home (GFX-ANIM T19e).
         let back = clips
             .iter()
             .filter(|c| matches!(c.1, s2_sim::Work::Back { .. }))
@@ -1184,7 +1191,7 @@ fn woodcutter_walks_home_without_a_jump() {
             );
         }
     }
-    // T19e: WalkWood (drawn in place) in the tick the fine walk back
+    // GFX-ANIM T19e: WalkWood (drawn in place) in the tick the fine walk back
     // arrives and the free walk to the flag is ordered, and never one
     // Stand tick between two walking ticks.
     let ordered = clips
@@ -1219,16 +1226,16 @@ fn the_hunted_animal_dies_when_the_action_starts() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let mut world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
-    let tables = crate::render::models3d::read_tables(dir.root());
+    let tables = models3d::read_tables(dir.root());
     let lookup = Lookup::new(&rules, &tables);
     let animations = s2_assets::anim_tables::SettlerAnimations::default();
-    let frame = crate::render::world3d::Heights::frame(world.terrain());
+    let frame = Heights::frame(world.terrain());
     let lodge = rules
         .buildings
         .iter()
@@ -1236,7 +1243,7 @@ fn the_hunted_animal_dies_when_the_action_starts() {
         .map(|b| b.id)
         .expect("HuntingLodge");
     let player = s2_sim::PlayerId(0);
-    let at = crate::tools::scenes::building(&mut world, player, lodge).expect("a lodge");
+    let at = scenes::building(&mut world, player, lodge).expect("a lodge");
     let at_spot = |world: &World| {
         world.settlers().any(|(_, s)| {
             matches!(&s.job, s2_sim::SettlerJob::Worker { target, work }
@@ -1304,16 +1311,16 @@ fn builder_and_leveller_walk_without_a_jump() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let mut world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
-    let tables = crate::render::models3d::read_tables(dir.root());
+    let tables = models3d::read_tables(dir.root());
     let lookup = Lookup::new(&rules, &tables);
     let animations = s2_assets::anim_tables::SettlerAnimations::default();
-    let frame = crate::render::world3d::Heights::frame(world.terrain());
+    let frame = Heights::frame(world.terrain());
     let player = s2_sim::PlayerId(0);
     let large: Vec<u32> = rules
         .buildings
@@ -1326,7 +1333,7 @@ fn builder_and_leveller_walk_without_a_jump() {
         .collect();
     let sites: Vec<Point> = large
         .iter()
-        .filter_map(|&b| crate::tools::scenes::building(&mut world, player, b))
+        .filter_map(|&b| scenes::building(&mut world, player, b))
         .take(3)
         .collect();
     assert!(!sites.is_empty(), "no large site placed");
@@ -1433,16 +1440,16 @@ fn forester_plants_with_his_own_sounds_and_a_sapling() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let mut world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
-    let tables = crate::render::models3d::read_tables(dir.root());
+    let tables = models3d::read_tables(dir.root());
     let lookup = Lookup::new(&rules, &tables);
-    let animations = crate::render::models3d::read_animations(dir.root());
-    let frame = crate::render::world3d::Heights::frame(world.terrain());
+    let animations = models3d::read_animations(dir.root());
+    let frame = Heights::frame(world.terrain());
     let hut = rules
         .buildings
         .iter()
@@ -1450,7 +1457,7 @@ fn forester_plants_with_his_own_sounds_and_a_sapling() {
         .map(|b| b.id)
         .expect("ForesterHouse");
     let player = s2_sim::PlayerId(0);
-    let at = crate::tools::scenes::building(&mut world, player, hut).expect("a hut");
+    let at = scenes::building(&mut world, player, hut).expect("a hut");
     let planting = |world: &World| {
         world.settlers().find_map(|(id, s)| match &s.job {
             s2_sim::SettlerJob::Worker {
@@ -1485,7 +1492,7 @@ fn forester_plants_with_his_own_sounds_and_a_sapling() {
     else {
         panic!("a settler's clip");
     };
-    let mut visual = crate::animation::settler_anim::SettlerVisual::new();
+    let mut visual = SettlerVisual::new();
     visual.tick(
         state,
         &animations.entries,
@@ -1553,16 +1560,16 @@ fn woodcutter_frames_from_last_chop() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let mut world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
-    let tables = crate::render::models3d::read_tables(dir.root());
+    let tables = models3d::read_tables(dir.root());
     let lookup = Lookup::new(&rules, &tables);
     let animations = s2_assets::anim_tables::SettlerAnimations::default();
-    let frame = crate::render::world3d::Heights::frame(world.terrain());
+    let frame = Heights::frame(world.terrain());
     let hut = rules
         .buildings
         .iter()
@@ -1570,7 +1577,7 @@ fn woodcutter_frames_from_last_chop() {
         .map(|b| b.id)
         .expect("WoodcutterHut");
     let player = s2_sim::PlayerId(0);
-    let at = crate::tools::scenes::building(&mut world, player, hut).expect("a hut");
+    let at = scenes::building(&mut world, player, hut).expect("a hut");
     let worker = |world: &World| {
         world.settlers().find_map(|(id, s)| match &s.job {
             s2_sim::SettlerJob::Worker { target, work } if target.at == at => {
@@ -1915,7 +1922,7 @@ fn road_flags_shift_by_the_sample_hash() {
         }
     };
     assert_eq!(flag_shift((0, 0), 64), -1.3);
-    // T34.
+    // GFX-OBJ T34.
     assert_eq!(v(109_480), 4_211_814);
     assert_eq!(flag_shift((10, 11), 170), -1.3);
     assert_eq!(flag_shift((130, 40), 170), 1.3);
@@ -2066,15 +2073,15 @@ fn storm_coast_loads_its_deposits_first() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let path = crate::game::find_maps(&dir.root().join("data/maps"))
+    let path = game::find_maps(&dir.root().join("data/maps"))
         .into_iter()
-        .find(|p| crate::game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
+        .find(|p| game::map_name(p).eq_ignore_ascii_case("MP_2P_Storm_Coast"))
         .expect("the map");
-    let map = s2_assets::s2m::parse(&crate::game::read_game_file(&path).unwrap()).unwrap();
+    let map = s2_assets::s2m::parse(&game::read_game_file(&path).unwrap()).unwrap();
     let world = s2_rules::new_game(1, &map, &rules, 0).expect("a game");
-    let tables = crate::render::models3d::read_tables(dir.root());
+    let tables = models3d::read_tables(dir.root());
     let lookup = Lookup::new(&rules, &tables);
-    let elements = crate::render::models3d::read_landscape(dir.root());
+    let elements = models3d::read_landscape(dir.root());
     let deposits = load_deposits(&map.deposits);
     let doodads = load_doodads(&map.doodads);
     assert_eq!(deposits.len(), 3212);
@@ -2116,7 +2123,7 @@ fn storm_coast_loads_its_deposits_first() {
         element_draw(e, &mut rng),
         "the first doodad's draws"
     );
-    // T33: the map's deposit keeps its stored fine position.
+    // GFX-OBJ T33: the map's deposit keeps its stored fine position.
     let tree = world
         .deposits()
         .find(|(f, _)| *f == (136, 52))
@@ -2137,9 +2144,9 @@ fn the_wheat_field_is_lo_wheat_with_the_weed_shader() {
     };
     let dir = s2_assets::GameDir::new(std::path::Path::new(&root)).expect("the install");
     let (rules, _) = s2_rules::load(&dir).expect("the property scripts");
-    let tables = crate::render::models3d::read_tables(dir.root());
+    let tables = models3d::read_tables(dir.root());
     let lookup = Lookup::new(&rules, &tables);
-    let elements = crate::render::models3d::read_landscape(dir.root());
+    let elements = models3d::read_landscape(dir.root());
     let scenery = Scenery {
         elements: &elements,
         ..Scenery::default()
@@ -2346,7 +2353,7 @@ fn the_crossing_is_a_hexagon() {
     assert_eq!(street.positions.len(), 14);
     assert_eq!(street.indices.len(), 2 * 18);
     let [cx, cz] = frame.field_xz(start.0, start.1);
-    let game = |k: usize| crate::render::world3d::from_bevy(street.positions[k]);
+    let game = |k: usize| world3d::from_bevy(street.positions[k]);
     let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
     let want = [
         ([0.0, 0.0], [0.5, 0.5]),
@@ -2438,7 +2445,7 @@ fn the_crossing_corner_beside_a_waterway() {
 // spec: GFX-OBJ-6.3, GFX-OBJ-6.2d (GFX-OBJ T46)
 #[test]
 fn f60_street_meshes_face_up() {
-    // A road between two flags (as T40), and the headquarters' door strip.
+    // A road between two flags (as GFX-OBJ T40), and the headquarters' door strip.
     let mut world = flat_world(60, 10);
     let player = s2_sim::PlayerId(0);
     for at in [(22, 2), (26, 2)] {
@@ -2484,7 +2491,7 @@ fn f60_street_meshes_face_up() {
 // spec: GFX-ANIM-3.1
 #[test]
 fn the_swim_test_is_the_water_level() {
-    let level = crate::render::world3d::WATER_LEVEL;
+    let level = world3d::WATER_LEVEL;
     assert!(swims(level - 1.0, 2.0), "the middle exactly at the surface");
     assert!(!swims(level - 0.9, 2.0));
     assert!(!swims(level + 3.0, 2.0), "dry ground above the water");
@@ -2596,12 +2603,12 @@ fn a_project_tree_takes_the_originals_place() {
     // No look of the kind's name: the same.
     lookup.replaced_trees = replaced_trees_by_kind(
         [(7, Some("BirchA"))],
-        &[crate::extend::ReplacedTree::new("FirA", "fir.glb")],
+        &[ReplacedTree::new("FirA", "fir.glb")],
     );
     assert!(lookup.replaced_trees.is_empty());
     assert_eq!(place(&lookup), original);
     // A look: its model and family, the rest as the original's.
-    let mut look = crate::extend::ReplacedTree::new("BirchA", "data/trees/birch.glb");
+    let mut look = ReplacedTree::new("BirchA", "data/trees/birch.glb");
     lookup.replaced_trees =
         replaced_trees_by_kind([(7, Some("BirchA")), (8, None)], &[look.clone()]);
     let project = place(&lookup);
@@ -2628,7 +2635,7 @@ fn a_project_tree_takes_the_originals_place() {
     );
     assert!(s > 0.0 && s < 1.0 / 3.0, "{s}");
     let element_scale = [0, 1, 2].map(|k| full[1].scale[k] / growth_scale(s)[k]);
-    look.growth = crate::extend::TreeGrowth::RootWidth;
+    look.growth = TreeGrowth::RootWidth;
     lookup.replaced_trees = replaced_trees_by_kind([(7, Some("BirchA"))], &[look]);
     let root = place(&lookup);
     let want = [0, 1, 2].map(|k| element_scale[k] * root_width_growth(s)[k]);
@@ -2979,10 +2986,7 @@ fn a_sign_takes_its_types_look() {
     );
     lookup.object_doodads = replaced_objects_by_kind(
         [(7, Some("Coal (few)")), (8, Some("Coal (much)"))],
-        &[crate::extend::ReplacedObject::new(
-            "Coal (few)",
-            "sign_coal_s.glb",
-        )],
+        &[ReplacedObject::new("Coal (few)", "sign_coal_s.glb")],
     );
     assert_eq!(
         object_look(&lookup, 7, &sign),
@@ -3019,4 +3023,497 @@ fn object_looks_find_their_kinds() {
     assert_eq!(looks.len(), 2);
     assert_eq!(looks[&1].model, "b.glb");
     assert_eq!(looks[&2].model, "b.glb");
+}
+
+/// The fields that carry a border marker, and the Border fields of the map.
+fn markers_and_borders(world: &World, frame: &Frame) -> (HashSet<Point>, HashSet<Point>) {
+    let placed = objects(
+        world,
+        &Lookup::default(),
+        &ModelTables::default(),
+        &Scenery::default(),
+        frame,
+        true,
+        &mut Poses::default(),
+    );
+    let markers = placed
+        .iter()
+        .filter(|p| p.key.0 == Kind::Border)
+        .map(|p| p.key.1)
+        .collect();
+    let borders = world
+        .terrain()
+        .fields()
+        .filter(|&f| world.terrain().has(f, s2_sim::map::state::BORDER))
+        .collect();
+    (markers, borders)
+}
+
+/// TER-7.1: after the headquarters claims its land every Border field holds
+/// exactly one marker, the stone `limes.GR2` on land, in the owner's
+/// colour with the border family; Hide Borders takes all of them away.
+// spec: TER-7.1
+#[test]
+fn every_border_field_carries_one_marker_in_the_owners_colour() {
+    let (world, lookup, tables) = headquarters_game(5000);
+    let frame = Frame::new(100, 100);
+    let placed = objects(
+        &world,
+        &lookup,
+        &tables,
+        &Scenery::default(),
+        &frame,
+        true,
+        &mut Poses::default(),
+    );
+    let markers: Vec<&Placed> = placed.iter().filter(|p| p.key.0 == Kind::Border).collect();
+    let (fields, borders) = markers_and_borders(&world, &frame);
+    assert!(!borders.is_empty());
+    assert_eq!(markers.len(), borders.len(), "one marker a field");
+    assert_eq!(fields, borders);
+    for m in &markers {
+        assert_eq!(m.file, models3d::BORDER_STONE);
+        assert_eq!(m.family, models3d::Family::Border);
+        assert_eq!(m.player, models3d::player_colour(s2_sim::PlayerId(0)));
+    }
+    let hidden = objects(
+        &world,
+        &lookup,
+        &tables,
+        &Scenery::default(),
+        &frame,
+        false,
+        &mut Poses::default(),
+    );
+    assert!(hidden.iter().all(|p| p.key.0 != Kind::Border));
+}
+
+/// TER-7.1: Border fields on water carry the buoy `buoy.GR2` at the water
+/// level instead of a stone.
+// spec: TER-7.1, TER-7.2
+#[test]
+fn a_border_field_on_water_carries_a_buoy() {
+    use s2_sim::{map::state, BuildingSize, BuildingType};
+    let fields = 40 * 40;
+    let mut terrain = Terrain {
+        width: 40,
+        height: 40,
+        heights: vec![0; fields],
+        height_floor: -100,
+        states: vec![state::FOR_BUILDING; fields],
+        samples: Vec::new(),
+    };
+    for f in s2_sim::grid::ring((20, 20), 3, 40, 40) {
+        let index = terrain.index(f);
+        terrain.states[index] = state::WATER;
+    }
+    let mut castle = BuildingType::new(9, BuildingSize::Large);
+    castle.territory_range = 3;
+    let rules = s2_sim::Rules {
+        building_types: vec![castle],
+        headquarters: Some(9),
+        ..s2_sim::Rules::empty()
+    };
+    let setup = s2_sim::GameSetup {
+        players: vec![(s2_sim::PlayerId(1), (20, 20))],
+        local_player: s2_sim::PlayerId(1),
+        ..Default::default()
+    };
+    let world = World::new_game(1, terrain, rules, &setup);
+    let frame = Frame::new(40, 40);
+    let (markers, borders) = markers_and_borders(&world, &frame);
+    assert_eq!(borders.len(), 18);
+    assert_eq!(markers, borders);
+    let placed = objects(
+        &world,
+        &Lookup::default(),
+        &ModelTables::default(),
+        &Scenery::default(),
+        &frame,
+        true,
+        &mut Poses::default(),
+    );
+    let buoys: Vec<&Placed> = placed.iter().filter(|p| p.key.0 == Kind::Border).collect();
+    assert_eq!(buoys.len(), 18);
+    for buoy in buoys {
+        assert_eq!(buoy.file, models3d::BORDER_BUOY);
+        assert_eq!(buoy.at[1], world3d::WATER_LEVEL);
+    }
+}
+
+/// TER-7.4: when a military building is occupied and the border moves, the
+/// markers follow it: after every change they stand on exactly the current
+/// Border fields, none left on the old border and none missing on the new.
+// spec: TER-7.4
+#[test]
+fn the_markers_follow_the_border_when_it_moves() {
+    use s2_ai::fixture::{world, BARRACKS};
+    let p0 = s2_sim::PlayerId(0);
+    let hq = (20, 20);
+    let mut world = world(&[0]);
+    let frame = Frame::new(world.terrain().width, world.terrain().height);
+    let barracks = (25, 22);
+    world.submit(s2_sim::Command::PlaceBuilding {
+        player: p0,
+        building: BARRACKS,
+        at: barracks,
+    });
+    world.step();
+    let flag = world.terrain().neighbour(hq, 1).expect("the flag");
+    let site_flag = world.terrain().neighbour(barracks, 1).expect("its flag");
+    world.submit(s2_sim::Command::BuildRoad {
+        player: p0,
+        from: flag,
+        to: site_flag,
+    });
+    world.step();
+    let shortfall = world.site(barracks).expect("a site").shortfall();
+    world.submit(s2_sim::Command::DebugSupplySite {
+        player: p0,
+        at: barracks,
+        wares: shortfall,
+        workers: true,
+    });
+    let (markers, first) = markers_and_borders(&world, &frame);
+    assert_eq!(markers, first);
+    let mut moved = false;
+    for _ in 0..80 {
+        for _ in 0..100 {
+            world.step();
+        }
+        let (markers, borders) = markers_and_borders(&world, &frame);
+        assert_eq!(markers, borders, "tick {}", world.tick());
+        if borders != first {
+            moved = true;
+            break;
+        }
+    }
+    assert!(moved, "the barracks never moved the border");
+}
+
+/// GFX-OBJ-1.5: every road flag is the element `z_flag_00` with the flag
+/// family at the element's fixed yaw of 90 degrees, whichever way its roads
+/// run; the install's element is `map/objects/flag.gr2` with
+/// `flag_shader.fx` and the yaw range 90..90. The border markers are
+/// `limes.GR2` and `buoy.GR2` and the military buildings' flags
+/// `MilitaryFlag1.GR2` and `MilitaryFlag2.GR2`.
+// spec: GFX-OBJ-1.5
+#[test]
+fn a_road_flag_is_z_flag_00_at_a_fixed_yaw_of_90_degrees() {
+    let synthetic = s2_assets::landscape::read(
+        r#"<x><LandscapeElement name="z_flag_00" mesh="map\objects\flag.gr2"
+        shader="flag_shader.fx" rot="90 90" type="flag"/></x>"#,
+    );
+    let installed = std::env::var("S2_GAME_DIR")
+        .map(|d| models3d::read_landscape(std::path::Path::new(&d)))
+        .unwrap_or_default();
+    let elements = match installed.iter().any(|e| e.name == "z_flag_00") {
+        true => installed,
+        false => synthetic,
+    };
+    let flag = elements
+        .iter()
+        .find(|e| e.name == "z_flag_00")
+        .expect("z_flag_00");
+    assert!(flag
+        .mesh
+        .to_ascii_lowercase()
+        .replace('\\', "/")
+        .ends_with("map/objects/flag.gr2"));
+    assert_eq!(flag.shader.to_ascii_lowercase(), "flag_shader.fx");
+    assert_eq!(flag.rot, [90.0, 90.0]);
+
+    let mut world = flat_world(12, 12);
+    let player = s2_sim::PlayerId(0);
+    for at in [(3, 3), (7, 3), (3, 7)] {
+        world.submit(s2_sim::Command::PlaceFlag { player, at });
+    }
+    world.step();
+    for to in [(7, 3), (3, 7)] {
+        world.submit(s2_sim::Command::BuildRoad {
+            player,
+            from: (3, 3),
+            to,
+        });
+    }
+    world.step();
+    assert!(world.last_results().iter().all(|r| r.outcome.is_ok()));
+    let scenery = Scenery {
+        elements: &elements,
+        ..Scenery::default()
+    };
+    let placed = objects(
+        &world,
+        &Lookup::default(),
+        &ModelTables::default(),
+        &scenery,
+        &Frame::new(12, 12),
+        false,
+        &mut Poses::with_rng(s2_sim::rng::Rng::new(VIEW_SEED)),
+    );
+    let flags: Vec<&Placed> = placed.iter().filter(|p| p.key.0 == Kind::Flag).collect();
+    assert_eq!(flags.len(), 3);
+    for f in flags {
+        assert_eq!(f.file, flag.mesh);
+        assert_eq!(f.family, models3d::Family::Flag);
+        assert!(
+            (f.heading - 90f32.to_radians()).abs() < 1e-6,
+            "{}",
+            f.heading
+        );
+    }
+    assert_eq!(models3d::BORDER_STONE, "data/map/objects/limes.GR2");
+    assert_eq!(models3d::BORDER_BUOY, "data/map/objects/buoy.GR2");
+    assert_eq!(decor::SOLDIER_FLAG, "data/buildings/MilitaryFlag1.GR2");
+    assert_eq!(decor::BORDER_FLAG, "data/buildings/MilitaryFlag2.GR2");
+}
+
+/// GFX-VIEW-6.2: while a land road is built the cursor field gets the ring
+/// (224, 96) and each neighbour the slope arrow of its height class from
+/// the cursor (0..3 -> x 288, 320, 352, 384; -3..-1 -> 416, 448, 480; y
+/// 128), or (192, 96) where the road cannot go; a waterway marks only the
+/// neighbours it may go on to, with (288, 128).
+// spec: GFX-VIEW-6.2
+#[test]
+fn road_building_shows_the_ring_and_the_slope_arrows() {
+    use s2_sim::grid::height_class;
+    let (w, h) = (12u32, 12u32);
+    let n = (w * h) as usize;
+    let mut terrain = Terrain {
+        width: w,
+        height: h,
+        heights: vec![5000; n],
+        height_floor: -100,
+        states: vec![0; n],
+        samples: Vec::new(),
+    };
+    let cursor = (5, 5);
+    // The six neighbours: level, +300, +700, -300, -700, and one under
+    // water the road cannot cross.
+    let rises = [0, 300, 700, -300, -700];
+    let neighbours: Vec<Point> = (0..6)
+        .map(|d| terrain.neighbour(cursor, d).unwrap())
+        .collect();
+    for (k, &f) in neighbours.iter().enumerate() {
+        let i = terrain.index(f);
+        match rises.get(k) {
+            Some(r) => terrain.heights[i] = 5000 + r,
+            None => terrain.states[i] = s2_sim::map::state::WATER,
+        }
+    }
+    let world = World::with_map(1, terrain, s2_sim::Rules::empty(), s2_sim::PlayerId(0));
+    let player = s2_sim::PlayerId(0);
+    let sprites = cursor_sprites(&world, player, cursor, false);
+    assert_eq!(sprites[0], (cursor, [224, 96]));
+    assert_eq!(sprites.len(), 7);
+    let arrow_x = |class: i8| match class {
+        0 => 288,
+        1 => 320,
+        2 => 352,
+        3 => 384,
+        -3 => 416,
+        -2 => 448,
+        -1 => 480,
+        _ => unreachable!(),
+    };
+    for (k, &f) in neighbours.iter().enumerate() {
+        let (field, sprite) = sprites[k + 1];
+        assert_eq!(field, f);
+        match rises.get(k) {
+            Some(&r) => assert_eq!(
+                sprite,
+                [arrow_x(height_class(i64::from(r))), 128],
+                "rise {r}"
+            ),
+            None => assert_eq!(sprite, [192, 96], "under water"),
+        }
+    }
+    // The classes used: 0, 1, 2, -1, -2.
+    assert_eq!(rises.map(|r| height_class(i64::from(r))), [0, 1, 2, -1, -2]);
+    // A waterway marks only the neighbours it may go on to, each with
+    // (288, 128).
+    let water = cursor_sprites(&world, player, cursor, true);
+    assert_eq!(water[0], (cursor, [224, 96]));
+    assert!(water[1..].iter().all(|(_, s)| *s == [288, 128]));
+}
+
+/// GFX-ANIM-2.2: of the base clips Stand, Walk, SwimIdle and SwimFwd loop;
+/// WorkLoop0..2, Pickup, PutDown and Hit play once; a looping clip wraps
+/// at its end and a play-once clip holds its last frame.
+// spec: GFX-ANIM-2.2
+#[test]
+fn stand_walk_and_swim_loop_and_the_rest_play_once() {
+    for (base, name) in SETTLER_BASES.iter().enumerate() {
+        let loops = matches!(*name, "Stand" | "Walk" | "SwimIdle" | "SwimFwd");
+        assert_eq!(base_loops(base), loops, "{name}");
+    }
+    assert_eq!(
+        SETTLER_BASES[4..],
+        [
+            "WorkLoop0",
+            "WorkLoop1",
+            "WorkLoop2",
+            "Pickup",
+            "PutDown",
+            "Hit"
+        ]
+    );
+}
+
+/// SIM-RNG-3.1: the view's own looks never draw from the simulation's
+/// generator: a game whose objects and movers are placed for the view
+/// after every tick (poses drawn for every new flag and building) keeps
+/// the same generator state, draw count and world as the same game played
+/// headless.
+// spec: SIM-RNG-3.1
+#[test]
+fn placing_the_view_never_draws_from_the_simulations_generator() {
+    use s2_ai::fixture::{world, WOODCUTTER};
+    let flag_element = s2_assets::landscape::read(
+        r#"<x><LandscapeElement name="z_flag_00" mesh="f" shader="flag_shader.fx"
+        rot="0 360" scaleX="0.8 1.2" type="flag"/></x>"#,
+    );
+    let commands = |tick: u64| match tick {
+        3 => Some(s2_sim::Command::PlaceBuilding {
+            player: s2_sim::PlayerId(0),
+            building: WOODCUTTER,
+            at: (24, 22),
+        }),
+        9 => Some(s2_sim::Command::PlaceFlag {
+            player: s2_sim::PlayerId(1),
+            at: (66, 24),
+        }),
+        _ => None,
+    };
+    let mut viewed = world(&[0, 1]);
+    let mut headless = world(&[0, 1]);
+    let frame = Frame::new(viewed.terrain().width, viewed.terrain().height);
+    let scenery = Scenery {
+        elements: &flag_element,
+        ..Scenery::default()
+    };
+    let mut poses = Poses::default();
+    let tables = ModelTables::default();
+    let lookup = Lookup::default();
+    let animations = s2_assets::anim_tables::SettlerAnimations::default();
+    for _ in 0..600 {
+        for w in [&mut viewed, &mut headless] {
+            if let Some(c) = commands(w.tick().wrapping_add(1)) {
+                w.submit(c);
+            }
+            w.step();
+        }
+        let placed = objects(
+            &viewed, &lookup, &tables, &scenery, &frame, true, &mut poses,
+        );
+        let moving = movers(&viewed, &lookup, &tables, &animations, &frame, &|_| false);
+        assert!(!placed.is_empty());
+        let _ = moving;
+        assert_eq!(
+            viewed.rng().state(),
+            headless.rng().state(),
+            "tick {}",
+            viewed.tick()
+        );
+        assert_eq!(viewed.rng().draws(), headless.rng().draws());
+    }
+    assert_eq!(viewed.state_hash(), headless.state_hash());
+    assert!(!poses.is_empty(), "the view drew poses");
+}
+
+/// GFX-ANIM-7.1: a launched ship at rest plays its `idle` clip, looping, on
+/// its skeleton; a ship still on its yard plays none and has no skeleton.
+// spec: GFX-ANIM-7.1
+#[test]
+fn a_ship_at_rest_plays_its_idle_clip() {
+    let mut world = flat_world(16, 16);
+    let ship = world.debug_add_ship(s2_sim::PlayerId(0), (8, 8));
+    let mut tables = ModelTables::default();
+    tables.read_ships(
+        r#"<Ships><Ship tribe="Roman" mesh="ship.gr2" model="ship_skel.gr2" idle="ship_idle.gr2" move="ship_move.gr2"/></Ships>"#,
+    );
+    let animations = s2_assets::anim_tables::SettlerAnimations::default();
+    let frame = Heights::frame(world.terrain());
+    let lookup = Lookup::default();
+    let ship_of = |world: &World| {
+        movers(world, &lookup, &tables, &animations, &frame, &|_| false)
+            .into_iter()
+            .find(|m| m.id == MoverId::Ship(ship))
+            .expect("the ship")
+    };
+    let yard = ship_of(&world);
+    assert_eq!(yard.anim, MoverAnim::Clip(None));
+    assert_eq!(yard.skeleton, None);
+    world.debug_launch_ship(ship);
+    let afloat = ship_of(&world);
+    assert_eq!(
+        afloat.anim,
+        MoverAnim::Clip(Some(("ship_idle.gr2".to_owned(), true)))
+    );
+    assert_eq!(afloat.skeleton.as_deref(), Some("ship_skel.gr2"));
+}
+
+/// docs/extending.md, "Animals and ships": an animal kind and the ships a
+/// project draws as its own figures stand where the engine puts them,
+/// asking their figure's motion by name (the ship bobbing once launched,
+/// in its owner's colour); without them no animal or ship mover changes.
+// spec: none (the animal and ship figure hooks; the place is GFX-VIEW-4.2's, the bobbing GFX-ANIM-7.2's)
+#[test]
+fn a_projects_animal_and_ship_figures() {
+    let mut world = flat_world(16, 16);
+    let deer = world.add_animal(7, (4, 4));
+    let owner = s2_sim::PlayerId(1);
+    let ship = world.debug_add_ship(owner, (8, 8));
+    let tables = ModelTables::default();
+    let animations = s2_assets::anim_tables::SettlerAnimations::default();
+    let frame = Heights::frame(world.terrain());
+    let movers_of = |world: &World, lookup: &Lookup| {
+        movers(world, lookup, &tables, &animations, &frame, &|_| false)
+    };
+    let find = |all: &[Mover], id: MoverId| all.iter().find(|m| m.id == id).cloned();
+    // Without a project's figures: as before (here, with no install's
+    // models, nothing).
+    let plain = movers_of(&world, &Lookup::default());
+    assert_eq!(find(&plain, MoverId::Animal(deer)), None);
+    assert_eq!(find(&plain, MoverId::Ship(ship)), None);
+
+    let deer_look: &'static ReplacedFigure =
+        Box::leak(Box::new(ReplacedFigure::new("Deer", "deer.glb")));
+    let ship_look: &'static ReplacedFigure =
+        Box::leak(Box::new(ReplacedFigure::new("Ship", "ship.glb")));
+    let lookup = Lookup {
+        replaced_animals: HashMap::from([(7, deer_look)]),
+        replaced_ship: Some(ship_look),
+        ..Lookup::default()
+    };
+    let stand = MoverAnim::Motion {
+        clip: models3d::figure::STAND_CLIP,
+        looping: true,
+        moving: false,
+    };
+    let now = movers_of(&world, &lookup);
+    let a = find(&now, MoverId::Animal(deer)).expect("the deer's figure");
+    assert_eq!((a.file.as_str(), a.figure), ("deer.glb", Some(deer_look)));
+    assert_eq!(
+        (a.anim, a.heading, a.player),
+        (stand.clone(), None, [1.0; 3])
+    );
+    let [x, z] = frame.field_xz(4, 4);
+    assert_eq!((a.at[0], a.at[2]), (x, z));
+    // Another kind keeps the install's model.
+    let elk = world.add_animal(8, (6, 6));
+    assert_eq!(
+        find(&movers_of(&world, &lookup), MoverId::Animal(elk)),
+        None
+    );
+
+    let s = find(&now, MoverId::Ship(ship)).expect("the ship's figure");
+    assert_eq!((s.file.as_str(), s.figure), ("ship.glb", Some(ship_look)));
+    assert_eq!(s.anim, stand);
+    assert_eq!(s.player, models3d::player_colour(owner));
+    assert!(!s.bob, "on land it does not bob");
+    world.debug_launch_ship(ship);
+    let s = find(&movers_of(&world, &lookup), MoverId::Ship(ship)).expect("launched");
+    assert!(s.bob, "on the water it bobs");
+    assert_eq!(s.anim, stand);
 }

@@ -249,12 +249,12 @@ fn linear_to_srgb(c: f32) -> f32 {
 
 /// GFX-WATER-5.2: shallow and deep colour of the `Default` water style, the
 /// only one that occurs in the release maps (display values).
-const SHALLOW_COLOR: [f32; 3] = [0.0, 0.8, 0.3];
-const DEEP_COLOR: [f32; 3] = [0.0, 0.0, 0.05];
+pub(crate) const SHALLOW_COLOR: [f32; 3] = [0.0, 0.8, 0.3];
+pub(crate) const DEEP_COLOR: [f32; 3] = [0.0, 0.0, 0.05];
 
 /// GFX-WATER-2.2: the depth haze of a ground vertex of raw height
 /// `raw_height`: the haze colour (display values) and the weight of the lit
-/// ground. `None` where the weight is 1 (no haze). At -7.05 and deeper (T9)
+/// ground. `None` where the weight is 1 (no haze). At -7.05 and deeper (GFX-WATER T9)
 /// the vertex colour is 0 in every channel: black, weight 0 (the deep colour
 /// is only approached by the vertices above).
 pub fn depth_haze(raw_height: i32) -> Option<([f32; 3], f32)> {
@@ -327,18 +327,18 @@ fn containing_triangle(
 /// texture and scale). Each pixel blends the textures of the three fields of
 /// the lattice triangle it lies in by barycentric weight, shaded by height
 /// as [`terrain_mesh`] does. The texture coordinate of a pixel is its world
-/// position times the type's own `texScale` (GFX-PAT-3.1). A terrain type
-/// without a texture is painted with its flat colour from `colors` or the
-/// generated palette. Fields below the water line (-100 raw) show their
-/// seabed under the depth haze of GFX-WATER-2.2, 2.3: shallow colour to deep
-/// colour over 7 world units, the ground fading out with it. The surface's
-/// shader (waves, reflection, caustics) waits for the 3D renderer; seen
-/// from straight above the surface is nearly clear (GFX-WATER-4.4).
+/// position times the type's own `texScale` (GFX-PAT-3.1).
 pub fn bake_terrain(
     map: &Map,
     textures: &HashMap<u32, PatternTexture>,
     colors: &HashMap<u32, [f32; 3]>,
 ) -> BakedTerrain {
+    // A terrain type without a texture is painted with its flat colour from `colors` or the
+    // generated palette. Fields below the water line (-100 raw) show their
+    // seabed under the depth haze of GFX-WATER-2.2, 2.3: shallow colour to deep
+    // colour over 7 world units, the ground fading out with it. The surface's
+    // shader (waves, reflection, caustics) waits for the 3D renderer; seen
+    // from straight above the surface is nearly clear (GFX-WATER-4.4).
     let (w, h) = (map.info.width, map.info.height);
     let [extent_u, extent_v] = map_extent(w, h);
     let width = (extent_u * PIXELS_PER_UNIT).ceil() as u32 + 1;
@@ -1128,18 +1128,18 @@ mod tests {
         assert_eq!(depth_haze(-50), None);
         let (_, w) = depth_haze(-80).unwrap();
         assert!(close(w, 0.9935), "{w}");
-        // T7: -0.2 is limited to 7% haze.
+        // GFX-WATER T7: -0.2 is limited to 7% haze.
         let (c, w) = depth_haze(-200).unwrap();
         assert!(close(w, 0.93), "{w}");
         assert!(
             close(c[0], 0.0) && close(c[1], 0.744) && close(c[2], 0.2825),
             "{c:?}"
         );
-        // T8: -3.55.
+        // GFX-WATER T8: -3.55.
         let (c, w) = depth_haze(-3550).unwrap();
         assert!(close(w, 0.3141), "{w}");
         assert!(close(c[1], 0.2513) && close(c[2], 0.1285), "{c:?}");
-        // T9: -7.05 and deeper is black, the ground invisible; -7.0 is near
+        // GFX-WATER T9: -7.05 and deeper is black, the ground invisible; -7.0 is near
         // the deep colour.
         for h in [-7050, -9000, -20000] {
             assert_eq!(depth_haze(h), Some(([0.0; 3], 0.0)));

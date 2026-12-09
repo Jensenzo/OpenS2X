@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::settlers::OnWay;
+use super::settlers::{OnWay, SoldierOnWay};
 use super::{is_player, Restore, RestoreReport, RestoredBuilding};
 use crate::float::Bits;
 use crate::grid::direction::FLAG_DIRECTION;
@@ -15,6 +15,7 @@ use crate::{BuildingType, World};
 pub(super) struct Buildings {
     /// The named workers on their way, who walk once the roads are restored.
     pub on_way: Vec<OnWay>,
+    pub soldiers_on_way: Vec<SoldierOnWay>,
     /// Each site's decrements as the file has them, for a site whose builder
     /// goes on with his running unit (FMT-SAV-3.4b, 3.5a e).
     pub site_work: BTreeMap<Point, u32>,
@@ -44,7 +45,7 @@ impl World {
             });
             match b.remaining {
                 None => {
-                    self.restore_finished_building(saved, b, &kind, &mut left.on_way, report);
+                    self.restore_finished_building(saved, b, &kind, &mut left, report);
                 }
                 Some(remaining) => {
                     let work = self.restore_site(saved, b, remaining);
@@ -74,7 +75,7 @@ impl World {
         saved: &Restore,
         b: &RestoredBuilding,
         kind: &BuildingType,
-        on_way: &mut Vec<OnWay>,
+        left: &mut Buildings,
         report: &mut RestoreReport,
     ) {
         if kind.warehouse {
@@ -95,9 +96,10 @@ impl World {
         if let Some(building) = self.buildings[self.terrain.index(b.at)].as_mut() {
             building.production.enabled = b.production_on;
         }
-        self.restore_named_worker(saved, b, kind, on_way, report);
+        self.restore_named_worker(saved, b, kind, &mut left.on_way, report);
         if kind.soldier_limit > 0 && !kind.warehouse {
-            self.restore_garrison(b, kind.soldier_limit as usize, report);
+            let limit = kind.soldier_limit as usize;
+            self.restore_garrison(b, limit, &mut left.soldiers_on_way, report);
         }
         report.buildings += 1;
     }
@@ -152,8 +154,31 @@ impl World {
     /// The soldiers the military building names, present with their rank and
     /// health. A building with one has claimed its land already: the saved
     /// territory holds it (FMT-SAV-3.4a, 3.5c, TER-2.1).
-    fn restore_garrison(&mut self, b: &RestoredBuilding, limit: usize, report: &mut RestoreReport) {
+    fn restore_garrison(
+        &mut self,
+        b: &RestoredBuilding,
+        limit: usize,
+        on_way: &mut Vec<SoldierOnWay>,
+        report: &mut RestoreReport,
+    ) {
         for &soldier in b.soldiers.iter().take(limit) {
+            // FMT-SAV-3.5a (b2): one saved on his way in is not inside.
+            if let Some((field, next)) = soldier.on_way {
+                let placed = self.numbered(soldier.number, |w| {
+                    w.place_soldier_on_way(b.player, soldier, b.at, field)
+                });
+                if let Some(settler) = placed {
+                    on_way.push(SoldierOnWay {
+                        player: b.player,
+                        building: b.at,
+                        settler,
+                        healing: soldier.healing,
+                        field,
+                        next,
+                    });
+                    continue;
+                }
+            }
             let seated = self.numbered(soldier.number, |w| w.seat_soldier(b.player, soldier, b.at));
             if seated {
                 report.soldiers += 1;

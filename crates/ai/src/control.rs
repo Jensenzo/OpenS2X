@@ -205,7 +205,7 @@ impl AiPlayer {
                     .inputs(b.at)
                     .iter()
                     .any(|&(g, k)| g == ore && k > 0);
-                // T98: "its worker in it": one of its workers stands, not
+                // AI-CON T98: "its worker in it": one of its workers stands, not
                 // walking, on the building's own field at this moment.
                 let worker_in = || {
                     ctx.world.settlers().any(|(_, s)| {
@@ -302,18 +302,62 @@ impl AiPlayer {
     /// AI-CON-10.4, every 643 ticks: a ten-step cycle, one step per run,
     /// that sets the stop and out flags of the finished storehouses and
     /// harbours (the headquarters is never touched).
-    #[expect(clippy::too_many_lines)]
     pub(crate) fn goods_arrangement(&mut self, ctx: &mut Ctx) {
         let step = self.goods_step;
         self.goods_step = (step + 1) % 10;
-        let world = ctx.world;
         let n = ctx.config.names.clone();
+        let (storehouses, harbours) = self.finished_warehouses(ctx);
+        let all: Vec<Point> = storehouses.iter().chain(&harbours).copied().collect();
+        let soldiers: Vec<u32> = ctx
+            .config
+            .sim
+            .military
+            .soldiers
+            .iter()
+            .flatten()
+            .copied()
+            .collect();
+        match step {
+            0 => self.balance_goods(ctx, &storehouses, &all),
+            1 => {
+                for good in [n.plank, n.stone, n.coin] {
+                    for &at in &all {
+                        self.set_warehouse_flag(ctx, at, good, true, false);
+                        self.set_warehouse_flag(ctx, at, good, false, false);
+                    }
+                }
+            }
+            2 | 7 => {
+                if all.iter().any(|&at| self.at_front(ctx, at)) {
+                    for &at in &all {
+                        let front = self.at_front(ctx, at);
+                        for &good in &soldiers {
+                            self.set_warehouse_flag(ctx, at, good, false, !front);
+                        }
+                    }
+                }
+            }
+            3 | 8 => {
+                for &at in &all {
+                    for &good in &soldiers {
+                        self.set_warehouse_flag(ctx, at, good, false, false);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The player's finished storehouses, in the player's cell list order
+    /// (creation order), each cell's in the order they were added, and its
+    /// finished harbours (AI-CON T100).
+    fn finished_warehouses(&self, ctx: &Ctx) -> (Vec<Point>, Vec<Point>) {
         let finished = |at: Point| {
             ctx.snapshot
                 .building(self.id, at)
                 .is_some_and(|b| !b.under_construction)
         };
-        // T100: the depots in the player's cell list order (creation
+        // AI-CON T100: the depots in the player's cell list order (creation
         // order), each cell's in the order they were added; unfinished ones
         // skipped.
         let mut storehouses: Vec<Point> = Vec::new();
@@ -337,86 +381,60 @@ impl AiPlayer {
             .filter(|r| r.category == Category::Harbour && finished(r.at))
             .map(|r| r.at)
             .collect();
-        let all: Vec<Point> = storehouses.iter().chain(&harbours).copied().collect();
-        let soldiers: Vec<u32> = ctx
-            .config
-            .sim
-            .military
-            .soldiers
-            .iter()
-            .flatten()
-            .copied()
-            .collect();
-        match step {
-            0 => {
-                for good in [n.plank, n.stone, n.coin] {
-                    let counts: Vec<(u32, Point)> = storehouses
-                        .iter()
-                        .map(|&at| (world.warehouse(at).map_or(0, |w| w.count(good)), at))
-                        .collect();
-                    // AI-CON-10.4 step 0: each the first found.
-                    let Some(((smallest, emptiest), (largest, fullest))) = first_extremes(&counts)
-                    else {
-                        continue;
-                    };
-                    if smallest + 40 < largest {
-                        // Stop on every finished depot and harbour, then out
-                        // on the fullest and stop cleared on the emptiest.
-                        // T100: what the run leaves is sent, warehouse by
-                        // warehouse (each command is compared with the world
-                        // as it was before the run).
-                        for &at in &all {
-                            self.set_warehouse_flag(ctx, at, good, true, at != emptiest);
-                        }
-                        self.set_warehouse_flag(ctx, fullest, good, false, true);
-                    }
+        (storehouses, harbours)
+    }
+
+    /// AI-CON-10.4 step 0: for planks, stones and coins, a storehouse with 40
+    /// more than another sends to the emptiest.
+    fn balance_goods(&self, ctx: &mut Ctx, storehouses: &[Point], all: &[Point]) {
+        let world = ctx.world;
+        let n = ctx.config.names.clone();
+        for good in [n.plank, n.stone, n.coin] {
+            let counts: Vec<(u32, Point)> = storehouses
+                .iter()
+                .map(|&at| (world.warehouse(at).map_or(0, |w| w.count(good)), at))
+                .collect();
+            // AI-CON-10.4 step 0: each the first found.
+            let Some(((smallest, emptiest), (largest, fullest))) = first_extremes(&counts) else {
+                continue;
+            };
+            if smallest + 40 < largest {
+                // Stop on every finished depot and harbour, then out
+                // on the fullest and stop cleared on the emptiest.
+                // AI-CON T100: what the run leaves is sent, warehouse by
+                // warehouse (each command is compared with the world
+                // as it was before the run).
+                for &at in all {
+                    self.set_warehouse_flag(ctx, at, good, true, at != emptiest);
                 }
+                self.set_warehouse_flag(ctx, fullest, good, false, true);
             }
-            1 => {
-                for good in [n.plank, n.stone, n.coin] {
-                    for &at in &all {
-                        self.set_warehouse_flag(ctx, at, good, true, false);
-                        self.set_warehouse_flag(ctx, at, good, false, false);
-                    }
-                }
-            }
-            2 | 7 => {
-                // At the front: the cell holds a finished military building
-                // with an enemy distance below 36.
-                let at_front = |at: Point| {
-                    let Some(rec) = self.records.get(&at) else {
-                        return false;
-                    };
-                    self.cells.get(rec.cell).is_some_and(|c| {
-                        c.buildings.iter().any(|b| {
-                            self.records
-                                .get(b)
-                                .is_some_and(|r| r.category == Category::Military)
-                                && finished(*b)
-                                && world
-                                    .military_at(*b)
-                                    .is_some_and(|m| m.enemy_distance >= 0 && m.enemy_distance < 36)
-                        })
-                    })
-                };
-                if all.iter().any(|&at| at_front(at)) {
-                    for &at in &all {
-                        let front = at_front(at);
-                        for &good in &soldiers {
-                            self.set_warehouse_flag(ctx, at, good, false, !front);
-                        }
-                    }
-                }
-            }
-            3 | 8 => {
-                for &at in &all {
-                    for &good in &soldiers {
-                        self.set_warehouse_flag(ctx, at, good, false, false);
-                    }
-                }
-            }
-            _ => {}
         }
+    }
+
+    /// A warehouse at the front: its cell holds a finished military building
+    /// with an enemy distance below 36 (AI-CON-10.4 steps 2 and 7).
+    fn at_front(&self, ctx: &Ctx, at: Point) -> bool {
+        let world = ctx.world;
+        let finished = |at: Point| {
+            ctx.snapshot
+                .building(self.id, at)
+                .is_some_and(|b| !b.under_construction)
+        };
+        let Some(rec) = self.records.get(&at) else {
+            return false;
+        };
+        self.cells.get(rec.cell).is_some_and(|c| {
+            c.buildings.iter().any(|b| {
+                self.records
+                    .get(b)
+                    .is_some_and(|r| r.category == Category::Military)
+                    && finished(*b)
+                    && world
+                        .military_at(*b)
+                        .is_some_and(|m| m.enemy_distance >= 0 && m.enemy_distance < 36)
+            })
+        })
     }
 }
 

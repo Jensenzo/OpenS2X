@@ -131,7 +131,7 @@ impl World {
             }
             // ECO-WORK-3.1b: switched off, he stands in a state of his own; in
             // the tick after it is on again he only returns to waiting, his
-            // first check (3.1) in the next. T12: a worker already in his input
+            // first check (3.1) in the next. ECO-WORK T12: a worker already in his input
             // wait stays in it, his checks failing while it is off.
             Work::Off if !now.building.production.enabled => Work::Off,
             Work::WaitInputs if !now.building.production.enabled => work,
@@ -154,7 +154,7 @@ impl World {
                 // ECO-FOOD-6.2: a settler `good_donkey` at the door (T-door-5);
                 // no rest, but in this tick the breeder only goes back to
                 // waiting: his first can-produce check is in the next tick
-                // (T58: a cycle of 335 ticks). SIM-START-4.2: the donkey is a
+                // (ECO-FOOD T58: a cycle of 335 ticks). SIM-START-4.2: the donkey is a
                 // settler made.
                 let donkey = self.new_number();
                 self.send_home_by_door(now.building.owner, self.roles.donkey, now.at, donkey);
@@ -422,7 +422,7 @@ impl World {
                 return Work::Out { spot: Some(site) };
             }
         }
-        // T54: no ship: back to the mode check for this tick; the next step
+        // ECO-FOOD T54: no ship: back to the mode check for this tick; the next step
         // starts in the next (checks 102 ticks apart).
         Work::Begin
     }
@@ -445,7 +445,7 @@ impl World {
             }
             WorkCycle::Hunter => {
                 // ECO-OUT-8.1: in the tick the free walk ends, the lattice walk
-                // towards the animal's point; T25, T27: at its position now
+                // towards the animal's point; ECO-OUT T25, T27: at its position now
                 // (the start field of a step).
                 let spot = self.hunted_field(now.at, spot);
                 let (ticks, walk) = self.approach_walk(settler.walker.at, spot, true);
@@ -489,7 +489,7 @@ impl World {
             }
             _ if !now.timer_done => Work::AtShip { spot, phase },
             0 => {
-                // T55, T56: the drop ends (A + 4): the plank is gone; the
+                // ECO-FOOD T55, T56: the drop ends (A + 4): the plank is gone; the
                 // pick-up motion.
                 if let Some(plank) = settler.carrying.take() {
                     self.used(plank, 1);
@@ -498,12 +498,12 @@ impl World {
                 Work::AtShip { spot, phase: 1 }
             }
             1 => {
-                // T55: he stands from A + 8.
+                // ECO-FOOD T55: he stands from A + 8.
                 settler.timer = 2;
                 Work::AtShip { spot, phase: 2 }
             }
             _ => {
-                // T55: the work step's 56 decrements, then the walk back: the
+                // ECO-FOOD T55: the work step's 56 decrements, then the walk back: the
                 // trip's stay at the ship is the construct time + 10 (the
                 // measured build; the spec's A + 65 for the walk back counts
                 // one tick less in our tick numbering).
@@ -771,7 +771,7 @@ impl World {
 
     /// ECO-FOOD-3.1, 3.2a: the farmer's decision: with a reserved ripe
     /// field the target step, the woodcutter's 51-tick target wait (ECO-OUT
-    /// T21: the harvest trip starts when it succeeds); otherwise the sowing
+    /// ECO-OUT T21: the harvest trip starts when it succeeds); otherwise the sowing
     /// step, which waits 50 ticks inside before its spot search.
     fn farm_decide(&self, at: Point) -> Work {
         match self.targets.get(&at) {
@@ -822,7 +822,7 @@ impl World {
         } else {
             (building.productivity + PRODUCTIVITY_STEP).min(PRODUCTIVITY_MAX)
         };
-        // T24: the float32 value, the same step in float32.
+        // AI-MIL T24: the float32 value, the same step in float32.
         let value = f32::from_bits(building.productivity_bits);
         let value = if value < 0.0 {
             STAT_FIRST

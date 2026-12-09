@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use game::{Catalog, Context, Ctx, GameUi};
 use render::{FontData, UiAssets, UiEvents, UiFrame, UiRoots};
-use widgets::{Action, Atlas, Font, Global, SliderKind};
+use widgets::{Action, Atlas, Font, Global, HudButton, SliderKind};
 
 pub struct UiPlugin;
 
@@ -560,18 +560,7 @@ pub fn smart_cursor(
     }
 }
 
-/// UI-GAME-12.1: the in-game keys, read on press. A key that duplicates a
-/// bar button fires the button's action: SPACE the construction view (3),
-/// T the briefing (1), V the speed (2, without SHIFT or CTRL), C the
-/// player statistics (4), M the minimap (5), L the tools page (6), N the
-/// messages (7); I the inventory, B the buildings overview; S the settings
-/// at their last page; P pauses and resumes; Y hides the interface; H or
-/// HOME jumps to the headquarters at the start zoom; . and , jump to the
-/// next (SHIFT: previous) military building or warehouse; O follows the
-/// settler under the pointer. ESC is `map_click`'s; the arrows, INSERT,
-/// DELETE and the page keys are the camera's (`view3d::camera_input`).
-/// RETURN opens the chat line (UI-GAME-12.1: in a single-player game too;
-/// cheats are typed there).
+/// The in-game keys, read on press (UI-GAME-12.1).
 #[expect(clippy::too_many_arguments)]
 pub fn game_keys(
     keys: Res<ButtonInput<KeyCode>>,
@@ -584,6 +573,18 @@ pub fn game_keys(
     hover: Res<crate::render::view3d::MapHover>,
     windows: Query<&Window>,
 ) {
+    // UI-GAME-12.1: the in-game keys, read on press. A key that duplicates a
+    // bar button fires the button's action: SPACE the construction view (3),
+    // T the briefing (1), V the speed (2, without SHIFT or CTRL), C the
+    // player statistics (4), M the minimap (5), L the tools page (6), N the
+    // messages (7); I the inventory, B the buildings overview; S the settings
+    // at their last page; P pauses and resumes; Y hides the interface; H or
+    // HOME jumps to the headquarters at the start zoom; . and , jump to the
+    // next (SHIFT: previous) military building or warehouse; O follows the
+    // settler under the pointer. ESC is `map_click`'s; the arrows, INSERT,
+    // DELETE and the page keys are the camera's (`view3d::camera_input`).
+    // RETURN opens the chat line (UI-GAME-12.1: in a single-player game too;
+    // cheats are typed there).
     // UI-GAME-12.2: a text input with the keys takes them all.
     if viewer.debug
         || viewer.world.is_none()
@@ -612,23 +613,23 @@ pub fn game_keys(
     .iter()
     .any(|k| keys.pressed(*k));
     for (key, button) in [
-        (KeyCode::KeyT, 1),
-        (KeyCode::KeyV, 2),
-        (KeyCode::Space, 3),
-        (KeyCode::KeyC, 4),
-        (KeyCode::KeyM, 5),
-        (KeyCode::KeyL, 6),
-        (KeyCode::KeyN, 7),
+        (KeyCode::KeyT, HudButton::MissionTarget),
+        (KeyCode::KeyV, HudButton::Speed),
+        (KeyCode::Space, HudButton::ConstructionView),
+        (KeyCode::KeyC, HudButton::Statistics),
+        (KeyCode::KeyM, HudButton::Minimap),
+        (KeyCode::KeyL, HudButton::Configuration),
+        (KeyCode::KeyN, HudButton::Messages),
     ] {
-        if keys.just_pressed(key) && !(button == 2 && modified) {
+        if keys.just_pressed(key) && !(button == HudButton::Speed && modified) {
             events.actions.push(Action::HudKey(button));
         }
     }
     if keys.just_pressed(KeyCode::KeyI) {
-        events.actions.push(Action::HudKey(21));
+        events.actions.push(Action::HudKey(HudButton::Inventory));
     }
     if keys.just_pressed(KeyCode::KeyB) {
-        events.actions.push(Action::HudKey(22));
+        events.actions.push(Action::HudKey(HudButton::Buildings));
     }
     // UI-GAME-12.1, SET-5: S (and CTRL+SHIFT+S) opens the settings dialog
     // at its last page.
@@ -872,13 +873,13 @@ fn message_icon_clicked(
 /// (CAM-5.3c: a tutorial step never looks at a key).
 pub(crate) fn by_key(action: Action) -> (Action, bool) {
     match action {
-        Action::HudKey(n) => (Action::Hud(n), true),
+        Action::HudKey(button) => (Action::Hud(button), true),
         action => (action, false),
     }
 }
 
 /// The actions fired this frame, applied.
-#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments)]
 pub fn apply_actions(
     mut events: ResMut<UiEvents>,
     mut viewer: ResMut<crate::game::Viewer>,
@@ -897,6 +898,74 @@ pub fn apply_actions(
     for m in std::mem::take(&mut menu.pending) {
         crate::menus::menu::apply(&m, &mut menu, &mut viewer, &mut ui, &mut mission, &mut exit);
     }
+    open_at_start(&mut viewer, &mut ui, &mut menu);
+    // UI-GAME-4.5 c: a typed ship name lasts only while that ship's window
+    // shows it; reopened, the window shows the default name.
+    let shown = ui.context.clone();
+    ui.ship_names
+        .retain(|i, _| shown == Some(Context::Ship(*i)));
+    open_building_at_start(&mut viewer, &mut ui);
+    // UI-GAME-4.3 (seen): a building's window closes by itself when the
+    // building is taken by an enemy (or is gone).
+    if let (Some(Context::Building { at, .. }), Some(world)) = (&ui.context, &viewer.world) {
+        if !building_window_stays(world, *at) {
+            ui.context = None;
+        }
+    }
+    let actions = std::mem::take(&mut events.actions);
+    for action in actions {
+        // A bar button's key does what the button does; CAM-5.3c: no
+        // tutorial step looks at it.
+        let (action, by_key) = by_key(action);
+        let opens_dialog = matches!(
+            action,
+            Action::OpenGlobal(_)
+                | Action::Hud(
+                    HudButton::Statistics
+                        | HudButton::Minimap
+                        | HudButton::Configuration
+                        | HudButton::Messages
+                        | HudButton::Inventory
+                        | HudButton::Buildings
+                )
+        );
+        if opens_dialog {
+            events.sounds.push("uiDialog0");
+        }
+        if let Some(t) = mission.tutorial.as_mut().filter(|_| !by_key) {
+            if !tutorial_sees(t, &ui, &viewer, catalog.0.as_ref(), &action) {
+                continue;
+            }
+        }
+        if let Action::FocusInput(input, text_x) = &action {
+            let pointer = events.pointer;
+            focus_input(&mut ui, &viewer, &menu, &assets, (*input, *text_x, pointer));
+        }
+        apply(
+            &action,
+            &mut viewer,
+            &mut ui,
+            &mut menu,
+            &mut mission,
+            &mut exit,
+        );
+    }
+    expire_texts(
+        &mut events,
+        &mut ui,
+        &mut viewer,
+        &mut mission,
+        time.elapsed_secs_f64(),
+    );
+}
+
+/// `--open`, `--open-global`: the building window and the global windows
+/// asked for at the start, once the world is there.
+fn open_at_start(
+    viewer: &mut crate::game::Viewer,
+    ui: &mut GameUi,
+    menu: &mut crate::menus::menu::MenuState,
+) {
     // `--open`, `--open-global`, once the world is there.
     if let Some(world) = &viewer.world {
         if let Some(field) = viewer.open {
@@ -927,11 +996,11 @@ pub fn apply_actions(
         }
         viewer.open = None;
     }
-    // UI-GAME-4.5 c: a typed ship name lasts only while that ship's window
-    // shows it; reopened, the window shows the default name.
-    let shown = ui.context.clone();
-    ui.ship_names
-        .retain(|i, _| shown == Some(Context::Ship(*i)));
+}
+
+/// `--open-building`: the window of the player's first finished building of
+/// the named type (or the first production building), once there is one.
+fn open_building_at_start(viewer: &mut crate::game::Viewer, ui: &mut GameUi) {
     if viewer.open_building {
         let found = viewer.world.as_ref().and_then(|world| {
             world
@@ -963,80 +1032,80 @@ pub fn apply_actions(
             viewer.open_building = false;
         }
     }
-    // UI-GAME-4.3 (seen): a building's window closes by itself when the
-    // building is taken by an enemy (or is gone).
-    if let (Some(Context::Building { at, .. }), Some(world)) = (&ui.context, &viewer.world) {
-        if !building_window_stays(world, *at) {
-            ui.context = None;
-        }
-    }
-    let actions = std::mem::take(&mut events.actions);
-    for action in actions {
-        // A bar button's key does what the button does; CAM-5.3c: no
-        // tutorial step looks at it.
-        let (action, by_key) = by_key(action);
-        let opens_dialog = matches!(action, Action::OpenGlobal(_) | Action::Hud(4..=7 | 21 | 22));
-        if opens_dialog {
-            events.sounds.push("uiDialog0");
-        }
-        // CAM-5.3: the tutorial step that expects this widget advances;
-        // CAM-5.3c: a build menu click by the cell it is in.
-        // CAM-5.3c: the place-flag menu at step 0x32 carries out only its
-        // Create Flag.
-        if let Some(t) = mission.tutorial.as_mut().filter(|_| !by_key) {
-            let place_flag_menu = matches!(ui.context, Some(Context::DeployFlag(_)))
-                && matches!(
-                    action,
-                    Action::CloseContext
-                        | Action::Command(
-                            s2_sim::Command::PlaceFlag { .. } | s2_sim::Command::CancelRoute { .. }
-                        )
-                );
-            if place_flag_menu {
-                if !t.place_flag_menu_click(&action) {
-                    continue;
-                }
-            } else {
-                match build_menu_cell(&ui, viewer.world.as_ref(), catalog.0.as_ref(), &action) {
-                    Some(cell) => t.build_menu_click(&action, cell),
-                    None => t.action(&action),
-                }
-            }
-        }
-        // UI-MENU-5.3: the click puts the caret by the character it is on;
-        // a ship's input starts from the name it shows (UI-GAME-4.5 c; the
-        // window never reads it back).
-        if let Action::FocusInput(input, text_x) = &action {
-            if let (widgets::Input::ShipName(i), Some(world)) = (input, &viewer.world) {
-                if ui.input != Some(*input) && !ui.ship_names.contains_key(i) {
-                    let shown = game::ship_name_in(world, &assets.texts, *i);
-                    ui.ship_names.insert(*i, shown);
-                }
-            }
-            let text = match input {
-                widgets::Input::SaveName => menu.save_name.clone(),
-                widgets::Input::ShipName(i) => ui.ship_names.get(i).cloned().unwrap_or_default(),
-                widgets::Input::Chat => ui.chat.clone().unwrap_or_default(),
-            };
-            let font = assets.fonts.get(&Font::Body).and_then(Option::as_ref);
-            ui.caret = match (font, events.pointer) {
-                (Some(f), Some(p)) => widgets::caret_at(&f.font, &text, p[0] - text_x),
-                _ => text.chars().count(),
-            };
-        }
-        apply(
-            &action,
-            &mut viewer,
-            &mut ui,
-            &mut menu,
-            &mut mission,
-            &mut exit,
+}
+
+/// The tutorial step that expects this widget advances; a build menu click
+/// counts by the cell it is in (CAM-5.3, CAM-5.3c). False when the action is
+/// not carried out: the place-flag menu at step 0x32 carries out only its
+/// Create Flag (CAM-5.3c).
+fn tutorial_sees(
+    t: &mut crate::menus::campaign::Tutorial,
+    ui: &GameUi,
+    viewer: &crate::game::Viewer,
+    catalog: Option<&Catalog>,
+    action: &Action,
+) -> bool {
+    let place_flag_menu = matches!(ui.context, Some(Context::DeployFlag(_)))
+        && matches!(
+            action,
+            Action::CloseContext
+                | Action::Command(
+                    s2_sim::Command::PlaceFlag { .. } | s2_sim::Command::CancelRoute { .. }
+                )
         );
+    if place_flag_menu {
+        if !t.place_flag_menu_click(action) {
+            return false;
+        }
+    } else {
+        match build_menu_cell(ui, viewer.world.as_ref(), catalog, action) {
+            Some(cell) => t.build_menu_click(action, cell),
+            None => t.action(action),
+        }
     }
-    // UI-GAME-1.4: a refused command plays `uiCancel`; free games and missions
-    // show no red text (its reason is kept 5 s for the harness, not drawn). A
-    // notice (CAM-3.2) shows for 5 seconds.
-    let now = time.elapsed_secs_f64();
+    true
+}
+
+/// A click on a text input puts the caret by the character it is on; a
+/// ship's input starts from the name it shows (UI-MENU-5.3, UI-GAME-4.5 c;
+/// the window never reads it back). `click` is the input, the left edge of
+/// its text and the pointer.
+fn focus_input(
+    ui: &mut GameUi,
+    viewer: &crate::game::Viewer,
+    menu: &crate::menus::menu::MenuState,
+    assets: &UiAssets,
+    (input, text_x, pointer): (widgets::Input, f32, Option<[f32; 2]>),
+) {
+    if let (widgets::Input::ShipName(i), Some(world)) = (&input, &viewer.world) {
+        if ui.input != Some(input) && !ui.ship_names.contains_key(i) {
+            let shown = game::ship_name_in(world, &assets.texts, *i);
+            ui.ship_names.insert(*i, shown);
+        }
+    }
+    let text = match &input {
+        widgets::Input::SaveName => menu.save_name.clone(),
+        widgets::Input::ShipName(i) => ui.ship_names.get(i).cloned().unwrap_or_default(),
+        widgets::Input::Chat => ui.chat.clone().unwrap_or_default(),
+    };
+    let font = assets.fonts.get(&Font::Body).and_then(Option::as_ref);
+    ui.caret = match (font, pointer) {
+        (Some(f), Some(p)) => widgets::caret_at(&f.font, &text, p[0] - text_x),
+        _ => text.chars().count(),
+    };
+}
+
+/// A refused command plays `uiCancel` (UI-GAME-1.4); free games and missions
+/// show no red text (its reason is kept 5 s for the harness, not drawn). A
+/// notice (CAM-3.2) shows for 5 seconds; the tutorial's red text plays
+/// `uiCancel` as it is set and is gone 5.0 s later (UI-GAME-1.4).
+fn expire_texts(
+    events: &mut UiEvents,
+    ui: &mut GameUi,
+    viewer: &mut crate::game::Viewer,
+    mission: &mut crate::menus::campaign::MissionUi,
+    now: f64,
+) {
     if let Some(text) = viewer.refusal.take() {
         events.sounds.push("uiCancel");
         ui.error = Some((text, now + 5.0));
@@ -1050,8 +1119,6 @@ pub fn apply_actions(
     if ui.notice.as_ref().is_some_and(|(_, until)| *until < now) {
         ui.notice = None;
     }
-    // UI-GAME-1.4: the tutorial's red text: `uiCancel` as it is set, gone 5.0 s
-    // later.
     if let Some(t) = mission.tutorial.as_mut() {
         if t.error_timer((now * 1000.0) as u64) {
             events.sounds.push("uiCancel");
@@ -1083,7 +1150,6 @@ fn closed_on_field(last: Option<&Context>, now: Option<&Context>) -> Option<s2_s
     }
 }
 
-#[expect(clippy::too_many_lines)]
 fn apply(
     action: &Action,
     viewer: &mut crate::game::Viewer,
@@ -1092,8 +1158,6 @@ fn apply(
     mission: &mut crate::menus::campaign::MissionUi,
     exit: &mut MessageWriter<bevy::app::AppExit>,
 ) {
-    use s2_sim::Command as C;
-    let player = crate::game::PLAYER;
     // UI-GAME-8.5g: a drop-down's button opens its list or closes it; any
     // other click (a choice included) closes it.
     if let Action::StatsList(k) = action {
@@ -1102,88 +1166,10 @@ fn apply(
     }
     ui.stats_list = None;
     match action {
-        Action::Command(c) => {
-            submit(viewer, c.clone());
-            // A placed or removed thing ends its context dialog, and so
-            // does a specialist's order (whether the original's flag menu
-            // closes then is not in the spec, Q-199 b).
-            if matches!(
-                c,
-                C::PlaceFlag { .. }
-                    | C::PlaceBuilding { .. }
-                    | C::RemoveFlag { .. }
-                    | C::RemoveRoad { .. }
-                    | C::RemoveBuilding { .. }
-                    | C::Attack { .. }
-                    | C::OrderGeologist { .. }
-                    | C::OrderScout { .. }
-            ) {
-                ui.context = None;
-            }
-        }
-        Action::Hud(n) => match n {
-            1 => ui.briefing = !ui.briefing,
-            // UI-GAME-2.2, 2.7: the speed button (`set-game-speed`) cycles
-            // 1 -> 2 -> 3 -> 1.
-            2 => viewer.speed = viewer.speed % 3 + 1,
-            3 => viewer.overlay = !viewer.overlay,
-            // UI-GAME-2.2, 8.5, 12.1: button 4 (and C) toggles window 25, the
-            // player statistics page.
-            4 => {
-                ui.global = match ui.global {
-                    Some(Global::Statistics(_)) => None,
-                    _ => Some(Global::Statistics(ui.statistics_series)),
-                }
-            }
-            // UI-GAME-12.1: I toggles the inventory; opening it closes the
-            // other dialogs.
-            21 => {
-                if matches!(ui.global, Some(Global::Inventory(_))) {
-                    ui.global = None;
-                } else {
-                    ui.global = Some(Global::Inventory(false));
-                    ui.context = None;
-                    ui.minimap = false;
-                    ui.messages = false;
-                }
-            }
-            // UI-GAME-12.1: B toggles the buildings overview (7.1).
-            22 => {
-                ui.global = match ui.global {
-                    Some(Global::Buildings) => None,
-                    _ => Some(Global::Buildings),
-                };
-            }
-            // UI-GAME-2.5 (seen): during a tutorial lesson M and the bar's
-            // minimap button do nothing; after its end (Play) they toggle the
-            // minimap.
-            5 if minimap_toggles(mission) => ui.minimap = !ui.minimap,
-            5 => {}
-            6 => {
-                ui.global = match ui.global {
-                    Some(_) => None,
-                    None => Some(Global::Tools),
-                }
-            }
-            7 => ui.messages = !ui.messages,
-            9 => menu.open_game_menu(),
-            20 => {
-                viewer.borders = !viewer.borders;
-                viewer.world_changed = true;
-            }
-            _ => {}
-        },
+        Action::Command(c) => apply_command(c, viewer, ui),
+        Action::Hud(button) => apply_hud(*button, viewer, ui, menu, mission),
         Action::FocusInput(input, _) => ui.input = Some(*input),
-        // UI-GAME-4.5 d, CAM-5.3a 3: a fleet arrow selects the ship, its
-        // window opens and the camera jumps to it (GFX-VIEW-3.6 d).
-        Action::ShipArrow { ship: i, .. } => {
-            // UI-GAME-4.5 c: the window refreshes: the default name returns.
-            ui.ship_names.clear();
-            ui.context = Some(Context::Ship(*i));
-            if let Some(ship) = viewer.world.as_ref().and_then(|w| w.ships().get(*i)) {
-                viewer.jump_request = Some(ship.position());
-            }
-        }
+        Action::ShipArrow { ship: i, .. } => ship_arrow(*i, viewer, ui),
         Action::FleetShip(i) => {
             ui.context = Some(Context::Ship(*i));
             if let Some(ship) = viewer.world.as_ref().and_then(|w| w.ships().get(*i)) {
@@ -1206,14 +1192,10 @@ fn apply(
         }
         // UI-GAME-8.5f: a click on an enabled portrait toggles its curve.
         Action::StatisticsPlayer(player) => {
-            if let Some(hidden) = ui.statistics_hidden.get_mut(usize::from(*player)) {
-                *hidden = !*hidden;
-            }
+            toggle(&mut ui.statistics_hidden, usize::from(*player));
         }
         Action::ProductionMark(counter) => {
-            if let Some(mark) = ui.production_marks.get_mut(usize::from(*counter)) {
-                *mark = !*mark;
-            }
+            toggle(&mut ui.production_marks, usize::from(*counter));
             ui.production_read = None;
         }
         Action::ProductionUnmarkAll => {
@@ -1243,84 +1225,9 @@ fn apply(
                 *tab = *t;
             }
         }
-        Action::StartRoad(flag) | Action::StartWaterway(flag) => {
-            // UI-GAME-3.4 step 1: `start-road`.
-            let waterway = matches!(action, Action::StartWaterway(_));
-            submit(
-                viewer,
-                C::StartRoute {
-                    player,
-                    at: *flag,
-                    waterway,
-                },
-            );
-            ui.road_from = Some(*flag);
-            ui.road_since = viewer.world.as_ref().map(|w| w.tick());
-            ui.waterway = waterway;
-            ui.context = None;
-            viewer.road_start = Some(*flag);
-        }
-        Action::Slider(kind, v) => {
-            let thousandths = (v.clamp(0.0, 1.0) * 1000.0).round() as u32;
-            let command = match *kind {
-                SliderKind::Tool(slot) => Some(C::ToolWeight {
-                    player,
-                    slot,
-                    per_mille: thousandths,
-                }),
-                SliderKind::Distribution { table, entry } => Some(C::DistributionWeight {
-                    player,
-                    table,
-                    entry,
-                    thousandths,
-                }),
-                SliderKind::Allocation(class) => Some(C::MilitaryAllocation {
-                    player,
-                    class,
-                    thousandths,
-                }),
-                SliderKind::AttackStrength => Some(C::MilitaryAttackStrength {
-                    player,
-                    thousandths,
-                }),
-                SliderKind::Defenders => Some(C::MilitaryDefenders {
-                    player,
-                    thousandths,
-                }),
-                SliderKind::Volume(kind) => {
-                    menu.set_volume(kind, *v);
-                    None
-                }
-                SliderKind::Scene(field) => {
-                    menu.set_scene_slider(field, *v);
-                    None
-                }
-                SliderKind::ScrollSpeed => {
-                    menu.set_scroll_speed(*v);
-                    None
-                }
-                SliderKind::AttackShare => {
-                    if let Some(Context::Attack { share, .. }) = ui.context.as_mut() {
-                        *share = *v;
-                    }
-                    None
-                }
-                // UI-GAME-4.4: the reserve of a rank, 0 to 15, in the
-                // headquarters whose window is open.
-                SliderKind::Castle(rank) => match ui.context {
-                    Some(Context::Building { at, .. }) => Some(C::SetCastleSoldiers {
-                        player,
-                        at,
-                        rank,
-                        amount: (v.clamp(0.0, 1.0) * CASTLE_MOST as f32).round() as u32,
-                    }),
-                    _ => None,
-                },
-            };
-            if let Some(c) = command {
-                submit(viewer, c);
-            }
-        }
+        Action::StartRoad(flag) => start_route(*flag, false, viewer, ui),
+        Action::StartWaterway(flag) => start_route(*flag, true, viewer, ui),
+        Action::Slider(kind, v) => apply_slider(*kind, *v, viewer, ui, menu),
         Action::AttackPreset(i) => {
             // UI-GAME-5.2, MIL-ATK-1.4: the four count buttons set the
             // slider's value to 0.25, 0.5, 0.75, 1.
@@ -1333,30 +1240,7 @@ fn apply(
                 *strong = *s;
             }
         }
-        Action::AttackGo => {
-            if let (
-                Some(Context::Attack {
-                    target,
-                    share,
-                    strong,
-                    ..
-                }),
-                Some(world),
-            ) = (ui.context.clone(), viewer.world.as_ref())
-            {
-                let count = game::attack_count(world.attack_available(player, target), share);
-                submit(
-                    viewer,
-                    C::Attack {
-                        player,
-                        target,
-                        count,
-                        strong_first: strong,
-                    },
-                );
-                ui.context = None;
-            }
-        }
+        Action::AttackGo => attack_go(viewer, ui),
         Action::MessagesScroll(d) => {
             ui.message_scroll = (ui.message_scroll as i64 + i64::from(*d)).max(0) as usize;
         }
@@ -1369,11 +1253,7 @@ fn apply(
                 ui.context = Some(Context::Ship(*i));
             }
         }
-        Action::MessageFilter(k) => {
-            if let Some(hidden) = ui.message_hidden.get_mut(*k) {
-                *hidden = !*hidden;
-            }
-        }
+        Action::MessageFilter(k) => toggle(&mut ui.message_hidden, *k),
         // UI-GAME-11.4: a row's field: the camera jumps there (zoom kept).
         // A message without a field (the autosave's) moves no camera.
         Action::MessageRow(key) => {
@@ -1386,22 +1266,257 @@ fn apply(
         Action::DeleteMessage(key) => {
             ui.deleted_messages.insert(*key);
         }
-        Action::DepotAll { at, settlers } => {
-            let mode = &mut ui.depot_modes[usize::from(*settlers)];
-            *mode = (*mode + 1) % 3;
-            submit(
-                viewer,
-                C::WarehouseAll {
-                    player,
-                    at: *at,
-                    mode: *mode,
-                    settlers: *settlers,
-                },
-            );
-        }
+        Action::DepotAll { at, settlers } => depot_all(*at, *settlers, viewer, ui),
         Action::Menu(m) => crate::menus::menu::apply(m, menu, viewer, ui, mission, exit),
         // Turned into `Hud` before this (`apply_actions`).
         Action::None | Action::StatsList(_) | Action::HudKey(_) => {}
+    }
+}
+
+/// A fleet arrow selects the ship, its window opens and the camera jumps to
+/// it (UI-GAME-4.5 d, CAM-5.3a 3, GFX-VIEW-3.6 d).
+fn ship_arrow(i: usize, viewer: &mut crate::game::Viewer, ui: &mut GameUi) {
+    // UI-GAME-4.5 c: the window refreshes: the default name returns.
+    ui.ship_names.clear();
+    ui.context = Some(Context::Ship(i));
+    if let Some(ship) = viewer.world.as_ref().and_then(|w| w.ships().get(i)) {
+        viewer.jump_request = Some(ship.position());
+    }
+}
+
+/// Turns the flag `i` of a row of checkboxes on or off; none past its end.
+fn toggle(flags: &mut [bool], i: usize) {
+    if let Some(flag) = flags.get_mut(i) {
+        *flag = !*flag;
+    }
+}
+
+/// A game command from a button: sent to the game; one that places or
+/// removes a thing, attacks or orders a specialist closes its dialog.
+fn apply_command(c: &s2_sim::Command, viewer: &mut crate::game::Viewer, ui: &mut GameUi) {
+    submit(viewer, c.clone());
+    // A placed or removed thing ends its context dialog, and so
+    // does a specialist's order (whether the original's flag menu
+    // closes then is not in the spec, Q-199 b).
+    if matches!(
+        c,
+        s2_sim::Command::PlaceFlag { .. }
+            | s2_sim::Command::PlaceBuilding { .. }
+            | s2_sim::Command::RemoveFlag { .. }
+            | s2_sim::Command::RemoveRoad { .. }
+            | s2_sim::Command::RemoveBuilding { .. }
+            | s2_sim::Command::Attack { .. }
+            | s2_sim::Command::OrderGeologist { .. }
+            | s2_sim::Command::OrderScout { .. }
+    ) {
+        ui.context = None;
+    }
+}
+
+/// The first flag of a road or waterway chosen (UI-GAME-3.4 step 1,
+/// `start-road`).
+fn start_route(
+    flag: s2_sim::grid::Point,
+    waterway: bool,
+    viewer: &mut crate::game::Viewer,
+    ui: &mut GameUi,
+) {
+    let player = crate::game::PLAYER;
+    submit(
+        viewer,
+        s2_sim::Command::StartRoute {
+            player,
+            at: flag,
+            waterway,
+        },
+    );
+    ui.road_from = Some(flag);
+    ui.road_since = viewer.world.as_ref().map(|w| w.tick());
+    ui.waterway = waterway;
+    ui.context = None;
+    viewer.road_start = Some(flag);
+}
+
+/// The attack dialog's go button: the soldiers its share and choice of
+/// strong ones give are sent, and the dialog closes.
+fn attack_go(viewer: &mut crate::game::Viewer, ui: &mut GameUi) {
+    let player = crate::game::PLAYER;
+    if let (
+        Some(Context::Attack {
+            target,
+            share,
+            strong,
+            ..
+        }),
+        Some(world),
+    ) = (ui.context.clone(), viewer.world.as_ref())
+    {
+        let count = game::attack_count(world.attack_available(player, target), share);
+        submit(
+            viewer,
+            s2_sim::Command::Attack {
+                player,
+                target,
+                count,
+                strong_first: strong,
+            },
+        );
+        ui.context = None;
+    }
+}
+
+/// A warehouse's button for all its goods or settlers: the next of its three
+/// modes.
+fn depot_all(
+    at: s2_sim::grid::Point,
+    settlers: bool,
+    viewer: &mut crate::game::Viewer,
+    ui: &mut GameUi,
+) {
+    let player = crate::game::PLAYER;
+    let mode = &mut ui.depot_modes[usize::from(settlers)];
+    *mode = (*mode + 1) % 3;
+    submit(
+        viewer,
+        s2_sim::Command::WarehouseAll {
+            player,
+            at,
+            mode: *mode,
+            settlers,
+        },
+    );
+}
+
+/// A button of the in-game bar, or its key (UI-GAME-2.2, 12.1).
+fn apply_hud(
+    button: HudButton,
+    viewer: &mut crate::game::Viewer,
+    ui: &mut GameUi,
+    menu: &mut crate::menus::menu::MenuState,
+    mission: &crate::menus::campaign::MissionUi,
+) {
+    match button {
+        HudButton::MissionTarget => ui.briefing = !ui.briefing,
+        // UI-GAME-2.2, 2.7: the speed button (`set-game-speed`) cycles
+        // 1 -> 2 -> 3 -> 1.
+        HudButton::Speed => viewer.speed = crate::game::next_speed(viewer.speed),
+        HudButton::ConstructionView => viewer.overlay = !viewer.overlay,
+        // UI-GAME-2.2, 8.5, 12.1: the statistics button (and C) toggles
+        // window 25, the player statistics page.
+        HudButton::Statistics => {
+            ui.global = match ui.global {
+                Some(Global::Statistics(_)) => None,
+                _ => Some(Global::Statistics(ui.statistics_series)),
+            }
+        }
+        // UI-GAME-12.1: I toggles the inventory; opening it closes the
+        // other dialogs.
+        HudButton::Inventory => {
+            if matches!(ui.global, Some(Global::Inventory(_))) {
+                ui.global = None;
+            } else {
+                ui.global = Some(Global::Inventory(false));
+                ui.context = None;
+                ui.minimap = false;
+                ui.messages = false;
+            }
+        }
+        // UI-GAME-12.1: B toggles the buildings overview (7.1).
+        HudButton::Buildings => {
+            ui.global = match ui.global {
+                Some(Global::Buildings) => None,
+                _ => Some(Global::Buildings),
+            };
+        }
+        // UI-GAME-2.5 (seen): during a tutorial lesson M and the bar's
+        // minimap button do nothing; after its end (Play) they toggle the
+        // minimap.
+        HudButton::Minimap if minimap_toggles(mission) => ui.minimap = !ui.minimap,
+        HudButton::Minimap => {}
+        HudButton::Configuration => {
+            ui.global = match ui.global {
+                Some(_) => None,
+                None => Some(Global::Tools),
+            }
+        }
+        HudButton::Messages => ui.messages = !ui.messages,
+        HudButton::GameMenu => menu.open_game_menu(),
+        HudButton::Borders => {
+            viewer.borders = !viewer.borders;
+            viewer.world_changed = true;
+        }
+        HudButton::Chat => {}
+    }
+}
+
+/// A slider moved to `v`: a command for the game's settings, or a value the
+/// interface or the menu keeps.
+fn apply_slider(
+    kind: SliderKind,
+    v: f32,
+    viewer: &mut crate::game::Viewer,
+    ui: &mut GameUi,
+    menu: &mut crate::menus::menu::MenuState,
+) {
+    let player = crate::game::PLAYER;
+    let thousandths = slider_thousandths(v);
+    let command = match kind {
+        SliderKind::Tool(slot) => Some(s2_sim::Command::ToolWeight {
+            player,
+            slot,
+            per_mille: thousandths,
+        }),
+        SliderKind::Distribution { table, entry } => Some(s2_sim::Command::DistributionWeight {
+            player,
+            table,
+            entry,
+            thousandths,
+        }),
+        SliderKind::Allocation(class) => Some(s2_sim::Command::MilitaryAllocation {
+            player,
+            class,
+            thousandths,
+        }),
+        SliderKind::AttackStrength => Some(s2_sim::Command::MilitaryAttackStrength {
+            player,
+            thousandths,
+        }),
+        SliderKind::Defenders => Some(s2_sim::Command::MilitaryDefenders {
+            player,
+            thousandths,
+        }),
+        SliderKind::Volume(kind) => {
+            menu.set_volume(kind, v);
+            None
+        }
+        SliderKind::Scene(field) => {
+            menu.set_scene_slider(field, v);
+            None
+        }
+        SliderKind::ScrollSpeed => {
+            menu.set_scroll_speed(v);
+            None
+        }
+        SliderKind::AttackShare => {
+            if let Some(Context::Attack { share, .. }) = ui.context.as_mut() {
+                *share = v;
+            }
+            None
+        }
+        // UI-GAME-4.4: the reserve of a rank, 0 to 15, in the
+        // headquarters whose window is open.
+        SliderKind::Castle(rank) => match ui.context {
+            Some(Context::Building { at, .. }) => Some(s2_sim::Command::SetCastleSoldiers {
+                player,
+                at,
+                rank,
+                amount: (v.clamp(0.0, 1.0) * CASTLE_MOST as f32).round() as u32,
+            }),
+            _ => None,
+        },
+    };
+    if let Some(c) = command {
+        submit(viewer, c);
     }
 }
 
@@ -1418,14 +1533,22 @@ enum EscapeDoes {
     CloseBook,
     OpenGameMenu,
     CloseDialog,
+    Nothing,
 }
 
 /// UI-MENU-3.1: Escape closes an open menu screen, and opens the game menu
 /// when nothing else is open; with a dialog open it closes the dialog
 /// (UI-GAME-3). CAM-3.1b: with the briefing book open it closes the book, as
-/// the book's CONTINUE does (the mission panel stays).
-fn escape_does(menu_open: bool, book_open: bool, dialog_open: bool) -> EscapeDoes {
-    if menu_open {
+/// the book's CONTINUE does (the mission panel stays). The loading picture
+/// stays until the game's view is ready (UI-MENU-0.2).
+fn escape_does(
+    screen: &crate::menus::menu::Screen,
+    book_open: bool,
+    dialog_open: bool,
+) -> EscapeDoes {
+    if *screen == crate::menus::menu::Screen::Loading {
+        EscapeDoes::Nothing
+    } else if *screen != crate::menus::menu::Screen::None {
         EscapeDoes::CloseMenu
     } else if book_open {
         EscapeDoes::CloseBook
@@ -1452,6 +1575,7 @@ pub fn map_click(
     mut menu: ResMut<crate::menus::menu::MenuState>,
     mut mission: ResMut<crate::menus::campaign::MissionUi>,
     ship: Res<crate::render::view3d::ShipHover>,
+    claims: Res<crate::extend::InterfaceClaims>,
 ) {
     if viewer.debug || viewer.world.is_none() {
         return;
@@ -1471,8 +1595,7 @@ pub fn map_click(
     // and closes it; it does not cancel road building (UI-GAME-3.4). With
     // a text input it ends the input (`type_text`).
     if keys.just_pressed(KeyCode::Escape) && ui.input.is_none() {
-        let menu_open = menu.screen != crate::menus::menu::Screen::None;
-        match escape_does(menu_open, mission.book.is_some(), ui.context.is_some()) {
+        match escape_does(&menu.screen, mission.book.is_some(), ui.context.is_some()) {
             EscapeDoes::CloseMenu => {
                 menu.screen = crate::menus::menu::Screen::None;
                 return;
@@ -1489,7 +1612,7 @@ pub fn map_click(
                 menu.open_game_menu();
                 return;
             }
-            EscapeDoes::CloseDialog => {}
+            EscapeDoes::CloseDialog | EscapeDoes::Nothing => {}
         }
     }
     if menu.screen != crate::menus::menu::Screen::None {
@@ -1511,6 +1634,11 @@ pub fn map_click(
         }
     }
     let cursor = window.cursor_position();
+    // A project's panel takes the right button as well as the left.
+    let claimed = cursor.is_some_and(|c| claims.contains(c));
+    if claimed && !keys.just_pressed(KeyCode::Escape) {
+        return;
+    }
     // UI-GAME-3.4 step 5: the right button cancels road building.
     if buttons.just_released(MouseButton::Right) && ui.road_from.is_some() {
         cancel_route(&mut viewer, &mut ui, &mut events);
@@ -1533,7 +1661,7 @@ pub fn map_click(
 
 /// UI-GAME-1.10c: the map takes the left button's press as the frame reads
 /// it: pressed since the last frame and still down. A press released again
-/// within the same frame has cleared its own mark and is not seen (T45).
+/// within the same frame has cleared its own mark and is not seen (UI-GAME T45).
 fn map_takes_press(buttons: &ButtonInput<MouseButton>) -> bool {
     buttons.just_pressed(MouseButton::Left) && buttons.pressed(MouseButton::Left)
 }
@@ -1621,6 +1749,13 @@ fn end_road_mode(viewer: &mut crate::game::Viewer, ui: &mut GameUi) {
     if matches!(ui.context, Some(Context::DeployFlag(_))) {
         ui.context = None;
     }
+}
+
+/// MIL-ATK-7.3: a slider's value in 0..1 (lower is 0, higher 1) as the
+/// thousandths its command carries; the sliders that send commands have no
+/// step count, so nothing coarser than the thousandth is snapped.
+pub(crate) fn slider_thousandths(v: f32) -> u32 {
+    (v.clamp(0.0, 1.0) * 1000.0).round() as u32
 }
 
 /// UI-GAME-3.4: road building follows the player's route: its end is
@@ -1734,9 +1869,9 @@ pub fn update_minimap(
     }
     for b in world.buildings() {
         let c = if world.military_at(b.at).is_some() {
-            [1.0, 0.533, 0.533]
+            [1.0, 0x88 as f32 / 255.0, 0x88 as f32 / 255.0]
         } else {
-            [0.667; 3]
+            [0xAA as f32 / 255.0; 3]
         };
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             let (x, y) = (b.at.0 + dx, b.at.1 + dy);
@@ -2115,11 +2250,43 @@ mod tests {
     // spec: CAM-3.1b, UI-MENU-3.1
     #[test]
     fn escape_closes_the_briefing_book() {
-        assert_eq!(escape_does(false, true, false), EscapeDoes::CloseBook);
-        assert_eq!(escape_does(false, true, true), EscapeDoes::CloseBook);
-        assert_eq!(escape_does(false, false, false), EscapeDoes::OpenGameMenu);
-        assert_eq!(escape_does(false, false, true), EscapeDoes::CloseDialog);
-        assert_eq!(escape_does(true, true, false), EscapeDoes::CloseMenu);
+        use crate::menus::menu::Screen;
+        assert_eq!(
+            escape_does(&Screen::None, true, false),
+            EscapeDoes::CloseBook
+        );
+        assert_eq!(
+            escape_does(&Screen::None, true, true),
+            EscapeDoes::CloseBook
+        );
+        assert_eq!(
+            escape_does(&Screen::None, false, false),
+            EscapeDoes::OpenGameMenu
+        );
+        assert_eq!(
+            escape_does(&Screen::None, false, true),
+            EscapeDoes::CloseDialog
+        );
+        assert_eq!(
+            escape_does(&Screen::Main, true, false),
+            EscapeDoes::CloseMenu
+        );
+    }
+
+    /// Escape does nothing while a game is read behind the loading picture:
+    /// the picture stays until the game's view is ready.
+    // spec: UI-MENU-0.2 (the loading line until loading is done), UI-MENU-3.1
+    #[test]
+    fn escape_leaves_the_loading_picture() {
+        use crate::menus::menu::Screen;
+        assert_eq!(
+            escape_does(&Screen::Loading, false, false),
+            EscapeDoes::Nothing
+        );
+        assert_eq!(
+            escape_does(&Screen::Loading, true, true),
+            EscapeDoes::Nothing
+        );
     }
 
     /// UI-GAME-11.4: a left click on a message row's icon marks it read and
@@ -2154,5 +2321,121 @@ mod tests {
         press(&mut app, Key::Character("A".into()));
         assert_eq!(app.world().resource::<GameUi>().input, None);
         assert!(app.world().resource::<UiEvents>().sounds.is_empty());
+    }
+
+    /// MIL-ATK-7.3: a slider value below 0 is 0 and above 1 is 1; the
+    /// military sliders are continuous, so 0.3337 is kept to the thousandth
+    /// (334) and not snapped to a step.
+    // spec: MIL-ATK-7.3
+    #[test]
+    fn sliders_clamp_to_zero_and_one_and_do_not_snap() {
+        assert_eq!(slider_thousandths(-0.5), 0);
+        assert_eq!(slider_thousandths(1.7), 1000);
+        assert_eq!(slider_thousandths(0.3337), 334);
+        assert_eq!(slider_thousandths(0.999), 999);
+        let mut world = s2_ai::fixture::world(&[0]);
+        world.submit(s2_sim::Command::MilitaryAttackStrength {
+            player: s2_sim::PlayerId(0),
+            thousandths: slider_thousandths(0.3337),
+        });
+        world.step();
+        assert_eq!(world.last_results()[0].outcome, Ok(()));
+        let attack = world
+            .military_settings(s2_sim::PlayerId(0))
+            .attack_strength();
+        assert!((attack - 0.334).abs() < 1e-6, "{attack}");
+    }
+
+    /// The minimap of a 40 x 40 map whose headquarters on (20, 20) claims
+    /// a range of 3, as RGB bytes per field.
+    fn minimap_of_a_headquarters() -> impl Fn((u32, u32)) -> [u8; 3] {
+        use s2_sim::map::{state, Terrain};
+        use s2_sim::{BuildingSize, BuildingType, PlayerId};
+        let n = 40 * 40;
+        let terrain = Terrain {
+            width: 40,
+            height: 40,
+            heights: vec![0; n],
+            height_floor: -100,
+            states: vec![state::FOR_BUILDING; n],
+            samples: Vec::new(),
+        };
+        let mut castle = BuildingType::new(9, BuildingSize::Large);
+        castle.territory_range = 3;
+        let rules = s2_sim::Rules {
+            building_types: vec![castle],
+            headquarters: Some(9),
+            ..s2_sim::Rules::empty()
+        };
+        let setup = s2_sim::GameSetup {
+            players: vec![(PlayerId(0), (20, 20))],
+            local_player: PlayerId(0),
+            ..Default::default()
+        };
+        let world = s2_sim::World::new_game(1, terrain, rules, &setup);
+        assert!(world.terrain().has((23, 20), state::BORDER));
+        assert!(!world.terrain().has((18, 20), state::BORDER));
+        assert_eq!(world.field_owner((18, 20)), Some(PlayerId(0)));
+        let mut app = App::new();
+        let viewer = crate::game::Viewer {
+            world: Some(world),
+            ..Default::default()
+        };
+        let ui = GameUi {
+            minimap: true,
+            ..Default::default()
+        };
+        app.insert_resource(viewer)
+            .insert_resource(ui)
+            .init_resource::<UiAssets>()
+            .init_resource::<Assets<Image>>()
+            .add_systems(Update, update_minimap);
+        app.update();
+        let handle = app
+            .world()
+            .resource::<UiAssets>()
+            .minimap
+            .clone()
+            .expect("drawn");
+        let images = app.world().resource::<Assets<Image>>();
+        let data = images
+            .get(&handle)
+            .and_then(|i| i.data.clone())
+            .expect("pixels");
+        move |(x, y)| {
+            let at = ((y * 40 + x) * 4) as usize;
+            [data[at], data[at + 1], data[at + 2]]
+        }
+    }
+
+    /// UI-GAME-8.4: on the minimap every owned field takes its owner's colour
+    /// over the ground at alpha 0x99 on a Border field and 0x55 inside, an
+    /// unowned field shows the ground, and a building is a 2 x 2 block.
+    // spec: UI-GAME-8.4, UI-GAME-2.5
+    #[test]
+    fn the_minimap_shows_land_in_the_owners_colour() {
+        let pixel = minimap_of_a_headquarters();
+        let ground = [0.3f32, 0.5, 0.2];
+        let player = crate::render::models3d::player_colour(s2_sim::PlayerId(0));
+        let blend = |a: u8| {
+            let a = f32::from(a) / 255.0;
+            [0, 1, 2].map(|k| ((ground[k] + (player[k] - ground[k]) * a) * 255.0) as u8)
+        };
+        assert_eq!(pixel((23, 20)), blend(0x99));
+        assert_eq!(pixel((18, 20)), blend(0x55));
+        assert_eq!(pixel((2, 2)), ground.map(|v| (v * 255.0) as u8));
+        let block = pixel((20, 20));
+        for at in [(21, 20), (20, 21), (21, 21)] {
+            assert_eq!(pixel(at), block, "{at:?}");
+        }
+        assert_eq!(block[0], 0xFF);
+    }
+
+    /// UI-GAME-8.4: a military building's block is 0xFF8888.
+    // spec: UI-GAME-8.4
+    #[test]
+    fn a_military_building_is_ff8888_on_the_minimap() {
+        let pixel = minimap_of_a_headquarters();
+        assert_eq!(pixel((20, 20)), [0xFF, 0x88, 0x88]);
     }
 }

@@ -8,9 +8,9 @@
 # relinks the file meanwhile (another script, another session), the
 # processes started afterwards get the old cached pages mixed with the new
 # file's and crash anywhere: access violations, or a stack overflow from
-# exceptions raised inside exception handling (the play harness's failure of
-# 2026-10-20, while golden-images.sh ran shots; reproduced by replacing the
-# file under a running viewer). A copy of its own is never replaced under a
+# exceptions raised inside exception handling (seen in the play harness while
+# golden-images.sh ran shots; reproduced by replacing the file under a running
+# viewer). A copy of its own is never replaced under a
 # running process. It sits beside the original, so `video/` beside the
 # viewer still resolves.
 windows_copies=()

@@ -9,11 +9,11 @@ mod ships;
 mod wares;
 mod workers;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use s2_assets::s2m::{FieldPos, Map};
-use s2_assets::sav::{SaveGame, SavedSettler};
-use s2_sim::{PlayerId, Restore, RestoredMilitarySettings, RestoredRoad, World};
+use s2_assets::sav::{SaveGame, SavedSettler, NO_ROUTE};
+use s2_sim::{PlayerId, Restore, RestoredMilitarySettings, RestoredRoad, RestoredRouteCost, World};
 
 use crate::{game_setup, RuleSet};
 
@@ -122,6 +122,7 @@ fn saved_state(save: &SaveGame, map: &Map) -> Restore {
             .map(|cursor| (saved_requests(save), cursor)),
         military_counters: save.military_counters,
         military_settings: military_settings(save),
+        route_costs: route_costs(save),
         finished_ships: finished_ships(save),
     }
 }
@@ -184,8 +185,44 @@ fn roads(save: &SaveGame) -> Vec<RestoredRoad> {
                     .and_then(|c| c.movement.field)
                     .map(point)
             }),
+            putting_down: s.carriers.map(|id| {
+                save.settlers[2]
+                    .iter()
+                    .find(|c| c.id == id && c.state == s2_assets::sav::state::CARRIER_PUT_DOWN)
+                    .and_then(|c| c.animation.put_down_left())
+            }),
         })
         .collect()
+}
+
+/// The players' stored route costs, table k of player p the store of network
+/// kind k; the flags are named by their network ids (FMT-SAV-3.9).
+fn route_costs(save: &SaveGame) -> Vec<RestoredRouteCost> {
+    let fields: HashMap<u64, (u32, u32)> =
+        save.flags.iter().map(|f| (f.net, point(f.field))).collect();
+    let mut out = Vec::new();
+    for (p, tables) in save.routing.iter().enumerate() {
+        for (kind, table) in (0u8..).zip(tables) {
+            for node in table {
+                let Some(&from) = fields.get(&node.from) else {
+                    continue;
+                };
+                for &(other, cost) in &node.costs {
+                    let Some(&to) = fields.get(&other) else {
+                        continue;
+                    };
+                    out.push(RestoredRouteCost {
+                        player: player(p as u32),
+                        kind,
+                        from,
+                        to,
+                        cost: (cost != NO_ROUTE).then_some(cost),
+                    });
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Each player's military settings (FMT-SAV-6.11).

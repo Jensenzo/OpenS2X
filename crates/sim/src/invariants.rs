@@ -411,6 +411,9 @@ fn one_job(world: &World, fail: &mut impl FnMut(&'static str, String)) {
                     entry: Entry::Exchange(ware),
                     ..
                 } => ware == id,
+                // TRN-ROAD-4.2 (T39b): kept over a split until he reaches the
+                // new flag.
+                CarrierTask::Carry { .. } => carrier.split_claim == Some(id),
                 CarrierTask::PutDown { exchange, .. } | CarrierTask::Stop { exchange, .. } => {
                     exchange == Some(id)
                 }

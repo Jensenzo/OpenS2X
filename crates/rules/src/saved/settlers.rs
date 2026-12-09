@@ -133,8 +133,9 @@ pub fn saved_requests(save: &SaveGame) -> Vec<RestoredRequest> {
 pub fn saved_steps(save: &SaveGame) -> Vec<RestoredStep> {
     save.settlers
         .iter()
-        .flatten()
-        .filter_map(|s| {
+        .enumerate()
+        .flat_map(|(list, settlers)| settlers.iter().map(move |s| (list, s)))
+        .filter_map(|(list, s)| {
             let m = &s.movement;
             let (from, to) = (point(m.rough[0]?), point(m.rough[1]?));
             let index = m.free_index as usize;
@@ -147,6 +148,8 @@ pub fn saved_steps(save: &SaveGame) -> Vec<RestoredStep> {
                 progress: m.progress,
                 rate: m.per_tick,
                 rest: rest.iter().rev().copied().map(point).collect(),
+                carrier_back: list == 2 && s.state == state::CARRIER_BACK,
+                carrier_idle: list == 2 && s.state == state::CARRIER_IDLE,
             })
         })
         .collect()

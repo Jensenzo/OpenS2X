@@ -117,7 +117,7 @@ impl Animal {
     }
 
     /// ECO-FOOD-5.10a: the field it last reached is its registered field;
-    /// a new one is registered in tick `tick` (T59).
+    /// a new one is registered in tick `tick` (ECO-FOOD T59).
     fn register(&mut self, tick: u64) {
         if self.walker.at != self.at {
             self.at = self.walker.at;
@@ -278,7 +278,7 @@ impl World {
     }
 
     /// The first animal in flood order, by the field it is on, whose walk's end
-    /// the hut's owner has explored (T50: not its own field,
+    /// the hut's owner has explored (ECO-FOOD T50: not its own field,
     /// [`Animal::walk_goal`]) and no other hut has reserved (ECO-FOOD-5.2).
     pub(crate) fn find_animal(&self, at: Point, owner: PlayerId, radius: u32) -> Option<usize> {
         let near: Vec<(usize, Point, u64)> = self
@@ -296,7 +296,7 @@ impl World {
         if near.is_empty() {
             return None;
         }
-        // T59: of several on the first field, the one registered there
+        // ECO-FOOD T59: of several on the first field, the one registered there
         // first.
         self.flood_within(at, radius).into_iter().find_map(|f| {
             near.iter()
@@ -350,9 +350,14 @@ impl World {
                     .walk(std::iter::once(*step).chain(rest.iter().copied()));
                 animal.walker.next = animal.walker.path.pop_front();
                 animal.walker.progress_bits = *progress;
-                animal.walker.rate_bits =
+                // ECO-FOOD-5.13 (T72): the step in progress at the record's
+                // progress per tick; the steps after it at the kind's speed.
+                animal.walker.rate_bits = if a.step_rate > 0 {
+                    a.step_rate
+                } else {
                     crate::movement::step_rate(&self.terrain, kind.speed, a.field, *step, false)
-                        .bits();
+                        .bits()
+                };
                 AnimalState::Walking {
                     since: a.walk_start,
                     speed: kind.speed,
@@ -395,7 +400,7 @@ impl World {
             // is on goes on to its end, moved as in walking, and from there
             // it stands until killed, the walk's end setting no wait.
             // Reserved while waiting it keeps its wait counter as it is
-            // (T47): released, it counts down from there.
+            // (ECO-FOOD T47): released, it counts down from there.
             if let Some(a) = self.animals[i].as_mut().filter(|a| a.hunted_by.is_some()) {
                 if matches!(a.state, AnimalState::Waiting { .. }) {
                     continue;
@@ -412,7 +417,7 @@ impl World {
                         continue;
                     }
                 }
-                // T67: reserved while choosing, it keeps its ticket.
+                // ECO-FOOD T67: reserved while choosing, it keeps its ticket.
                 a.state = AnimalState::Hunted {
                     counter: a.state.counter(),
                 };
@@ -567,7 +572,7 @@ impl World {
         let mut queue = VecDeque::from([center]);
         let (mut count, mut last) = (0u64, None);
         while let Some(f) = queue.pop_front() {
-            // T48: no flag on the field itself, for every kind.
+            // ECO-FOOD T48: no flag on the field itself, for every kind.
             if !self.terrain.has(f, bad)
                 && !occupied.contains(&f)
                 && self.flag_at(f).is_none()
@@ -834,7 +839,7 @@ impl World {
             return;
         }
         // 2. The cell's wood as the computer players' resource map holds it
-        // (T69: as of the cell coordinate's last refresh, not the trees
+        // (ECO-FOOD T69: as of the cell coordinate's last refresh, not the trees
         // standing now).
         self.ensure_wood_map();
         if self.map_cell_wood(cell) <= 30 {

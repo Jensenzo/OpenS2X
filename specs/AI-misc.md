@@ -41,6 +41,14 @@ of its planning objects does. Models and orders are in `AI-construction.md`
   with an own idle ship at it (not moving, no expedition, no target, empty
   cargo, same water) gets the "prepare expedition" command
   (`SHIP-ships-expeditions.md` SHIP-5.1). Confidence: medium-high.
+  **Where the idle ship lies (corrected 2026-12-03, E-ai-109: code reading, recording, experiment
+  build; high).** "At it" was too narrow. For each finished harbour, in that order, its docks
+  (landing places) are taken in turn and the player's nearest idle ship on that dock's sea is
+  looked for: own, finished, not an expedition ship, standing, no target, empty. Where the ship lies
+  or which harbour it belongs to is not asked. The first harbour with such a ship for one of its
+  docks is chosen. So with the only idle ship at a colony harbour on the same sea, the
+  expedition is prepared at the first harbour of the home landmass, and its material comes from
+  the home warehouses (and from wares already on their way to storage, ECO-REQ). Test T10.
 - **AI-MISC-1.3 Sailing (every 2111 ticks).** With an expedition ship: if it
   stands still, its expedition is active, a landing spot is known, valid and
   within distance 5, the "build harbour" command is given (SHIP-7). Else if
@@ -142,6 +150,7 @@ of its planning objects does. Models and orders are in `AI-construction.md`
 | T7 | active AI that lost every cell | next tick | all records deleted, profile cleared, player inactive; no further thinks |
 | T8 | AI-MISC-1.1 with AI-CON-1.6: E-trace-011, player 1's harbour in cell (9, 2), no shipyard | shipyard part every 673 ticks | orders at counters 6724 (no site, mark expires at the next check), 7397 and 8070 (no material, no mark), 8743 (no site at 9022, mark for 600 s): no order at 9416 (`AI-construction.md` T53) |
 | T9 | AI-MISC-1.3 (the build test): E-trace-013 (R3, the Hard game), player 1's expedition ship 94738 leaves its harbour (144, 47) after the expedition run of counter 48 547 (sailing from counter 48 548) and stops on (149, 136) in counter 49 064; its last port position is then (148, 137) (the recording's ships table); the harbour spot nearest to it, (147, 136), is free | the next expedition run, counter 50 658 | `found-harbour`: the cargo is out in counter 50 658, the harbour site on (147, 136) stands from then (the B row of trace tick 50 700: a frame), the empty ship sails home from 50 662; no draw in that run (trace tick 50 659's draws are the animals' only). Testing the ship's target instead (cleared at the arrival) sends it on: one direction draw and the 13 draws of its sea route, the Hard pair's generator apart from trace tick 50 659; with the rule: not yet measured (no experiment build on 2026-11-19 night) |
+| T10 | AI-MISC-1.2, where the ship lies (E-ai-109): E-trace-013 (R3, the Hard game), player 1's harbours (144, 47) (home landmass, first) and (147, 136) (the colony), a site at (138, 95); its only idle ship 94738 lies at (147, 139) by the colony harbour; ship 96712 sails | the expedition run of counter 61 213 | the expedition is prepared at (144, 47): its builder stock goes 3 -> 2 at 61 314 (the run + 101); the castle sends a plank there at 61 314 and a plank on its way to the storehouse (146, 36) is sent there at 61 336. Preparing at (147, 136) files plank and stone orders no warehouse over land can serve. Experiment build: Hard 61 400 / 62 100 / 61 321 -> 62 100 / 63 500 / 61 982 |
 
 ## Evidence
 
@@ -158,6 +167,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-005 | code reading | | harbour list; global switch |
 | E-ai-031, E-trace-011 | code reading, memory reads of the running game | heap dumps 7000 .. 9500 | AI-MISC-1.1 (T8) |
 | E-ai-076, E-trace-013 | code reading, recording | (session 2026-11-19 night): the expedition run's two branches (the founding test first, the direction draw only without it); R3's ships table from counter 48 400 | AI-MISC-1.3 the build test (T9) |
+| E-ai-109, E-trace-013 | code reading, recording, experiment build | (session 2026-12-04 points, second start): the expedition run's harbour loop over the docks and the ship finder's tests; R3's harbours, ships and ware tables at 61 213 .. 61 420 | AI-MISC-1.2 where the ship lies (T10) |
 
 ## Open questions
 

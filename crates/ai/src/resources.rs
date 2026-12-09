@@ -2,7 +2,7 @@
 //! good, kind (1 underground, 2 surface) and landmass (the stored continent
 //! index of the fields holding it, AI-CON-3.5, 1.1b), the amount. Every field
 //! counts, explored or not (AI-CON-1.1c). max(1, N / 600) squares are
-//! refreshed per tick, after the think, in block order (T116); and the
+//! refreshed per tick, after the think, in block order (AI-CON T116); and the
 //! cell-coordinate map (16 x 16 fields) keeps per coordinate the sums of its
 //! squares as they were at its own refresh, one coordinate when n x c is a
 //! multiple of 16 (AI-CON-1.1c).
@@ -98,6 +98,16 @@ impl ResourceMap {
             c.clear();
         }
         self.coordinate_cursor = 0;
+    }
+
+    /// Its squares are `cols x rows` and its cursors are on an entry (or 0
+    /// on an empty map): what a save's map must be to be refreshed.
+    pub fn is_whole(&self) -> bool {
+        let total = u64::from(self.cols) * u64::from(self.rows);
+        let on = |cursor: u32, len: u64| u64::from(cursor) < len || (len == 0 && cursor == 0);
+        self.squares.len() as u64 == total
+            && on(self.cursor, u64::from(self.block_order_len()))
+            && on(self.coordinate_cursor, self.coordinates.len() as u64)
     }
 
     /// The cell coordinates per row of the map.
@@ -314,6 +324,31 @@ mod tests {
     use super::*;
     use crate::testutil::*;
 
+    // A save's resource map is refreshed only when its squares are its
+    // columns times its rows and both cursors are on an entry: a damaged one
+    // would index past its squares.
+    // spec: none (our own save format, docs/snapshot.md "The checks")
+    #[test]
+    fn a_damaged_resource_map_is_not_whole() {
+        let map = ResourceMap::new(172, 172);
+        assert!(map.is_whole());
+        assert!(ResourceMap::new(0, 0).is_whole());
+        let damages: [fn(&mut ResourceMap); 5] = [
+            |m| m.cols += 1,
+            |m| m.rows = u32::MAX,
+            |m| m.cursor = u32::MAX,
+            |m| m.coordinate_cursor = m.coordinates.len() as u32,
+            |m| {
+                m.squares.pop();
+            },
+        ];
+        for (i, damage) in damages.iter().enumerate() {
+            let mut m = map.clone();
+            damage(&mut m);
+            assert!(!m.is_whole(), "damage {i}");
+        }
+    }
+
     // AI-CON-1.1c (AI-CON T52): three squares are refreshed after each
     // think; one cell coordinate every 16 counts, by its own cursor (x
     // fastest), summed from its squares as they are then.
@@ -322,7 +357,7 @@ mod tests {
     fn three_squares_a_tick_and_a_coordinate_every_16_counts() {
         let world = world(&[0]);
         let config = config();
-        // 43 x 43 squares: 3 a tick (T116).
+        // 43 x 43 squares: 3 a tick (AI-CON T116).
         let mut map = ResourceMap::new(172, 172);
         for c in 1..16 {
             map.refresh_after_think(&world, &config, c);

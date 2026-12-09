@@ -2,16 +2,15 @@
 # The long play (docs/test-coverage.md, "The long play"): the Windows viewer
 # plays a game from tick 0 for 30 minutes, every frame timed, and the run
 # fails when what grows with a long game slows it down. A step of the release
-# net (docs/maintaining.md) since 0.11.4: the bone-palette buffer that grew
-# for good twice slowed frames from 16.6 ms to 45..59 ms after half an hour
-# (until 2026-11-04, and from 0.9.3 to 0.11.3), while every short benchmark
-# stayed green.
+# net (docs/maintaining.md): a buffer that only grows (the bone palette was
+# one) can slow frames from 16.6 ms to 45..59 ms after half an hour while
+# every short benchmark stays green.
 #
 #   scripts/long-play.sh                   build, run 30 minutes, check
 #   NO_BUILD=1 scripts/long-play.sh        run the viewer built last
 #   scripts/long-play.sh --check DIR       check a run's report.txt and log.txt
 #
-# The scene (as on 2026-11-04 and since): MP_4P_Close_Frontier, four
+# The scene: MP_4P_Close_Frontier, four
 # players, a Hard computer player on the player's slot, game speed 3, the 3D
 # view at 2560 x 1440 held to the display's refresh, muted, every soak
 # invariant after every tick (`s2-viewer --free-game ... --bench-seconds`).
@@ -23,35 +22,32 @@
 # PROBE_WINDOW=1 opens a second, tiny window of ours beside the game (the
 # same exe, `--probe-window`: one triangle, its own frame log probe.txt with
 # the wall clock, on the left display) to tell a stall of the graphics stack
-# for everyone from one of the game alone (2026-11-24).
+# for everyone from one of the game alone.
 #
 # The limits, for the whole run:
 #   invariants broken            0
 #   the lowest minute's pace     at least 29.5 ticks/s (speed 3: 30)
-#   frame p99                    at most 25 ms (2026-11-04: 20.5; refresh 16.7)
+#   frame p99                    at most 25 ms (refresh 16.7)
 #   frames over 100 ms           none (the PC's licence check aside, below),
 #                                but one per change of the display's
 #                                power state during the run (Windows'
 #                                Kernel-Power event 566: the power plan turns
 #                                the display off, or a session wakes it), each
 #                                at most 500 ms: such a change stalls one
-#                                present by about 300 ms (2026-11-17: 325 ms at
-#                                the second of the event, 15 minutes into the
-#                                run, before and after the palette fix)
+#                                present by about 300 ms (325 ms measured at
+#                                the second of the event)
 #   the bone-palette buffer      at most 12.5 MB at the end (the slowdown's
 #                                cause)
 #   palette slots of no owner    none (the "P" lines: rest, poses, buildings)
 #   Windows' licence events      read (windows-events.txt says "read N")
 #
-# The PC's licence check (2026-11-26): a frame over 100 ms that begins 0.2
+# The PC's licence check: a frame over 100 ms that begins 0.2
 # to 1.0 s after a start of Windows' licence service (ClipSVC, the Store's
 # poll every 15 minutes) is the PC's, not the game's: it is listed with its
 # slowest step and its time after the start, and does not fail the run. A
 # frame over 100 ms that begins at most 1.0 s after the end of such a frame
-# belongs to it. Every 30-minute run on 2026-11-23..26 that failed, failed on
-# such frames only (the release run of 26 Nov, the measurements of 24..26 Nov):
-# with our graphics calls cut by the CPU instance path the wait moved into a
-# game tick, the submit and once into a separate window, so it is Windows'.
+# belongs to it. Such a wait shows wherever the game is at that moment (a game
+# tick, the submit, a separate window of ours), so it is Windows', not ours.
 #
 #   scripts/long-play.sh --self-test      the check on made-up runs
 #
@@ -83,8 +79,7 @@ LOAD_BUSY_CPU=${LOAD_BUSY_CPU:-25}
 # each frame over 100 ms the samples around it, and over the whole run the
 # seconds a process not ours was heavy. Information beside the limits, not a
 # limit: a slow frame stays a failure, and the report says whether the PC
-# was plainly busy with something else at it (2026-11-23: one frame of
-# 157 ms and no record of what else ran).
+# was plainly busy with something else at it.
 pc_load() {
   local dir=$1 load=$1/pc-load.txt t0
   if [[ ! -s "$load" ]]; then
@@ -118,7 +113,7 @@ pc_load() {
         if (before) print "long-play:   " before; if (gbefore) print "long-play:   " gbefore
         if (after) print "long-play:   " after; if (gafter) print "long-play:   " gafter
         if (!before && !after) print "long-play:   no sample" }'
-    # The render steps around it (the viewer's R lines, 2026-11-24): each
+    # The render steps around it (the viewer's R lines): each
     # render frame's slowest step, its CPU and faults.
     tr -d '\r' <"$dir/log.txt" | awk -v at="$at" '
       $1 == "R" && $2 + 0 >= at - 0.2 && $2 + 0 <= at + 0.3 {
@@ -145,9 +140,9 @@ pc_load() {
   done < <(tr -d '\r' <"$dir/report.txt" | { grep '^stall F ' || true; } | awk '{ print $3 }')
 }
 
-# Whether the run's Windows licence events were read: "read N" first (since
-# 2026-11-26, scripts/licence-events.ps1), or, in a run's files from before,
-# at least one start listed.
+# Whether the run's Windows licence events were read: "read N" first
+# (scripts/licence-events.ps1), or, in an older run's files, at least one
+# start listed.
 licence_read() {
   local events=$1/windows-events.txt
   [[ -s "$events" ]] || return 1
@@ -416,8 +411,8 @@ target/release/s2-app profile-seed "$out/profile/users/default01.cfg"
 player_files_note
 # The display held on for the run and woken first (scripts/display-hold.ps1):
 # with it off after the power plan's idle timeout every present waits about
-# 264 ms (2026-11-20: the release's run after a morning nobody used the PC,
-# 6,807 frames of 263 ms). The wake is a pointer move of 0, input; its line
+# 264 ms (6,807 frames of 263 ms in one run after a morning nobody used the
+# PC). The wake is a pointer move of 0, input; its line
 # goes to the output and, first, to the shared record of our own input
 # (scripts/own-input.sh), which the desktop guards and the task board read;
 # the viewer writes its own lines there (its window, a wake of its own).
@@ -473,12 +468,11 @@ wait "$load_pid" 2>/dev/null || true
 powershell.exe -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='System'; Id=566; StartTime=[DateTimeOffset]::FromUnixTimeSeconds($started).LocalDateTime; EndTime=[DateTimeOffset]::FromUnixTimeSeconds($(date +%s)).LocalDateTime} -ErrorAction SilentlyContinue | ForEach-Object { '{0:o} {1}' -f \$_.TimeCreated.ToUniversalTime(), (\$_.Message -replace '\s+', ' ') }" \
   2>/dev/null | tr -d '\r' | grep . >"$out/display-events.txt" || true
 # Windows' licence service started in the run's time (ClipSVC, trigger-
-# started by the Store's licence poll every 15 minutes): 0.14.0's run and a
-# quiet run of 2026-11-23 each had a cluster of render-prepare frames of
-# 150..280 ms starting 0.26 s after one (two of the eight such starts in
-# four runs). The check names one that came just before a frame over 100 ms.
-# Since 2026-11-26 such a frame is the PC's licence check (see the top), and
-# the file says "read N" first: without it the run fails.
+# started by the Store's licence poll every 15 minutes): runs have had a
+# cluster of render-prepare frames of 150..280 ms starting 0.26 s after one.
+# The check names one that came just before a frame over 100 ms. Such a frame
+# is the PC's licence check (see the top), and the file says "read N" first:
+# without it the run fails.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/licence-events.ps1")" \
   -Start "$started" -End "$(date +%s)" \
   2>"$out/windows-events.log" | tr -d '\r' | grep . >"$out/windows-events.txt" || true

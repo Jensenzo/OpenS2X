@@ -136,7 +136,7 @@ pub const DESTRUCTION: [(Part, u64); 2] =
 mod tests {
     use super::*;
 
-    // AI-overview T1
+    // AI T1
     // spec: AI-2.2, AI-2.3 (AI-overview T1)
     #[test]
     fn slot_two_attack_and_settings_phase() {
@@ -148,7 +148,7 @@ mod tests {
         assert!(!due(53, 2, 53));
     }
 
-    // AI-overview T2
+    // AI T2
     // spec: AI-2.2 (AI-overview T2)
     #[test]
     fn slot_one_runs_five_steps_after_slot_zero() {

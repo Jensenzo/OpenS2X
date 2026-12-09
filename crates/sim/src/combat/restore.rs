@@ -8,20 +8,19 @@ use crate::{RestoreReport, RestoredFight, SettlerJob, World};
 impl World {
     /// The fights of a save go on where they stood, in the next military update
     /// (FMT-SAV-3.7a).
-    ///
-    /// The restore has seated each attacker among his home's soldiers, where
-    /// the save lists him (3.4a). He stays on that list (MIL-ATK-2.3) and is
-    /// out on his errand again with his record: target, saved round counter,
-    /// waiting field and pending hit.
-    ///
-    /// A fighting pair stands on the record's field, the defender on its point
-    /// and the attacker on his saved sample, one lattice step off it
-    /// (MIL-ATK-6.1a). The opponent is out of his own building as a defender,
-    /// still among its soldiers. An attacker who waits (state 20) stands at his
-    /// field; one walking on to a new waiting field (state 18 without an
-    /// opponent) walks there from his field. The records keep the save's order,
-    /// duels first.
     pub(crate) fn restore_fights(&mut self, fights: &[RestoredFight], report: &mut RestoreReport) {
+        // The restore has seated each attacker among his home's soldiers, where
+        // the save lists him (3.4a). He stays on that list (MIL-ATK-2.3) and is
+        // out on his errand again with his record: target, saved round counter,
+        // waiting field and pending hit.
+        //
+        // A fighting pair stands on the record's field, the defender on its point
+        // and the attacker on his saved sample, one lattice step off it
+        // (MIL-ATK-6.1a). The opponent is out of his own building as a defender,
+        // still among its soldiers. An attacker who waits (state 20) stands at his
+        // field; one walking on to a new waiting field (state 18 without an
+        // opponent) walks there from his field. The records keep the save's order,
+        // duels first.
         for fight in fights {
             if self.restore_fight(fight) {
                 report.fights += 1;

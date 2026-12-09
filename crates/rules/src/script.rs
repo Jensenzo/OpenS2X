@@ -1230,6 +1230,18 @@ mod tests {
         assert_eq!(rules.ship.costs, [Amount { good: 3, count: 2 }]);
     }
 
+    /// ECO-TIME-2.1: the tick length is the seconds a script gives
+    /// `cfg_setGameSpeed`; without the call the rule set holds no value and
+    /// the built-in 0.1 s stands (ECO-TIME-2.2).
+    // spec: ECO-TIME-2.1, ECO-TIME-2.2
+    #[test]
+    fn cfg_set_game_speed_sets_the_tick_length() {
+        let (rules, _) = run_one("properties.cfg_setGameSpeed(0.05)").unwrap();
+        assert_eq!(rules.settings.game_speed, Some(0.05));
+        let (rules, _) = run_one("x = 1").unwrap();
+        assert_eq!(rules.settings.game_speed, None);
+    }
+
     // spec: LUA-PROP-1.1
     #[test]
     fn unknown_functions_are_errors_naming_them() {
@@ -1302,7 +1314,9 @@ mod tests {
         assert!(run_one("local t = {} t.x = 1 if t.x ~= 1 then error() end").is_ok());
     }
 
-    // LUA-PROP-1.3, LUA-PROP-1.5: scripts share one global environment, in order.
+    // LUA-PROP-1.3, LUA-PROP-1.5: scripts share one global environment, in order;
+    // LUA-PROP-1.4: a line written to the log is kept in the load report.
+    // spec: LUA-PROP-1.3, LUA-PROP-1.5, LUA-PROP-1.4
     #[test]
     fn call_script_shares_globals_in_order() {
         let (rules, report) = run_scripts(&[

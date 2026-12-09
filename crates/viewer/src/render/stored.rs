@@ -4,7 +4,7 @@
 //! flag-to-door strip, the ground decal, water) on the 8-bit values its
 //! shaders write: out = rgb x a + d x (1 - a), with no gamma anywhere. An
 //! sRGB render target would blend in linear light instead (half-covered
-//! pixels a few steps lighter, T25, T26). So the map camera renders into a
+//! pixels a few steps lighter, GFX-VIEW T25, T26). So the map camera renders into a
 //! float main texture (`Hdr`) where every shader writes the stored value
 //! itself, the hardware blends those straight, and one pass after the 3D
 //! passes and before the interface turns the stored values into the linear
@@ -94,7 +94,8 @@ struct StoredPipeline(CachedRenderPipelineId, BlitPipelineKey);
 
 /// The blit that reads its source as sRGB-encoded values and writes them
 /// as linear (Bevy's `SRGB_TO_LINEAR` blit), into the main texture's own
-/// format.
+/// format. It also counts the pipelines still being made, for the loading
+/// picture (`super::pipelines`).
 fn prepare_pipelines(
     mut commands: Commands,
     mut pipeline_cache: ResMut<PipelineCache>,
@@ -102,6 +103,7 @@ fn prepare_pipelines(
     blit: Res<BlitPipeline>,
     views: Query<(Entity, &ViewTarget, Option<&StoredPipeline>), With<StoredColours>>,
 ) {
+    super::pipelines::count(&pipeline_cache);
     for (entity, target, cached) in &views {
         let key = BlitPipelineKey {
             target_format: target.main_texture_format(),

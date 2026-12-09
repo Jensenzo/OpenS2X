@@ -1,6 +1,8 @@
 //! The 2D map view: terrain, objects and moving settlers as shapes.
 
 use crate::game::{bevy_mesh, DepositEntity, MovingEntity, Viewer, WorldEntity};
+use crate::render::scene;
+use crate::render::view3d::View3d;
 use bevy::prelude::*;
 
 /// Ticks between two redraws of growing trees.
@@ -11,7 +13,7 @@ pub(crate) const GROWTH_REDRAW_TICKS: u64 = 20;
 pub(crate) fn draw_deposits(
     mut commands: Commands,
     viewer: Res<Viewer>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     old: Query<Entity, With<DepositEntity>>,
@@ -33,7 +35,7 @@ pub(crate) fn draw_deposits(
     for entity in &old {
         commands.entity(entity).despawn();
     }
-    let data = crate::render::scene::deposit_mesh(world);
+    let data = scene::deposit_mesh(world);
     if data.positions.is_empty() {
         return;
     }
@@ -41,7 +43,7 @@ pub(crate) fn draw_deposits(
         DepositEntity,
         Mesh2d(meshes.add(bevy_mesh(data))),
         MeshMaterial2d(materials.add(ColorMaterial::default())),
-        Transform::from_xyz(0.0, 0.0, crate::render::scene::DEPOSIT_LAYER),
+        Transform::from_xyz(0.0, 0.0, scene::DEPOSIT_LAYER),
     ));
 }
 
@@ -50,7 +52,7 @@ pub(crate) fn draw_deposits(
 pub(crate) fn draw_moving(
     mut commands: Commands,
     mut viewer: ResMut<Viewer>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     old: Query<Entity, With<MovingEntity>>,
@@ -64,9 +66,9 @@ pub(crate) fn draw_moving(
         commands.entity(entity).despawn();
     }
     let Some(world) = &viewer.world else { return };
-    let mut data = crate::render::scene::moving_mesh(world);
+    let mut data = scene::moving_mesh(world);
     if viewer.borders {
-        data.append(crate::render::scene::border_mesh(world, true));
+        data.append(scene::border_mesh(world, true));
     }
     if data.positions.is_empty() {
         return;
@@ -78,7 +80,7 @@ pub(crate) fn draw_moving(
         MovingEntity,
         Mesh2d(meshes.add(bevy_mesh(data))),
         MeshMaterial2d(material),
-        Transform::from_xyz(0.0, 0.0, crate::render::scene::MOVING_LAYER),
+        Transform::from_xyz(0.0, 0.0, scene::MOVING_LAYER),
     ));
 }
 
@@ -89,7 +91,7 @@ pub(crate) fn draw_world(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     old: Query<Entity, With<WorldEntity>>,
-    view: Res<crate::render::view3d::View3d>,
+    view: Res<View3d>,
     mut stale: Local<bool>,
 ) {
     // The 3D view has read the change (`update_scene`); the 2D layers are drawn
@@ -107,27 +109,15 @@ pub(crate) fn draw_world(
     }
     let Some(world) = &viewer.world else { return };
     let material = materials.add(ColorMaterial::default());
-    let mut layers = vec![(
-        crate::render::scene::object_mesh(world),
-        crate::render::scene::OBJECT_LAYER,
-    )];
+    let mut layers = vec![(scene::object_mesh(world), scene::OBJECT_LAYER)];
     if viewer.borders {
-        layers.push((
-            crate::render::scene::border_mesh(world, false),
-            crate::render::scene::BORDER_LAYER,
-        ));
+        layers.push((scene::border_mesh(world, false), scene::BORDER_LAYER));
     }
     if viewer.territory {
-        layers.push((
-            crate::render::scene::territory_mesh(world),
-            crate::render::scene::TERRITORY_LAYER,
-        ));
+        layers.push((scene::territory_mesh(world), scene::TERRITORY_LAYER));
     }
     if viewer.overlay {
-        layers.push((
-            crate::render::scene::overlay_mesh(world),
-            crate::render::scene::OVERLAY_LAYER,
-        ));
+        layers.push((scene::overlay_mesh(world), scene::OVERLAY_LAYER));
     }
     // An empty mesh (nothing placed yet) is not drawn at all.
     for (data, layer) in layers

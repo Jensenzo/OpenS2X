@@ -46,6 +46,18 @@ fn first_helper_after_101_ticks() {
     assert_eq!(helpers(&world, HQ), 28);
 }
 
+// ECO-PROF-3.4: new helpers need nothing: the planks and stones in the
+// same stock are untouched while the helpers grow.
+// spec: ECO-PROF-3.4
+#[test]
+fn new_helpers_take_no_goods() {
+    let mut world = game_with_spawn(&[(HELPER, 26), (PLANK, 5), (STONE, 5)], 0);
+    run(&mut world, 1010);
+    assert_eq!(helpers(&world, HQ), 36);
+    let stock = world.warehouse(HQ).unwrap();
+    assert_eq!((stock.count(PLANK), stock.count(STONE)), (5, 5));
+}
+
 // ECO-PROF T2: 74 checks bring 26 to 100, and no more after that.
 // spec: ECO-PROF-3.1, ECO-PROF-3.2 (ECO-PROF T2)
 #[test]

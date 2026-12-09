@@ -387,8 +387,15 @@ locksmith's tools need, AI-CON-10.2, which has no consumer). Stages advance once
     cell. That decides, for one, which building the route optimizer takes as the need's producer
     (8.3 b).
   - Confidence: high for the two ties and their tests (code); medium for the list order, read from the
-    append calls. Whether a needs-construction order's own need (4.3) is tied first, before the cell's
-    first matching need, was not read. Test T102.
+    append calls. Test T102.
+  - **These two are the only ties (2026-12-06, E-ai-111: code reading, a recording and an experiment
+    build; high).** The need-production tie is made nowhere else: a needs order's placed site (4.3) has no
+    tie of its own to the order's need. When that need has got a producer meanwhile (for example a
+    woodcutter the cell system placed in the same cell while the order's site search ran) and no other
+    need of the good waits in the cell, the new site's production **stays without a need**. The need keeps
+    the producer it has; the new production waits in the cell's production list for the next need given
+    that cell (a later sawmill's wood need, say). So tearing down the new building later (9.3) takes no
+    need off its cell. Test T123.
 
 ### AI-CON-3 Needs arrangement (every 13 ticks): giving a need a cell
 
@@ -436,6 +443,13 @@ Two passes, each stopping at the first need that is changed.
   need of counter 3198 stays without a cell at 3218 while the coal need after it
   creates the food need). Only a need without missing inputs goes on to 3.3 / 3.4.
   Confidence: high.
+  **A waiting need is checked too (added 2026-12-04 points3, E-ai-110: code reading, the
+  four-player recording and an experiment build; high).** Pass 2 hands every need without a cell to
+  this input check, those waiting for expansion (3.4) included; the waiting flag is looked at only
+  afterwards, in the resource branch of 3.4. So a waiting need whose input has lost its last
+  producer (the producing building burnt or lost with land) makes that input's need in the next
+  run, and the pass stops there as above. (An implementation that skips waiting needs before the
+  input check never makes that need.) Test T122.
 - **AI-CON-3.3 Plain goods and corn.** Among the cells that accept the need
   (fewer than 20 **needs** in the cell, the needs that have it as their cell,
   or the good is coal, stone, ironOre or gold; and no full mark for the good)
@@ -695,8 +709,11 @@ Skipped while a construction order from this part is pending.
   largest (now - order time) x weight is taken, now and order time in game
   seconds; the value must be **greater than 0**, so an order made in this
   very tick (age 0) is not taken, and ties keep the earlier source in the
-  order needs construction, cell system, military, forester, catapult,
-  depot, harbour, ship, hunter. Taking an order starts its execution (state
+  order needs construction, **depot (7.4)**, military, forester, catapult,
+  **stone pit / woodcutter (7.3)**, harbour, ship, hunter (corrected
+  2026-12-07, E-ai-112: the second place belongs to the depot source and the
+  sixth to the stone pit / woodcutter source, not the other way round; an
+  exact tie in single precision happens, T124). Taking an order starts its execution (state
   1 of AI-CON-5.3a); nothing else happens in that tick. When a building is
   placed, L = 2 L + 2; **C is not reset by a placement**, only by the
   600-tick reset. So after the first placement of a 600-tick window (L 0 ->
@@ -1785,6 +1802,9 @@ Multiplicative factors, starting at 1; v = 0 means unusable.
 | T119 | AI-CON-3.5 (the waiting need's target; E-ai-102): the war (E-trace-019, MP_4P_Fight, players 1 to 3 Hard), player 2, its wood need (32). Attempt counter of coordinate (2, 1): 0 at 23 450, 1 at 23 910. At 23 910 the map holds wood 6 in (2, 1), 20 in (1, 3), 7 in (1, 2), 2 in (2, 0) (all landmass 5) | the runs of 23 450, 23 910, 24 761, 25 704, 26 716, 27 682 and need 57's run of 26 693 | targets (36, 16), (36, 16), (16, 48), (36, 16), (36, 16), (16, 48) (the original's pictures: 2344.8, 2390.88, 2476.06, 2570.46, 2671.76, 2768.45 s); none at 26 693 (need 57's best score on landmass 5 is negative: -310). With d from the square's corner the run of 23 910 takes (16, 48) and that of 24 761 (16, 32); with a best score that may be 0 or less need 57 takes a target on (1, 2) at 26 693 and holds the slot. Experiment build: the war (settlers / buildings / generator) 29 770 / 29 700 / 29 765 -> 29 840 / 30 940 / 29 842; Paradise 10 330 / 10 140 / 10 148 -> 14 210 / 14 740 / 14 414 (with T118 and T41 built); no other pair's first difference moves |
 | T120 | AI-CON-4.2 (the arithmetic; E-ai-104): the four-player game (E-trace-044, MP_4P_Fight, players 1 and 2 of profile 2, player 3 of profile 3), player 2, the needs run of counter 16 955: wood D 5, A 3, priority 400, stock 0, avgProd 0.74999994; donkey D 1, A 0, priority 40, stock 0, avgProd 1; coal D 3, A 1, priority 100, stock 2, avgProd 0.95 | the scores and the good | wood 197.99995, donkey 197.99998, coal 186.2: **the donkey**, whose order of 17 039 fails for want of material (4 planks); then wood for cell (3, 0) taken at 17 139 (no site 17 169), wood for (3, 1) at 17 189 (no site 17 227), the donkey breeder for (3, 1) at 17 289 (no site 17 319), the coal mine taken at 17 339 and placed on (52, 33) (recorded: the full marks and order times of E-trace-051's pictures, the mine in the buildings table). Dividing by 100 gives 197.99998 for both and wood, first in id order, is taken at 17 039. Experiment build: four players 17 460 / 17 390 / 17 384 -> 21 630 / 22 260 / 21 624 (settlers / buildings / generator); no other pair moves |
 | T118 | AI-CON-3.4 (amounts entry by entry): E-trace-049 (the game of E-trace-041), player 1, its cell of the squares x 28 .. 31, y 48 .. 51; in the pictures of 9 480 .. 9 800 coal entries: (30, 50) one of 28 (landmass 1); (31, 51) two, 28 (landmass 1) and 7 (landmass -1); (30, 51) 77, held by a wood need in the picture of 9 480 | the coal need's square (the need is made by counter 6 676); then the stone need's, arranged again at 9 887 | coal (30, 50): 28 against 28, the first in scan order stays. So the stone need does not get (30, 50), although its record holds a surface stone entry (a pile in removal counts, 1.1c (3)), but (30, 49), underground 49. Adding the entries up (28 + 7 = 35) gives coal (31, 51) and stone (30, 50), and the stone mine comes 250 ticks late. Experiment build: Paradise settlers / buildings / generator 10 330 / 10 140 / 10 148 -> 12 930 / 14 390 / 14 337; the_others, the four-player game, the war, Hard 150 000 (to 63 000) and Weak (to 60 000) unchanged |
+| T122 | 3.2 (a waiting need checked, E-ai-110): E-trace-044 (the four-player game, players 1 and 2 of profile 2, player 3 of profile 3), player 2: it loses land in counters 40 209 / 40 210 and its fisher, its only food production, burns; its mine needs wait for expansion | the needs runs that follow | in the run of counter 40 211 pass 2 makes a food need (one object number: the next ware is 25 480, not 25 479); in the run of 40 224 pass 1 links a flesh need to it with one draw (need 25 483) |
+| T123 | 2.5b (no tie of a needs order's own), 8.3 b: E-trace-057 (MP_4P_Close_Frontier, start resources High; player 2 Hard, chinese). Player 2's wood need of the sawmill on (87, 40) (made at counter 848) gets the woodcutter on (84, 41) (placed 1730, in the need's cell) as its producer; the needs order taken for that need places the woodcutter site on (88, 39) at 1924, in the same cell, with no other wood need waiting there. Player 2 tears the woodcutter on (88, 39) down at 7166; the woodcutter on (86, 31) (placed 6629, in the neighbouring cell) has no need; the sawmill on (90, 30) is placed at 8219 | the k = 2 partner of the woodcutter on (86, 31) in the route optimizer (8.3 b) from counter 10 201, and its runs | the (88, 39) production gets no need, so the tear-down at 7166 takes nothing off a cell; the (90, 30) sawmill's new wood need, given the woodcutter's cell, takes the (86, 31) production. Partner: the sawmill on (90, 30) (flag (90, 29), r = 8, route variant); the runs of 10 201, 10 238, 10 275 and 10 312 try (87, 32), then (85, 29), then go to i = 1, then try (90, 33), as recorded. Tying the order's need to the new site instead makes the (87, 40) sawmill the partner (r = 38 > 36, direct variant) and a road (87, 30) -> (87, 32) at 10 275 that the game never builds. Measured in an experiment build: the game's buildings and generator are equal to 30 000 (were 10 890 and 10 320; generator every tick equal to 30 000), its settlers to 18 000 (were 10 290); every other pair unchanged |
+| T124 | 5.2 tie order (E-ai-112): E-trace-056 / E-trace-061 (MP_4P_Fight, three Strong computer players, start resources Low, "Destroy all enemies"), player 1, the 50-tick step of counter 6 894 (now 689.4787 s): pending a woodcutter order for cell (3, 2) (weight 10, made 677.88153 s) and a military order for (2, 3) (weight 20, made 683.6801 s); both values are 115.97168 exactly | the order taken | the military order (earlier source); the woodcutter order stays pending, so the stone pit / woodcutter run of counter 6 937 finds its slot busy, its grid cursor reaches (3, 3) one run later (its woodcutter order for (3, 3) is made at 720.171 s, counter 7 202, and the cursor stands at (4, 3) at 7 449, pictures), the step of 7 395 takes that woodcutter (value 193) over the fisher order for (2, 3) (735.467 s) and the hunter order (731.069 s), and the woodcutter is placed by 7 449; no fisher on (47, 59) at 7 430 |
 | T121 | 5.4 point mode (E-ai-105): E-trace-038 (catapult game), player 4's military order around (48, 8), radius 12: 469 fields, 58 of them outside the map | the tick of its site | on (50, 12) in counter 31 238; leaving the 58 fields out of the list places it 6 counters early (31 232) |
 
 ## Evidence
@@ -1888,6 +1908,9 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-ai-104, E-trace-051, E-trace-044 | code reading, memory reads of the running game, recording, experiment build | (2026-12-02): the needs score's order of steps and its 0.01; player 2's nine order slots at 17 260, 17 300, 17 340 | 4.2 (T120), Q-1107 |
 | E-ai-098, E-trace-049 | code reading, memory reads of the running game, experiment build | (night 2026-12-02): pictures of Paradise at 9 480, 9 600, 9 800 and 9 900; the scan of a cell's squares | 3.4 (T118), Q-1110 |
 | E-ai-105, E-trace-038 | code reading, recording, experiment build | (session 2026-12-04 points): the site search's step and the spiral over the fields; player 4's site of 31 238 | 5.4 point mode (T121) |
+| E-ai-110, E-trace-044 | code reading, recording, experiment build | (session 2026-12-05 points3): the needs arrangement's pass 2 and the input check; player 2's food need of counter 40 211 and flesh need of 40 224 | 3.2 waiting needs checked (T122) |
+| E-ai-111, E-trace-057 | code reading, recording, experiment build | (session 2026-12-06 pairs): the need-production tie and its only two callers; player 2's woodcutters, sawmills and route task in the Close Frontier recording | AI-CON-2.5b (only ties), T123 |
+| E-ai-112, E-trace-061, E-trace-056 | code reading, recording with memory pictures, experiment build | (session 2026-12-07 night2): the order-pick comparison (strict, earlier slot kept); the pictures of counters 7 400 and 7 409 show the stone pit / woodcutter order in the sixth slot and the depot order (weight 15) in the second; the experiment build with that order: Keyhole Low 7 430 -> settlers 16 740, buildings 18 600, generator 17 938, every other pair unchanged | 5.2 tie order (T124) |
 
 ## Open questions
 

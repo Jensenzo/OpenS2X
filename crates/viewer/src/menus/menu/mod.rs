@@ -18,12 +18,17 @@ use bevy::prelude::*;
 use s2_assets::lang::Texts;
 use s2_sim::PlayerId;
 
+use crate::extend::menu::{PageInput, Row};
+use crate::extend::Captions;
+use crate::films::video;
+use crate::game::save::{self, LoadCheck, SaveCheck};
+use crate::game::Viewer;
+use crate::menus::campaign::{self, EndScreen, MissionUi};
+use crate::menus::display::{self, Display};
 use crate::menus::settings::Settings;
 use crate::ui::game::GameUi;
-use crate::ui::widgets::{
-    Action, Atlas, Bar, Drop, Font, Hover, MenuAction, Panel, PanelId, SliderKind, Widget, HEADING,
-    WHITE,
-};
+use crate::ui::widgets::{Align, Focus, Input};
+use crate::ui::widgets::{Atlas, Drop, Font, MenuAction, Panel, PanelId, Widget};
 
 /// Which menu screen is up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -65,6 +70,8 @@ pub enum Screen {
     /// A project's page: the main menu's extra entry n
     /// (`docs/extending.md`, `extend::menu`).
     Extension(usize),
+    /// A game is read behind the loading picture (`loading_step`).
+    Loading,
 }
 
 /// UI-SETUP-1.1: a slot's kind (open slots are for network games, which
@@ -260,6 +267,8 @@ impl Notice {
 #[derive(Resource, Debug, Clone, Default)]
 pub struct MenuState {
     pub screen: Screen,
+    /// The frames the loading picture has been up (`loading_step`).
+    pub loading_frames: u32,
     /// A notice over the screen (a save loaded in part or not at all).
     pub notice: Option<Notice>,
     /// The free game maps (`data/maps/freeGameMaps`).
@@ -290,7 +299,7 @@ pub struct MenuState {
     pub settings: Settings,
     /// SET-5.2: the window's size and its monitor's modes
     /// (`menus::display::watch`).
-    pub display: crate::menus::display::Display,
+    pub display: Display,
     /// Counts the player's display choices, so a choice the profile
     /// already holds still puts the window back to it.
     pub display_choices: u32,
@@ -314,8 +323,8 @@ pub struct MenuState {
     pub disk_full: bool,
     /// The last game saved and the last save of ours loaded, with the
     /// state hashes (the play harness's save-quit-load check).
-    pub last_save: Option<crate::game::save::SaveCheck>,
-    pub last_load: Option<crate::game::save::LoadCheck>,
+    pub last_save: Option<SaveCheck>,
+    pub last_load: Option<LoadCheck>,
     /// A game has been started (the game menu can return to it).
     pub in_game: bool,
     /// Menu actions to apply at the next frame (`--free-game`).
@@ -333,9 +342,9 @@ pub struct MenuState {
     /// (`extend::menu::run_page`).
     pub entries: Vec<String>,
     /// A project's lines on the start screen and the main menu.
-    pub captions: crate::extend::Captions,
-    pub page: Vec<crate::extend::menu::Row>,
-    pub page_input: Vec<(usize, crate::extend::menu::PageInput)>,
+    pub captions: Captions,
+    pub page: Vec<Row>,
+    pub page_input: Vec<(usize, PageInput)>,
     /// The part of a project's page on screen (0 when it opens).
     pub page_part: usize,
 }
@@ -356,16 +365,32 @@ pub fn opening_screen(skip_launch_films: bool) -> Screen {
     }
 }
 
-/// UI-MENU-0.2: the start screen: `ui_back` over the screen, the panel
-/// `uiLoading0` (the parchment with the town by a pond), the game logo at
-/// (384, 22), `!SplashText0` at (210, 520) in `font_big_white` (229, 209,
-/// 196), the legal text `!SplashText1` in a 640 x 360 box at (210, 540)
-/// in `dark_system`, and START at (432, 615). No company logo. The data is
-/// loaded before the window opens, so START shows at once (the
-/// `!SplashText2` line is never needed). A project's `title`
-/// (`docs/extending.md`) is a line of the same font and colour 24 px above
-/// `!SplashText0`, at (210, 496).
+/// The start screen: the parchment, the game logo, the splash texts and START
+/// (UI-MENU-0.2).
 pub fn start_screen(texts: &Texts, screen: [f32; 2], title: Option<&str>) -> Panel {
+    start_screen_page(texts, screen, title, false)
+}
+
+/// The loading picture a game started from the menus is read behind: the
+/// start screen as it is while the game loads its data, START hidden and
+/// `!SplashText2` in its place (UI-MENU-0.2). The original's own loading
+/// screen for a game, with its random picture and tip (SIM-RNG-3.2), has no
+/// rule yet.
+pub fn loading_screen(texts: &Texts, screen: [f32; 2], title: Option<&str>) -> Panel {
+    start_screen_page(texts, screen, title, true)
+}
+
+/// The start screen, with START or, while loading, the loading line.
+fn start_screen_page(texts: &Texts, screen: [f32; 2], title: Option<&str>, loading: bool) -> Panel {
+    // UI-MENU-0.2: the start screen: `ui_back` over the screen, the panel
+    // `uiLoading0` (the parchment with the town by a pond), the game logo at
+    // (384, 22), `!SplashText0` at (210, 520) in `font_big_white` (229, 209,
+    // 196), the legal text `!SplashText1` in a 640 x 360 box at (210, 540)
+    // in `dark_system`, and START at (432, 615). No company logo. The data is
+    // loaded before the window opens, so START shows at once (the
+    // `!SplashText2` line is never needed). A project's `title`
+    // (`docs/extending.md`) is a line of the same font and colour 24 px above
+    // `!SplashText0`, at (210, 496).
     let mut p = Panel::new(PanelId::Menu, [0.0, 0.0]);
     background(&mut p, screen);
     let o = desktop_origin(screen);
@@ -396,15 +421,27 @@ pub fn start_screen(texts: &Texts, screen: [f32; 2], title: Option<&str>) -> Pan
         at: [o[0] + 210.0, o[1] + 540.0],
         width: 640.0,
         colour: [255, 255, 255],
-        align: crate::ui::widgets::Align::TopLeft,
+        align: Align::TopLeft,
     });
-    text_button(
-        &mut p,
-        texts.get("!Start").to_owned(),
-        [o[0] + 432.0, o[1] + 615.0],
-        MenuAction::StartScreenDone,
-        true,
-    );
+    if loading {
+        // UI-MENU-0.2: while loading, `!SplashText2` at (210, 630) in
+        // `light_system_outlined` in place of START (its colour is not
+        // given: the font's own white).
+        p.text(
+            texts.get("!SplashText2"),
+            Font::Outlined,
+            [o[0] + 210.0, o[1] + 630.0],
+            [255, 255, 255],
+        );
+    } else {
+        text_button(
+            &mut p,
+            texts.get("!Start").to_owned(),
+            [o[0] + 432.0, o[1] + 615.0],
+            MenuAction::StartScreenDone,
+            true,
+        );
+    }
     p
 }
 
@@ -426,9 +463,9 @@ pub fn intro_screen(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel 
     let Some((frame, size)) = menu.intro else {
         return p;
     };
-    let rect = crate::films::video::fit(size, screen);
+    let rect = video::fit(size, screen);
     p.sized(
-        Atlas::Film(crate::films::video::FILM_INTRO),
+        Atlas::Film(video::FILM_INTRO),
         [0, 0, size[0] as u32, size[1] as u32],
         [rect[0], rect[1]],
         [rect[2], rect[3]],
@@ -438,7 +475,7 @@ pub fn intro_screen(menu: &MenuState, texts: &Texts, screen: [f32; 2]) -> Panel 
         let text = texts.entry(key).unwrap_or(key);
         let text = text.strip_prefix("<hcenter>").unwrap_or(text);
         // The line's height: font_big_white is about 30 px.
-        let ([left, width], middle) = crate::films::video::subtitle_box(rect, screen, 30.0);
+        let ([left, width], middle) = video::subtitle_box(rect, screen, 30.0);
         p.centred_paragraph(text, Font::Big, [left, middle], width, [255, 255, 255]);
     }
     p
@@ -540,7 +577,7 @@ impl MenuState {
             {
                 Some(MenuAction::StartMission(n))
             } else {
-                crate::menus::campaign::lesson_of(&name).map(MenuAction::StartLesson)
+                campaign::lesson_of(&name).map(MenuAction::StartLesson)
             };
             if let Some(a) = action {
                 state.screen = Screen::Main;
@@ -610,7 +647,7 @@ pub fn panels(
     menu: &MenuState,
     texts: &Texts,
     screen: [f32; 2],
-    focus: Option<crate::ui::widgets::Focus>,
+    focus: Option<Focus>,
 ) -> Option<Vec<Panel>> {
     let notice = menu.notice.as_ref().map(|n| notice_box(n, screen));
     let page = match menu.screen {
@@ -625,10 +662,8 @@ pub fn panels(
         ),
         Screen::SinglePlayer => free_play(menu, texts, screen),
         Screen::SelectMap => select_map(menu, texts, screen),
-        Screen::Campaign => crate::menus::campaign::campaign_menu(menu, texts, screen),
-        Screen::Tutorial => {
-            crate::menus::campaign::tutorial_menu(texts, screen, continue_save(menu).is_some())
-        }
+        Screen::Campaign => campaign::campaign_menu(menu, texts, screen),
+        Screen::Tutorial => campaign::tutorial_menu(texts, screen, continue_save(menu).is_some()),
         Screen::Settings { page, .. } => settings_screen(menu, texts, screen, page),
         Screen::Credits => credits(texts, screen),
         Screen::GameMenu => game_menu(texts, screen),
@@ -650,6 +685,9 @@ pub fn panels(
         Screen::Save => save_load(menu, texts, screen, true, focus),
         Screen::Load { .. } => save_load(menu, texts, screen, false, None),
         Screen::Extension(n) => extension_page(menu, texts, screen, n),
+        Screen::Loading => {
+            loading_screen(texts, screen, menu.captions.start_screen_title.as_deref())
+        }
     };
     Some(std::iter::once(page).chain(notice).collect())
 }
@@ -730,7 +768,7 @@ pub fn autosave_file(own: &Path, original: &Path, name: &str) -> Option<PathBuf>
     let name = if name.is_empty() { "Autosave" } else { name };
     let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     [
-        crate::game::save::path_of(own, name),
+        save::path_of(own, name),
         original.join(format!("{name}.sav")),
     ]
     .into_iter()
@@ -891,13 +929,15 @@ pub fn shown_map(menu: &MenuState) -> Option<&MapSummary> {
     }
 }
 
-#[expect(clippy::too_many_lines)]
+/// Carry out a menu action: the settings', Select Map's, a mission's and the
+/// save dialogs' by their own functions, the rest here; then hold or run
+/// the game for the screen now shown.
 pub fn apply(
     action: &MenuAction,
     menu: &mut MenuState,
-    viewer: &mut crate::game::Viewer,
+    viewer: &mut Viewer,
     ui: &mut GameUi,
-    mission: &mut crate::menus::campaign::MissionUi,
+    mission: &mut MissionUi,
     exit: &mut MessageWriter<bevy::app::AppExit>,
 ) {
     if settings_apply(menu, action) || select_map_apply(menu, action) {
@@ -922,23 +962,96 @@ pub fn apply(
         | MenuAction::SelectMap(_)
         | MenuAction::MapScroll(_)
         | MenuAction::MapTrack(_) => {}
-        MenuAction::Continue => {
-            if let Some(path) = continue_save(menu) {
-                viewer.save_file = Some(path);
-                viewer.setup = None;
-                viewer.reload = true;
-                viewer.paused = false;
-                *ui = ui.for_new_game();
-                menu.in_game = true;
-                menu.screen = Screen::None;
-            }
-        }
+        MenuAction::Continue => continue_game(menu, viewer, ui),
         MenuAction::StartScreenDone => menu.screen = Screen::Main,
         MenuAction::Campaign => menu.screen = Screen::Campaign,
         MenuAction::Tutorial => menu.screen = Screen::Tutorial,
+        MenuAction::StartMission(_)
+        | MenuAction::StartLesson(_)
+        | MenuAction::BookPage(_)
+        | MenuAction::CloseBook
+        | MenuAction::EndContinue
+        | MenuAction::EndExit
+        | MenuAction::TutorialNext
+        | MenuAction::TutorialPlay
+        | MenuAction::TutorialCancel => mission_apply(action, menu, viewer, ui, mission),
+        MenuAction::SlotTribe(_) | MenuAction::SlotStrength(_) | MenuAction::SlotColour(_) => {
+            slot_click(&mut menu.slots, action);
+        }
+        MenuAction::StartGame => {
+            if !start_game(menu, viewer, ui) {
+                return;
+            }
+        }
+        MenuAction::Back => menu.screen = back_screen(menu.screen),
+        MenuAction::Settings => {
+            menu.screen = Screen::Settings {
+                page: 0,
+                in_game: menu.screen == Screen::GameMenu,
+            }
+        }
+        // Taken by `settings_apply`.
+        MenuAction::SettingsPage(_) | MenuAction::SettingsLastPage => {}
+        MenuAction::SettingsReset(page) => {
+            if reset_settings_page(&mut menu.settings, *page) {
+                menu.settings.save();
+            }
+        }
+        MenuAction::Credits => menu.screen = Screen::Credits,
+        MenuAction::SaveGame
+        | MenuAction::LoadGame
+        | MenuAction::SelectSave(_)
+        | MenuAction::WriteSave
+        | MenuAction::AskDelete
+        | MenuAction::SaveScroll(_)
+        | MenuAction::SaveTrack(_)
+        | MenuAction::Delete(_)
+        | MenuAction::LoadSave => {
+            if !save_apply(action, menu, viewer, ui) {
+                return;
+            }
+        }
+        MenuAction::AskLeave(_) | MenuAction::ExitAsked | MenuAction::StayInGame => {
+            if let Some(next) = leave_screen(action, menu.screen) {
+                menu.screen = next;
+            }
+        }
+        MenuAction::AutosaveOnLeave => {
+            menu.settings.autosave_on_leave = !menu.settings.autosave_on_leave;
+            menu.settings.save();
+        }
+        MenuAction::ExitToTitle => {
+            leave_game(menu, viewer, mission);
+            viewer.paused = true;
+            *ui = ui.for_new_game();
+            menu.screen = Screen::Main;
+        }
+        MenuAction::Exit => exit_program(menu, viewer, mission, exit),
+        MenuAction::CloseNotice => menu.notice = None,
+        MenuAction::OpenPage(n) => {
+            menu.screen = Screen::Extension(*n);
+            menu.page_part = 0;
+        }
+        MenuAction::PagePart(part) => menu.page_part = *part,
+        MenuAction::Page(row, input) => menu.page_input.push((*row, *input)),
+    }
+    hold_or_run(menu, viewer, mission);
+}
+
+/// A mission's actions: start a mission or a lesson, turn or close the
+/// book, the end screen's buttons and the tutorial's. Other actions are
+/// not its.
+fn mission_apply(
+    action: &MenuAction,
+    menu: &mut MenuState,
+    viewer: &mut Viewer,
+    ui: &mut GameUi,
+    mission: &mut MissionUi,
+) {
+    match action {
         MenuAction::StartMission(n) => {
-            if crate::menus::campaign::unlocked(&menu.settings, *n) {
-                start_mission(&crate::menus::campaign::mission_name(*n), menu, viewer, ui);
+            if campaign::unlocked(&menu.settings, *n) {
+                start_mission(&campaign::mission_name(*n), menu, viewer, ui);
             }
         }
         MenuAction::StartLesson(n) => {
@@ -957,19 +1070,7 @@ pub fn apply(
                 menu.screen = screen;
             }
         }
-        MenuAction::EndContinue => {
-            // CAM-3.6b: the victory book's CONTINUE closes it and the
-            // mission goes on (the mission panel then says VICTORY).
-            let book = mission.book.as_ref().is_some_and(|b| b.end.is_some());
-            if book {
-                mission.book = None;
-                mission.end = None;
-                viewer.paused = false;
-            } else if mission.end != Some(crate::menus::campaign::EndScreen::Victory(4)) {
-                mission.end = None;
-                viewer.paused = false;
-            }
-        }
+        MenuAction::EndContinue => end_continue(mission, viewer),
         MenuAction::EndExit => {
             viewer.paused = true;
             *ui = ui.for_new_game();
@@ -984,96 +1085,23 @@ pub fn apply(
             }
         }
         MenuAction::TutorialPlay => mission.tutorial = None,
-        // CAM-5.2a: Cancel ends the lesson; the single player page's
-        // TUTORIAL page follows.
-        MenuAction::TutorialCancel => {
-            viewer.paused = true;
-            *ui = ui.for_new_game();
-            mission.tutorial = None;
-            mission.end = None;
-            mission.book = None;
-            menu.in_game = false;
-            menu.screen = Screen::Tutorial;
-        }
-        MenuAction::SlotTribe(_) | MenuAction::SlotStrength(_) | MenuAction::SlotColour(_) => {
-            slot_click(&mut menu.slots, action);
-        }
-        MenuAction::StartGame => {
-            let Some(summary) = menu.summary.clone() else {
-                return;
-            };
-            let players = setup_players(&menu.slots, summary.players);
-            if players.is_empty() || !starts_distinct(&players) {
-                return;
-            }
-            viewer.start_resources = menu.resources;
-            viewer.start_target = menu.victory;
-            viewer.start_fog_off = !menu.fog;
-            if let Some(index) = viewer.maps.iter().position(|p| *p == summary.path) {
-                viewer.current = index;
-            }
-            viewer.setup = Some(players);
-            viewer.reload = true;
-            viewer.paused = false;
-            *ui = ui.for_new_game();
-            menu.in_game = true;
-            menu.screen = Screen::None;
-        }
-        MenuAction::Back => {
-            menu.screen = match menu.screen {
-                Screen::Campaign | Screen::Tutorial | Screen::Load { in_game: false } => {
-                    Screen::SinglePlayer
-                }
-                Screen::Settings { in_game: true, .. }
-                | Screen::Save
-                | Screen::Load { in_game: true } => Screen::GameMenu,
-                // UI-MENU-3.3a (d): only the dialog closes; the game menu,
-                // closed when it opened, does not come back.
-                Screen::Leave {
-                    over_main: true, ..
-                } => Screen::Main,
-                Screen::Leave { .. } => Screen::None,
-                _ => Screen::Main,
-            }
-        }
-        MenuAction::Settings => {
-            menu.screen = Screen::Settings {
-                page: 0,
-                in_game: menu.screen == Screen::GameMenu,
-            }
-        }
-        // Taken by `settings_apply`.
-        MenuAction::SettingsPage(_) | MenuAction::SettingsLastPage => {}
-        MenuAction::SettingsReset(page) => {
-            if reset_settings_page(&mut menu.settings, *page) {
-                menu.settings.save();
-            }
-        }
-        MenuAction::Credits => menu.screen = Screen::Credits,
-        MenuAction::SaveGame => {
-            menu.saves = list_saves();
-            menu.save_scroll = 0;
-            menu.save_bar = 0.0;
-            menu.save_choice = usize::MAX;
-            menu.save_name = default_save_name(played_map_name(viewer));
-            menu.delete_ask = false;
-            menu.saving = false;
-            menu.disk_full = save_disk_full();
-            menu.screen = Screen::Save;
-            // UI-MENU-5.1: the input has the keys from the start.
-            ui.input = Some(crate::ui::widgets::Input::SaveName);
-            ui.caret = menu.save_name.chars().count();
-        }
-        MenuAction::LoadGame => {
-            menu.saves = list_saves();
-            menu.save_scroll = 0;
-            menu.save_bar = 0.0;
-            menu.save_choice = usize::MAX;
-            menu.delete_ask = false;
-            menu.screen = Screen::Load {
-                in_game: menu.screen == Screen::GameMenu,
-            };
-        }
+        MenuAction::TutorialCancel => cancel_lesson(menu, viewer, ui, mission),
+        _ => {}
+    }
+}
+
+/// The save and load dialogs' actions. False when a delete or a load finds
+/// no file; then the game is neither held nor run. Other actions are not
+/// its.
+fn save_apply(
+    action: &MenuAction,
+    menu: &mut MenuState,
+    viewer: &mut Viewer,
+    ui: &mut GameUi,
+) -> bool {
+    match action {
+        MenuAction::SaveGame => open_save_dialog(menu, viewer, ui),
+        MenuAction::LoadGame => open_load_dialog(menu),
         MenuAction::SelectSave(i) => {
             menu.save_choice = *i;
             menu.delete_ask = false;
@@ -1105,86 +1133,255 @@ pub fn apply(
             menu.save_bar = bar_chase(menu.save_bar, menu.saves.len(), *px);
             menu.save_scroll = bar_first(menu.save_bar, menu.saves.len());
         }
-        MenuAction::Delete(yes) => {
-            if let (true, Some(entry)) = (*yes, menu.saves.get(menu.save_choice)) {
-                let Some(file) = save_entry_file(entry) else {
-                    return;
-                };
-                if let Err(e) = std::fs::remove_file(file) {
-                    warn!("{}: {e}", entry.name);
-                }
-                menu.saves = list_saves();
-                menu.save_choice = usize::MAX;
-                menu.save_scroll = bar_first(menu.save_bar, menu.saves.len());
-                // UI-MENU-5.1: `Yes` puts the default name back.
-                if menu.screen == Screen::Save {
-                    menu.save_name = default_save_name(played_map_name(viewer));
-                }
-            }
-            menu.delete_ask = false;
-        }
-        MenuAction::LoadSave => {
-            let Some(entry) = menu.saves.get(menu.save_choice) else {
-                return;
-            };
-            let Some(file) = save_entry_file(entry) else {
-                return;
-            };
-            viewer.save_file = Some(file);
-            viewer.setup = None;
-            viewer.reload = true;
-            viewer.paused = false;
-            *ui = ui.for_new_game();
-            menu.in_game = true;
-            menu.screen = Screen::None;
-        }
-        MenuAction::AskLeave(_) | MenuAction::ExitAsked | MenuAction::StayInGame => {
-            if let Some(next) = leave_screen(action, menu.screen) {
-                menu.screen = next;
-            }
-        }
-        MenuAction::AutosaveOnLeave => {
-            menu.settings.autosave_on_leave = !menu.settings.autosave_on_leave;
-            menu.settings.save();
-        }
-        MenuAction::ExitToTitle => {
-            leave_game(menu, viewer, mission);
-            viewer.paused = true;
-            *ui = ui.for_new_game();
-            menu.screen = Screen::Main;
-        }
-        MenuAction::Exit => {
-            // UI-MENU-3.3a (c): from the main menu there is no game to save.
-            let over_main = matches!(
-                menu.screen,
-                Screen::Leave {
-                    over_main: true,
-                    ..
-                }
-            );
-            if !over_main {
-                leave_game(menu, viewer, mission);
-            }
-            exit.write(bevy::app::AppExit::Success);
-        }
-        MenuAction::CloseNotice => menu.notice = None,
-        MenuAction::OpenPage(n) => {
-            menu.screen = Screen::Extension(*n);
-            menu.page_part = 0;
-        }
-        MenuAction::PagePart(part) => menu.page_part = *part,
-        MenuAction::Page(row, input) => menu.page_input.push((*row, *input)),
+        MenuAction::Delete(yes) => return delete_save(menu, viewer, *yes),
+        MenuAction::LoadSave => return load_save(menu, viewer, ui),
+        _ => {}
     }
-    hold_or_run(menu, viewer, mission);
+    true
+}
+
+/// CONTINUE: the autosave loaded, if there is one (UI-MENU-1.5).
+fn continue_game(menu: &mut MenuState, viewer: &mut Viewer, ui: &mut GameUi) {
+    if let Some(path) = continue_save(menu) {
+        viewer.save_file = Some(path);
+        viewer.setup = None;
+        begin_loading(menu, viewer, ui);
+    }
+}
+
+/// An end screen's CONTINUE: the victory book closes and the mission goes
+/// on, or the end screen closes (CAM-3.6b).
+fn end_continue(mission: &mut MissionUi, viewer: &mut Viewer) {
+    // The mission panel then says VICTORY.
+    let book = mission.book.as_ref().is_some_and(|b| b.end.is_some());
+    if book {
+        mission.book = None;
+        mission.end = None;
+        viewer.paused = false;
+    } else if mission.end != Some(EndScreen::Victory(4)) {
+        mission.end = None;
+        viewer.paused = false;
+    }
+}
+
+/// CAM-5.2a: Cancel ends the lesson; the single player page's TUTORIAL page
+/// follows.
+fn cancel_lesson(
+    menu: &mut MenuState,
+    viewer: &mut Viewer,
+    ui: &mut GameUi,
+    mission: &mut MissionUi,
+) {
+    viewer.paused = true;
+    *ui = ui.for_new_game();
+    mission.tutorial = None;
+    mission.end = None;
+    mission.book = None;
+    menu.in_game = false;
+    menu.screen = Screen::Tutorial;
+}
+
+/// The frames the loading picture is drawn before the game is read: the read
+/// takes the whole of one update, so the picture is on screen before it.
+const LOADING_SHOWN: u32 = 2;
+/// The frames after the read the picture stays at the least, so that the
+/// view's first frame has its meshes and textures on the graphics card.
+const LOADING_SETTLE: u32 = 3;
+/// The frames after the read the picture waits at most for shaders still
+/// being made.
+const LOADING_LONGEST: u32 = 1800;
+
+/// The loading picture's frame (`loading_step`), after the game's view is
+/// built: the 2D view has nothing to wait for.
+pub(crate) fn loading_picture(
+    mut menu: ResMut<MenuState>,
+    mut viewer: ResMut<Viewer>,
+    view: Res<crate::render::view3d::View3d>,
+) {
+    if menu.screen != Screen::Loading {
+        return;
+    }
+    let built = !view.active || viewer.map.is_none() || view.built_for() == Some(viewer.loads);
+    loading_step(
+        &mut menu,
+        &mut viewer,
+        built,
+        crate::render::pipelines::waiting(),
+    );
+}
+
+/// A game start from the menus: the game is held behind the loading picture
+/// and read once the picture is on screen (`loading_step`), so the window
+/// shows neither an empty view nor a menu standing still while it is read
+/// (UI-MENU-0.2; ECO-TIME-1.7, the game held while loading).
+fn begin_loading(menu: &mut MenuState, viewer: &mut Viewer, ui: &mut GameUi) {
+    viewer.paused = true;
+    *ui = ui.for_new_game();
+    menu.in_game = true;
+    menu.screen = Screen::Loading;
+    menu.loading_frames = 0;
+}
+
+/// A frame of the loading picture: the game is read in its second frame,
+/// and the picture goes, the game running, when the game's view is `built`
+/// and no shader of it is `waiting` to be made, `LOADING_SETTLE` frames after
+/// the read at the earliest and `LOADING_LONGEST` at the latest. A game that
+/// loaded with a notice stays held behind it. A read that ends on another
+/// screen (a save refused) has ended the picture's part.
+pub fn loading_step(menu: &mut MenuState, viewer: &mut Viewer, built: bool, waiting: usize) {
+    if menu.screen != Screen::Loading {
+        return;
+    }
+    menu.loading_frames = menu.loading_frames.saturating_add(1);
+    if menu.loading_frames < LOADING_SHOWN {
+        return;
+    }
+    if menu.loading_frames == LOADING_SHOWN {
+        viewer.reload = true;
+        return;
+    }
+    if viewer.reload || !built {
+        return;
+    }
+    let after = viewer.frames_since_load;
+    if after >= LOADING_SETTLE && waiting == 0 || after >= LOADING_LONGEST {
+        menu.screen = Screen::None;
+        viewer.paused = menu.notice.is_some();
+    }
+}
+
+/// START GAME on the free game's page: the chosen map with the slots'
+/// players, when every player has a start position of its own. Returns
+/// false when the game does not start.
+fn start_game(menu: &mut MenuState, viewer: &mut Viewer, ui: &mut GameUi) -> bool {
+    let Some(summary) = menu.summary.clone() else {
+        return false;
+    };
+    let players = setup_players(&menu.slots, summary.players);
+    if players.is_empty() || !starts_distinct(&players) {
+        return false;
+    }
+    viewer.start_resources = menu.resources;
+    viewer.start_target = menu.victory;
+    viewer.start_fog_off = !menu.fog;
+    if let Some(index) = viewer.maps.iter().position(|p| *p == summary.path) {
+        viewer.current = index;
+    }
+    viewer.setup = Some(players);
+    begin_loading(menu, viewer, ui);
+    true
+}
+
+/// The screen BACK goes to from `screen`.
+fn back_screen(screen: Screen) -> Screen {
+    match screen {
+        Screen::Campaign | Screen::Tutorial | Screen::Load { in_game: false } => {
+            Screen::SinglePlayer
+        }
+        Screen::Settings { in_game: true, .. } | Screen::Save | Screen::Load { in_game: true } => {
+            Screen::GameMenu
+        }
+        // UI-MENU-3.3a (d): only the dialog closes; the game menu,
+        // closed when it opened, does not come back.
+        Screen::Leave {
+            over_main: true, ..
+        } => Screen::Main,
+        Screen::Leave { .. } => Screen::None,
+        _ => Screen::Main,
+    }
+}
+
+/// The save dialog, with the saves listed and the proposed name typed in
+/// (UI-MENU-5.1).
+fn open_save_dialog(menu: &mut MenuState, viewer: &Viewer, ui: &mut GameUi) {
+    menu.saves = list_saves();
+    menu.save_scroll = 0;
+    menu.save_bar = 0.0;
+    menu.save_choice = usize::MAX;
+    menu.save_name = default_save_name(played_map_name(viewer));
+    menu.delete_ask = false;
+    menu.saving = false;
+    menu.disk_full = save_disk_full();
+    menu.screen = Screen::Save;
+    // UI-MENU-5.1: the input has the keys from the start.
+    ui.input = Some(Input::SaveName);
+    ui.caret = menu.save_name.chars().count();
+}
+
+/// The load dialog, with the saves listed (UI-MENU-5.2).
+fn open_load_dialog(menu: &mut MenuState) {
+    menu.saves = list_saves();
+    menu.save_scroll = 0;
+    menu.save_bar = 0.0;
+    menu.save_choice = usize::MAX;
+    menu.delete_ask = false;
+    menu.screen = Screen::Load {
+        in_game: menu.screen == Screen::GameMenu,
+    };
+}
+
+/// The reply to the delete question: `yes` deletes the chosen save. Returns
+/// false when its file is not found.
+fn delete_save(menu: &mut MenuState, viewer: &Viewer, yes: bool) -> bool {
+    if let (true, Some(entry)) = (yes, menu.saves.get(menu.save_choice)) {
+        let Some(file) = save_entry_file(entry) else {
+            return false;
+        };
+        if let Err(e) = std::fs::remove_file(file) {
+            warn!("{}: {e}", entry.name);
+        }
+        menu.saves = list_saves();
+        menu.save_choice = usize::MAX;
+        menu.save_scroll = bar_first(menu.save_bar, menu.saves.len());
+        // UI-MENU-5.1: `Yes` puts the default name back.
+        if menu.screen == Screen::Save {
+            menu.save_name = default_save_name(played_map_name(viewer));
+        }
+    }
+    menu.delete_ask = false;
+    true
+}
+
+/// Load: the chosen save loaded in place of the game. Returns false when
+/// none is chosen or its file is not found.
+fn load_save(menu: &mut MenuState, viewer: &mut Viewer, ui: &mut GameUi) -> bool {
+    let Some(entry) = menu.saves.get(menu.save_choice) else {
+        return false;
+    };
+    let Some(file) = save_entry_file(entry) else {
+        return false;
+    };
+    viewer.save_file = Some(file);
+    viewer.setup = None;
+    begin_loading(menu, viewer, ui);
+    true
+}
+
+/// EXIT: the game left (but from the main menu, which has none) and the
+/// program ends.
+fn exit_program(
+    menu: &mut MenuState,
+    viewer: &mut Viewer,
+    mission: &mut MissionUi,
+    exit: &mut MessageWriter<bevy::app::AppExit>,
+) {
+    // UI-MENU-3.3a (c): from the main menu there is no game to save.
+    let over_main = matches!(
+        menu.screen,
+        Screen::Leave {
+            over_main: true,
+            ..
+        }
+    );
+    if !over_main {
+        leave_game(menu, viewer, mission);
+    }
+    exit.write(bevy::app::AppExit::Success);
 }
 
 /// The game does not run behind the menus, a notice or an end screen; with
 /// none of them it runs.
-fn hold_or_run(
-    menu: &MenuState,
-    viewer: &mut crate::game::Viewer,
-    mission: &crate::menus::campaign::MissionUi,
-) {
+fn hold_or_run(menu: &MenuState, viewer: &mut Viewer, mission: &MissionUi) {
     if menu.screen != Screen::None && menu.screen != Screen::GameMenu || menu.notice.is_some() {
         viewer.paused = true;
     }
@@ -1198,18 +1395,14 @@ fn hold_or_run(
 /// typed name, then back to it; the game menu does not come back. A save of
 /// the same name is written over without a question. The name's characters
 /// are the restricted mode's.
-pub fn finish_save(
-    menu: &mut MenuState,
-    viewer: &mut crate::game::Viewer,
-    mission: &crate::menus::campaign::MissionUi,
-) {
+pub fn finish_save(menu: &mut MenuState, viewer: &mut Viewer, mission: &MissionUi) {
     if !menu.saving {
         return;
     }
     menu.saving = false;
     let name = menu.save_name.clone();
     let Some(folder) = save_folder() else { return };
-    match crate::game::save::save_game(viewer, mission, &folder, &name) {
+    match save::save_game(viewer, mission, &folder, &name) {
         Ok(check) => {
             menu.last_save = Some(check);
             menu.screen = Screen::None;
@@ -1255,17 +1448,12 @@ pub(crate) fn leave_screen(action: &MenuAction, screen: Screen) -> Option<Screen
 
 /// FMT-SAV-5.3, UI-MENU-3.3: `!Yes` in the leave dialog writes the autosave when
 /// its `!Autosave...` box is on (setting 22). The interval plays no part.
-fn leave_game(
-    menu: &MenuState,
-    viewer: &crate::game::Viewer,
-    mission: &crate::menus::campaign::MissionUi,
-) {
-    if !menu.in_game || !menu.settings.autosave_on_leave || !crate::game::save::autosaves(viewer) {
+fn leave_game(menu: &MenuState, viewer: &Viewer, mission: &MissionUi) {
+    if !menu.in_game || !menu.settings.autosave_on_leave || !save::autosaves(viewer) {
         return;
     }
     if let Some(folder) = save_folder() {
-        if let Err(e) = crate::game::save::save_game(viewer, mission, &folder, &autosave_name(menu))
-        {
+        if let Err(e) = save::save_game(viewer, mission, &folder, &autosave_name(menu)) {
             warn!("the autosave on leaving was not written: {e}");
         }
     }
@@ -1360,7 +1548,7 @@ fn choose(menu: &mut MenuState, drop: Drop, n: usize) {
         // nothing. The window follows at once (`menus::display::apply`).
         // Kept only when it changes.
         Drop::Resolution => {
-            let list = crate::menus::display::resolutions(&menu.display, menu.settings.fullscreen);
+            let list = display::resolutions(&menu.display, menu.settings.fullscreen);
             if let Some(&(w, h)) = list.get(n) {
                 if !menu.settings.fullscreen {
                     menu.display_choices += 1;
@@ -1413,12 +1601,7 @@ fn choose(menu: &mut MenuState, drop: Drop, n: usize) {
 /// CAM-4.3, 4.3a, UI-SETUP-2.4: start a campaign mission or tutorial lesson by
 /// its map name: the players of the map's records, or for a lesson player 0
 /// human and the others computer players; its start stock.
-fn start_mission(
-    name: &str,
-    menu: &mut MenuState,
-    viewer: &mut crate::game::Viewer,
-    ui: &mut GameUi,
-) {
+fn start_mission(name: &str, menu: &mut MenuState, viewer: &mut Viewer, ui: &mut GameUi) {
     let Some(index) = viewer
         .maps
         .iter()
@@ -1440,11 +1623,7 @@ fn start_mission(
     viewer.setup = Some(s2_rules::mission::players(&map, kind));
     // CAM-4.3: nothing carries over from an earlier game.
     viewer.start_resources = s2_rules::mission::start_resources(kind);
-    viewer.reload = true;
-    viewer.paused = false;
-    *ui = ui.for_new_game();
-    menu.in_game = true;
-    menu.screen = Screen::None;
+    begin_loading(menu, viewer, ui);
 }
 
 #[cfg(test)]

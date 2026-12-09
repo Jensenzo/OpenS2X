@@ -1,4 +1,4 @@
-//! Whole-file vectors T1..T10 and the file-based step vectors S8..S11 from
+//! Whole-file vectors FMT-RC T1..T10 and the file-based step vectors S8..S11 from
 //! `specs/FMT-rc00-container.md`.
 //!
 //! These read the player's own install through `S2_GAME_DIR`. When it is unset

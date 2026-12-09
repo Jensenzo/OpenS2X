@@ -10,6 +10,8 @@ use s2_sim::view::{Activity, SettlerRef, SettlerView, Step};
 use s2_sim::{BuildingSize, DepositState, Placement, PlayerId, Requester, ShipState, World};
 
 use crate::render::terrain::{field_position, MeshData};
+use crate::render::{models3d, terrain};
+use crate::ui::military;
 
 /// Draw depth of the overlay (above deposits, below start positions) and of
 /// the placed objects (above everything else).
@@ -43,7 +45,7 @@ pub fn player_color(player: PlayerId) -> [f32; 3] {
         [0.1, 0.9, 0.9],
         [0.95, 0.95, 0.95],
     ];
-    COLORS[usize::from(crate::render::models3d::colour_index(player)) % COLORS.len()]
+    COLORS[usize::from(models3d::colour_index(player)) % COLORS.len()]
 }
 
 /// TER-7.2: one marker in the owner's colour on every Border field: a stone
@@ -94,14 +96,14 @@ pub const TERRITORY_LAYER: f32 = 1.3;
 /// Opacity of the territory tint.
 const TERRITORY_ALPHA: f32 = 0.24;
 /// World units of a row: the tint rectangles of consecutive rows touch.
-const ROW_HEIGHT: f32 = crate::render::terrain::ROW_SPACING;
+const ROW_HEIGHT: f32 = terrain::ROW_SPACING;
 
 /// The land of each player as a translucent fill in its colour: one
 /// rectangle for each run of neighbouring fields of one owner in a row.
 pub fn territory_mesh(world: &World) -> MeshData {
     let mut mesh = MeshData::default();
     let (width, height) = (world.terrain().width, world.terrain().height);
-    let half_w = crate::render::terrain::FIELD_SPACING / 2.0;
+    let half_w = terrain::FIELD_SPACING / 2.0;
     for y in 0..height {
         let mut x = 0;
         while x < width {
@@ -157,7 +159,7 @@ fn push_garrison(world: &World, mesh: &mut MeshData, at: Point, half: f32) {
         let x = left + PIP_STEP * slot as f32;
         match soldiers.get(slot) {
             Some(soldier) => {
-                let color = crate::ui::military::rank_color(soldier.rank);
+                let color = military::rank_color(soldier.rank);
                 let color = if soldier.present {
                     color
                 } else {
@@ -322,13 +324,7 @@ pub fn moving_mesh(world: &World) -> MeshData {
         push_diamond(&mut mesh, at, 0.1, 1.0, [0.95, 0.95, 0.85]);
         if let Some(good) = view.carrying {
             let above = [at[0], at[1] + 1.6];
-            push_square(
-                &mut mesh,
-                above,
-                0.2,
-                0.8,
-                crate::render::terrain::palette_color(good),
-            );
+            push_square(&mut mesh, above, 0.2, 0.8, terrain::palette_color(good));
         }
     }
     settlers_mesh(world, &views, &mut mesh);
@@ -341,13 +337,7 @@ pub fn moving_mesh(world: &World) -> MeshData {
             let Some(ware) = world.ware(id) else { continue };
             let angle = slot as f32 * std::f32::consts::TAU / 6.0;
             let at = [center[0] + 2.2 * angle.cos(), center[1] + 2.2 * angle.sin()];
-            push_square(
-                &mut mesh,
-                at,
-                0.2,
-                0.7,
-                crate::render::terrain::palette_color(ware.good),
-            );
+            push_square(&mut mesh, at, 0.2, 0.7, terrain::palette_color(ware.good));
         }
     }
     mesh
@@ -481,7 +471,7 @@ fn push_health(mesh: &mut MeshData, at: [f32; 2], rank: usize, health: u32) {
     for i in 0..health {
         let p = [left + 0.9 * i as f32, at[1] + 2.3];
         push_square(mesh, p, 0.3, 0.42, [0.05, 0.05, 0.05]);
-        push_square(mesh, p, 0.4, 0.3, crate::ui::military::rank_color(rank));
+        push_square(mesh, p, 0.4, 0.3, military::rank_color(rank));
     }
 }
 
@@ -513,13 +503,7 @@ fn settlers_mesh(world: &World, views: &[SettlerView], mesh: &mut MeshData) {
         push_diamond(mesh, at, 0.1, 1.0, settler_color(&settler.activity));
         if let Some(good) = settler.carrying {
             let above = [at[0], at[1] + 1.6];
-            push_square(
-                mesh,
-                above,
-                0.2,
-                0.8,
-                crate::render::terrain::palette_color(good),
-            );
+            push_square(mesh, above, 0.2, 0.8, terrain::palette_color(good));
         }
     }
 }
@@ -655,7 +639,7 @@ fn push_quad(mesh: &mut MeshData, corners: [[f32; 2]; 4], z: f32, rgb: [f32; 3])
 
 fn push_quad_alpha(mesh: &mut MeshData, corners: [[f32; 2]; 4], z: f32, rgb: [f32; 3], alpha: f32) {
     let first = mesh.positions.len() as u32;
-    let [r, g, b] = rgb.map(crate::render::terrain::srgb_to_linear);
+    let [r, g, b] = rgb.map(terrain::srgb_to_linear);
     for [u, v] in corners {
         mesh.positions.push([u, v, z]);
         mesh.colors.push([r, g, b, alpha]);
@@ -935,7 +919,7 @@ mod tests {
         let stones = border_mesh(&world, false);
         assert_eq!(quads(&stones), 18 * 2);
         assert_eq!(quads(&border_mesh(&world, true)), 0);
-        let blue_or_red = crate::render::terrain::srgb_to_linear(player_color(PlayerId(1))[0]);
+        let blue_or_red = terrain::srgb_to_linear(player_color(PlayerId(1))[0]);
         assert_eq!(stones.colors[4][0], blue_or_red);
     }
 

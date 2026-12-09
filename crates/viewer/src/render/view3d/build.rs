@@ -1,9 +1,40 @@
 //! Building the 3D scene of a map: terrain cells, water, sky, light and the textures they use.
 
-use super::*;
+use super::{
+    headquarters_of, mask_image, mirrored_layers, mirrored_sky_layers, normal_class, BuildingAnims,
+    MapCamera3d, MapSun, Movers, Object3d, Placements, Sky3d, SkySprite, Terrain3d,
+    TerrainMaterial, TerrainParams, View3d, Wares3d, WaterMaterial, WaterParams, ATTRIBUTE_HAZE,
+    COLOR_SIZE, MAP_LAYER, MAX_LAYERS, NORMAL_SIZES, OPACITY, REFLECTION_FACTOR, REFLECTION_NOISE,
+    TRANSITIONS, WATER_COLOR, WAVE_COLOR, WAVE_DRIFT, WAVE_MAPS, WAVE_ROTATION,
+};
+use crate::animation::animate3d::Animator;
+use crate::extend::{self, drawing};
+use crate::files;
+use crate::game::{self, Viewer};
+use crate::menus::menu::MenuState;
+use crate::menus::settings::Settings;
+use crate::render::models3d::{self, preload, ModelLibrary, ObjectMaterial, ObjectParams};
+use crate::render::stored::StoredColours;
+use crate::render::terrain;
+use crate::render::world3d::Heights;
+use crate::render::world3d::{CameraRig, Frame};
+use crate::render::{terrain3d, textures, world3d};
+use crate::standin;
+use crate::tools::bench::FrameSpans;
+use crate::world::scene3d::{self, Lookup};
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::RenderLayers;
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{
+    Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+};
+use bevy::render::view::Tonemapping;
+use std::collections::BTreeSet;
 
-pub fn setup_3d(mut commands: Commands, menu: Res<crate::menus::menu::MenuState>) {
-    let render = crate::extend::render();
+pub fn setup_3d(mut commands: Commands, menu: Res<MenuState>) {
+    let render = extend::render();
     let shadow_map = drawn_shadow_map(&menu.settings);
     commands.spawn((
         MapCamera3d,
@@ -24,7 +55,7 @@ pub fn setup_3d(mut commands: Commands, menu: Res<crate::menus::menu::MenuState>
         // values into, blended straight; turned to linear for the window
         // after the 3D passes (`stored.rs`).
         bevy::camera::Hdr,
-        crate::render::stored::StoredColours,
+        StoredColours,
         // GFX-VIEW-3.5: set each frame from the window's aspect.
         Projection::Perspective(PerspectiveProjection {
             fov: world3d::vertical_fov(4.0 / 3.0),
@@ -98,7 +129,7 @@ pub(super) const SHADOWS_OFF_MAP: usize = 128;
 /// a project's own size (docs/extending.md; 0 none), else the profile's
 /// ([`game_shadow_map`], [`frame_shadow_map`]). A game sets its own at its
 /// start (SET-4b).
-pub fn drawn_shadow_map(settings: &crate::menus::settings::Settings) -> Option<usize> {
+pub fn drawn_shadow_map(settings: &Settings) -> Option<usize> {
     GameShadows::at_start(settings).now(settings)
 }
 
@@ -116,8 +147,8 @@ pub struct GameShadows {
 }
 
 impl GameShadows {
-    pub fn at_start(settings: &crate::menus::settings::Settings) -> Self {
-        let render = crate::extend::render();
+    pub fn at_start(settings: &Settings) -> Self {
+        let render = extend::render();
         Self {
             project: render.shadow_map_size,
             map: game_shadow_map(&settings.cfg.scene),
@@ -126,7 +157,7 @@ impl GameShadows {
     }
 
     /// The shadow map this frame draws with, none with shadows off (SET-4b).
-    pub fn now(&self, settings: &crate::menus::settings::Settings) -> Option<usize> {
+    pub fn now(&self, settings: &Settings) -> Option<usize> {
         match self.project {
             Some(0) => None,
             Some(size) => Some(size),
@@ -139,7 +170,7 @@ impl GameShadows {
 /// [`crate::extend::MAX_SHADOW_MAP`]; none stays none (shadows off).
 pub fn scaled_shadow_map(size: Option<usize>, scale: Option<u32>) -> Option<usize> {
     let factor = scale.unwrap_or(1).max(1) as usize;
-    size.map(|s| (s * factor).min(crate::extend::MAX_SHADOW_MAP.max(s)))
+    size.map(|s| (s * factor).min(extend::MAX_SHADOW_MAP.max(s)))
 }
 
 /// SET-4b, GFX-VIEW-2.5 d: the shadow map a game starts with: its size
@@ -215,7 +246,7 @@ pub(crate) fn repeating_sampler() -> ImageSampler {
         mag_filter: ImageFilterMode::Linear,
         min_filter: ImageFilterMode::Linear,
         mipmap_filter: ImageFilterMode::Linear,
-        anisotropy_clamp: crate::extend::render().anisotropy,
+        anisotropy_clamp: extend::render().anisotropy,
         ..default()
     })
 }
@@ -329,7 +360,7 @@ pub(crate) fn fog_texture(world: &s2_sim::World, fog: bool) -> terrain3d::WorldT
     terrain3d::world_texture(
         terrain.width,
         terrain.height,
-        |x, y| !fog || world.is_explored(crate::game::PLAYER, (x, y)),
+        |x, y| !fog || world.is_explored(game::PLAYER, (x, y)),
         |x, y| terrain3d::water_depth_byte(terrain.height_at((x, y))),
     )
 }
@@ -361,7 +392,7 @@ pub(crate) fn flat_mesh(positions: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
 /// The heights the terrain is drawn from: the world's, with the normals of the
 /// set-up heights outside the refreshed corner (GFX-VIEW-2.1b).
 pub(crate) fn terrain_heights<'a>(
-    viewer: &'a crate::game::Viewer,
+    viewer: &'a Viewer,
     terrain: &'a s2_sim::map::Terrain,
 ) -> terrain3d::TerrainHeights<'a, s2_sim::map::Terrain, s2_sim::map::Terrain> {
     let setup = viewer
@@ -420,7 +451,7 @@ pub(crate) fn layer_patterns(map: &s2_assets::s2m::Map) -> Vec<u32> {
     used.into_iter().take(MAX_LAYERS).collect()
 }
 
-pub(crate) fn pattern_layers(viewer: &crate::game::Viewer, map: &s2_assets::s2m::Map) -> Layers {
+pub(crate) fn pattern_layers(viewer: &Viewer, map: &s2_assets::s2m::Map) -> Layers {
     let ids = layer_patterns(map);
     let mut layers = Layers {
         colors: Vec::new(),
@@ -478,7 +509,7 @@ pub(crate) fn pattern_layers(viewer: &crate::game::Viewer, map: &s2_assets::s2m:
                     .terrain_colors
                     .get(id)
                     .copied()
-                    .unwrap_or_else(|| crate::render::terrain::palette_color(*id));
+                    .unwrap_or_else(|| terrain::palette_color(*id));
                 let [r, g, b] = rgb.map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
                 layers
                     .colors
@@ -504,7 +535,7 @@ pub struct SceneAssets<'w> {
     pub(crate) water_materials: ResMut<'w, Assets<WaterMaterial>>,
     pub(crate) standard_materials: ResMut<'w, Assets<StandardMaterial>>,
     /// GFX-VIEW-6.3: the sky cap's (the object material's sky family).
-    pub(crate) object_materials: ResMut<'w, Assets<crate::render::models3d::ObjectMaterial>>,
+    pub(crate) object_materials: ResMut<'w, Assets<ObjectMaterial>>,
     /// The day light buffer of the object materials (GFX-VIEW-2.3c).
     pub(crate) buffers: ResMut<'w, Assets<bevy::render::storage::ShaderBuffer>>,
 }
@@ -514,20 +545,20 @@ pub(crate) type SceneEntities = Or<(With<Terrain3d>, With<Object3d>)>;
 
 /// Build the terrain, the water and the map-edge skirt of the map on screen
 /// once the 3D view is shown for it.
-#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments)]
 pub fn build_scene(
     mut commands: Commands,
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     mut view: ResMut<View3d>,
     mut assets: SceneAssets,
-    mut library: ResMut<crate::render::models3d::ModelLibrary>,
+    mut library: ResMut<ModelLibrary>,
     mut placements: ResMut<Placements>,
     mut movers: ResMut<Movers>,
-    mut animator: ResMut<crate::animation::animate3d::Animator>,
+    mut animator: ResMut<Animator>,
     mut building_anims: ResMut<BuildingAnims>,
     mut wares: ResMut<Wares3d>,
     old: Query<Entity, SceneEntities>,
-    menu: Res<crate::menus::menu::MenuState>,
+    menu: Res<MenuState>,
     mut daylight: ResMut<super::Daylight>,
     mut day_clock: ResMut<super::DayClock>,
     mut cameras: Query<&mut Camera, With<MapCamera3d>>,
@@ -554,38 +585,14 @@ pub fn build_scene(
     view.world_texture = Some(world_texture.clone());
     view.fog_tick = Some(world.tick());
     let rect = terrain3d::world_texture_rect(&frame, width, height);
-    // GFX-VIEW-2.3, 2.3b: the map's day light; one light for every shader,
-    // the shadow factor and the luminances in the fourth values; the clear
-    // colour its background.
-    let map_name = viewer
-        .maps
-        .get(viewer.current)
-        .map(|path| crate::game::map_name(path))
-        .unwrap_or_default();
-    // GFX-VIEW-2.3c: the environment clock starts at hour 12.
-    day_clock.table = super::day_table(viewer.game_root.as_deref(), &map_name);
-    day_clock.hour = day_clock.start;
-    let day = world3d::DayLight::at_clock(&day_clock.table, day_clock.hour).unwrap_or_default();
-    // A project's word on it (none: the table's).
-    let day = crate::extend::drawing::lit(day_clock.hour, day);
-    daylight.0 = day;
-    for mut camera in &mut cameras {
-        camera.clear_color = ClearColorConfig::Custom(Color::linear_rgb(
-            day.background[0],
-            day.background[1],
-            day.background[2],
-        ));
-    }
-    for mut t in &mut sun {
-        *t = Transform::IDENTITY.looking_to(Vec3::from(world3d::to_bevy(day.direction())), Vec3::Y);
-    }
-    // SET-4b: the game's start copies the shadow map's size and the shader
-    // level; `advance_day` sets the map and follows the switch.
-    view.game_shadows = GameShadows::at_start(&menu.settings);
-    view.shadows_drawn = None;
-    let light = receivers_light(
-        day.shader(),
-        view.game_shadows.now(&menu.settings).is_some(),
+    let (day, light) = start_day(
+        &viewer,
+        &menu,
+        &mut view,
+        &mut daylight,
+        &mut day_clock,
+        &mut cameras,
+        &mut sun,
     );
     let (light_dir, light_color, ambient) = (
         Vec4::from_array(light.direction),
@@ -593,14 +600,12 @@ pub fn build_scene(
         Vec4::from_array(light.ambient),
     );
 
-    let scene_light = assets.buffers.add(crate::render::models3d::scene_light(
-        light_dir,
-        light_color,
-        ambient,
-    ));
+    let scene_light = assets
+        .buffers
+        .add(models3d::scene_light(light_dir, light_color, ambient));
     library.set_map(
         world_texture.clone(),
-        crate::render::models3d::ObjectParams {
+        ObjectParams {
             tint: Vec4::ONE,
             world_rect: Vec4::from_array(rect),
             mode: Vec4::ZERO,
@@ -616,20 +621,112 @@ pub fn build_scene(
     animator.clear();
     *building_anims = BuildingAnims::default();
     *wares = Wares3d::default();
-    *placements = Placements {
+    *placements = new_placements(&viewer, map, &library);
+    preload_models(world, &mut library, &placements, &mut assets, &mut view);
+
+    let light = MapLight {
+        dir: light_dir,
+        color: light_color,
+        ambient,
+        world_rect: Vec4::from_array(rect),
+        world: world_texture,
+        scene: scene_light,
+    };
+    let material = terrain_material(
+        &viewer,
+        map,
+        terrain,
+        &mut library,
+        &mut assets,
+        &light,
+        menu.settings.caustics(),
+    );
+
+    spawn_terrain_cells(
+        &mut commands,
+        &mut view,
+        &viewer,
+        &frame,
+        &mut assets,
+        &material,
+    );
+
+    spawn_water(&mut commands, &viewer, terrain, &mut assets, &light);
+
+    spawn_sky(&mut commands, &mut library, &mut assets, &day);
+
+    spawn_sun_and_moon(&mut commands, &mut library, &mut assets, &day);
+
+    start_camera(&mut view, &viewer, map, &frame);
+}
+
+/// The map's day light at the start of a game; one light for every shader, the
+/// shadow factor and the luminances in the fourth values; the clear colour its
+/// background. Returns the day and the light the shaders get (GFX-VIEW-2.3,
+/// 2.3b).
+fn start_day(
+    viewer: &Viewer,
+    menu: &MenuState,
+    view: &mut View3d,
+    daylight: &mut super::Daylight,
+    day_clock: &mut super::DayClock,
+    cameras: &mut Query<&mut Camera, With<MapCamera3d>>,
+    sun: &mut Query<&mut Transform, With<DirectionalLight>>,
+) -> (world3d::DayLight, world3d::ShaderLight) {
+    let map_name = viewer
+        .maps
+        .get(viewer.current)
+        .map(|path| game::map_name(path))
+        .unwrap_or_default();
+    // GFX-VIEW-2.3c: the environment clock starts at hour 12.
+    day_clock.table = super::day_table(viewer.game_root.as_deref(), &map_name);
+    day_clock.hour = day_clock.start;
+    let day = world3d::DayLight::at_clock(&day_clock.table, day_clock.hour).unwrap_or_default();
+    // A project's word on it (none: the table's).
+    let day = drawing::lit(day_clock.hour, day);
+    daylight.0 = day;
+    for mut camera in cameras.iter_mut() {
+        camera.clear_color = ClearColorConfig::Custom(Color::linear_rgb(
+            day.background[0],
+            day.background[1],
+            day.background[2],
+        ));
+    }
+    for mut t in sun.iter_mut() {
+        *t = Transform::IDENTITY.looking_to(Vec3::from(world3d::to_bevy(day.direction())), Vec3::Y);
+    }
+    // SET-4b: the game's start copies the shadow map's size and the shader
+    // level; `advance_day` sets the map and follows the switch.
+    view.game_shadows = GameShadows::at_start(&menu.settings);
+    view.shadows_drawn = None;
+    let light = receivers_light(
+        day.shader(),
+        view.game_shadows.now(&menu.settings).is_some(),
+    );
+    (day, light)
+}
+
+/// The objects' state for a new game's view: the lookup of its rules, the
+/// map's doodads and deposits in the load's order, and the play-ahead's
+/// house slots and fall axes.
+fn new_placements(
+    viewer: &Viewer,
+    map: &s2_assets::s2m::Map,
+    library: &ModelLibrary,
+) -> Placements {
+    Placements {
         lookup: viewer
             .rules
             .as_ref()
-            .map(|rules| crate::world::scene3d::Lookup::new(rules, &library.tables))
+            .map(|rules| Lookup::new(rules, &library.tables))
             .unwrap_or_default(),
         // GFX-OBJ-1.4: list 1, 2, 3, each by id, the order a load gives the
         // view.
-        doodads: crate::world::scene3d::load_doodads(&map.doodads),
+        doodads: scene3d::load_doodads(&map.doodads),
         // GFX-OBJ-1.4: a map's or the original's save's deposit list (its map
         // part holds the deposits as saved, FMT-SAV-2.2); a save of ours has
         // the world's.
-        load_deposits: (!viewer.own_save)
-            .then(|| crate::world::scene3d::load_deposits(&map.deposits)),
+        load_deposits: (!viewer.own_save).then(|| scene3d::load_deposits(&map.deposits)),
         saved: viewer.saved_game,
         // GFX-OBJ-2.2a: the slots of this game's play-ahead (set with every
         // load), the ticks after it taken by the first update; else (5)
@@ -649,16 +746,25 @@ pub fn build_scene(
         fall_axes: viewer.ahead_fall_axes.clone(),
         loaded_at: viewer.loaded_at,
         ..default()
-    };
-    // What the game can show later, read now behind the loading picture
-    // (`models3d::preload`): a first use during play put a model's meshes,
-    // textures and materials on the graphics card in one frame.
+    }
+}
+
+/// What the game can show later, read now behind the loading picture
+/// (`models3d::preload`): a first use during play put a model's meshes,
+/// textures and materials on the graphics card in one frame.
+fn preload_models(
+    world: &s2_sim::World,
+    library: &mut ModelLibrary,
+    placements: &Placements,
+    assets: &mut SceneAssets,
+    view: &mut View3d,
+) {
     let mut tribes: Vec<u8> = world.players().iter().map(|&p| world.tribe(p)).collect();
     tribes.sort_unstable();
     tribes.dedup();
     let started = std::time::Instant::now();
-    let preloaded = crate::render::models3d::preload::preload_game(
-        &mut library,
+    let preloaded = preload::preload_game(
+        library,
         &placements.lookup,
         &tribes,
         &mut assets.meshes,
@@ -670,8 +776,33 @@ pub fn build_scene(
         preloaded.read,
         started.elapsed().as_secs_f64() * 1000.0
     );
+}
 
-    let layers = pattern_layers(&viewer, map);
+/// The light, the world texture and the scene buffer the terrain, water
+/// and object materials share.
+struct MapLight {
+    dir: Vec4,
+    color: Vec4,
+    ambient: Vec4,
+    world_rect: Vec4,
+    world: Handle<Image>,
+    scene: Handle<bevy::render::storage::ShaderBuffer>,
+}
+
+/// The terrain's material: the map's layers, its fields, the caustics
+/// (GFX-WATER-2.5, drawn at shader detail 2 or more, SET-4) and the masks.
+fn terrain_material(
+    viewer: &Viewer,
+    map: &s2_assets::s2m::Map,
+    terrain: &s2_sim::map::Terrain,
+    library: &mut ModelLibrary,
+    assets: &mut SceneAssets,
+    light: &MapLight,
+    caustics_on: bool,
+) -> Handle<TerrainMaterial> {
+    let frame = terrain.frame();
+    let (width, height) = (terrain.width, terrain.height);
+    let layers = pattern_layers(viewer, map);
     let mut fields = Image::new(
         Extent3d {
             width,
@@ -685,9 +816,6 @@ pub fn build_scene(
     );
     fields.sampler = ImageSampler::nearest();
     let [fx, fz] = frame.field_xz(0, 0);
-    // GFX-WATER-2.5: the caustics pass is drawn at shader detail 2 or more
-    // (SET-4).
-    let caustics_on = menu.settings.caustics();
     let caustics = library.read_tga(world3d::CAUSTICS_FILE).map(|t| {
         let mut image = Image::new(
             Extent3d {
@@ -704,22 +832,22 @@ pub fn build_scene(
         image
     });
     if caustics.is_none() {
-        crate::standin::note(
-            crate::standin::Kind::Texture,
+        standin::note(
+            standin::Kind::Texture,
             world3d::CAUSTICS_FILE,
             "not readable, no caustics",
         );
     }
-    let material = assets.terrain_materials.add(TerrainMaterial {
+    assets.terrain_materials.add(TerrainMaterial {
         params: TerrainParams {
             layers: layers.params,
             kinds: layers.kinds,
             specular: layers.specular,
             lattice: Vec4::new(fx, fz, width as f32, height as f32),
-            world_rect: Vec4::from_array(rect),
-            light_dir,
-            light_color,
-            ambient,
+            world_rect: light.world_rect,
+            light_dir: light.dir,
+            light_color: light.color,
+            ambient: light.ambient,
             caustics: Vec4::new(
                 f32::from(u8::from(caustics.is_some() && caustics_on)),
                 0.0,
@@ -742,21 +870,34 @@ pub fn build_scene(
         normals_512: assets.images.add(normal_array_image(&layers, 2)),
         normals_1024: assets.images.add(normal_array_image(&layers, 3)),
         fields: assets.images.add(fields),
-        world: world_texture.clone(),
-        scene: scene_light.clone(),
+        world: light.world.clone(),
+        scene: light.scene.clone(),
         masks: assets.images.add(mask_image(viewer.game_root.as_deref())),
-    });
+    })
+}
 
-    let (cells_x, cells_y) = terrain3d::cell_count(width, height);
+/// The terrain in cells of meshes, each with its heights kept for the
+/// levelling (`update_scene`).
+fn spawn_terrain_cells(
+    commands: &mut Commands,
+    view: &mut View3d,
+    viewer: &Viewer,
+    frame: &Frame,
+    assets: &mut SceneAssets,
+    material: &Handle<TerrainMaterial>,
+) {
+    let Some(world) = &viewer.world else { return };
+    let terrain = world.terrain();
+    let (cells_x, cells_y) = terrain3d::cell_count(terrain.width, terrain.height);
     view.cells.clear();
-    let drawn = terrain_heights(&viewer, terrain);
+    let drawn = terrain_heights(viewer, terrain);
     for cy in 0..cells_y {
         for cx in 0..cells_x {
             let mesh = assets
                 .meshes
                 .add(cell_bevy_mesh(terrain3d::cell_mesh(&drawn, cx, cy)));
             view.cells
-                .push((mesh.clone(), cell_heights(terrain, &frame, cx, cy)));
+                .push((mesh.clone(), cell_heights(terrain, frame, cx, cy)));
             // GFX-WATER-2.6b: the land is in the mirror image of a flat
             // view.
             commands.spawn((
@@ -768,25 +909,30 @@ pub fn build_scene(
             ));
         }
     }
+}
 
-    // GFX-WATER-3, 4: the water surface, and the skirt around the map
-    // (GFX-WATER-6.1) with its black ground.
+/// The water surface (GFX-WATER-3, GFX-WATER-4), and the skirt around the
+/// map with its black ground (GFX-WATER-6.1).
+fn spawn_water(
+    commands: &mut Commands,
+    viewer: &Viewer,
+    terrain: &s2_sim::map::Terrain,
+    assets: &mut SceneAssets,
+    light: &MapLight,
+) {
+    let (width, height) = (terrain.width, terrain.height);
     let mut wave = |path: &str| -> Handle<Image> {
         let image = viewer
             .game_root
             .as_ref()
-            .and_then(|root| crate::extend::find(root, path).ok())
+            .and_then(|root| extend::find(root, path).ok())
             .and_then(|path| {
-                let data = crate::files::read(&path).ok()?;
+                let data = files::read(&path).ok()?;
                 s2_assets::dds::load(&path.to_string_lossy(), &data).ok()
             })
             .map(|texture| repeating_image(&texture))
             .unwrap_or_else(|| {
-                crate::standin::note(
-                    crate::standin::Kind::Texture,
-                    path,
-                    "not readable, flat water",
-                );
+                standin::note(standin::Kind::Texture, path, "not readable, flat water");
                 let mut image = Image::new_fill(
                     Extent3d::default(),
                     TextureDimension::D2,
@@ -813,10 +959,10 @@ pub fn build_scene(
                 0.0,
             ),
             drift: Vec4::new(WAVE_DRIFT[0], WAVE_DRIFT[0], WAVE_DRIFT[1], WAVE_DRIFT[1]),
-            world_rect: Vec4::from_array(rect),
-            light_dir,
-            light_color,
-            ambient,
+            world_rect: light.world_rect,
+            light_dir: light.dir,
+            light_color: light.color,
+            ambient: light.ambient,
             // GFX-WATER-2.6: x the mirror image is bound (`place_mirror`).
             mirror: Vec4::new(
                 0.0,
@@ -827,10 +973,10 @@ pub fn build_scene(
         },
         wave0,
         wave1,
-        world: world_texture,
+        world: light.world.clone(),
         // Bound by `place_mirror` in the same frame.
         mirror: Handle::default(),
-        scene: scene_light,
+        scene: light.scene.clone(),
     };
     // GFX-WATER-4.5a (a), 6.1: the map border's passes never test the
     // shadow map; its water is the surface's material with the test off.
@@ -864,11 +1010,18 @@ pub fn build_scene(
         RenderLayers::layer(MAP_LAYER),
         bevy::light::NotShadowCaster,
     ));
+}
 
-    // GFX-VIEW-6.3, 6.3a: the cloud cap, drawn blended over the clear
-    // colour and behind the ground; its material mixes the textures of the
-    // day table's two skydome entries around the clock (T44: the clouds,
-    // the stars or, from hour 22 to 23 and 0 to 1, both).
+/// The cloud cap, drawn blended over the clear colour and behind the ground;
+/// its material mixes the textures of the day table's two skydome entries
+/// around the clock (GFX-VIEW T44: the clouds, the stars or, from hour 22 to 23 and 0 to
+/// 1, both) (GFX-VIEW-6.3, 6.3a).
+fn spawn_sky(
+    commands: &mut Commands,
+    library: &mut ModelLibrary,
+    assets: &mut SceneAssets,
+    day: &world3d::DayLight,
+) {
     let stars = library.read_tga(terrain3d::STARS_FILE).map(|t| {
         assets.images.add(Image::new(
             Extent3d {
@@ -896,14 +1049,13 @@ pub fn build_scene(
         let (positions, uvs, colors, indices) = terrain3d::cloud_cap();
         let tangents = vec![[1.0, 0.0]; positions.len()];
         let normals = vec![[0.0, -1.0, 0.0]; positions.len()];
-        let mut mesh = crate::render::models3d::object_mesh_with_normals(
-            positions, normals, uvs, tangents, indices,
-        );
+        let mut mesh =
+            models3d::object_mesh_with_normals(positions, normals, uvs, tangents, indices);
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
         let mesh = assets.meshes.add(mesh);
         if let Some(material) = library.sky_material(
             &mesh,
-            textures.mix(&day),
+            textures.mix(day),
             &mut assets.images,
             &mut assets.object_materials,
         ) {
@@ -921,9 +1073,16 @@ pub fn build_scene(
         }
         commands.insert_resource(textures);
     }
+}
 
-    // GFX-VIEW-6.3: the sun and the moon, quads of their textures with
-    // the cap's blend and no culling, placed each frame (`place_camera`).
+/// The sun and the moon, quads of their textures with the cap's blend and no
+/// culling, placed each frame (`place_camera`) (GFX-VIEW-6.3).
+fn spawn_sun_and_moon(
+    commands: &mut Commands,
+    library: &mut ModelLibrary,
+    assets: &mut SceneAssets,
+    day: &world3d::DayLight,
+) {
     let sun = library.read_tga(world3d::SUN_FILE).map(|t| {
         assets.images.add(Image::new(
             Extent3d {
@@ -940,8 +1099,8 @@ pub fn build_scene(
     let moon = library.stored_image(world3d::MOON_FILE, &mut assets.images);
     for (texture, is_moon) in [(sun, false), (moon, true)] {
         let Some(texture) = texture else {
-            crate::standin::note(
-                crate::standin::Kind::Texture,
+            standin::note(
+                standin::Kind::Texture,
                 if is_moon {
                     world3d::MOON_FILE
                 } else {
@@ -973,13 +1132,15 @@ pub fn build_scene(
             bevy::light::NotShadowCaster,
         ));
     }
+}
 
-    // GFX-VIEW-3.6: every game start jumps to the local player's
-    // headquarters (its field point; the target 18 units in front of it),
-    // without one the target stays at (0, 10, -10). A map shown without a
-    // game looks at its first start position the same way.
+/// Every game start jumps to the local player's headquarters (its field point;
+/// the target 18 units in front of it), without one the target stays at (0, 10,
+/// -10). A map shown without a game looks at its first start position the same
+/// way (GFX-VIEW-3.6).
+fn start_camera(view: &mut View3d, viewer: &Viewer, map: &s2_assets::s2m::Map, frame: &Frame) {
     let headquarters = match &viewer.world {
-        Some(world) => headquarters_of(world, crate::game::PLAYER),
+        Some(world) => headquarters_of(world, game::PLAYER),
         None => map.info.start_positions.first().map(|s| (s.x, s.y)),
     };
     let mut rig = CameraRig::start(headquarters.map(|at| frame.field_xz(at.0, at.1)));
@@ -998,11 +1159,11 @@ pub fn build_scene(
 /// Rebuild the terrain cells whose heights changed (a levelled site), and
 /// redraw the fog of war as the player explores.
 pub fn update_scene(
-    viewer: Res<crate::game::Viewer>,
+    viewer: Res<Viewer>,
     mut view: ResMut<View3d>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut spans: Option<ResMut<crate::tools::bench::FrameSpans>>,
+    mut spans: Option<ResMut<FrameSpans>>,
     mut placements: ResMut<Placements>,
 ) {
     if !view.active || view.built != Some(viewer.loads) {

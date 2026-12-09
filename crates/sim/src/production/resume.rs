@@ -5,6 +5,7 @@ use super::work::CHECK_COUNTDOWN;
 use super::{DepositState, Work, WorkCycle};
 use crate::float::Bits;
 use crate::grid::Point;
+use crate::placement::BuildingType;
 use crate::{grid, movement, SettlerJob, Target, Tick, World};
 
 /// The saved state of a worker in his main job (FMT-SAV-3.5a).
@@ -46,24 +47,27 @@ impl World {
         Some((work, left))
     }
 
-    /// FMT-SAV-3.5a (b, Q-257): the worker seated in the building `o.at` (as
-    /// one who has just arrived) is out on the land in his job's main state
-    /// again: at his spot in his work action with the saved ticks left
-    /// (`Some(true)`), or on his fine approach to it at the saved point and
-    /// progress (`Some(false)`). He stands on `o.field`, the field his walk out
-    /// ended on (ECO-OUT-3.4). What he works at keeps its reservation for the
-    /// building (ECO-OUT-2.6): a tree or stone pile he harvests (and the farm's
-    /// grain) is the building's target, a forester's (or the farm's sowing)
-    /// spot holds the deposit made for it, not growing yet (ECO-OUT-4.5); a
-    /// woodcutter's tree has its removal armed as at the work's start, so it
-    /// falls 5 ticks after the action's end even if he is interrupted
-    /// (ECO-OUT-3.5). A shipwright works the ship on his field (ECO-FOOD-7.4a),
-    /// a fisherman fishes on his coast spot (ECO-FOOD-4.5). `None`, and he
-    /// stays seated, for any other job (the hunter), a spot without its deposit
-    /// or ship, or a walk that is not the straight lattice line our approach
-    /// walks (TRN-FREE-5.1).
-    #[expect(clippy::too_many_lines)]
+    /// The worker seated in the building `o.at` is out on the land again in his
+    /// job's main state: at his spot in his work action (`Some(true)`) or on his
+    /// fine approach to it (`Some(false)`); `None`, and he stays seated, where that
+    /// cannot be (FMT-SAV-3.5a b).
     pub(crate) fn resume_outdoor(&mut self, o: &crate::RestoredOutdoor) -> Option<bool> {
+        // FMT-SAV-3.5a (b, Q-257): the worker seated in the building `o.at` (as
+        // one who has just arrived) is out on the land in his job's main state
+        // again: at his spot in his work action with the saved ticks left
+        // (`Some(true)`), or on his fine approach to it at the saved point and
+        // progress (`Some(false)`). He stands on `o.field`, the field his walk out
+        // ended on (ECO-OUT-3.4). What he works at keeps its reservation for the
+        // building (ECO-OUT-2.6): a tree or stone pile he harvests (and the farm's
+        // grain) is the building's target, a forester's (or the farm's sowing)
+        // spot holds the deposit made for it, not growing yet (ECO-OUT-4.5); a
+        // woodcutter's tree has its removal armed as at the work's start, so it
+        // falls 5 ticks after the action's end even if he is interrupted
+        // (ECO-OUT-3.5). A shipwright works the ship on his field (ECO-FOOD-7.4a),
+        // a fisherman fishes on his coast spot (ECO-FOOD-4.5). `None`, and he
+        // stays seated, for any other job (the hunter), a spot without its deposit
+        // or ship, or a walk that is not the straight lattice line our approach
+        // walks (TRN-FREE-5.1).
         if !(self.terrain.contains(o.field) && self.terrain.contains(o.spot)) {
             return None;
         }
@@ -76,16 +80,6 @@ impl World {
                     if target.at == o.at)
             })
         })?;
-        let at_spot = |w: &mut World, left: u32| {
-            let settler = w.settlers[index].as_mut().expect("found");
-            settler.walker = movement::Walker::new(o.field);
-            settler.timer = left;
-            settler.job = SettlerJob::Worker {
-                target,
-                work: Work::AtSpot { spot: o.spot },
-            };
-            Some(true)
-        };
         let working = o.left.filter(|&l| l > 0 && o.walk.is_none());
         // FMT-SAV-3.5a (b): a farmer going out to harvest.
         if let Some(leg) = o.leg {
@@ -102,41 +96,87 @@ impl World {
             WorkCycle::Gatherer => false,
             WorkCycle::Shipyard => {
                 self.resume_ship_step(building.owner, o.spot)?;
-                return at_spot(self, working?);
+                return self.put_at_spot(index, o, target, working?);
             }
-            // ECO-FOOD-4.4, 4.5: the fisherman stands on his coast spot itself;
-            // the hut's fish field is the first fish around it, as at his
-            // trip's start (4.1).
             // FMT-SAV-3.5a (b), ECO-OUT-8.1: a hunter at work.
             WorkCycle::Hunter => return self.resume_hunter(o, index, target),
-            WorkCycle::Fisher if o.field == o.spot => {
-                let left = working?;
-                match self.first_fish_around(o.spot, kind.product?) {
-                    Some(field) => self.fish_fields.insert(o.at, field),
-                    None => self.fish_fields.remove(&o.at),
-                };
-                return at_spot(self, left);
-            }
-            // On the rough walk out to his coast spot (k = 0, ECO-FOOD-4.4),
-            // the fish field taken as at the trip's start.
-            WorkCycle::Fisher if o.rough.is_some() && o.left.is_none() && o.walk.is_none() => {
-                let rough = o.rough.as_ref().expect("checked");
-                let walker = self.resumed_rough_walk(o.field, o.spot, rough)?;
-                match self.first_fish_around(o.spot, kind.product?) {
-                    Some(field) => self.fish_fields.insert(o.at, field),
-                    None => self.fish_fields.remove(&o.at),
-                };
-                let settler = self.settlers[index].as_mut().expect("found");
-                settler.walker = walker;
-                settler.timer = 0;
-                settler.job = SettlerJob::Worker {
-                    target,
-                    work: Work::ToSpot { spot: o.spot },
-                };
-                return Some(false);
+            WorkCycle::Fisher => {
+                return self.resume_fisher(o, index, target, kind.product, working);
             }
             _ => return None,
         };
+        self.resume_at_deposit(o, index, target, &kind, planting)
+    }
+
+    /// The worker `index` stands at his spot in his work action with `left`
+    /// ticks to go.
+    fn put_at_spot(
+        &mut self,
+        index: usize,
+        o: &crate::RestoredOutdoor,
+        target: Target,
+        left: u32,
+    ) -> Option<bool> {
+        let settler = self.settlers[index].as_mut().expect("found");
+        settler.walker = movement::Walker::new(o.field);
+        settler.timer = left;
+        settler.job = SettlerJob::Worker {
+            target,
+            work: Work::AtSpot { spot: o.spot },
+        };
+        Some(true)
+    }
+
+    /// A fisherman of a save: fishing on his coast spot or on the rough walk
+    /// out to it (k = 0, ECO-FOOD-4.4), the fish field taken as at his trip's
+    /// start (ECO-FOOD-4.1, 4.5).
+    fn resume_fisher(
+        &mut self,
+        o: &crate::RestoredOutdoor,
+        index: usize,
+        target: Target,
+        product: Option<u32>,
+        working: Option<u32>,
+    ) -> Option<bool> {
+        // The fisherman stands on his coast spot itself (ECO-FOOD-4.4, 4.5).
+        if o.field == o.spot {
+            let left = working?;
+            match self.first_fish_around(o.spot, product?) {
+                Some(field) => self.fish_fields.insert(o.at, field),
+                None => self.fish_fields.remove(&o.at),
+            };
+            self.put_at_spot(index, o, target, left)
+        } else if o.rough.is_some() && o.left.is_none() && o.walk.is_none() {
+            let rough = o.rough.as_ref().expect("checked");
+            let walker = self.resumed_rough_walk(o.field, o.spot, rough)?;
+            match self.first_fish_around(o.spot, product?) {
+                Some(field) => self.fish_fields.insert(o.at, field),
+                None => self.fish_fields.remove(&o.at),
+            };
+            let settler = self.settlers[index].as_mut().expect("found");
+            settler.walker = walker;
+            settler.timer = 0;
+            settler.job = SettlerJob::Worker {
+                target,
+                work: Work::ToSpot { spot: o.spot },
+            };
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    /// A forester's, farmer's or gatherer's worker of a save at the deposit or
+    /// object of his spot, which keeps its reservation for the building
+    /// (ECO-OUT-2.6, 4.5).
+    fn resume_at_deposit(
+        &mut self,
+        o: &crate::RestoredOutdoor,
+        index: usize,
+        target: Target,
+        kind: &BuildingType,
+        planting: bool,
+    ) -> Option<bool> {
         let deposit = self.deposits.get(&o.spot)?;
         if deposit.reserved_by.is_some_and(|t| t.at != o.at) {
             return None;
@@ -186,17 +226,9 @@ impl World {
         Some(matches!(work, Work::AtSpot { .. }))
     }
 
-    /// FMT-SAV-3.5a (b): a farmer of a save going out to harvest (harvest step
-    /// 8) finishes the saved step of his walk out (ECO-OUT-3.3): on the door
-    /// step (`leg` 1, from the door field onto the farm's field) and then the
-    /// walk to the flag as a walk of its own from progress 0 (ECO-WORK-3.8b),
-    /// or on the walk to the flag (`leg` 0, from the farm's field). From the
-    /// flag on he walks to the farm's reserved grain on `o.spot` as after any
-    /// walk out (ECO-OUT-3.4), which keeps its reservation for the farm
-    /// (ECO-OUT-2.6). A woodcutter or stonemason in step 8 the same way: their
-    /// routine runs the same harvest state; starting on the building's own
-    /// field, theirs is leg 0. `None`, and he stays seated, for a walk that is
-    /// not its leg's, or no object on the spot or one another building holds.
+    /// A farmer, woodcutter or stonemason of a save going out to harvest (step 8)
+    /// finishes the saved step of his walk out; `None`, and he stays seated, where
+    /// that cannot be (FMT-SAV-3.5a b).
     fn resume_harvest_out(
         &mut self,
         o: &crate::RestoredOutdoor,
@@ -204,6 +236,17 @@ impl World {
         index: usize,
         target: Target,
     ) -> Option<bool> {
+        // FMT-SAV-3.5a (b): a farmer of a save going out to harvest (harvest step
+        // 8) finishes the saved step of his walk out (ECO-OUT-3.3): on the door
+        // step (`leg` 1, from the door field onto the farm's field) and then the
+        // walk to the flag as a walk of its own from progress 0 (ECO-WORK-3.8b),
+        // or on the walk to the flag (`leg` 0, from the farm's field). From the
+        // flag on he walks to the farm's reserved grain on `o.spot` as after any
+        // walk out (ECO-OUT-3.4), which keeps its reservation for the farm
+        // (ECO-OUT-2.6). A woodcutter or stonemason in step 8 the same way: their
+        // routine runs the same harvest state; starting on the building's own
+        // field, theirs is leg 0. `None`, and he stays seated, for a walk that is
+        // not its leg's, or no object on the spot or one another building holds.
         let (door, flag) = (self.door_field(o.at), self.flag_of(o.at));
         let (from, to) = match leg {
             1 if door != o.at => (door, o.at),
@@ -236,19 +279,22 @@ impl World {
         Some(false)
     }
 
-    /// FMT-SAV-3.5a (b): a farmer of a save waiting inside in his harvest step
-    /// (7) goes on with the wait for a target (ECO-OUT-3.2, ECO-FOOD-3.2) from
-    /// the saved countdown, not from the start of his cycle: his first check
-    /// comes `countdown + 1` ticks after the load, as the countdown falls to 0
-    /// and is checked in the tick after. The farm's reserved grain (3.4b 1)
-    /// stays its target, reserved for it (ECO-OUT-2.6), unless another building
-    /// holds it. A woodcutter or stonemason waiting in step 7 the same way,
-    /// with his building's reserved tree or stone pile. (from code) A hunter
-    /// waiting inside for an animal (hunt step 7) goes on with his wait the
-    /// same way (ECO-FOOD-5.3). False, and he stays seated, for another cycle
-    /// (which of the worker's two saved states runs is the building's), a
-    /// countdown above the wait's start or a worker not seated in the building.
+    /// A worker of a save waiting inside for a target (step 7) goes on with his
+    /// wait from the saved countdown; false, and he stays seated, where that cannot
+    /// be (FMT-SAV-3.5a b).
     pub(crate) fn resume_waiting(&mut self, w: &crate::RestoredWaiting) -> bool {
+        // FMT-SAV-3.5a (b): a farmer of a save waiting inside in his harvest step
+        // (7) goes on with the wait for a target (ECO-OUT-3.2, ECO-FOOD-3.2) from
+        // the saved countdown, not from the start of his cycle: his first check
+        // comes `countdown + 1` ticks after the load, as the countdown falls to 0
+        // and is checked in the tick after. The farm's reserved grain (3.4b 1)
+        // stays its target, reserved for it (ECO-OUT-2.6), unless another building
+        // holds it. A woodcutter or stonemason waiting in step 7 the same way,
+        // with his building's reserved tree or stone pile. (from code) A hunter
+        // waiting inside for an animal (hunt step 7) goes on with his wait the
+        // same way (ECO-FOOD-5.3). False, and he stays seated, for another cycle
+        // (which of the worker's two saved states runs is the building's), a
+        // countdown above the wait's start or a worker not seated in the building.
         let Some(building) = self.building_at(w.at).copied() else {
             return false;
         };

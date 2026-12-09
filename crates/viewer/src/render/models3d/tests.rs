@@ -7,13 +7,15 @@ fn piece_order_by_name() {
 }
 
 use super::*;
+use crate::render::world3d;
+use crate::tools::model;
 
 // GFX-VIEW-2.7: streets, then decals, then the rest, whatever the
 // view depth (0 at the camera to -FAR).
 #[test]
 fn ground_layers_in_fixed_order() {
     let key = |f: Family, depth: f32| depth + ground_layer_bias(f as u32 as f32);
-    let far = -crate::render::world3d::FAR;
+    let far = -world3d::FAR;
     assert!(key(Family::Road, 0.0) < key(Family::Decal, far));
     assert!(key(Family::Decal, 0.0) < far);
     for f in [
@@ -78,7 +80,7 @@ fn only_a_site_at_work_has_a_look_of_its_own() {
 #[test]
 fn street_parts_in_fixed_order() {
     let road = Family::Road as u32 as f32;
-    let far = -crate::render::world3d::FAR;
+    let far = -world3d::FAR;
     let key =
         |part: f32, depth: f32| depth + ground_layer_bias(road) + street_part_bias(road, part);
     for part in 0..3 {
@@ -196,7 +198,7 @@ fn the_ship_models_parts_with_the_install() {
         let path = s2_rules::resolve(std::path::Path::new(&dir), &rel).expect(&rel);
         let data = std::fs::read(&path).expect(&rel);
         let gr2 = s2_assets::gr2::load(&path.to_string_lossy(), &data).expect(&rel);
-        crate::tools::model::parts(&gr2)
+        model::parts(&gr2)
     };
     for t in ["R", "N", "C"] {
         let parts = parts_of(&format!("PV_{t}_Ship01.GR2"));
@@ -331,4 +333,60 @@ fn a_project_buildings_night() {
             "{name}"
         );
     }
+}
+
+/// GFX-OBJ-2.11: the eight player colours of `scripts/menu.cfg` by colour
+/// index, which flags, border markers, ships and settlers take.
+// spec: GFX-OBJ-2.11
+#[test]
+fn the_eight_player_colours() {
+    let want = [
+        [0.01, 0.10, 0.60],
+        [0.60, 0.0, 0.0],
+        [0.20, 0.50, 0.0],
+        [0.75, 0.46, 0.05],
+        [0.50, 0.50, 0.50],
+        [0.09, 0.09, 0.09],
+        [0.45, 0.0, 0.35],
+        [0.20, 0.60, 0.60],
+    ];
+    assert_eq!(PLAYER_COLOURS, want);
+    // A player takes the colour of its index in the game being played.
+    for n in 0..8 {
+        let player = s2_sim::PlayerId(n);
+        assert_eq!(
+            player_colour(player),
+            want[usize::from(colour_index(player))]
+        );
+    }
+}
+
+/// GFX-OBJ-7.1, with the install: no `Character` of `settler_config.xml`
+/// sets `link`, so every settler of every tribe holds ware and tool at the
+/// default `SLOT_HandR`; the donkey's own `link` is `SLOT_Goods`. Skipped
+/// without `S2_GAME_DIR`.
+// spec: GFX-OBJ-7.1
+#[test]
+fn settlers_hold_at_the_right_hand_slot_and_the_donkey_at_its_goods_slot() {
+    let Ok(dir) = std::env::var("S2_GAME_DIR") else {
+        s2_assets::skip_test!("S2_GAME_DIR is not set");
+        return;
+    };
+    let root = std::path::Path::new(&dir);
+    let path = crate::extend::find(root, "data/character/settler_config.xml").expect("the file");
+    let text =
+        String::from_utf8_lossy(&crate::game::read_game_file(&path).expect("read")).into_owned();
+    let characters: Vec<&str> = text
+        .split("<Character")
+        .skip(1)
+        .filter(|c| c.starts_with(char::is_whitespace))
+        .map(|c| &c[..c.find('>').expect("the element's end")])
+        .collect();
+    assert!(characters.len() > 20, "{} characters", characters.len());
+    assert!(characters.iter().all(|c| !c.contains("link")));
+    assert_eq!(crate::world::scene3d::HAND_SLOT, "SLOT_HandR");
+    let tables = read_tables(root);
+    assert!(tables.characters.len() >= characters.len());
+    let donkey = tables.donkey.expect("the donkey");
+    assert_eq!(donkey.link.as_deref(), Some("SLOT_Goods"));
 }

@@ -33,14 +33,18 @@ pub enum Surface {
 }
 
 /// Called once for each render pipeline of a surface of the map, after the
-/// game has set it up: a project can put its own fragment shader, shader
-/// definitions or blend state in. Never called for the shadow map and the
-/// prepasses, which stay the game's.
+/// game has set it up: a project can put its own vertex or fragment shader,
+/// shader definitions or blend state in. As
+/// [`Extensions::surface_pipeline`](super::Extensions::surface_pipeline)
+/// it is called for the drawn passes only; as
+/// [`Extensions::surface_prepass`](super::Extensions::surface_prepass) for
+/// the shadow map and the prepasses only (there a pipeline may have no
+/// fragment stage).
 ///
-/// A fragment shader put in reads the bindings and the vertex output of the
-/// one it replaces, so it begins as a copy of it. **Those are not stable
-/// between releases**: compare the copy with the new version's shader at
-/// every update.
+/// A shader put in reads the bindings, the vertex layout and the stage
+/// outputs of the one it replaces, so it begins as a copy of it. **Those
+/// are not stable between releases**: compare the copy with the new
+/// version's shader at every update.
 pub type SurfacePipeline = Box<dyn Fn(Surface, &mut RenderPipelineDescriptor) + Send + Sync>;
 
 /// Called with the environment clock's hour (0 to 24) and the day table's
@@ -85,6 +89,54 @@ pub struct MapBuilding {
     pub working: bool,
     /// The player has explored its field.
     pub explored: bool,
+}
+
+/// What can be placed on a field, as the build help shows it
+/// (GFX-VIEW-6.1, ECO-PLACE-4.1): the best of a flag, a building's size, a
+/// mine or a harbour. Non-exhaustive: a `match` on it needs a `_` arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BuildClass {
+    /// Only a flag.
+    Flag,
+    /// A small building.
+    Small,
+    /// A medium building.
+    Medium,
+    /// A large building.
+    Large,
+    /// A mine.
+    Mine,
+    /// A harbour.
+    Harbor,
+}
+
+impl BuildClass {
+    /// The class of a field's placement, none where nothing fits.
+    fn of(placement: s2_sim::Placement) -> Option<Self> {
+        use s2_sim::Placement as P;
+        Some(match placement {
+            P::Nothing => return None,
+            P::Flag => Self::Flag,
+            P::Small => Self::Small,
+            P::Medium => Self::Medium,
+            P::Large => Self::Large,
+            P::Mine => Self::Mine,
+            P::Harbor => Self::Harbor,
+        })
+    }
+}
+
+/// A field the build help marks, for a project's own marks
+/// ([`InterfacePart::BuildHelp`](super::InterfacePart::BuildHelp)).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BuildPlace {
+    /// Its map field.
+    pub field: (u32, u32),
+    /// What fits there.
+    pub class: BuildClass,
+    /// The field's point on the ground, in Bevy's world coordinates.
+    pub place: Vec3,
 }
 
 /// What the map view draws this frame, read only: a system parameter of a
@@ -191,6 +243,56 @@ impl MapFrame<'_> {
         };
         buildings_of(world, &self.viewer.building_names, self.viewer.fog_shown())
     }
+
+    /// The fields the build help marks (GFX-VIEW-6.1), the one under the
+    /// pointer included: whatever the construction view's switch, so a
+    /// project may mark a few round the pointer alone. They change with the
+    /// world's [`tick`](Self::tick) only: ask once a tick, or use
+    /// [`build_class`](Self::build_class) for a few fields.
+    pub fn build_places(&self) -> Vec<BuildPlace> {
+        let Some(world) = &self.viewer.world else {
+            return Vec::new();
+        };
+        build_places_of(world, &self.view.frame)
+    }
+
+    /// What fits on a field, as the build help shows it (none where nothing
+    /// does or off the map).
+    pub fn build_class(&self, field: (u32, u32)) -> Option<BuildClass> {
+        BuildClass::of(self.viewer.world.as_ref()?.placement_at(field))
+    }
+
+    /// A field's point on the ground, in Bevy's world coordinates (none off
+    /// the map).
+    pub fn field_place(&self, field: (u32, u32)) -> Option<Vec3> {
+        let world = self.viewer.world.as_ref()?;
+        world
+            .terrain()
+            .contains(field)
+            .then(|| field_place_of(world, &self.view.frame, field))
+    }
+}
+
+/// GFX-VIEW-6.1: every field with a build class, at the point the build
+/// help's icon stands on.
+fn build_places_of(world: &s2_sim::World, frame: &world3d::Frame) -> Vec<BuildPlace> {
+    world
+        .terrain()
+        .fields()
+        .filter_map(|field| {
+            Some(BuildPlace {
+                field,
+                class: BuildClass::of(world.placement_at(field))?,
+                place: field_place_of(world, frame, field),
+            })
+        })
+        .collect()
+}
+
+fn field_place_of(world: &s2_sim::World, frame: &world3d::Frame, field: (u32, u32)) -> Vec3 {
+    let [x, z] = frame.field_xz(field.0, field.1);
+    let y = world3d::ground_height(world.terrain(), x, z);
+    Vec3::from(world3d::to_bevy([x, y, z]))
 }
 
 fn buildings_of(
@@ -239,15 +341,21 @@ fn buildings_of(
 /// The drawing's callbacks, set once at start.
 struct Drawing {
     surface_pipeline: Option<SurfacePipeline>,
+    surface_prepass: Option<SurfacePipeline>,
     day_light: Option<DayLightHook>,
 }
 
 static DRAWING: OnceLock<Drawing> = OnceLock::new();
 
 /// Keep the callbacks for [`specialized`] and [`lit`]; the first call wins.
-pub(crate) fn install(surface_pipeline: Option<SurfacePipeline>, day_light: Option<DayLightHook>) {
+pub(crate) fn install(
+    surface_pipeline: Option<SurfacePipeline>,
+    surface_prepass: Option<SurfacePipeline>,
+    day_light: Option<DayLightHook>,
+) {
     let _ = DRAWING.set(Drawing {
         surface_pipeline,
+        surface_prepass,
         day_light,
     });
 }
@@ -260,22 +368,26 @@ pub(crate) fn specialized(
     main: &Handle<Shader>,
     descriptor: &mut RenderPipelineDescriptor,
 ) {
-    let hook = DRAWING.get().and_then(|d| d.surface_pipeline.as_ref());
-    specialized_by(hook, surface, main, descriptor);
+    let drawing = DRAWING.get();
+    let drawn = drawing.and_then(|d| d.surface_pipeline.as_ref());
+    let prepass = drawing.and_then(|d| d.surface_prepass.as_ref());
+    specialized_by((drawn, prepass), surface, main, descriptor);
 }
 
+/// The drawn passes' pipelines are those whose fragment shader is the
+/// surface's own `main`; every other one is a prepass's or the shadow
+/// map's.
 fn specialized_by(
-    hook: Option<&SurfacePipeline>,
+    (drawn, prepass): (Option<&SurfacePipeline>, Option<&SurfacePipeline>),
     surface: Surface,
     main: &Handle<Shader>,
     descriptor: &mut RenderPipelineDescriptor,
 ) {
-    let Some(hook) = hook else { return };
-    if descriptor
+    let is_drawn = descriptor
         .fragment
         .as_ref()
-        .is_some_and(|f| f.shader == *main)
-    {
+        .is_some_and(|f| f.shader == *main);
+    if let Some(hook) = if is_drawn { drawn } else { prepass } {
         hook(surface, descriptor);
     }
 }
@@ -375,15 +487,37 @@ mod tests {
             assert_eq!(surface, Surface::Water);
             d.label = Some("a project's".into());
         });
-        specialized_by(Some(&hook), Surface::Water, &main, &mut d);
+        specialized_by((Some(&hook), None), Surface::Water, &main, &mut d);
         assert_eq!(d.label.as_deref(), Some("a project's"));
         // A prepass's or the shadow map's pipeline: never called.
         let mut d = pipeline(&shadow);
-        specialized_by(Some(&hook), Surface::Object, &main, &mut d);
+        specialized_by((Some(&hook), None), Surface::Object, &main, &mut d);
         assert_eq!(d, pipeline(&shadow));
         let mut d = RenderPipelineDescriptor::default();
-        specialized_by(Some(&hook), Surface::Object, &main, &mut d);
+        specialized_by((Some(&hook), None), Surface::Object, &main, &mut d);
         assert_eq!(d, RenderPipelineDescriptor::default());
+    }
+
+    // spec: none (the shadow map's and the prepasses' extension point: unused, their pipelines are the game's; used, those pipelines only)
+    #[test]
+    fn a_prepass_pipeline_is_the_games_without_a_project() {
+        let main = crate::render::models3d::OBJECT_SHADER;
+        let shadow = crate::render::models3d::OBJECT_SHADOW_SHADER;
+        let prepass: SurfacePipeline = Box::new(|surface, d| {
+            assert_eq!(surface, Surface::Object);
+            d.label = Some("a project's shadow".into());
+        });
+        let drawn = pipeline(&main);
+        let mut d = drawn.clone();
+        specialized_by((None, Some(&prepass)), Surface::Object, &main, &mut d);
+        assert_eq!(d, drawn, "the drawn pass is not the prepass hook's");
+        for before in [pipeline(&shadow), RenderPipelineDescriptor::default()] {
+            let mut d = before.clone();
+            specialized_by((None, None), Surface::Object, &main, &mut d);
+            assert_eq!(d, before);
+            specialized_by((None, Some(&prepass)), Surface::Object, &main, &mut d);
+            assert_eq!(d.label.as_deref(), Some("a project's shadow"));
+        }
     }
 
     // spec: none (the day light's extension point: unused or the identity, the table's light at every hour)
@@ -472,5 +606,28 @@ mod tests {
             assert!(m.flag.is_none_or(|f| f.distance(m.place) < 10.0));
         }
         assert!(all.iter().any(|b| b.occupied), "a headquarters");
+    }
+
+    /// A project's build places are the fields and points of the engine's
+    /// own build-help icons, the pointer's field included.
+    // spec: GFX-VIEW-6.1, ECO-PLACE-4.1 (a project's read of the build classes)
+    #[test]
+    fn the_build_places_are_the_build_helps_fields() {
+        let world = s2_ai::fixture::world(&[0, 1]);
+        let t = world.terrain();
+        let frame = world3d::Frame::new(t.width, t.height);
+        let places = build_places_of(&world, &frame);
+        let icons = crate::world::scene3d::build_icons(&world, &frame, None);
+        assert!(!places.is_empty());
+        assert_eq!(places.len(), icons.len());
+        for (place, (anchor, u)) in places.iter().zip(&icons) {
+            assert_eq!(place.place, Vec3::from(world3d::to_bevy(*anchor)));
+            let placement = world.placement_at(place.field);
+            assert_eq!(BuildClass::of(placement), Some(place.class));
+            assert_eq!(crate::world::scene3d::icon_column(placement), Some(*u));
+        }
+        assert!(places.iter().any(|p| p.class == BuildClass::Flag));
+        assert!(places.iter().any(|p| p.class == BuildClass::Large));
+        assert_eq!(BuildClass::of(s2_sim::Placement::Nothing), None);
     }
 }

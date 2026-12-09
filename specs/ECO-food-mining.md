@@ -480,6 +480,16 @@ in `ECO-production-chains.md` (ECO-PROD); building data in
   (5.15). Confidence: high (measured: the map's counters put through 5.8 and 5.9
   reproduce the original's draw pattern tick for tick, see T31; map order from
   the save layout, medium).
+  **An animal that starts in mid-step** (state walking, a step in progress; added 2026-12-06,
+  E-eco-082, T72) finishes that step at the **progress per tick its record holds**
+  (FMT-S2M-5.4), not at its kind's speed: from the record's progress it gains the stored
+  amount each tick, and what is left over when the step completes is carried into the next
+  step as usual. Every later step, the next one included, goes at the kind's speed (5.11). The
+  walk's end then sets the wait of 5.11 from the record's walk start clock. In tutorial lesson
+  4 the deer's records hold 0.18 while the deer's speed is 0.07, so a deer 0.26 into its step
+  arrives at the fifth tick instead of the eleventh. Confidence: high (measured: the four deer
+  that start in mid-step in E-trace-054, T72; the rabbits' stored 0.045 equals their speed, so
+  they show nothing); the loader's code was not read.
 - **ECO-FOOD-5.14 Draws (Q-232).** Per choice an animal draws once, for N (5.10);
   then its walk draws like a settler's free walk (TRN-FREE-3.2a: one draw for the
   starting direction when the target is not a neighbour of the animal's field, none
@@ -803,6 +813,7 @@ Level ground, room at the flags, switched on, unless stated.
 | T70 | 7.3b (a finished ship still on its water field; E-eco-077): the war (E-trace-019), player 1's shipyard 19724 on (59, 48); ship 22868 (building field (62, 52), water field (63, 52)) finished at counter 36 875, lying idle on (63, 52) until after 37 300 | the next ship | ship 25086 is started at 37 254 on (62, 51), water field (63, 51) (recorded), not on (62, 52) again. Experiment build: war 37 340 / 38 340 / 37 278 -> 38 340 / 38 410 / 38 340 |
 | T66 | 4.6a (not admitted at the take's end): E-trace-019 (R6, the war), player 1's fisher 21856 on (61, 56), his hut's flag (58, 49) several steps away; his take ends in counter 28 410 (put down 28 402 .. 28 405, in hand 28 406 .. 28 409); in counter 28 410 his check raises the flag's bar, and in the same counter carrier 17898, bringing ware 22836 to (58, 49), is admitted at that bar (the ware's place is reserved there from 28 410, which resets the bar) | his rows | standing in 28 410 only; his walk to (60, 55) at progress 0 in 28 411. Standing on until a check admits him (the rule before) gives 28 410 and 28 411 standing and the walk from 28 412: the war's generator first differs at trace tick 28 412, settlers at 28 420; with the rule (experiment build) 29 248 and 29 300, every other pair unchanged |
 | T71 | 3.3 (one reservation; E-eco-078): E-trace-013 (Hard), farm 95399 on (127, 29); it has reserved the field 98354 (129, 28) since 59 198 | the field's lifetime and the farm's next target | the lifetime stands still for 59 198 .. 59 215 (17 counts) and runs again from the making of the new field; after the sowing (its end in 59 537) the search of 59 554 takes 98430 on (129, 30). Keeping the old reservation harvests (129, 28): the Hard game differs from 59 900 instead of 60 100 |
+| T72 | 5.13 (a step in progress at the start), E-trace-054 (tutorial lesson 4): the deer whose record has home (77, 66), field (81, 73), step to (81, 72), progress 0.26, progress per tick 0.18, walk start 0 (deer speed 0.07, idle factor 3) | its progress and arrival; its wait; the generator | progress 0.62 at trace tick 1 (two ticks), 0.80, 0.98, on (81, 72) at trace tick 4 with wait 12 = trunc(0.4 x 3 x 10), choosing at 17, walking from 19 (to (81, 69)). The other deer in mid-step: (50, 116) 0.18, 0.54, 0.72, 0.90; (84, 83) 0.36, 0.72, 0.90, then 0.08 into its next step; (117, 105) 0.98, then 0.16 into the next step and 0.23 (from there at 0.07). At the deer's speed instead it arrives at trace tick 10 with wait 30 and chooses at 43, and the generator differs from trace tick 21. Measured in an experiment build: the generator equal every tick to 20 000 (was 21; with the two-player and no-computer-player rules of the lesson start, UI-SETUP-2.4 and CAM-5.1, also in the build); every other pair unchanged |
 
 ## Evidence
 
@@ -851,6 +862,7 @@ Each evidence id with the kind of evidence it is. Where in the original program 
 | E-eco-069, E-trace-013, E-trace-036 | code reading, memory pictures, recording, experiment build | (session 2026-11-30 points): the respawn check's two map reads; the Hard game's cell map at 58 000 and 58 500, its animals and deposits tables at 58 119 .. 58 299 | 5.15 steps 2 and 3 (T69); Q-1103 |
 | E-eco-077, E-trace-019 | code reading, recording, experiment build | (2026-12-02): the ship site's test of a neighbour field; ships 22868 and 25086 | 7.3b (T70) |
 | E-eco-078, E-trace-013 | code reading, recording, experiment build | (session 2026-12-04 points): the reserving of a deposit for a building; the deposits table, fields 98354 and 98430 at 59 190 .. 59 560 | 3.3 (T71), ECO-OUT-2.2, 2.6 |
+| E-eco-082, E-trace-054 | recording, experiment build | (session 2026-12-06 pairs): the animal table of tutorial lesson 4 from the load on, and the map's animal records | ECO-FOOD-5.13 (a step in progress at the start), T72 |
 
 ## Open questions
 

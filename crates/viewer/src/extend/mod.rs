@@ -8,18 +8,24 @@
 //! `docs/extending.md`.
 
 pub(crate) mod drawing;
+pub(crate) mod interface;
 pub(crate) mod menu;
 pub(crate) mod models;
 pub(crate) mod things;
 
+use crate::menus::menu::MenuState;
 use bevy::prelude::{App, DetectChanges, Message, Res, ResMut, Resource, Vec3};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub use crate::menus::settings::Settings;
 pub use drawing::{
-    DayLight, DayLightHook, MapBuilding, MapCamera, MapFrame, MapFrameSet, MapSun, SceneValues,
-    Surface, SurfacePipeline,
+    BuildClass, BuildPlace, DayLight, DayLightHook, MapBuilding, MapCamera, MapFrame, MapFrameSet,
+    MapSun, SceneValues, Surface, SurfacePipeline,
+};
+pub use interface::{
+    BarButton, InterfaceClaims, InterfaceCommand, InterfacePart, InterfaceScreen, InterfaceState,
+    MenuCommand, MinimapPicture,
 };
 pub use menu::{MenuEntry, MenuPage, OnChange, OnClick, PageWidget};
 pub(crate) use models::*;
@@ -47,6 +53,11 @@ pub struct Extensions {
     /// ground, water), each once after the game has set it up:
     /// [`SurfacePipeline`]. Default none: the pipelines are the game's.
     pub surface_pipeline: Option<SurfacePipeline>,
+    /// A word in the shadow-map and prepass pipelines of the map's
+    /// surfaces, each once after the game has set it up: a project's own
+    /// vertex shader there, so what its vertex shader moves in the drawn
+    /// pass casts its shadow where it is drawn. Default none: the game's.
+    pub surface_prepass: Option<SurfacePipeline>,
     /// The light the map is drawn in, made from the hour and the day
     /// table's light: [`DayLightHook`]. Default none: the table's light.
     pub day_light: Option<DayLightHook>,
@@ -57,6 +68,11 @@ pub struct Extensions {
     /// Main menu entries after the original ones, each opening its page
     /// (two fit; default none).
     pub menu: Vec<MenuEntry>,
+    /// Parts of the original's interface the project draws itself
+    /// ([`InterfacePart`]): the engine leaves them out and takes no clicks
+    /// on them, while what they do stays its own (`docs/extending.md`, "The
+    /// interface"). Default none: every part is the engine's.
+    pub interface: Vec<InterfacePart>,
     /// A line of the project's own on the start screen and on the main
     /// menu (default none).
     pub captions: Captions,
@@ -216,10 +232,7 @@ impl CurrentSettings {
 }
 
 /// Keep [`CurrentSettings`] the menu's settings.
-pub(crate) fn sync_settings(
-    menu: Res<crate::menus::menu::MenuState>,
-    mut current: ResMut<CurrentSettings>,
-) {
+pub(crate) fn sync_settings(menu: Res<MenuState>, mut current: ResMut<CurrentSettings>) {
     if menu.is_changed() && current.0 != menu.settings {
         current.0 = menu.settings.clone();
     }
@@ -300,6 +313,10 @@ pub struct RenderOptions {
     /// Whether the water mirrors the map where the player's settings say
     /// so. Default `true`, as the game; `false`: no mirror camera draws.
     pub water_mirror: bool,
+    /// Draw the day's light anew every frame it changes at all, so a low
+    /// sun's shadows move smoothly. Default `false`: as the game, only when
+    /// it has moved by a tenth of a degree or a 500th of a colour.
+    pub smooth_day_light: bool,
 }
 
 /// The shadow map's filter on the map camera.
@@ -337,6 +354,7 @@ impl Default for RenderOptions {
             shadow_filter: ShadowFilter::Hardware2x2,
             shadow_map_scale: None,
             water_mirror: true,
+            smooth_day_light: false,
         }
     }
 }
@@ -466,6 +484,12 @@ pub(crate) fn water_mirror() -> bool {
     SHARED.get().is_none_or(|s| s.render.water_mirror)
 }
 
+/// Whether the day's light is drawn anew at every change (false until
+/// [`install`]).
+pub(crate) fn smooth_day_light() -> bool {
+    SHARED.get().is_some_and(|s| s.render.smooth_day_light)
+}
+
 /// The render options (the defaults until [`install`]).
 pub(crate) fn render() -> RenderOptions {
     SHARED.get().map(|s| s.render.clone()).unwrap_or_default()
@@ -495,12 +519,9 @@ mod tests {
         use bevy::ecs::system::RunSystemOnce;
         use bevy::prelude::World;
         let mut world = World::new();
-        world.insert_resource(crate::menus::menu::MenuState::default());
+        world.insert_resource(MenuState::default());
         world.insert_resource(CurrentSettings::new(Settings::default()));
-        world
-            .resource_mut::<crate::menus::menu::MenuState>()
-            .settings
-            .volumes[1] = 0.25;
+        world.resource_mut::<MenuState>().settings.volumes[1] = 0.25;
         world.run_system_once(sync_settings).unwrap();
         assert_eq!(
             world.resource::<CurrentSettings>().get().music_volume(),
@@ -565,10 +586,13 @@ mod tests {
         );
         assert_eq!(render.shadow_map_scale, None);
         assert!(render.water_mirror);
+        assert!(!render.smooth_day_light && !smooth_day_light());
         let e = Extensions::default();
         assert!(e.surface_pipeline.is_none() && e.day_light.is_none());
+        assert!(e.surface_prepass.is_none());
         assert!(e.rules_overlays.is_empty() && e.asset_folders.is_empty() && e.plugins.is_empty());
         assert!(e.menu.is_empty());
+        assert!(e.interface.is_empty());
         assert_eq!(e.captions, Captions::default());
         assert!(!e.skip_launch_films);
         assert!(!e.music_external && !music_external());

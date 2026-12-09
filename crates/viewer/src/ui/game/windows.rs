@@ -1,7 +1,18 @@
 //! The building windows: production, construction site, military,
 //! warehouse, and the attack dialog (UI-GAME-4, 5).
 
-use super::*;
+use super::{
+    context_origin, frame, frame_on, good_icon, Ctx, ATTACK_FRAME, DEPOT_DIALOG, MEDIUM2_DIALOG,
+    MEDIUM_DIALOG,
+};
+use super::{is_headquarters, tab_button};
+use crate::ui;
+use crate::ui::widgets::{self, Align, Picture};
+use crate::ui::widgets::{
+    Action, Atlas, Font, Hover, Panel, PanelId, Rect, SliderKind, Widget, HEADING, WHITE,
+};
+use s2_sim::grid::Point;
+use s2_sim::{Building, BuildingType, Command, PlayerId, World};
 
 /// The button row of the building windows (`uiElements5`, 48 x 48): the
 /// `row`-th button from `origin` leftward in 50 px steps (UI-GAME-4.1a d).
@@ -83,7 +94,7 @@ pub(crate) fn gauge(p: &mut Panel, at: [f32; 2], v: f32) {
             at[1] + GAUGE_SIZE[1] / 2.0 - 3.0,
         ],
         colour: WHITE,
-        align: crate::ui::widgets::Align::Centre,
+        align: Align::Centre,
     });
 }
 
@@ -119,7 +130,7 @@ pub(crate) fn title_of(ctx: &Ctx, building: u32) -> String {
 pub(crate) fn portrait(p: &mut Panel, _ctx: &Ctx, _building: u32) {
     p.sprite(Atlas::Elements3, [344, 216, 88, 88], [22.0, 43.0]);
     p.widgets.push(Widget::Picture {
-        picture: crate::ui::widgets::Picture::BuildingView,
+        picture: Picture::BuildingView,
         at: PORTRAIT_AT,
         size: PORTRAIT_SIZE,
     });
@@ -130,7 +141,6 @@ pub(crate) const PORTRAIT_AT: [f32; 2] = [26.0, 47.0];
 pub(crate) const PORTRAIT_SIZE: f32 = 80.0;
 
 /// A production building's window (UI-GAME-4.1).
-#[expect(clippy::too_many_lines)]
 pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
     let world = ctx.world;
     let b = world.building_at(at).expect("a building");
@@ -170,30 +180,7 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
     }
     let tool = ctx.catalog.tools_of.get(&b.building_type).copied();
     if !catapult {
-        p.text(
-            ctx.t("!PRODUCTIVITY"),
-            Font::Heading,
-            [136.0, 106.0],
-            HEADING,
-        );
-        // UI-GAME-4.1a (e), (g), 6.6: the gauge is the site window's (4.2).
-        gauge(&mut p, GAUGE_AT, b.productivity as f32 / 100.0);
-        // UI-GAME-4.1a (f): a type whose worker needs no tool shows no TOOL
-        // caption, slot or separator after it (the well).
-        if tool.is_some() {
-            p.centred_text(ctx.t("!TOOL"), Font::Heading, [232.0, 37.0], HEADING);
-            slot(&mut p, ctx, [208.0, 43.0], tool, None);
-        }
-        p.centred_text(ctx.t("!PRODUCT"), Font::Heading, [160.0, 37.0], HEADING);
-        // UI-GAME-4.1a (g): the shipyard shows the ship while it builds
-        // ships (switched, ECO-PROD-1.3), else its product, the boat.
-        let ships = kind.is_some_and(|k| k.switchable) && b.production.switched;
-        let product = if ships {
-            ctx.catalog.ship
-        } else {
-            ctx.catalog.products.get(&b.building_type).copied()
-        };
-        slot(&mut p, ctx, [136.0, 43.0], product, None);
+        productivity_tool_product(&mut p, ctx, b, kind, tool);
     }
     portrait(&mut p, ctx, b.building_type);
     p.sprite(Atlas::Elements3, [0, 432, 456, 8], [2.0, 143.0]);
@@ -201,6 +188,51 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
     if tool.is_some() || catapult {
         p.sprite(Atlas::Elements3, [160, 0, 8, 56], [264.0, 32.0]);
     }
+    input_slots(&mut p, ctx, at, &inputs, catapult);
+    status_lines(&mut p, ctx, (at, b), kind, catapult);
+    production_buttons(&mut p, ctx, at, kind, catapult);
+    p
+}
+
+/// The productivity gauge, the tool (for a worker who needs one) and the
+/// product of a production building other than the catapult
+/// (UI-GAME-4.1a (e), (f), (g)).
+fn productivity_tool_product(
+    p: &mut Panel,
+    ctx: &Ctx,
+    b: &Building,
+    kind: Option<&BuildingType>,
+    tool: Option<u32>,
+) {
+    p.text(
+        ctx.t("!PRODUCTIVITY"),
+        Font::Heading,
+        [136.0, 106.0],
+        HEADING,
+    );
+    // UI-GAME-4.1a (e), (g), 6.6: the gauge is the site window's (4.2).
+    gauge(p, GAUGE_AT, b.productivity as f32 / 100.0);
+    // UI-GAME-4.1a (f): a type whose worker needs no tool shows no TOOL
+    // caption, slot or separator after it (the well).
+    if tool.is_some() {
+        p.centred_text(ctx.t("!TOOL"), Font::Heading, [232.0, 37.0], HEADING);
+        slot(p, ctx, [208.0, 43.0], tool, None);
+    }
+    p.centred_text(ctx.t("!PRODUCT"), Font::Heading, [160.0, 37.0], HEADING);
+    // UI-GAME-4.1a (g): the shipyard shows the ship while it builds
+    // ships (switched, ECO-PROD-1.3), else its product, the boat.
+    let ships = kind.is_some_and(|k| k.switchable) && b.production.switched;
+    let product = if ships {
+        ctx.catalog.ship
+    } else {
+        ctx.catalog.products.get(&b.building_type).copied()
+    };
+    slot(p, ctx, [136.0, 43.0], product, None);
+}
+
+/// The input slots from (395, 43) leftwards with their counts.
+fn input_slots(p: &mut Panel, ctx: &Ctx, at: Point, inputs: &[u32], catapult: bool) {
+    let world = ctx.world;
     // Input slots from (395, 43) leftwards; six for the mint.
     // UI-GAME-4.1a (e): the slot frames stand also without inputs (three
     // empty ones; six for the mint); the catapult's only its stone's.
@@ -218,7 +250,7 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
     for i in 0..slots {
         let good = inputs.get(i).copied();
         let x = 395.0 - 60.0 * i as f32;
-        slot(&mut p, ctx, [x, 43.0], good, None);
+        slot(p, ctx, [x, 43.0], good, None);
         if let Some(good) = good {
             let have: u32 = world
                 .inputs(at)
@@ -233,6 +265,17 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
             p.centred_text(count, Font::Body, [x + 24.0, 100.0], WHITE);
         }
     }
+}
+
+/// The status lines: production stopped, and no worker at home.
+fn status_lines(
+    p: &mut Panel,
+    ctx: &Ctx,
+    (at, b): (Point, &Building),
+    kind: Option<&BuildingType>,
+    catapult: bool,
+) {
+    let world = ctx.world;
     // UI-GAME-4.1a (c): two status lines in `light_system`, left edges at
     // x 40, line tops at y 160 and 182; no worker activity. Line 1 while
     // production is off; line 2 while no worker is inside, for a type with
@@ -267,9 +310,21 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
             WHITE,
         );
     }
+}
+
+/// The button column: destroy, production on and off, the shipyard's boat
+/// or ship, and a project's upgrade.
+fn production_buttons(
+    p: &mut Panel,
+    ctx: &Ctx,
+    at: Point,
+    kind: Option<&BuildingType>,
+    catapult: bool,
+) {
+    let world = ctx.world;
     let column = [407.0, 157.0];
     column_button(
-        &mut p,
+        p,
         ctx,
         column,
         0,
@@ -283,7 +338,7 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
         true,
     );
     column_button(
-        &mut p,
+        p,
         ctx,
         column,
         1,
@@ -302,7 +357,7 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
     );
     if kind.is_some_and(|k| k.switchable) {
         column_button(
-            &mut p,
+            p,
             ctx,
             column,
             2,
@@ -323,7 +378,7 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
         let upgrading = world.upgrading(at).is_some();
         let possible = world.upgrade_target(ctx.player, at).is_ok();
         column_button(
-            &mut p,
+            p,
             ctx,
             column,
             2,
@@ -343,7 +398,6 @@ pub fn production_window(ctx: &Ctx, at: Point) -> Panel {
             possible,
         );
     }
-    p
 }
 
 /// A construction site's window (UI-GAME-4.2).
@@ -647,8 +701,8 @@ pub fn depot_window(ctx: &Ctx, at: Point, tab: u8) -> Panel {
                         // The bar's middle on about 108 + 65 k (UI-GAME-6.5:
                         // the economy slider, 20 high).
                         at: [50.0, y + 18.0 - 10.0],
-                        width: crate::ui::widgets::ECONOMY_SLIDER,
-                        value: amount as f32 / crate::ui::CASTLE_MOST as f32,
+                        width: widgets::ECONOMY_SLIDER,
+                        value: amount as f32 / ui::CASTLE_MOST as f32,
                         kind: SliderKind::Castle(rank as u8),
                         enabled: true,
                     });
@@ -728,17 +782,20 @@ pub(crate) const RANK_NAMES: [&str; 5] = [
     "dlg_GeneralSettler",
 ];
 
-/// UI-GAME-4.4, 8.1a: a harbour's expedition page. (a) Four slots at
-/// (23 + 54 i, 60), no +/- and no click: the builder n/1, stones n/6, planks
-/// n/4 (n set aside in the harbour's expedition store, SHIP-5.2) and the ship
-/// 1/1 while one is called for the expedition (SHIP-5.4), else 0/1; each with
-/// its good's name as tooltip. (b) `!Exploration.` at (298, 386) starts a
-/// preparation (SHIP-5.1); while one runs it is disabled, with the tooltip
-/// `!Exploration is running!`; nothing stops it (SHIP-5.1a). (c) `!Jump to
-/// next expedition` at (248, 386): the player's ship in expedition mode
-/// nearest this harbour ([`nearest_expedition`]); `!No expedition started`
-/// and disabled while he has none.
+/// A harbour's expedition page: the four slots of the expedition's goods, the
+/// start of a preparation and the jump to the next expedition (UI-GAME-4.4,
+/// 8.1a).
 fn expedition_page(p: &mut Panel, ctx: &Ctx, at: Point) {
+    // UI-GAME-4.4, 8.1a: a harbour's expedition page. (a) Four slots at
+    // (23 + 54 i, 60), no +/- and no click: the builder n/1, stones n/6, planks
+    // n/4 (n set aside in the harbour's expedition store, SHIP-5.2) and the ship
+    // 1/1 while one is called for the expedition (SHIP-5.4), else 0/1; each with
+    // its good's name as tooltip. (b) `!Exploration.` at (298, 386) starts a
+    // preparation (SHIP-5.1); while one runs it is disabled, with the tooltip
+    // `!Exploration is running!`; nothing stops it (SHIP-5.1a). (c) `!Jump to
+    // next expedition` at (248, 386): the player's ship in expedition mode
+    // nearest this harbour (`nearest_expedition`); `!No expedition started`
+    // and disabled while he has none.
     let world = ctx.world;
     let goods = world.expedition_goods(at);
     let builder = world.roles().builder;
@@ -967,7 +1024,7 @@ pub fn attack_dialog(ctx: &Ctx, target: Point, share: f32, strong: bool, checked
     // UI-GAME-5.1, 6.5 (b): the settings slider, 152 x 24.
     p.widgets.push(Widget::Slider {
         at: [164.0, 132.0],
-        width: crate::ui::widgets::SETTINGS_SLIDER,
+        width: widgets::SETTINGS_SLIDER,
         value: share,
         kind: SliderKind::AttackShare,
         enabled: true,

@@ -7,7 +7,18 @@ pub(crate) mod save;
 pub(crate) use load::*;
 pub(crate) use names::*;
 
+use crate::app::{Options, Until};
+use crate::menus::campaign::{self, EndScreen, MissionScriptRes, MissionUi};
+use crate::menus::menu::{MenuState, SetupPlayer};
+use crate::render::palette;
 use crate::render::terrain::DepositKind;
+use crate::render::terrain::PatternTexture;
+use crate::render::view3d::PlayAhead;
+use crate::tools::bench::{FrameSpans, RunCheck};
+use crate::tools::shots;
+use crate::ui::economy::PanelGood;
+use crate::world::scene3d::HouseSlots;
+use crate::world::ships;
 use bevy::prelude::*;
 use s2_assets::s2m::Map;
 use s2_rules::RuleSet;
@@ -71,9 +82,31 @@ pub fn game_step(frame: f32, speed: u32, paused: bool) -> f32 {
 }
 pub(crate) const MAX_SPEED: u32 = 64;
 
+/// ECO-TIME-1.10: what [`ticks_due`] holds of the next tick when a world is
+/// loaded: the elapsed time stands 0.01 s (a tenth of a tick) before the
+/// first tick is due, so the first frame that brings it to 0 runs that tick.
+pub(crate) const NEW_GAME_OWED: f32 = 0.9;
+
+/// ECO-TIME-1.3, 1.4, 1.9: the logic ticks a frame of `frame` real seconds
+/// runs at `speed`: `owed` gathers ticks of 0.1 s game time each, and a
+/// frame runs every whole one, keeping the share of the next tick in
+/// `owed`. A step above 5 s is replaced by one tick length, so a stalled
+/// frame runs exactly one tick.
+pub(crate) fn ticks_due(owed: &mut f32, frame: f32, speed: u32) -> u32 {
+    *owed += game_step(frame, speed, false) * TICKS_PER_SECOND;
+    let ticks = owed.floor() as u32;
+    *owed -= ticks as f32;
+    ticks
+}
+
+/// ECO-TIME-1.8: the speed button's next speed: 1, 2, 3 and back to 1.
+pub(crate) fn next_speed(speed: u32) -> u32 {
+    speed % 3 + 1
+}
+
 /// Everything the view needs that is not drawn: the map list and the map on
 /// screen.
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub(crate) struct Viewer {
     pub(crate) maps: Vec<PathBuf>,
     pub(crate) current: usize,
@@ -191,7 +224,7 @@ pub(crate) struct Viewer {
     pub(crate) start_target: u8,
     pub(crate) focus: Option<(u32, u32, f32)>,
     /// Wares then settlers a warehouse has flags for, empty without rules.
-    pub(crate) warehouse_goods: Vec<crate::ui::economy::PanelGood>,
+    pub(crate) warehouse_goods: Vec<PanelGood>,
     /// Names of building types, the construction site included.
     pub(crate) building_names: HashMap<u32, String>,
     /// Names of goods, wares and settlers alike.
@@ -209,10 +242,10 @@ pub(crate) struct Viewer {
     /// The settlers' seen marks of the ticks a tool played ahead with the
     /// camera on the start view, for the view's first frame to take over
     /// (GFX-VIEW-5.4 g).
-    pub(crate) ahead_marks: Option<crate::render::view3d::PlayAhead>,
+    pub(crate) ahead_marks: Option<PlayAhead>,
     /// The house slots of those ticks, for the view to start from
     /// (GFX-OBJ-2.2a).
-    pub(crate) ahead_slots: Option<crate::world::scene3d::HouseSlots>,
+    pub(crate) ahead_slots: Option<HouseSlots>,
     /// The fall axes of the trees felled in those ticks (GFX-ANIM-3.8a).
     pub(crate) ahead_fall_axes: std::collections::HashMap<s2_sim::grid::Point, f32>,
     /// The heights when the map view was set up (the game's start or load,
@@ -233,7 +266,7 @@ pub(crate) struct Viewer {
     /// keeps the title "OpenS2X" whatever map is loaded.
     pub(crate) program_game: bool,
     /// The textures of the current map's terrain types, by type id.
-    pub(crate) patterns: HashMap<u32, crate::render::terrain::PatternTexture>,
+    pub(crate) patterns: HashMap<u32, PatternTexture>,
     /// Maps loaded so far: tells the 3D view that the map changed.
     pub(crate) loads: u64,
     /// `--run`: ticks to play at load.
@@ -262,17 +295,8 @@ pub(crate) struct Viewer {
     /// `--watch`: the 3D camera follows the worker of the player's first
     /// building of this type.
     pub(crate) watch: Option<String>,
-    /// `--until-work`: `--run` goes on until the watched worker is in this
-    /// step.
-    pub(crate) until_work: Option<String>,
-    /// `--until-felled`: `--run` goes on until a tree of the player's was
-    /// felled this many ticks ago; the 3D camera follows it.
-    pub(crate) until_felled: Option<u64>,
-    /// `--until-falling`: a tree's felling began that many ticks ago.
-    pub(crate) until_falling: Option<u64>,
-    /// `--until-door`: the type whose door `--run` waits for.
-    pub(crate) until_door: Option<String>,
-    pub(crate) until_built: Option<u32>,
+    /// Where `--run` stops playing ahead.
+    pub(crate) until: Until,
     /// `--scene`: the set-up made at load.
     pub(crate) scene: Option<String>,
     /// A field the interface asked the camera to move over.
@@ -281,11 +305,106 @@ pub(crate) struct Viewer {
     pub(crate) jump_request: Option<Point>,
     /// The players of the free game the menu started (UI-SETUP-2),
     /// used by the next map load.
-    pub(crate) setup: Option<Vec<crate::menus::menu::SetupPlayer>>,
+    pub(crate) setup: Option<Vec<SetupPlayer>>,
     /// `--tutorial-step`
     pub(crate) tutorial_step: Option<u8>,
     /// `--end-screen`
-    pub(crate) end_screen: Option<crate::menus::campaign::EndScreen>,
+    pub(crate) end_screen: Option<EndScreen>,
+}
+
+/// Where the viewer starts: the map list and the folders of the start.
+pub(crate) struct ViewerStart {
+    pub(crate) maps: Vec<PathBuf>,
+    /// The map shown first, an index into `maps`.
+    pub(crate) current: usize,
+    pub(crate) game_root: Option<PathBuf>,
+    pub(crate) screenshot_dir: PathBuf,
+    pub(crate) save_mark: s2_ai::save::SaveMark,
+}
+
+impl Viewer {
+    /// The viewer of a start with these options and rules, before its first
+    /// map is loaded; what no option or rule sets starts as its default.
+    pub(crate) fn new(
+        game: bool,
+        options: &Options,
+        rules: Option<RuleSet>,
+        start: ViewerStart,
+    ) -> Self {
+        Viewer {
+            building_list: building_list(rules.as_ref()),
+            ware_list: ware_list(rules.as_ref()),
+            good_names: good_names(rules.as_ref()),
+            panel: if options.military_panel {
+                Panel::Military
+            } else {
+                Panel::None
+            },
+            territory: true,
+            borders: true,
+            show_messages: true,
+            scenario: options.scenario,
+            ai_slots: options.ai.clone(),
+            attack_run: options.attack,
+            compact: options.compact,
+            start_resources: options.start_resources,
+            focus: options.focus,
+            warehouse_goods: warehouse_goods(rules.as_ref()),
+            building_names: building_names(rules.as_ref()),
+            tool_goods: rules
+                .as_ref()
+                .map(|r| {
+                    s2_rules::TOOL_SLOTS
+                        .iter()
+                        .filter_map(|name| r.id_named(name))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            no_fog: options.no_fog,
+            pause_layer: options.pause_layer,
+            program_game: game,
+            debug: options.debug,
+            open: options.open,
+            open_tab: options.open_tab,
+            open_global: options.open_global.clone(),
+            open_building: options.open_building,
+            building_type: options.building_type.clone(),
+            context_at: options.context_at,
+            watch: options.watch.clone(),
+            until: options.until.clone(),
+            scene: options.scene.clone(),
+            tutorial_step: options.tutorial_step,
+            end_screen: options.end_screen,
+            run: options.run,
+            maps: start.maps,
+            current: start.current,
+            reload: !options.menu,
+            terrain_colors: rules
+                .as_ref()
+                .map(palette::terrain_colors)
+                .unwrap_or_default(),
+            deposit_kinds: rules
+                .as_ref()
+                .map(palette::deposit_kinds)
+                .unwrap_or_default(),
+            rules,
+            game_root: start.game_root,
+            save_mark: start.save_mark,
+            screenshot_dir: start.screenshot_dir,
+            shot: options.shot.clone(),
+            shot_after: options.shot_after,
+            shot_frames: options.shot_frames,
+            overlay: options.overlay,
+            save_file: options.save.clone(),
+            autosave_interval: options.autosave,
+            paused: options.paused,
+            hide_interface: options.compare,
+            compare: options.compare,
+            log_builders: options.log_builders,
+            speed: options.speed,
+            ..Viewer::default()
+        }
+    }
 }
 
 impl Viewer {
@@ -312,8 +431,9 @@ pub(crate) fn fog_drawn(real_game: bool, no_fog: bool) -> bool {
 }
 
 /// The ECO-DIST settings panels; at most one is open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Panel {
+    #[default]
     None,
     /// F: per-good stop / take-out flags of a warehouse (ECO-DIST-1).
     Warehouse,
@@ -393,7 +513,7 @@ pub(crate) fn describe_result(world: &World, result: &s2_sim::CommandResult) -> 
             | Command::PlanHarbour { .. }
             | Command::ExpeditionGo { .. }),
             Ok(()),
-        ) => crate::world::ships::describe(command).unwrap_or_default(),
+        ) => ships::describe(command).unwrap_or_default(),
         (Command::RemoveRoad { at, .. }, Ok(())) => {
             format!("road at ({}, {}) destroyed", at.0, at.1)
         }
@@ -515,15 +635,12 @@ pub(crate) fn advance_world(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
     mut viewer: ResMut<Viewer>,
-    mut owed: Local<f32>,
+    (mut owed, mut loaded): (Local<f32>, Local<Option<u64>>),
     mut clock: ResMut<GameClock>,
-    mut mission: ResMut<crate::menus::campaign::MissionUi>,
-    script: NonSend<crate::menus::campaign::MissionScriptRes>,
-    mut menu: ResMut<crate::menus::menu::MenuState>,
-    (mut run_check, mut spans): (
-        Option<ResMut<crate::tools::bench::RunCheck>>,
-        Option<ResMut<crate::tools::bench::FrameSpans>>,
-    ),
+    mut mission: ResMut<MissionUi>,
+    script: NonSend<MissionScriptRes>,
+    mut menu: ResMut<MenuState>,
+    (mut run_check, mut spans): (Option<ResMut<RunCheck>>, Option<ResMut<FrameSpans>>),
 ) {
     // CAM-3.5: a completed map is recorded and acknowledged. CAM-3.6: the world
     // runs on behind the end screen, which holds no clock.
@@ -548,7 +665,7 @@ pub(crate) fn advance_world(
     let held = viewer.paused || viewer.world.is_none();
     // `--shot-frames`: a sequence's frames are 1/60 s of game time each.
     let frame = match viewer.shot.is_some() && viewer.shot_frames > 1 {
-        true => crate::tools::shots::SEQUENCE_FRAME,
+        true => shots::SEQUENCE_FRAME,
         false => time.delta_secs(),
     };
     clock.step = game_step(frame, viewer.speed, held);
@@ -561,16 +678,14 @@ pub(crate) fn advance_world(
     if held {
         // ECO-TIME-1.8: paused, the step is 0 and the elapsed time stands
         // (the share of the next tick is kept).
-        if viewer.world.is_none() {
-            *owed = 0.0;
-        }
         return;
     }
-    *owed += time.delta_secs() * TICKS_PER_SECOND * viewer.speed as f32;
-    // Never more than a second's worth of ticks in one frame.
-    let ticks = (owed.floor() as u32).min(TICKS_PER_SECOND as u32 * viewer.speed);
-    *owed -= ticks as f32;
-    *owed = owed.min(1.0);
+    // ECO-TIME-1.10: each world loaded starts 0.01 s before its next tick.
+    if *loaded != Some(viewer.loads) {
+        *loaded = Some(viewer.loads);
+        *owed = NEW_GAME_OWED;
+    }
+    let ticks = ticks_due(&mut owed, time.delta_secs(), viewer.speed);
     viewer.tick_fraction = *owed;
     let mut statuses = Vec::new();
     let mut changed = false;
@@ -587,7 +702,7 @@ pub(crate) fn advance_world(
             Some(ai) => ai.step(world),
             None => world.step(),
         }
-        crate::menus::campaign::after_step(world, &script, &mut mission);
+        campaign::after_step(world, &script, &mut mission);
         if let Some(check) = run_check.as_mut() {
             check.after_tick(world, spans.as_deref_mut());
         }
@@ -661,5 +776,119 @@ mod tests {
         assert_eq!(game_step(0.025, 3, true), 0.0);
         assert_eq!(game_step(2.0, 3, false), 0.1);
         assert_eq!(game_step(1.25, 4, false), 5.0);
+    }
+
+    /// Runs `frames` frames of `frame` seconds at `speed` from a fresh
+    /// clock and returns the ticks they ran.
+    fn ticks_over(frames: u32, frame: f32, speed: u32) -> u32 {
+        let mut owed = 0.0;
+        (0..frames)
+            .map(|_| ticks_due(&mut owed, frame, speed))
+            .sum()
+    }
+
+    /// ECO-TIME-1.8 (T6): 4 s of 0.025 s frames run 40, 80 and 120 ticks
+    /// at speeds 1, 2 and 3, the speed button goes 1, 2, 3 and back to 1, and
+    /// pause takes the game step to 0 without touching the chosen speed, so
+    /// the game resumes at the speed before the pause.
+    // spec: ECO-TIME-1.8 (ECO-TIME T6)
+    #[test]
+    fn speeds_one_two_three_run_ten_twenty_thirty_ticks_a_second() {
+        assert_eq!(ticks_over(160, 0.025, 1), 40);
+        assert_eq!(ticks_over(160, 0.025, 2), 80);
+        assert_eq!(ticks_over(160, 0.025, 3), 120);
+        assert_eq!(ticks_over(40, 0.025, 2), 20);
+        assert_eq!(next_speed(1), 2);
+        assert_eq!(next_speed(2), 3);
+        assert_eq!(next_speed(3), 1);
+        let speed = 3;
+        for _ in 0..100 {
+            assert_eq!(game_step(0.025, speed, true), 0.0);
+        }
+        assert!((game_step(0.025, speed, false) - 0.075).abs() < 1e-7);
+    }
+
+    /// ECO-TIME-2.2: the tick length is 0.1 s, so at speed 1 ten seconds of
+    /// frames run 100 ticks.
+    // spec: ECO-TIME-2.2
+    #[test]
+    fn a_tick_is_a_tenth_of_a_second() {
+        assert_eq!(TICK_SECONDS, 0.1);
+        assert_eq!(1.0 / TICKS_PER_SECOND, TICK_SECONDS);
+        assert_eq!(ticks_over(400, 0.025, 1), 100);
+        assert_eq!(world_seconds(100, 0.0), 10.0);
+    }
+
+    /// ECO-TIME-1.9: the same command stream played through the frame loop
+    /// at speed 1 and at speed 3, with uneven frames, gives the same world
+    /// after every tick as the headless run: speed changes how many ticks a
+    /// frame runs, never what a tick does.
+    // spec: ECO-TIME-1.9
+    #[test]
+    fn a_faster_game_runs_the_same_ticks() {
+        use s2_ai::fixture::{world, WOODCUTTER};
+        const TICKS: u64 = 400;
+        let commands = |tick: u64| match tick {
+            5 => Some(s2_sim::Command::PlaceBuilding {
+                player: PlayerId(0),
+                building: WOODCUTTER,
+                at: (24, 22),
+            }),
+            40 => Some(s2_sim::Command::PlaceBuilding {
+                player: PlayerId(1),
+                building: WOODCUTTER,
+                at: (64, 22),
+            }),
+            _ => None,
+        };
+        let tick = |w: &mut s2_sim::World| {
+            if let Some(c) = commands(w.tick().wrapping_add(1)) {
+                w.submit(c);
+            }
+            w.step();
+            w.state_hash()
+        };
+        let mut headless = world(&[0, 1]);
+        let want: Vec<u64> = (0..TICKS).map(|_| tick(&mut headless)).collect();
+        for speed in [1, 3] {
+            let mut w = world(&[0, 1]);
+            let mut owed = 0.0;
+            let mut got = Vec::new();
+            let mut n = 0u32;
+            while (got.len() as u64) < TICKS {
+                let frame = [0.016, 0.033, 0.021][n as usize % 3];
+                n += 1;
+                for _ in 0..ticks_due(&mut owed, frame, speed) {
+                    if (got.len() as u64) < TICKS {
+                        got.push(tick(&mut w));
+                    }
+                }
+            }
+            assert_eq!(got, want, "speed {speed}");
+        }
+    }
+
+    /// ECO-TIME-1.10 (T1, T1a): a new game starts its elapsed time at -0.01
+    /// with the first tick due at 0, so a first frame of 0.005 s runs no
+    /// tick and one of 0.016 s runs exactly the first tick.
+    // spec: ECO-TIME-1.10 (ECO-TIME T1, T1a, T2)
+    #[test]
+    fn the_first_frame_of_a_new_game_runs_the_first_tick() {
+        let mut owed = NEW_GAME_OWED;
+        assert_eq!(ticks_due(&mut owed, 0.005, 1), 0);
+        let mut owed = NEW_GAME_OWED;
+        assert_eq!(ticks_due(&mut owed, 0.016, 1), 1);
+        // The second tick comes in the seventh frame of 0.016 s.
+        let frames: Vec<u32> = (0..6).map(|_| ticks_due(&mut owed, 0.016, 1)).collect();
+        assert_eq!(frames, [0, 0, 0, 0, 0, 1]);
+    }
+
+    /// ECO-TIME-1.3 (T4): a frame whose step exceeds 5 s is replaced by one
+    /// tick length, so exactly one tick runs.
+    // spec: ECO-TIME-1.3 (ECO-TIME T4)
+    #[test]
+    fn a_stalled_frame_runs_one_tick() {
+        let mut owed = 0.0;
+        assert_eq!(ticks_due(&mut owed, 6.0, 1), 1);
     }
 }
